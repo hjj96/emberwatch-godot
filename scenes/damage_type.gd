@@ -18,6 +18,8 @@ const IVORY := Color("#fff3d5")
 const AMBER := Color("#ffcc68")
 const DROP := Color("#efa79a")
 const GRIT := Color("#2b1721")
+const STAMP_FLASH := Color("#fff9e7")
+const CHIP_LIFE := .31
 
 class Slug:
 	var mark: Label3D
@@ -62,7 +64,7 @@ func _glyph(face:Font, size: int, stroke: int) -> Label3D:
 	word.font=face
 	word.font_size=size
 	word.outline_size=stroke
-	word.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	word.billboard=BaseMaterial3D.BILLBOARD_DISABLED
 	word.no_depth_test=false
 	word.shaded=false
 	word.double_sided=false
@@ -90,6 +92,9 @@ static func _rank(mode: StringName) -> int:
 
 static func _heavy(mode: StringName) -> bool:
 	return mode==HEAVY or mode==CRUSH
+
+static func _mergeable(a: StringName, b: StringName) -> bool:
+	return a==b or ((a==STRIKE or a==SUPPORT) and (b==STRIKE or b==SUPPORT))
 
 static func _color(mode: StringName) -> Color:
 	if mode==INCOMING or mode==CRUSH: return DROP
@@ -120,7 +125,7 @@ func _slot(now: float, rank: int) -> int:
 
 func _etch(index: int, now: float) -> void:
 	for c in chips:
-		if c.index>=0 and now-c.birth<.30: continue
+		if c.index>=0 and now-c.birth<CHIP_LIFE: continue
 		c.index=index
 		c.ordinal=slugs[index].ordinal
 		c.birth=now
@@ -145,13 +150,12 @@ func push(target: StringName, p: Vector3, dealt: int, mode: StringName, now: flo
 	var existing:=int(by_target.get(target,-1))
 	if existing>=0:
 		var s:=slugs[existing]
-		if s.until>now and now-s.last<=.147 and now-s.first<=.30 and p.distance_squared_to(s.anchor)<5.0:
+		if s.until>now and _mergeable(s.mode,mode) and now-s.last<=.147 and now-s.first<=.30 and p.distance_squared_to(s.anchor)<5.0:
 			s.amount+=dealt
 			s.last=now
 			if rank>s.rank:
 				s.rank=rank
 				s.mode=mode
-				if _heavy(mode): _etch(existing,now)
 			s.until=maxf(s.until,now+_life(s.mode)*.67)
 			s.mark.text=str(s.amount)
 			return true
@@ -180,7 +184,22 @@ static func _size(mode: StringName) -> float:
 
 static func _rise(s:Slug,now:float)->float:
 	var phase:=clampf((now-s.first)/maxf(.1,s.until-s.first),0,1)
-	return .08+.72*(1.0-pow(1.0-phase,1.52))
+	var age:=maxf(0.0,now-s.first)
+	var lift:=.12 if s.mode==SUPPORT else .40 if _heavy(s.mode) else .25
+	return .05+lift*smoothstep(.018,.19,age)+.56*smoothstep(.32,1.0,phase)
+
+# Squash -> spring -> rest. With both axes explicit, no wobble persists
+# into the reading phase. Adding another pip only gives a tiny pulse.
+static func _stamp(mode: StringName, age: float, update_age: float) -> Vector2:
+	var strength:=1.0 if _heavy(mode) else .34 if mode==SUPPORT else .62
+	var press:=1.0-smoothstep(0.0,.052,age)
+	var spring:=smoothstep(.025,.077,age)*(1.0-smoothstep(.084,.195,age))
+	var tick:=.055*(1.0-smoothstep(0.0,.105,update_age))
+	return Vector2(1.0+strength*(.20*press+.10*spring)+tick,
+		1.0+strength*(-.49*press+.25*spring)+tick)
+
+static func _character_basis(view: Basis, stretch: Vector2, tilt: float) -> Basis:
+	return view * Basis(Vector3.BACK, tilt) * Basis.from_scale(Vector3(stretch.x,stretch.y,1.0))
 
 # Start well above the hit, even when the tactical camera looks straight down.
 # Move in world space (never in front of geometry), compensating only when
@@ -232,7 +251,8 @@ static func _world_pixel(camera: Camera3D, at: Vector3) -> float:
 
 func draw_at(now: float,camera: Camera3D) -> void:
 	if not is_instance_valid(camera): return
-	var right:=camera.global_basis.x
+	var view:=camera.global_basis.orthonormalized()
+	var right:=view.x
 	for i in slugs.size():
 		var s:=slugs[i]
 		if now>=s.until:
@@ -245,35 +265,40 @@ func draw_at(now: float,camera: Camera3D) -> void:
 		if camera.is_position_behind(draw_p):
 			s.mark.hide()
 			continue
-		# A decisive stamp at contact; return to one readable size, then drift.
-		var entry:=smoothstep(.0,.067,age)
-		var accent:=.23 if _heavy(s.mode) else .14
-		var impact:=accent*entry*(1.0-smoothstep(.075,.205,age))
-		var merge:=.075*(1.0-smoothstep(.0,.12,now-s.last)) if s.last>s.first else 0.0
-		var oomph:=lerpf(.82,1.0,entry)+impact+merge
-		var pixels:=_size(s.mode)
-		# Pixel planning doesn't disable depth: trees and walls still mask
-		# the lettering. The same text reads in the tactical camera.
-		s.mark.pixel_size=clampf(_world_pixel(camera,draw_p)*pixels/float(FONT_SIZE)*oomph,.0024,.049)
-		s.mark.global_position=draw_p
+		var heavy:=_heavy(s.mode)
+		var side:=1.0 if s.ordinal%2==0 else -1.0
+		var up:=view.y
+		var pixel_world:=_world_pixel(camera,draw_p)
+		# A fast screen-space kick works even looking straight down.
+		var kick:=smoothstep(.016,.095,age)*(1.0-smoothstep(.115,.29,age))
+		draw_p+=up*pixel_world*(8.0 if heavy else 3.0)*kick
+		var stretch:=_stamp(s.mode,age,now-s.last if s.last>s.first else 1.0)
+		var tilt:=side*(.10 if heavy else .034)*(1.0-smoothstep(.04,.23,age))
+		s.mark.pixel_size=clampf(pixel_world*_size(s.mode)/float(FONT_SIZE),.0024,.049)
+		s.mark.global_transform=Transform3D(_character_basis(view,stretch,tilt),draw_p)
 		var ink:=_color(s.mode)
-		var alpha:=smoothstep(0,.032,age)*(1.0-smoothstep(.58,1.0,u))
-		var density:=.84 if s.mode==SUPPORT else 1.0
+		if heavy: ink=ink.lerp(STAMP_FLASH,.74*(1.0-smoothstep(.019,.087,age)))
+		var alpha:=smoothstep(0,.015,age)*(1.0-smoothstep(.65,1.0,u))
+		var density:=.79 if s.mode==SUPPORT else 1.0
 		s.mark.modulate=Color(ink,alpha*density)
 		s.mark.outline_modulate=Color(GRIT,alpha*density)
 		s.mark.visible=alpha>.025
 	for c in chips:
 		if c.index<0: continue
 		var s:=slugs[c.index]
-		var phase:=clampf((now-c.birth)/.31,0,1)
+		var phase:=clampf((now-c.birth)/CHIP_LIFE,0,1)
 		if phase>=1.0 or s.ordinal!=c.ordinal or not s.mark.visible:
 			c.mark.hide()
 			if phase>=1.0 or s.ordinal!=c.ordinal: c.index=-1
 			continue
-		var step:=sin(PI*sqrt(phase))
-		var glow:=step*(1.0-phase)
-		c.mark.global_position=s.mark.global_position+right*c.turn*(.32+.25*phase)+Vector3.UP*(.07+.19*phase)
-		c.mark.pixel_size=s.mark.pixel_size*(.44+.39*glow)
-		c.mark.modulate=Color(_color(s.mode),glow)
-		c.mark.outline_modulate=Color(GRIT,glow*.43)
+		var glow:=smoothstep(.02,.16,phase)*(1.0-smoothstep(.23,1.0,phase))
+		var travel:=1.0-pow(1.0-phase,2.4)
+		var unit:=_world_pixel(camera,s.mark.global_position)
+		var width:=_size(s.mode)*(.31*str(s.amount).length()+.25)
+		var spot:=s.mark.global_position+right*c.turn*unit*(width+14.0*travel)+view.y*unit*(5.0+10.0*travel)
+		var stretch:=Vector2(1.0+travel*.29,1.0-travel*.28)
+		c.mark.global_transform=Transform3D(_character_basis(view,stretch,c.turn*(.12+travel*.44)),spot)
+		c.mark.pixel_size=s.mark.pixel_size*(.40+.25*glow)
+		c.mark.modulate=Color(_color(s.mode).lerp(STAMP_FLASH,.58),glow)
+		c.mark.outline_modulate=Color(GRIT,glow*.75)
 		c.mark.visible=glow>.045

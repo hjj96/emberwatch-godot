@@ -61,6 +61,36 @@ func counts(dm:Type,now:float)->Vector2i:
 		if c.index>=0 and now-c.birth<.31: sparks+=1
 	return Vector2i(shown,sparks)
 
+func motion_test(g:Node3D,map:String)->void:
+	var focus:=opening(g)
+	if not focus.is_finite(): fail(map+" motion lane"); return
+	stage(g,focus)
+	var dm:Type=g.damage_type
+	var at:=Vector3(focus.x,g.ground(focus)+1.55,focus.y-1.6)
+	var t:float=g.now
+	if not dm.push(&"sequence",at,8,Type.STRIKE,t,focus,g.cam):
+		fail(map+" ordinary stamp not queued"); return
+	if not dm.push(&"sequence",at,31,Type.HEAVY,t+.07,focus,g.cam):
+		fail(map+" heavy stamp not queued"); return
+	var big:=last(dm,&"sequence")
+	if big.amount!=31 or counts(dm,t+.07).x!=2:
+		fail(map+" heavy contact swallowed by ordinary ticks")
+	var ages:=[.021,.078,.26]
+	var scales:Array[float]=[]
+	var points:Array[Vector2]=[]
+	for age:float in ages:
+		dm.draw_at(t+.07+age,g.cam)
+		scales.append(big.mark.global_basis.y.length())
+		points.append(g.cam.unproject_position(big.mark.global_position))
+	if not (scales[0]<.76 and scales[1]>1.20 and absf(scales[2]-1.0)<.01):
+		fail(map+" heavy stamp needs a visible squash, recoil and settled hold")
+	if points[1].y>=points[0].y:
+		fail(map+" recoil did not move above the hit")
+	dm.draw_at(t+.87,g.cam)
+	if last(dm,&"sequence")!=big:
+		fail(map+" expired ordinary stamp removed newer heavy lookup")
+	dm.clear()
+
 func hit_test(g:Node3D,map:String)->void:
 	var focus:=opening(g)
 	if not focus.is_finite(): fail(map+" test lane"); return
@@ -200,7 +230,8 @@ func tide(fort:Node3D,map:String,capture:bool)->void:
 		" targets=",bins.size()," kills=",g.siege.kills," no alloc live children=",dm.get_child_count()," outcome=",g.fort_test.status)
 
 func render_damage(fort:Node3D)->void:
-	var g:=open_normal(fort,"frontier")
+	var map:="compact" if OS.get_cmdline_user_args().has("--compact") else "frontier"
+	var g:=open_normal(fort,map)
 	var focus:=opening(g)
 	if not focus.is_finite(): quit(2); return
 	stage(g,focus)
@@ -249,6 +280,8 @@ func run()->void:
 			else:
 				var g:=open_normal(fort,map)
 				hit_test(g,map)
+				var fresh:=open_normal(fort,map)
+				motion_test(fresh,map)
 	fort.queue_free()
 	await process_frame
 	quit(0 if problems.is_empty() else 1)

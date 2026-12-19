@@ -46,6 +46,8 @@ var jump_buffer := 0.0
 var now := 0.0
 var yaw := 0.0
 var visual_yaw := 0.0
+var tide_stride := {}
+const TideLocomotion = preload("res://scenes/orc_tide_locomotion.gd")
 var pitch := 0.38
 var distance := 7.7
 var local_framing := Vector2.ZERO
@@ -491,21 +493,38 @@ func _pose(dt: float) -> void:
 	var support := .585-.05*clampf((stride_speed-4.9)/4.3,0,1)
 	var length := _step_length()
 	var flight := clampf(air/.45,0,1) if floor_id=="" else 0.0
-	for i in range(2):
-		var row: Array = motion_keys.get("FootL" if i==0 else "FootR",[])
-		if row.is_empty(): continue
-		var part: Node3D = row[0]
-		var t := fposmod(stride+i*.5,1.0)
-		var half := length*support*.5
-		var u := clampf((t-support)/(1.0-support),0,1)
-		var step := half-length*t if t<support else (smoothstep(0,1,u)*2-1)*half
-		var h := pow(sin(PI*u),1.55)*.18
-		var base: Vector3 = row[1]
-		var fit := maxf(.2,part.get_parent().global_transform.basis.get_scale().y)
-		part.position = base + Vector3(-local_travel.x*step,h,-local_travel.y*step)*(amount*(1.0-flight)/fit)
-		part.position.y += (flight*(.20 if i==0 else .30)) / fit
-		part.rotation = row[2]
-		part.rotation.x += sin(u*TAU)*sin(u*PI)*.28*amount*(1.0-flight)+flight*(.33 if lift_velocity>0 else -.24)
+	var planted:=false
+	# Shared ground-contact animation, without changing input or hero physics.
+	# Jumps, downed poses and elevated supports retain their authored poses.
+	if floor_id=="" and air<.06 and hp>0 and dt>0.0:
+		if tide_stride.is_empty():
+			tide_stride={"hero":true,"family":"viking","node":actor,"parts":motion_keys,
+				"at":position_xz,"stun":0.0,"profile":{"tempo":.54},"march_id":0}
+		tide_stride.at=position_xz
+		var grounding:=TideLocomotion.apply(tide_stride,self,dt,now)
+		planted=not grounding.is_empty()
+		var stamp: Vector3=grounding.get("contact",Vector3.INF)
+		if stamp.is_finite() and stride_speed>2.0 and is_instance_valid(siege.tide_fx):
+			stamp.y=ground(Vector2(stamp.x,stamp.z))+.045
+			siege.tide_fx.step(stamp,stride_vector,false)
+	else:
+		tide_stride.erase("walk")
+	if not planted:
+		for i in range(2):
+			var row: Array = motion_keys.get("FootL" if i==0 else "FootR",[])
+			if row.is_empty(): continue
+			var part: Node3D = row[0]
+			var t := fposmod(stride+i*.5,1.0)
+			var half := length*support*.5
+			var u := clampf((t-support)/(1.0-support),0,1)
+			var step := half-length*t if t<support else (smoothstep(0,1,u)*2-1)*half
+			var h := pow(sin(PI*u),1.55)*.18
+			var base: Vector3 = row[1]
+			var fit := maxf(.2,part.get_parent().global_transform.basis.get_scale().y)
+			part.position = base + Vector3(-local_travel.x*step,h,-local_travel.y*step)*(amount*(1.0-flight)/fit)
+			part.position.y += (flight*(.20 if i==0 else .30)) / fit
+			part.rotation = row[2]
+			part.rotation.x += sin(u*TAU)*sin(u*PI)*.28*amount*(1.0-flight)+flight*(.33 if lift_velocity>0 else -.24)
 	for key in ["HandR","HandL","BodyPivot","HeadPivot"]:
 		var row: Array = motion_keys.get(key,[])
 		if row.is_empty(): continue

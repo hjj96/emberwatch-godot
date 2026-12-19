@@ -2,6 +2,7 @@ extends Node3D
 ## Live Normal siege. Authored routes seed the native horde director.
 const HordeDirector = preload("res://scenes/horde_director.gd")
 const TideArt = preload("res://scenes/orc_tide_art.gd")
+const TideLocomotion = preload("res://scenes/orc_tide_locomotion.gd")
 var tide_fx: Node3D
 const REFERENCE := "res://data/normal-campaign.json"
 const LIMIT := 18.0
@@ -39,6 +40,7 @@ var paths := AStarGrid2D.new()
 var nav_ready := false
 const CROWD_CELL := 1.8
 var crowd := {}
+var tide_leads := {}
 var heavy: Node3D
 var traps: Node
 var roller: Node3D
@@ -286,7 +288,6 @@ func _spawn(entry: Dictionary) -> void:
 		foe.tide=true
 		foe.profile=entry
 		foe.stride=float(entry.step_phase)
-		foe.footstep=floori(foe.stride/PI)
 		foe.next=.12+.31*float(entry.tempo)
 		var bulk: float=entry.bulk
 		if family=="champion": model.scale*=Vector3(1.19,1.18,1.13)
@@ -535,11 +536,20 @@ func _crowd_cell(at: Vector2) -> Vector2i:
 
 func _sample_crowd() -> void:
 	crowd.clear()
+	tide_leads.clear()
 	for foe in enemies:
 		if foe.hp<=0 or foe.family=="flyer" or float(foe.lift)>.6: continue
 		var cell := _crowd_cell(foe.at)
 		if not crowd.has(cell): crowd[cell]=[]
 		crowd[cell].append([foe.march_id,foe.at,float(foe.stats.radius)])
+		# Web raid-pack: local links of five with a leader, not five parallel scripts.
+		# Never follow an incapacitated raider or one already fighting a target.
+		if foe.get("tide",false) and foe.stun<=0.0 and not foe.has("hero_swing") and not foe.has("gust") and not foe.has("hex_order") and not foe.has("throw_order") and foe.point>=foe.route.size():
+			var rank: int=foe.profile.rank
+			var pack:=floori(rank/5.0)
+			var score:=absi(rank%5-2)+(.0 if foe.family=="orc" else 2.5)
+			if not tide_leads.has(pack) or score<float(tide_leads[pack][0]):
+				tide_leads[pack]=[score,foe]
 
 func _march(foe: Dictionary, forward: Vector2) -> Vector2:
 	if forward.is_zero_approx(): return forward
@@ -562,7 +572,26 @@ func _march(foe: Dictionary, forward: Vector2) -> Vector2:
 				sway+=influence*sign_side
 				if ahead>=-.05: pressure=maxf(pressure,influence)
 	# Compress rather than hard-block. A rear rank can slip by, even at a breach.
-	return (forward+left*clampf(sway,-.82,.82)).normalized()*(1.0-.36*pressure)
+	if not foe.get("tide",false):
+		return (forward+left*clampf(sway,-.82,.82)).normalized()*(1.0-.36*pressure)
+	var slot_force := 0.0
+	var rhythm := 1.0
+	var rank: int=foe.profile.rank
+	# Near obstacles/attacks, break formation. Each actor keeps its own path.
+	if at.length()>8.9 and foe.point>=foe.route.size():
+		var pair: Array=tide_leads.get(floori(rank/5.0),[])
+		if not pair.is_empty() and not is_same(pair[1],foe):
+			var lead: Dictionary=pair[1]
+			var relative: Vector2=at-lead.at
+			if relative.length_squared()<42.0 and absf(relative.dot(forward))<2.8:
+				var lane_delta: float=foe.profile.tide_lane-lead.profile.tide_lane
+				slot_force=clampf((-lane_delta-relative.dot(left))*.16,-.31,.31)
+				rhythm+=clampf(-relative.dot(forward)*.092,-.14,.14)
+	var old_side: float=foe.get("tide_side",0.0)
+	# Hysteresis prevents mid-frame shuffling between mirror-image avoidance directions.
+	var side := lerpf(old_side,clampf(sway*.78+slot_force,-.68,.68),.16)
+	foe.tide_side=side
+	return (forward+left*side).normalized()*rhythm*(1.0-.35*pressure)
 
 # Static posts narrower than a nav cell can intersect an otherwise valid path.
 # Test real capsule clearance, then commit to the clear shoulder briefly. The
@@ -599,6 +628,7 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 		_bat(foe,dt)
 		return
 	var at: Vector2=foe.at
+	var locomoting:=false
 	if foe.get("tide",false) and (at.dot(foe.goal.normalized())<4.2 or at.distance_squared_to(foe.goal)<2.56):
 		# Once the rank has reached its individual breach it can converge on
 		# the hearth normally. Never pin a unit to a dead wall or lateral slot.
@@ -641,12 +671,21 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 			var step := _march(foe,forward)
 			if elapsed<float(foe.get("bypass_until",-1.0)): step=foe.bypass_heading
 			var surge := 1.0
+			var velocity:=step*float(foe.stats.speed)*slow
 			if foe.has("profile"):
 				var style: Dictionary=foe.profile
-				# Small overlapping surges pass from the center to the rear ranks.
-				# Movement is still authoritative and uses the same collision.
-				surge=lerpf(.94,1.07,float(style.pace))+.092*sin(elapsed*3.6-float(style.rank)*.21)
-			_move(foe,at+step*float(foe.stats.speed)*slow*surge*dt)
+				# Small overlapping surges through the ranks; build/bleed speed,
+				# but keep the collision solver authoritative.
+				surge=lerpf(.94,1.07,float(style.pace))+.079*sin(elapsed*3.6-float(style.rank)*.21)
+				var old: Vector2=foe.get("tide_velocity",Vector2.ZERO)
+				var rate := (11.8 if foe.family=="champion" else 15.0) if old.dot(velocity)>=0.0 else 21.0
+				velocity=old.lerp(velocity*surge,1.0-exp(-rate*dt))
+				locomoting=true
+			_move(foe,at+velocity*dt)
+			if locomoting:
+				# On a wall or tree slide, retain the speed that actually got through.
+				var actual: Vector2=(foe.at-at)/maxf(dt,.001)
+				foe.tide_velocity=velocity.lerp(actual,.55)
 			var moved: Vector2=foe.at-at
 			if moved.length_squared()>.00001: forward=moved.normalized()
 			if at.distance_squared_to(foe.at)<pow(float(foe.stats.speed)*dt*.42,2):
@@ -664,6 +703,9 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 				foe.strike=elapsed
 				foe.next=elapsed+float(foe.stats.interval)
 				_structure_hit(panel,foe)
+	if foe.has("profile") and not locomoting:
+		var old: Vector2=foe.get("tide_velocity",Vector2.ZERO)
+		foe.tide_velocity=old.move_toward(Vector2.ZERO,dt*19.0)
 	_pose(foe,forward,at.distance_to(foe.at),dt)
 
 func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
@@ -678,16 +720,8 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 	var tempo: float=character.get("tempo",.5)
 	var banner: bool=character.get("standard",false)
 	foe.stride+=dist*(lerpf(4.05,6.45,tempo) if varied else 5.25)
-	if varied and is_instance_valid(tide_fx):
-		var contact:=floori(foe.stride/PI)
-		if contact!=int(foe.footstep):
-			foe.footstep=contact
-			if float(foe.lift)<.1 and int(foe.march_id)%3!=0 and (g.cam.global_position-node.global_position).length_squared()<1250.0:
-				var across:=Vector2(-forward.y,forward.x)*(.23 if contact%2==0 else -.23)
-				var heel: Vector2=foe.at+across-forward*.18
-				tide_fx.step(_world(heel,.11),forward,foe.family=="champion" or foe.thrower)
-		if is_instance_valid(foe.get("flag")):
-			foe.flag.material_override.set_shader_parameter("clock_sec",elapsed)
+	if varied and is_instance_valid(foe.get("flag")):
+		foe.flag.material_override.set_shader_parameter("clock_sec",elapsed)
 	var run := minf(1.0,dist/maxf(.001,dt)/2.5)
 	var swing := sin(PI*clampf((elapsed-float(foe.strike))/.31,0.0,1.0))
 	var melee_wind := 0.0
@@ -699,10 +733,25 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 	var style_phase := 0.0
 	if varied:
 		style_phase=elapsed*(2.5+tempo)+float(character.step_phase)
-		impact=1.0-smoothstep(0,.27,elapsed-float(foe.get("flinch_at",-9.0)))
-		lean+=run*lerpf(-.067,-.23,tempo)+sin(style_phase)*.036+impact*.26
-		node.rotation.z=run*sin(float(foe.stride))*.075+impact*.23*(-1.0 if tempo<.48 else 1.0)
-	node.rotation.x=lerpf(node.rotation.x,lean,1.0-exp(-18.0*dt))
+		impact=1.0-smoothstep(0,.29,elapsed-float(foe.get("flinch_at",-9.0)))
+		# Keep the root relatively level: weight and flinch belong to the
+		# torso, while the actual locomotion controls the boot world anchors.
+		lean+=run*-.062+impact*.071
+	node.rotation.x=lerpf(node.rotation.x,lean,1.0-exp(-10.0*dt))
+	var grounding := {}
+	# All true orc rigs share these two authored boots; other creatures retain
+	# their own locomotion. Does not enable tidal pace/formation in Normal.
+	if foe.family in ["runner","orc","champion","mage"] and float(foe.lift)<.1:
+		grounding=TideLocomotion.apply(foe,g,dt,elapsed)
+		if varied and not grounding.is_empty():
+			run=float(grounding.load)
+			var stamp: Vector3=grounding.contact
+			if is_instance_valid(tide_fx) and stamp.is_finite() and float(grounding.speed)>.95 and (int(foe.march_id)%4==0 or foe.family=="champion") and g.cam.global_position.distance_squared_to(stamp)<656.0:
+				stamp.y=g.ground(Vector2(stamp.x,stamp.z))+.045
+				tide_fx.step(stamp,forward,foe.family=="champion" or foe.thrower)
+	var support: float=grounding.get("support",0.0)
+	var roll: float=grounding.get("roll",0.0)
+	var body_turn: float=grounding.get("turn",0.0)
 	var wind := 0.0
 	if foe.has("throw_order"):
 		wind=smoothstep(0,.70,(elapsed-float(foe.throw_order.start))/float(throwers.cfg.setup))
@@ -733,22 +782,21 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 			rot.y+=cos(beat)*.15*run*sign
 			rot.z-=maxf(0.0,sin(beat))*.19*run*sign
 		elif name.begins_with("Foot"):
-			if varied:
-				var cycle:=fposmod(pulse/TAU,1.0)
-				var lift:=smoothstep(.54,.77,cycle)*(1.0-smoothstep(.78,1.0,cycle))
-				desired.y+=lift*lerpf(.21,.34,tempo)*run
-				desired.z+=(1.0-2.0*cycle if cycle<.55 else -1.0+2.0*smoothstep(.55,1.0,cycle))*.31*run
-				rot.x+=lift*(.29+tempo*.29)*run
-			else:
-				desired.y+=maxf(0.0,sin(pulse))*.21*run
-				desired.z+=cos(pulse)*.27*run
+			if not grounding.is_empty(): continue
+			desired.y+=maxf(0.0,sin(pulse))*.21*run
+			desired.z+=cos(pulse)*.27*run
 		elif name.begins_with("Hand"):
 			rot.x+=-1.42*wind+1.10*released
 			desired.y+=.36*wind
-			desired.z-=cos(pulse)*.20*run
 			if varied:
-				rot.x+=sin(pulse+.19)*lerpf(.19,.62,tempo)*run
-				rot.z+=(.24 if name.ends_with("R") else -.20)*run
+				var side:=1.0 if name.ends_with("R") else -1.0
+				desired.z+=support*side*.108
+				rot.x+=support*side*lerpf(.20,.35,tempo)
+				rot.z+=side*.096*run
+				rot.x+=impact*.15*side
+			else:
+				desired.z-=cos(pulse)*.20*run
+			if varied:
 				if name.ends_with("L") and banner:
 					rot.x+=.13*run
 					rot.z=-.064+sin(style_phase)*.11
@@ -766,17 +814,21 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 					elif tempo>.32: rot.y-=swing*.82; rot.z+=swing*.48
 					else: desired.y+=.46*melee_wind; rot.x-=melee_wind*.51
 		elif name=="BodyPivot":
-			rot.z+=sin(float(foe.stride))*.075*run
-			desired.y+=absf(sin(float(foe.stride)))*.07*run
 			if varied:
-				rot.y+=cos(float(foe.stride))*.16*run+swing*(.42 if tempo>.55 else -.22)
-				desired.y+=sin(style_phase)*.023+impact*.04
+				rot.x-=run*.115
+				rot.x+=impact*.23
+				rot.y+=support*.19+swing*(.32 if tempo>.55 else -.20)
+				rot.z+=roll*.052+body_turn+impact*(.12 if tempo>.48 else -.12)
+				desired.y+=.028*absf(roll)-impact*.057+.007*sin(style_phase)
+			else:
+				rot.z+=sin(float(foe.stride))*.075*run
+				desired.y+=absf(sin(float(foe.stride)))*.07*run
 		else:
 			rot.x-=swing*.17
 			if varied:
-				rot.y+=sin(style_phase*.71)*(.20 if banner else .29)*(1.0-melee_wind)
-				rot.x+=sin(style_phase+1.1)*.067+impact*.31
-				rot.z-=impact*.26
+				rot.y+=support*-.081+sin(style_phase*.53)*(.073 if banner else .104)*(1.0-melee_wind)
+				rot.x+=run*.049-impact*.17
+				rot.z-=body_turn*.54+impact*.12
 		part.position=part.position.lerp(desired,1.0-exp(-26.0*dt))
 		part.rotation=rot
 
@@ -938,7 +990,7 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true) -> void
 	if foe.has("profile"):
 		foe.flinch_at=elapsed
 		if is_instance_valid(tide_fx) and (g.cam.global_position-foe.node.global_position).length_squared()<1200.0:
-			tide_fx.pulse(_world(foe.at,.54),Color("#fdc779"),1.15 if foe.hp<=0 else .60,shove and amount>=95)
+			tide_fx.pulse(_world(foe.at,1.04),Color("#e9ad67"),.91 if foe.hp<=0 else .59,shove and amount>=95)
 	_cancel_hero_swing(foe)
 	if foe.has("bat_hunt") and not foe.bat_hunt.done:
 		foe.erase("bat_hunt")
@@ -972,7 +1024,7 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true) -> void
 		if shove:
 			foe.stun=.205
 			foe.push=from.direction_to(foe.at)*3.9
-		g._chips(foe.at,"stone")
+		if not foe.has("profile"): g._chips(foe.at,"stone")
 
 func axe(heading: float) -> int:
 	if phase!="wave" or g.air>.55: return 0

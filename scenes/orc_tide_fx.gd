@@ -43,7 +43,7 @@ func _batch(shape: Mesh, amount: int) -> MultiMesh:
 
 func step(at: Vector3,forward: Vector2,heavy: bool) -> void:
 	var v:=Vector3(-forward.x,.16,-forward.y)
-	_smoke(at,v,1.18 if heavy else .84, .32 if heavy else .23, .96)
+	_smoke(at,v,1.06 if heavy else .66, .35 if heavy else .27, .61)
 
 func _smoke(at: Vector3,drift: Vector3,diameter: float,opacity: float,life: float) -> void:
 	var i := dust_id%DUST
@@ -53,12 +53,12 @@ func _smoke(at: Vector3,drift: Vector3,diameter: float,opacity: float,life: floa
 	dust_id+=1
 
 func pulse(at: Vector3,tone: Color, strength: float, burst := false) -> void:
-	for i in range(9 if burst else 4):
+	for i in range(5 if burst else 2):
 		var a:=random.randf_range(0,TAU)
 		var heading:=Vector3(cos(a),0,sin(a))
 		var v:=heading * random.randf_range(.8,2.4) * strength
 		_smoke(at+heading*random.randf_range(.1,.40),v+Vector3.UP*.2,1.05*strength,.36,1.08)
-	for i in range(18 if burst else 7):
+	for i in range(10 if burst else 4):
 		var heading:=Vector3(random.randf_range(-1,1),random.randf_range(.55,1.45),random.randf_range(-1,1))
 		var j:=chip_id%CHIPS
 		var bit:={"i":j,"p":at+Vector3.UP*.17,"v":heading*random.randf_range(2.4,4.7)*strength,

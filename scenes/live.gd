@@ -14,6 +14,7 @@ var progress: Node3D
 var rune_hammer: Node3D
 var crew: Node3D
 var build: Node3D
+var watchtower: Node3D
 const HERO_MAX_HP := 100
 const RESCUE_DISTANCE := 1.9
 const RESCUE_SECONDS := .96
@@ -172,6 +173,9 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal") -> void:
 		build_wheel=preload("res://scenes/build_wheel.gd").new()
 		canvas.add_child(build_wheel)
 		build_wheel.setup(self)
+	watchtower=preload("res://scenes/watchtower.gd").new()
+	add_child(watchtower)
+	watchtower.setup(self,ui)
 	if creator: creator.init_storage()
 	if is_instance_valid(crosshair): crosshair.visible=not tactical_siege()
 	_update_view(0.0,true)
@@ -217,7 +221,7 @@ func _create_ui() -> void:
 	preview.hide()
 	var help_key:=Label.new()
 	help_key.text="F · Удерживай: чертежи    /    F1 · Управление"
-	preview.text+="\nКольцо: держи F · мышь или Tab, 1–4 · ЛКМ поставить\nОдин игрок: LB + правый стик · RB поставить"
+	preview.text+="\nБашня: F → Ярусы · V высота · E лестница · K дозорный\nКольцо: держи F · мышь или Tab, 1–4 · ЛКМ поставить\nОдин игрок: LB + правый стик · RB поставить"
 	help_key.add_theme_color_override("font_color",Color("#b9b3c0"))
 	help_key.add_theme_font_size_override("font_size",13)
 	rows.add_child(help_key)
@@ -370,6 +374,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 	var steps := ceili(dt/.025)
 	var slice := dt/float(maxi(1,steps))
 	for i in steps:
+		if is_instance_valid(watchtower) and watchtower.climb_step(slice): continue
 		var old_ground := ground(position_xz)
 		var before := old_ground+air
 		var grounded: bool= air<=.0001 or (floor_id!="" and build.records.has(floor_id) and build.records[floor_id].hp>0)
@@ -405,6 +410,9 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 			elif not _blocked(position_xz,z,move_height): position_xz=z
 		var local_ground := ground(position_xz)
 		var landing: Array=build.storeys.contact(position_xz,before,predicted,grounded,floor_id)
+		if landing[0]=="" and is_instance_valid(watchtower):
+			var perch: Array=watchtower.platform(position_xz,before,predicted,floor_id)
+			if not perch.is_empty(): landing=perch
 		var prior_floor := floor_id
 		floor_id=landing[0]
 		if floor_id!="":
@@ -435,6 +443,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 	progress.tick(dt)
 	_update_effects(dt)
 	siege_audio.tick(dt)
+	if is_instance_valid(watchtower): watchtower.tick(dt)
 
 func jump() -> void:
 	if hp>0: jump_buffer = now+.17
@@ -632,6 +641,7 @@ func _pose(dt: float) -> void:
 func _update_view(dt: float,snap := false) -> void:
 	actor.position = Vector3(position_xz.x,ground(position_xz)+air,position_xz.y)
 	_pose(dt)
+	if is_instance_valid(watchtower): watchtower.decorate_climb()
 	rune_hammer.pose()
 	field_stones.pose()
 	if tactical_siege():
@@ -701,6 +711,7 @@ func pick() -> String:
 	return id
 
 func attack(id: String) -> bool:
+	if is_instance_valid(watchtower) and not watchtower.climb.is_empty(): return false
 	if hp<=0: return false
 	if now<attack_at or not rune_hammer.flight.is_empty() or not field_stones.windup.is_empty(): return false
 	var row: Dictionary = resources.get(id,{})
@@ -878,15 +889,17 @@ func _update_hud() -> void:
 			if now<message_until: prompt.text=message+"   |   "+prompt.text
 			return
 		var bill: String=build.blueprint_bill_label(build.blueprint_bill(kind))
-		prompt.text="%s  ·  %s  ·  R поворот  ·  %s"%[build.NAMES[kind],bill,tip]
+		var title:String=watchtower.name_for(build.storeys.story)+" (V высота)" if kind=="watchtower" else build.NAMES[kind]
+		prompt.text="%s  ·  %s  ·  R поворот  ·  %s"%[title,bill,tip]
 		if build.traps.has(kind): prompt.text+="  ·  На землю"
 		if build.mounts.RIGS.has(kind): prompt.text+="  ·  M %s"%("Помост %d"%build.storeys.story if build.mounts.enabled else "Земля")
-		if creator: prompt.text="%s  ·  Комплекты ∞  ·  R поворот  ·  %s"%[build.NAMES[kind],tip]
+		if creator: prompt.text="%s  ·  Комплекты ∞  ·  R поворот  ·  %s"%[title,tip]
 		if build_near!="": prompt.text+="\n"+build_near+" · Shift+E из сундука"
-		if now<message_until: prompt.text=message+"   |   "+prompt.text
+		if now<message_until: prompt.text=message+("\n" if kind=="watchtower" else "   |   ")+prompt.text
 		return
 	var id := pick()
 	var blueprint: String=build.blueprint_hint(position_xz)
+	var watch_hint: String=watchtower.hint() if is_instance_valid(watchtower) else ""
 	var hire_hint: String=hired_builders.hint()
 	var stone: Dictionary=siege.roller.nearby()
 	var pickup: Dictionary=field_stones.near()
@@ -895,6 +908,8 @@ func _update_hud() -> void:
 		prompt.text=message
 	elif blueprint!="":
 		prompt.text=blueprint+" · Shift+E из сундука"
+	elif watch_hint!="":
+		prompt.text=watch_hint
 	elif hire_hint!="":
 		var camp_tip: String=progress.camp_hint()
 		prompt.text=hire_hint+("\n"+camp_tip if camp_tip!="" else "")
@@ -1006,6 +1021,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if build.bolts_action() and creator and siege.phase=="prep": creator.save_edit()
 			KEY_H: rune_hammer.activate()
 			KEY_K:
+				if is_instance_valid(watchtower) and watchtower.hire(): return
 				if not hired_builders.in_range() or siege.phase!="prep": _say("Найм у костра доступен между волнами")
 				else: hired_builders.hire()
 			KEY_DELETE:
@@ -1024,7 +1040,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_E:
 				if event.shift_pressed:
 					if not build.blueprint_action(position_xz,stock): _say("Подойди к чертежу")
-				elif not build.blueprint_action(position_xz,bag) and not deposit(): _say("Подойди к чертежу или сундуку с ресурсами")
+				elif not build.blueprint_action(position_xz,bag):
+					if is_instance_valid(watchtower) and watchtower.use_ladder(): return
+					if not deposit(): _say("Подойди к чертежу или сундуку с ресурсами")
 			KEY_ESCAPE:
 				if build.selected!="": build.hide_selection()
 				else: return_to_menu.emit()

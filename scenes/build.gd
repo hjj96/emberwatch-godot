@@ -2,8 +2,8 @@ extends Node3D
 ## Ground opening for Normal. One validation path is shared by the chalk,
 ## ghost and the click, and failed actions never spend resources.
 
-const NAMES := {"fence":"Забор","wall":"Каменная стена","turret":"Баллиста","catapult":"Катапульта","cannon":"Тяжёлая пушка","spikes":"Шипы","gustplate":"Вихревая плита","gate":"Ворота","parapet":"Парапет","snare":"Колючий ковёр","stoneBasket":"Корзина","rollstone":"Валун"}
-const SPECS := {"fence":[100,.15,1.05,2],"wall":[220,.27,1.89,1],"turret":[140,.92,100.0,1],"catapult":[146,1.04,100.0,1],"cannon":[230,1.10,100.0,1],"spikes":[80,.82,0.0,1],"gustplate":[82,.83,0.0,1],"rollstone":[126,.79,1.55,1],"stoneBasket":[72,.63,.58,1]}
+const NAMES := {"fence":"Забор","wall":"Каменная стена","turret":"Баллиста","catapult":"Катапульта","cannon":"Тяжёлая пушка","spikes":"Шипы","gustplate":"Вихревая плита","gate":"Ворота","parapet":"Парапет","snare":"Колючий ковёр","stoneBasket":"Корзина","watchtower":"Дозорная башня","rollstone":"Валун"}
+const SPECS := {"fence":[100,.15,1.05,2],"wall":[220,.27,1.89,1],"turret":[140,.92,100.0,1],"catapult":[146,1.04,100.0,1],"cannon":[230,1.10,100.0,1],"spikes":[80,.82,0.0,1],"gustplate":[82,.83,0.0,1],"rollstone":[126,.79,1.55,1],"stoneBasket":[72,.63,.58,1],"watchtower":[185,1.23,4.1,1]}
 const MATERIALS := ["wood","stone","shard"]
 var game: Node3D
 var db: Dictionary
@@ -97,6 +97,8 @@ var boulder_ammo := {}
 var field_data: Dictionary
 var field_model: Node3D
 
+const WATCHTOWER=preload("res://scenes/watchtower.gd")
+
 func setup(session: Node3D) -> void:
 	game = session
 	db = JSON.parse_string(FileAccess.get_file_as_string("res://data/live-build.json"))
@@ -134,6 +136,7 @@ func setup(session: Node3D) -> void:
 	for branch in ["base","power","control"]:
 		boulder_ammo[branch]=boulder.find_child("RollAmmo_"+branch,true,false)
 	items.rollstone=0
+	items.watchtower=0
 	field_data=JSON.parse_string(FileAccess.get_file_as_string("res://data/field-stones-v430.json"))
 	var field: Node3D=load("res://assets/field-stones-v430.glb").instantiate()
 	add_child(field)
@@ -196,7 +199,9 @@ func snap(type: String, p: Vector2, turns: int) -> Dictionary:
 	var shift := Vector2(1,0) if is_panel(type) and quarter==0 else Vector2(0,1) if is_panel(type) else Vector2.ZERO
 	var raw := (p-shift)/2+Vector2(.5,.5)
 	var at := Vector2(floorf(raw.x),floorf(raw.y))*2+shift
-	return {"type":type,"x":at.x,"z":at.y,"yaw":float(-1 if quarter==3 else quarter)*PI*.5}
+	var row:Dictionary={"type":type,"x":at.x,"z":at.y,"yaw":float(-1 if quarter==3 else quarter)*PI*.5}
+	if type==WATCHTOWER.TYPE: row.story=storeys.story
+	return row
 
 func is_passable(row: Dictionary) -> bool:
 	return (row.type=="rollstone" and game.siege and int(row.get("rolled_wave",-1))==int(game.siege.wave)) or traps.has(row.type) or row.type in ["snare","stoneBasket"] or (row.type=="gate" and row.get("open",false))
@@ -208,6 +213,7 @@ func shape(row: Dictionary) -> Array:
 		q = Vector2.RIGHT if absf(cos(row.yaw))>=absf(sin(row.yaw)) else Vector2.DOWN
 	if storeys.KITS.has(row.type):
 		return [p.x-q.x,p.y-q.y,p.x+q.x,p.y+q.y,.21 if row.type=="edge_wall" else .92,2.0]
+	if row.type==WATCHTOWER.TYPE: return [p.x,p.y,p.x,p.y,1.23,WATCHTOWER.height(row)]
 	var spec: Array = SPECS.get(row.type,{"gate":[155,.26,1.89],"parapet":[105,.16,.85],"snare":[72,.82,0.0],"stoneBasket":[72,.55,.72],"rollstone":[126,.78,1.53]}.get(row.type,[100,.5,1.0]))
 	return [p.x-q.x,p.y-q.y,p.x+q.x,p.y+q.y,spec[1],spec[2]]
 
@@ -229,6 +235,9 @@ func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := fa
 		if records.size()>=game.creator.LIMIT: return "Предел: 144 детали"
 	if storeys.KITS.has(type): return storeys.reason(row,needs_kit,ignore_reach)
 	if not SPECS.has(type): return "Неизвестный чертёж"
+	if type==WATCHTOWER.TYPE:
+		var reason: String=game.watchtower.reason(row)
+		if reason!="": return reason
 	if mounts.RIGS.has(type):
 		if game.progress.camp_level<mounts.level(type): return "Нужен костёр уровня %d (P)"%mounts.level(type)
 		if row.get("planned_mount",mounts.enabled): return mounts.reason(row,mounts.deck(row),needs_kit,ignore_reach)
@@ -281,7 +290,7 @@ func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := fa
 	var partner: Node3D = game.companion
 	if not restoring and is_instance_valid(partner) and _point_gap(game.crew.at if for_crew else Vector2(partner.position.x,partner.position.z),a,b)<radius+.48:
 		return "Напарник стоит на месте стройки"
-	var spacing := radius if mounts.RIGS.has(type) else .28
+	var spacing := radius if mounts.RIGS.has(type) or type==WATCHTOWER.TYPE else .28
 	var heights: Array = []
 	for v in [a,b,p,p+Vector2.RIGHT*spacing,p+Vector2.LEFT*spacing,p+Vector2.UP*spacing,p+Vector2.DOWN*spacing]:
 		heights.append(game.ground(v))
@@ -324,7 +333,8 @@ func basket_reason() -> String:
 	if count>=int(field_data.maxBaskets): return "Не больше четырёх корзин на форт"
 	return ""
 
-func price(type: String) -> Dictionary:
+func price(type: String, story := 0) -> Dictionary:
+	if type==WATCHTOWER.TYPE: return WATCHTOWER.cost(storeys.story if story==0 else story)
 	if type=="stoneBasket": return field_data.basketCost
 	if type=="rollstone":
 		return boulder_spec.warfront.cost if game.fort_test else boulder_spec.normal.late if game.siege.wave>=4 else boulder_spec.normal.initial
@@ -332,6 +342,7 @@ func price(type: String) -> Dictionary:
 	return mounts.INFO[type].cost if mounts.INFO.has(type) else map_data.prices[type]
 
 func craft(type: String) -> bool:
+	if type==WATCHTOWER.TYPE: return false
 	if not SPECS.has(type): return false
 	if game.creator:
 		game._say("Комплекты уже доступны. ЛКМ — поставить")
@@ -374,15 +385,21 @@ func craft(type: String) -> bool:
 func place(type: String, p: Vector2, turns: int) -> String:
 	var row := snap(type,p,turns)
 	if storeys.KITS.has(type): return storeys.place(row)
-	var reason := _placement(row)
+	var reason:=_creator_ground_reason(row) if game.creator else _placement(row)
 	if reason!="":
 		game._say(reason)
 		return ""
 	return _finish_ground(row,not game.creator)
 
+func _creator_ground_reason(row:Dictionary) -> String:
+	if row.type==WATCHTOWER.TYPE:
+		var cap: String=game.watchtower.cap_reason()
+		if cap!="": return cap
+	return _placement(row)
+
 func _finish_ground(row: Dictionary, spend_kit: bool) -> String:
 	var type := str(row.type)
-	if not is_instance_valid(models.get(type)): return ""
+	if not is_instance_valid(template_for(row)): return ""
 	var id := "build-%d"%sequence
 	sequence+=1
 	row.merge({"id":id,"hp":int(SPECS[type][0]),"max_hp":int(SPECS[type][0]),"ammo":6 if type=="turret" else mounts.INFO[type].start if mounts.INFO.has(type) else 0})
@@ -432,8 +449,13 @@ func fortify(id: String) -> bool:
 	last_grid=""
 	return true
 
+func template_for(row:Dictionary) -> Node3D:
+	if row.type==WATCHTOWER.TYPE: return game.watchtower.model(WATCHTOWER.tier(row))
+	if storeys.KITS.has(row.type): return storeys.models.get(row.type)
+	return models.get(row.type)
+
 func _create_model(row: Dictionary) -> Node3D:
-	var node: Node3D = models[row.type].duplicate(0)
+	var node: Node3D = template_for(row).duplicate(0)
 	add_child(node)
 	node.position = Vector3(row.x,mounts.datum(row),row.z)
 	node.rotation.y = -float(row.yaw)
@@ -525,13 +547,14 @@ func preview() -> void:
 	if selected=="": return
 	cursor=aim_point()
 	var row := snap(selected,cursor,rotation_index)
-	last_hint=_placement(row) if game.creator else _blueprint_reason(row)
-	if not is_instance_valid(ghost) or ghost_key!=selected:
+	last_hint=_creator_ground_reason(row) if game.creator else _blueprint_reason(row)
+	var key:=selected+"/"+str(row.get("story",0)) if selected==WATCHTOWER.TYPE else selected
+	if not is_instance_valid(ghost) or ghost_key!=key:
 		if is_instance_valid(ghost): ghost.queue_free()
-		var template: Node3D=storeys.models[selected] if storeys.KITS.has(selected) else models[selected]
+		var template: Node3D=template_for(row)
 		ghost=template.duplicate(0)
 		add_child(ghost)
-		ghost_key=selected
+		ghost_key=key
 		ghost_paint=-1
 		for child in ghost.find_children("*","MeshInstance3D",true,false):
 			child.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -613,13 +636,14 @@ func _draft_level(row: Dictionary) -> int:
 	return int(row.get("mount_story",storeys.story)) if _draft_is_mounted(row) else int(row.get("story",1))
 
 func _draft_label(row: Dictionary) -> String:
+	if row.type==WATCHTOWER.TYPE: return game.watchtower.name_for(WATCHTOWER.tier(row))
 	return str(storeys.KITS[row.type][3]) if storeys.KITS.has(row.type) else str(NAMES.get(row.type,row.type))
 
-func blueprint_bill(type: String) -> Dictionary:
+func blueprint_bill(type: String, story := 0) -> Dictionary:
 	if storeys.KITS.has(type):
 		var bill: Array=storeys.KITS[type]
 		return {"wood":bill[1],"stone":bill[2]}
-	return price(type).duplicate()
+	return price(type,story).duplicate()
 
 func blueprint_bill_label(cost: Dictionary) -> String:
 	var bits := PackedStringArray()
@@ -630,6 +654,9 @@ func blueprint_bill_label(cost: Dictionary) -> String:
 
 func _blueprint_reason(row: Dictionary, own_id := "", finishing := false) -> String:
 	if own_id=="" and blueprints.size()>=BLUEPRINT_CAP: return "Сначала закончи другие чертежи (предел 24)"
+	if row.type==WATCHTOWER.TYPE:
+		var cap: String=game.watchtower.cap_reason(own_id)
+		if cap!="": return cap
 	var reason := _placement(row,"",false,false,finishing)
 	if reason!="": return reason
 	var mounted := _draft_is_mounted(row)
@@ -671,7 +698,7 @@ func stake_blueprint(type: String, p: Vector2, turns: int) -> String:
 	if reason!="":
 		game._say(reason)
 		return ""
-	var template: Node3D=storeys.models[type] if storeys.KITS.has(type) else models.get(type)
+	var template: Node3D=template_for(row)
 	if not is_instance_valid(template): return ""
 	var id := "plan-%d"%blueprint_sequence
 	blueprint_sequence+=1
@@ -698,7 +725,7 @@ func stake_blueprint(type: String, p: Vector2, turns: int) -> String:
 	node.add_child(label)
 	label.position.y=maxf(.8,bounds.end.y)+.23
 	label.visibility_range_end=13.0
-	row.merge({"id":id,"cost":blueprint_bill(type),"paid":{},"node":node,"label":label,"paint":paint})
+	row.merge({"id":id,"cost":blueprint_bill(type,int(row.get("story",0))),"paid":{},"node":node,"label":label,"paint":paint})
 	blueprints[id]=row
 	_update_blueprint(row)
 	game.events.append({"kind":"blueprint","id":id,"type":type})

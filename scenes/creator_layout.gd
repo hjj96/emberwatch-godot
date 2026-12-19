@@ -54,7 +54,8 @@ func _valid(data: Variant) -> bool:
 		if not vertical and (not b.SPECS.has(kind) or kind=="stoneBasket"): return false
 		var limit:=floori(float(g.data.meta.limit))
 		if not _int(row.get("x"),-limit,limit) or not _int(row.get("z"),-limit,limit) or not _int(row.get("turn"),0,3): return false
-		if not _int(row.get("story"),1 if vertical else 0,2 if vertical else 0) or not _int(row.get("deck"),0,2 if rig else 0): return false
+		var has_tier:=vertical or kind=="watchtower"
+		if not _int(row.get("story"),1 if has_tier else 0,2 if has_tier else 0) or not _int(row.get("deck"),0,2 if rig else 0): return false
 		if row.get("branch") not in (["","power","control"] if rig else [""]): return false
 		var max_hp: int=b.storeys.KITS[kind][0] if vertical else b.SPECS[kind][0]
 		var max_ammo:=0 if not rig else 24 if kind=="turret" else int(b.upgrades.profile(kind,row.branch).capacity)

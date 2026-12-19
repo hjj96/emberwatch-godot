@@ -10,11 +10,13 @@ static func opening() -> Dictionary:
 	for row in RANKS:
 		for col in FILES:
 			var id := row * FILES + col
-			var lane := (float(col)-4.5)*1.48 + (.32 if row%2==1 else -.32)
+			var lane := (float(col)-4.5)*1.52 + (.44 if row%2==1 else -.44)
 			lane += .16*sin(id*2.39)
 			var crest := 1.0-pow(absf(lane)/8.0,2.0)
 			var entry := {"type":"orc","portal":0,"rank":id,"tide_lane":lane,
-				"tide_crest":crest,"startAt":START+row*.54 + .23*(1.0-crest) + .075*(.5+.5*sin(id*1.83)),
+				"tide_crest":crest,"startAt":START+row*.54 + .23*(1.0-crest) + .13*(.5+.5*sin(id*1.83)),
+				"standard":id in [13,26,45,65,84], "step_phase":fposmod(id*2.399963,TAU),
+				"bulk":.5+.5*sin(id*3.189+1.57), "tempo":.5+.5*sin(id*1.781),"pace":.5+.5*cos(id*2.17),
 				"palette":["Moss","Crest","Slate","Ash","RedAsh","CreamCrest"][(col*5+row*3+floori(col*.35))%6]}
 			if id in [21,54,78]:
 				entry.type="champion"

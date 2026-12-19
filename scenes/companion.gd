@@ -588,6 +588,8 @@ func _pose(speed: float, dt: float) -> void:
 	down_pose=lerpf(down_pose,1.0 if hp<=0 else 0.0,1.0-exp(-11.0*dt))
 	model.rotation.z=down_pose*1.38+(1.0-down_pose)*.19*(1.0-smoothstep(0.0,.22,g.now-hurt_at))
 	var run := clampf(speed/3.6,0.0,1.0)
+	var guard: float=g.fort_test.tide_alert*(1.0-run)*(0.0 if g.now-wound_at<FINISH or hp<=0 else 1.0) if g.fort_test and g.fort_test.orc_tide else 0.0
+	var breath:=sin(g.now*5.35+1.6)
 	var age: float=g.now-wound_at
 	var wind := sin(clampf(age/WINDUP,0,1)*PI*.5)*(1.0-smoothstep(WINDUP,WINDUP+.11,age))
 	var cut := sin(clampf((age-WINDUP)/(FINISH-WINDUP),0,1)*PI)
@@ -603,14 +605,19 @@ func _pose(speed: float, dt: float) -> void:
 		elif String(key).begins_with("Hand"):
 			pos.z-=cos(beat)*.22*run
 			if key=="HandR":
-				rot.x+=.87*wind-1.10*cut
+				rot.x+=.87*wind-1.10*cut + guard*(.38+.09*breath)
+				rot.z-=guard*.25
 				pos.y+=.21*wind
 				pos.z+=.51*cut
 		elif key=="BodyPivot":
-			rot.y+=.29*wind-.38*cut
+			rot.y+=.29*wind-.38*cut-guard*.25
+			rot.z+=guard*.115
+			rot.x+=guard*(.11+breath*.039)
+			pos.y-=guard*.075
 			pos.y+=absf(sin(gait))*.084*run
 		else:
-			rot.x+=sin(gait)*.05*run
+			rot.x+=sin(gait)*.05*run-guard*.09
+			rot.y+=guard*.18*sin(g.now*2.7+.9)
 		part.position=part.position.lerp(pos,1.0-exp(-25.0*dt))
 		part.rotation=rot
 

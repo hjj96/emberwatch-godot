@@ -106,6 +106,7 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal") -> void:
 	for row in data.resources:
 		resources[row.id] = row
 	_restore_batches()
+	preload("res://scenes/meadow.gd").apply(terrain,id)
 	_index_solids()
 	var spawn: Dictionary = data.meta.players.host
 	position_xz = Vector2(spawn.x,spawn.z)
@@ -254,7 +255,7 @@ func _restore_batches() -> void:
 				batch.set_instance_color(j,Color(row.colors[j*3],row.colors[j*3+1],row.colors[j*3+2]))
 		var inst := MultiMeshInstance3D.new()
 		inst.multimesh = batch
-		preload("res://scenes/map_palette.gd").restore_batch_colors(inst)
+		preload("res://scenes/map_palette.gd").restore_batch_colors(inst, row.matrices)
 		inst.transform = marker.transform
 		marker.get_parent().add_child(inst)
 		marker.hide()
@@ -511,6 +512,8 @@ func _pose(dt: float) -> void:
 		var part: Node3D = row[0]
 		part.rotation = row[2]
 		var walk := sin(stride*TAU)*amount*(1.0-flight)
+		var brace: float=fort_test.tide_alert*(1.0-amount)*(1.0-flight)*(0.0 if active or hp<=0 else 1.0) if fort_test and fort_test.orc_tide else 0.0
+		var breath:=sin(now*4.4)
 		var stone_wind := 0.0
 		if not field_stones.windup.is_empty():
 			stone_wind=clampf((now-float(field_stones.windup.start))/float(field_stones.cfg.setup),0,1)
@@ -521,16 +524,19 @@ func _pose(dt: float) -> void:
 			part.rotation.x += (lerpf(-1.3,1.1,smoothstep(.04,.16,age))*(1-smoothstep(.17,.303,age)) if active else walk*.31)-flight*.38
 			part.rotation.x-=release*1.12
 			part.rotation.x+=(-1.38*smoothstep(0,.8,stone_wind))+stone_release*.94
-			part.rotation.z+=catch_beat*.30
+			part.rotation.z+=catch_beat*.30+brace*.21
+			part.rotation.x-=brace*(.42+.07*breath)
 		elif key=="HandL":
-			part.rotation.x -= walk*.35+flight*.43
+			part.rotation.x -= walk*.35+flight*.43+brace*.13
 		elif key=="BodyPivot":
 			part.rotation.y += (-.46*sin(clampf(age/.303,0,1)*PI) if active else walk*.08)
 			part.rotation.x += flight*(.13 if lift_velocity>0 else -.15)
 			part.rotation.y+=release*.24-catch_beat*.21
-			part.rotation.y+=.36*stone_wind-.43*stone_release
+			part.rotation.y+=.36*stone_wind-.43*stone_release + brace*.19
+			part.rotation.x+=brace*(.13+.036*breath)
 		else:
-			part.rotation.z += walk*.045
+			part.rotation.z += walk*.045+brace*.042*breath
+			part.rotation.y += brace*.08*sin(now*2.5)
 
 func _update_view(dt: float,snap := false) -> void:
 	actor.position = Vector3(position_xz.x,ground(position_xz)+air,position_xz.y)

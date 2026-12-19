@@ -243,6 +243,7 @@ func _open_map(id: String) -> void:
 		if part == "fort":
 			_index_buildings(instance)
 	_restore_batches()
+	preload("res://scenes/meadow.gd").apply(arena,id)
 	var q: Array = replay.meta.camera.quat
 	var p: Array = replay.meta.camera.pos
 	cam.global_transform = Transform3D(Basis(Quaternion(q[0], q[1], q[2], q[3])), Vector3(p[0], p[1], p[2]))
@@ -283,7 +284,7 @@ func _restore_batches() -> void:
 		var inst := MultiMeshInstance3D.new()
 		inst.name = row.key + "_instances"
 		inst.multimesh = batch
-		preload("res://scenes/map_palette.gd").restore_batch_colors(inst)
+		preload("res://scenes/map_palette.gd").restore_batch_colors(inst, row.matrices)
 		inst.transform = marker.transform
 		marker.get_parent().add_child(inst)
 		marker.hide()

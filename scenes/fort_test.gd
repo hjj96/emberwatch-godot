@@ -8,6 +8,8 @@ var gates: Array = []
 var snares: Array = []
 
 var orc_tide := false
+var tide_alert := 0.0
+const TideArt = preload("res://scenes/orc_tide_art.gd")
 
 func setup(game: Node3D, tide := false) -> void:
 	g=game
@@ -38,10 +40,11 @@ func setup(game: Node3D, tide := false) -> void:
 		# Meet the approaching army on the northern road. The fort is still
 		# defended behind the player and its complete loadout remains usable.
 		g.position_xz=Vector2(0,-46 if g.map_id=="frontier" else -17.5)
-		g.crew.at=g.position_xz+Vector2(-1.7,.8)
+		g.crew.at=g.position_xz+Vector2(-1.8,.33)
+		if DisplayServer.get_name()!="headless" and g.crew.parts.has("BodyPivot"): TideArt.shield(g.crew.parts.BodyPivot[0])
 		g.yaw=0.0
-		g.pitch=.32
-		g.distance=10.4
+		g.pitch=.29
+		g.distance=9.4
 	s.opening=scenario.opening
 	var source: Node3D=load("res://assets/%s-fort.glb"%g.map_id).instantiate()
 	add_child(source)
@@ -143,6 +146,11 @@ func gate() -> bool:
 	return true
 
 func tick() -> void:
+	if orc_tide:
+		var nearest := 30.0
+		for e in g.siege.enemies:
+			if e.hp>0: nearest=minf(nearest,g.position_xz.distance_to(e.at))
+		tide_alert=1.0-smoothstep(3.0,12.0,nearest)
 	for row in snares:
 		if row.hp<=0: continue
 		var at:=Vector2(row.x,row.z)
@@ -155,6 +163,10 @@ func end(result: String) -> void:
 	var s: Node3D=g.siege
 	status=result
 	s.phase="done"
+	tide_alert=0.0
+	if is_instance_valid(s.tide_fx):
+		s.tide_fx.hide()
+		s.tide_fx.queue_free()
 	s.rifts.reset()
 	s.heavy.reset()
 	s.throwers.reset()

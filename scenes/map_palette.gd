@@ -1,9 +1,11 @@
 extends RefCounted
 
+const CAMP_DECALS := preload("res://scenes/camp_decals.gd")
 const SKY_SHADER := preload("res://scenes/map_palette.gdshader")
 
 static func restore_world(root: Node3D) -> void:
 	for node in root.find_children("*", "MeshInstance3D", true, false):
+		CAMP_DECALS.discard_baked_actor_shadow(node)
 		match String(node.name).replace("_", " "):
 			"Clearing sky":
 				_restore_sky(node)
@@ -26,7 +28,8 @@ static func _set_vertex_surfaces(node: MeshInstance3D) -> void:
 		mat.vertex_color_use_as_albedo = true
 		node.set_surface_override_material(surface, mat)
 
-static func restore_batch_colors(instance: MultiMeshInstance3D) -> void:
+static func restore_batch_colors(instance: MultiMeshInstance3D, transforms: Array) -> void:
+	CAMP_DECALS.restore_ink(instance, transforms)
 	if not instance.multimesh.use_colors: return
 	var original := instance.multimesh.mesh as ArrayMesh
 	if not original: return

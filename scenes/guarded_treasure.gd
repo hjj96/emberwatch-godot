@@ -2,6 +2,8 @@ extends Node3D
 ## Optional wilderness encounters. Their lifetime is exactly the current Normal
 ## expedition: siege waves do not respawn guards or pay the chest again.
 const ART=preload("res://scenes/guarded_treasure_art.gd")
+const RUNIC = preload("res://scenes/runic_guardian.gd")
+const RUNIC_SITES := ["east-grave","quarry-grave"]
 const SITES := {
 	"compact":[
 		["pine-cairn","Сосновый тайник",Vector2(-20,12),2.02,[Vector2(-21.8,10.6),Vector2(-18.9,9.7)],{"coins":2,"wood":3,"stone":2}],
@@ -71,15 +73,16 @@ func setup(live: Node3D) -> void:
 				g.buckets[key].append(block)
 		for i in info[4].size():
 			var post:Vector2=info[4][i]
-			var skin:Node3D=model.duplicate(0)
+			var runic:bool=i==0 and info[0] in RUNIC_SITES
+			var skin:Node3D=RUNIC.new() if runic else model.duplicate(0)
 			add_child(skin)
 			skin.show()
 			skin.position=_world(post,0)
 			var edge:=at.direction_to(post)
-			skin.rotation.y=_bearing(edge)
-			skin.scale*=1.08 if i==0 else .96+float(i)*.025
-			var foe:Dictionary={"id":"guard-%s-%d"%[site.id,i+1],"at":post,"home":post,"out":edge,"hp":52 if i==0 else 44,"node":skin,"parts":ART.pose_parts(skin),"seed":i+1.0,"step":1.63*i,"hit":-10.0,"swing":-10.0,"next":0.0,"lunge":false,"push":Vector2.ZERO}
-			if native_art:
+			skin.rotation.y=_bearing(edge)+(PI if runic else 0.0)
+			if not runic: skin.scale*=1.08 if i==0 else .96+float(i)*.025
+			var foe:Dictionary={"id":"guard-%s-%d"%[site.id,i+1],"at":post,"home":post,"out":edge,"hp":RUNIC.HP if runic else (52 if i==0 else 44),"node":skin,"runic":runic,"parts":{} if runic else ART.pose_parts(skin),"seed":i+1.0,"step":1.63*i,"hit":-10.0,"swing":-10.0,"next":0.0,"lunge":false,"push":Vector2.ZERO}
+			if native_art and not runic:
 				var cue:=MeshInstance3D.new()
 				cue.mesh=cue_mesh
 				cue.material_override=cue_paint
@@ -155,7 +158,9 @@ func hint(at:Vector2) -> String:
 	if site.is_empty(): return ""
 	if site.claimed: return "%s · Уже открыт"%site.name
 	var remaining:=_alive(site)
-	if remaining>0: return "%s · Стражи: %d. Сначала одолей их."%[site.name,remaining]
+	if remaining>0:
+		var runic_alive:bool=site.guards.any(func(foe): return foe.runic and foe.hp>0)
+		return "%s · Стражи: %d%s"%[site.name,remaining," · Страж рун" if runic_alive else ". Сначала одолей их."]
 	return "F · Открыть: %s\n%s"%[site.name,_loot(site)]
 
 func interact() -> bool:
@@ -219,11 +224,14 @@ func _damage(site:Dictionary,foe:Dictionary,damage:int,from:Vector2,kind:=&"stri
 	foe.swing=-10.0
 	foe.next=maxf(float(foe.next),float(g.now)+.72)
 	foe.push=from.direction_to(foe.at)*2.25
-	if native_art: foe.cue.hide()
+	if foe.runic: foe.node.react(g.now,foe.hp==0,kind==&"heavy")
+	elif native_art: foe.cue.hide()
 	g.events.append({"kind":"treasure_guard_hit","target":foe.id,"damage":old-int(foe.hp),"hp":foe.hp})
 	if foe.hp>0: return
 	g.events.append({"kind":"treasure_guard_fall","id":foe.id,"site":site.id})
-	if native_art:
+	if foe.runic:
+		if native_art: g._chips(foe.at,"stone")
+	elif native_art:
 		var skin:Node3D=foe.node
 		var animation:=create_tween().set_parallel(true)
 		animation.tween_property(skin,"rotation:z",.91 if int(foe.seed)%2==0 else -.97,.28).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
@@ -256,7 +264,8 @@ func tick(dt:float) -> void:
 		for foe:Dictionary in site.guards:
 			if foe.hp<=0: continue
 			if distance>31*31 and Vector2(foe.at).distance_squared_to(foe.home)<.1: continue
-			_guard(site,foe,hero,dt)
+			if foe.runic: foe.node.tick(self,site,foe,hero,dt)
+			else: _guard(site,foe,hero,dt)
 		if native_art and not site.claimed and distance<12.5*12.5:
 			var title:Label3D=site.title
 			title.modulate=ART.FIRE if site.alert else (ART.GOLD if _alive(site)==0 else ART.WATCH)

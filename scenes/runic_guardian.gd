@@ -1,0 +1,130 @@
+extends Node3D
+## A rare encounter actor; siege units do not instantiate this scene.
+const MODEL = preload("res://assets/runic-guardian.glb")
+const CROSS_TIME := .60
+const SLAM_TIME := .83
+const CROSS_REACH := 2.45
+const SLAM_REACH := 2.75
+const CROSS_DOT := .56
+const SPEED := 1.19
+const HP := 116
+var player: AnimationPlayer
+var actor: Node3D
+var tell: MeshInstance3D
+var cross_shape: Mesh
+var slam_shape: Mesh
+var state := &"Idle"
+var impact_at := INF
+var ready_at := 0.0
+var aim := Vector2.UP
+var attack_count := 0
+var cue_paint: StandardMaterial3D
+
+func _ready() -> void:
+	actor=MODEL.instantiate()
+	add_child(actor)
+	player=actor.find_child("AnimationPlayer",true,false) as AnimationPlayer
+	for clip in [&"Idle",&"Walk"]:
+		player.get_animation(clip).loop_mode=Animation.LOOP_LINEAR
+	_play(&"Idle")
+	if DisplayServer.get_name()=="headless": return
+	cross_shape=_sector(CROSS_REACH,acos(CROSS_DOT))
+	slam_shape=_sector(SLAM_REACH,PI)
+	tell=MeshInstance3D.new()
+	tell.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cue_paint=StandardMaterial3D.new()
+	cue_paint.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	cue_paint.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	cue_paint.cull_mode=BaseMaterial3D.CULL_DISABLED
+	cue_paint.albedo_color=Color("#e79c4680")
+	tell.material_override=cue_paint
+	add_child(tell)
+	tell.position.y=.065
+	tell.hide()
+
+func _sector(radius:float, spread:float) -> Mesh:
+	var shape:=SurfaceTool.new()
+	shape.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(32):
+		var a:=lerpf(-spread,spread,float(i)/32.0)
+		var b:=lerpf(-spread,spread,float(i+1)/32.0)
+		shape.add_vertex(Vector3.ZERO)
+		shape.add_vertex(Vector3(sin(a)*radius,0,cos(a)*radius))
+		shape.add_vertex(Vector3(sin(b)*radius,0,cos(b)*radius))
+	return shape.commit()
+
+func _play(next:StringName, blend:=.10) -> void:
+	if next==state and player.current_animation==next and player.is_playing(): return
+	state=next
+	player.speed_scale=1.0
+	player.play(next,blend)
+
+func react(now:float, dead:bool, heavy:bool) -> void:
+	if is_instance_valid(tell) and (dead or heavy or state not in [&"CrossStrike",&"GroundSlam"]): tell.hide()
+	if dead:
+		impact_at=INF
+		_play(&"Collapse",.10)
+		return
+	if state in [&"CrossStrike",&"GroundSlam"] and not heavy: return
+	impact_at=INF
+	ready_at=now+1.32
+	_play(&"HitReact",.075)
+	player.seek(0,true)
+
+func tick(system:Node3D, site:Dictionary, foe:Dictionary, hero:Vector2, dt:float) -> void:
+	var g:Node3D=system.g
+	var now:float=g.now
+	var at:Vector2=foe.at
+	var gap:=at.distance_to(hero)
+	var facing:Vector2=foe.out
+	if state in [&"CrossStrike",&"GroundSlam"] and now<ready_at:
+		facing=aim
+		var slam:=state==&"GroundSlam"
+		var reach:=SLAM_REACH if slam else CROSS_REACH
+		if now>=impact_at:
+			impact_at=INF # The active beat is consumed even if the hero dodges.
+			if is_instance_valid(tell): tell.hide()
+			var arc:bool=slam or gap<.20 or aim.dot(at.direction_to(hero))>=CROSS_DOT
+			var allowed:bool=site.alert and g.hp>0 and gap<=reach and g.air<(.55 if slam else .85)
+			var clear:bool=allowed and absf(g.ground(at)-g.ground(hero))<.85 and system._clear(hero,at,g.air)
+			if slam and system.native_art: g._chips(at,"stone")
+			g.events.append({"kind":"runic_guardian_impact","id":foe.id,"attack":state,"contact":arc and clear})
+			if arc and clear: g.hurt_hero(19 if slam else 14,foe.id,at,&"overhead" if slam else &"side",true)
+		elif is_instance_valid(tell):
+			var duration:=SLAM_TIME if slam else CROSS_TIME
+			cue_paint.albedo_color.a=lerpf(.18,.58,1.0-clampf((impact_at-now)/duration,0,1))
+		_place(system,at,facing,dt)
+		return
+	if now<ready_at:
+		_place(system,at, (at.direction_to(hero) if site.alert and gap>.01 else facing),dt)
+		return
+	var target:Vector2=hero if site.alert else foe.home
+	var distance:=at.distance_to(target)
+	if distance>.07: facing=at.direction_to(target)
+	if site.alert and gap<=2.19 and gap>.01 and system._clear(hero,at,g.air) and g.air<.85 and absf(g.ground(at)-g.ground(hero))<.85:
+		aim=facing
+		var slam:=attack_count%2==1
+		attack_count+=1
+		impact_at=now+(SLAM_TIME if slam else CROSS_TIME)
+		ready_at=now+(2.42 if slam else 1.70)
+		_place(system,at,facing,dt,true)
+		_play(&"GroundSlam" if slam else &"CrossStrike",.09)
+		if is_instance_valid(tell):
+			tell.mesh=slam_shape if slam else cross_shape
+			tell.show()
+		g.events.append({"kind":"runic_guardian_windup","id":foe.id,"attack":state,"impact_at":impact_at})
+		return
+	if distance>(1.38 if site.alert else .12):
+		for bend in [0.0,.62,-.62,1.18,-1.18]:
+			if system._walk(site,foe,at+facing.rotated(bend)*minf(distance,SPEED*dt)): break
+	var walked:=at.distance_to(foe.at)
+	_place(system,foe.at,facing,dt)
+	_play(&"Walk" if walked>.0001 else &"Idle",.13)
+	if state==&"Walk": player.speed_scale=clampf(walked/maxf(dt,.001)/SPEED,.65,1.15)
+	else: player.speed_scale=1.0
+
+func _place(system:Node3D, at:Vector2, facing:Vector2, dt:float, snap:=false) -> void:
+	position=system._world(at,0)
+	if facing.length_squared()>.01:
+		var yaw:float=system._bearing(facing)+PI # Imported model faces local +Z.
+		rotation.y=yaw if snap else lerp_angle(rotation.y,yaw,1.0-exp(-11.0*dt))

@@ -87,13 +87,13 @@ static func run(root: Node3D,capture: bool) -> void:
 		var from: float=s.elapsed
 		s._wall_begin(foe,panel,facing)
 		var due: float=foe.wall_order.contact
-		var pose_start: float=foe.parts.HandR[0].rotation.x
+		var pose_start: Quaternion=foe.parts.HandR[0].quaternion
 		var visible_wind := 0.0
 		while s.elapsed+1.0/60.0<due:
 			s.elapsed+=1.0/60.0
 			s._wall_resolve(foe)
 			s._pose(foe,facing,0,1.0/60.0)
-			visible_wind=maxf(visible_wind,absf(float(foe.parts.HandR[0].rotation.x)-pose_start))
+			visible_wind=maxf(visible_wind,pose_start.angle_to(foe.parts.HandR[0].quaternion))
 			if panel.hp!=hp: errors.append(family+": damaged the wall before contact")
 		s.elapsed=due+.003
 		s._wall_resolve(foe)
@@ -118,11 +118,75 @@ static func run(root: Node3D,capture: bool) -> void:
 			errors.append(family+": didn't receive, travel, and settle after knockback")
 	if not timings.has("runner") or not timings.has("champion") or float(timings.champion.wind)<=float(timings.runner.wind)+.08:
 		errors.append("heavy windup did not differ from a light strike")
+	_profile_variation(s,errors)
 	print("ORC MOTION ",measures," WALL / RECOVERY ",timings)
 	for error in errors: print("FAIL ",error)
 	root._leave_live()
 	await root.get_tree().process_frame
 	root.get_tree().quit(0 if errors.is_empty() else 1)
+
+static func _profile_variation(s: Node3D,errors: Array[String])->void:
+	# Two runners, same model, same collision-free pace and boots. Only the
+	# individual motion choice may differ here; no movement or gameplay writes.
+	var orcs:Array[Dictionary]=[]
+	var notes: Dictionary={}
+	for rank in [0,22]:
+		s._spawn({"type":"runner","portal":1,"rank":0})
+		var e:Dictionary=s.enemies[-1]
+		e.march_id=rank
+		e.at=Vector2(-30,6)
+		e.node.rotation.y=-PI*.5
+		orcs.append(e)
+		notes[rank]={"look_max":0.0,"call_max":0.0,"fps_delta":0.0}
+	var arm_split:=0.0
+	var max_brake:=0.0
+	var max_bank:=0.0
+	var rush_max:=0.0
+	var settle_max:=0.0
+	var planted_drift:=0.0
+	var prev:Dictionary={}
+	for i in range(345):
+		s.elapsed=float(i)/60.0
+		var fast:=i<230
+		var stride:=3.08/60.0 if fast else 0.0
+		var heading:=Vector2.RIGHT if i<203 else Vector2.DOWN
+		for e in orcs:
+			var body:Node3D=e.parts.BodyPivot[0]
+			var head:Node3D=e.parts.HeadPivot[0]
+			var before:=head.rotation
+			var hp:int=e.hp
+			e.at+=heading*stride
+			s._pose(e,heading,stride,1.0/60.0)
+			if e.hp!=hp or e.has("actor_attack") or Vector2(e.node.position.x,e.node.position.z).distance_squared_to(e.at)>.00001:
+				errors.append("the pose mutated gameplay or root")
+				return
+			var motion:Dictionary=e.performance
+			var note:Dictionary=notes[e.march_id]
+			note.look_max=maxf(float(note.look_max),absf(float(motion.scan)))
+			note.call_max=maxf(float(note.call_max),float(motion.yell))
+			note.fps_delta=maxf(float(note.fps_delta),head.rotation.distance_to(before))
+			if i in range(207,227): max_bank=maxf(max_bank,absf(body.rotation.z))
+			if i<202: rush_max=maxf(rush_max,body.rotation.x)
+			if i in range(230,239): max_brake=minf(max_brake,body.rotation.x)
+			if i>272: settle_max=maxf(settle_max,absf(body.rotation.x))
+			var gait:Dictionary=e.walk
+			for f in 2:
+				if int(gait.swing)==f: continue
+				var key:=int(e.march_id)*10+f
+				var anchor:Vector3=gait.stamp[f]
+				var foot:Node3D=e.parts["FootL" if f==0 else "FootR"][0]
+				if prev.has(key) and anchor.is_equal_approx(prev[key][0]) and stride>0.0:
+					planted_drift=maxf(planted_drift,foot.global_position.distance_to(prev[key][1]))
+				prev[key]=[anchor,foot.global_position]
+		var l:Node3D=orcs[0].parts.HandL[0]
+		var r:Node3D=orcs[1].parts.HandL[0]
+		arm_split=maxf(arm_split,absf(l.rotation.x-r.rotation.x))
+	print("ORC HORDE PROFILE ",notes," independent arm angle=",arm_split," rush=",rush_max,
+		" bank=",max_bank," brake=",max_brake," settle=",settle_max," foot slip=",planted_drift)
+	if arm_split<.14 or float(notes[22].call_max)<.37 or float(notes[0].call_max)>.018 or float(notes[0].look_max)<.37:
+		errors.append("shared runner model did not visibly individuate")
+	if float(notes[22].fps_delta)>.2 or rush_max<.21 or max_brake>-.07 or max_bank<.075 or settle_max>.01 or planted_drift>.0001:
+		errors.append("rush, corner or settle did not read cleanly")
 
 static func _capture(root: Node3D,g: Node3D,s: Node3D) -> void:
 	s.begin()

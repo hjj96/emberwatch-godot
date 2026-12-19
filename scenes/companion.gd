@@ -2,6 +2,8 @@ extends Node3D
 ## One persistent brown-bearded Viking, with AI or local control.
 const COVER_RANGE := 2.28
 const WINDUP := .16
+const AllyPose = preload("res://scenes/ally_performance.gd")
+var anim:=AllyPose.new()
 const FINISH := .42
 const RESET := 1.55
 const PER_FOE := 2.75
@@ -65,6 +67,7 @@ func setup(live: Node3D, guest: Node3D) -> void:
 	for key in ["FootL","FootR","HandL","HandR","BodyPivot","HeadPivot"]:
 		var joint: Node3D=model.find_child(key+"*",true,false)
 		if joint: parts[key]=[joint,joint.position,joint.rotation]
+	anim.setup(model,parts,19)
 	if DisplayServer.get_name()!="headless":
 		marker=Label3D.new()
 		marker.text="◇"
@@ -584,42 +587,33 @@ func tick(dt: float) -> void:
 
 func _pose(speed: float, dt: float) -> void:
 	model.position=Vector3(at.x,g.ground(at),at.y)
-	model.rotation.y=lerp_angle(model.rotation.y,-atan2(look.x,-look.y),1.0-exp(-15.0*dt))
 	down_pose=lerpf(down_pose,1.0 if hp<=0 else 0.0,1.0-exp(-11.0*dt))
 	model.rotation.z=down_pose*1.38+(1.0-down_pose)*.19*(1.0-smoothstep(0.0,.22,g.now-hurt_at))
-	var run := clampf(speed/3.6,0.0,1.0)
-	var guard: float=g.fort_test.tide_alert*(1.0-run)*(0.0 if g.now-wound_at<FINISH or hp<=0 else 1.0) if g.fort_test and g.fort_test.orc_tide else 0.0
+	var run:=clampf(speed/3.6,0.0,1.0)
+	var guard:float=g.fort_test.tide_alert*(1.0-run)*(0.0 if g.now-wound_at<FINISH or hp<=0 else 1.0) if g.fort_test and g.fort_test.orc_tide else 0.0
 	var breath:=sin(g.now*5.35+1.6)
-	var age: float=g.now-wound_at
-	var wind := sin(clampf(age/WINDUP,0,1)*PI*.5)*(1.0-smoothstep(WINDUP,WINDUP+.11,age))
-	var cut := sin(clampf((age-WINDUP)/(FINISH-WINDUP),0,1)*PI)
-	for key in parts:
-		var base: Array=parts[key]
-		var part: Node3D=base[0]
-		var pos: Vector3=base[1]
-		var rot: Vector3=base[2]
-		var beat := gait+(PI if String(key).ends_with("R") else 0.0)
-		if String(key).begins_with("Foot"):
-			pos.y+=maxf(0.0,sin(beat))*.21*run
-			pos.z+=cos(beat)*.29*run
-		elif String(key).begins_with("Hand"):
-			pos.z-=cos(beat)*.22*run
-			if key=="HandR":
-				rot.x+=.87*wind-1.10*cut + guard*(.38+.09*breath)
-				rot.z-=guard*.25
-				pos.y+=.21*wind
-				pos.z+=.51*cut
-		elif key=="BodyPivot":
-			rot.y+=.29*wind-.38*cut-guard*.25
-			rot.z+=guard*.115
-			rot.x+=guard*(.11+breath*.039)
-			pos.y-=guard*.075
-			pos.y+=absf(sin(gait))*.084*run
-		else:
-			rot.x+=sin(gait)*.05*run-guard*.09
-			rot.y+=guard*.18*sin(g.now*2.7+.9)
-		part.position=part.position.lerp(pos,1.0-exp(-25.0*dt))
-		part.rotation=rot
+	var age:float=g.now-wound_at
+	var wind:=sin(clampf(age/WINDUP,0,1)*PI*.5)*(1.0-smoothstep(WINDUP,WINDUP+.11,age))
+	var cut:=sin(clampf((age-WINDUP)/(FINISH-WINDUP),0,1)*PI)
+	var ready:bool=age<FINISH or mode in ["cover","holding","rescue"]
+	var interest:=look if ready or local_player and speed>.2 else at.direction_to(g.position_xz) if speed<.6 and mode=="follow" else Vector2.ZERO
+	anim.update(g,at,look,interest,dt,maxf(guard,1.0 if age<FINISH else .49 if ready else .0),false,hp>0)
+	if hp<=0: return
+	if parts.has("HandR"):
+		var hand:Node3D=parts.HandR[0]
+		hand.rotation.x+=.87*wind-1.10*cut+guard*(.38+.09*breath)
+		hand.rotation.z-=guard*.25
+		hand.position.y+=.21*wind
+		hand.position.z+=.51*cut
+	if parts.has("BodyPivot"):
+		var body:Node3D=parts.BodyPivot[0]
+		body.rotation.y+=.29*wind-.38*cut-guard*.25
+		body.rotation.z+=guard*.115
+		body.rotation.x+=guard*(.11+breath*.039)
+		body.position.y-=guard*.075
+	if parts.has("HeadPivot"):
+		var head:Node3D=parts.HeadPivot[0]
+		head.rotation.x-=guard*.09
 
 func label() -> String:
 	if hp<=0: return "Напарник упал · Подойди, чтобы поднять"

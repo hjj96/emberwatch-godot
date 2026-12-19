@@ -51,13 +51,15 @@ func _valid(data: Variant) -> bool:
 		var b: Node3D=g.build
 		var vertical: bool=b.storeys.KITS.has(kind)
 		var rig: bool=b.mounts.RIGS.has(kind)
-		if not vertical and (not b.SPECS.has(kind) or kind=="stoneBasket"): return false
+		if not vertical and not b.SPECS.has(kind): return false
 		var limit:=floori(float(g.data.meta.limit))
 		if not _int(row.get("x"),-limit,limit) or not _int(row.get("z"),-limit,limit) or not _int(row.get("turn"),0,3): return false
-		if not _int(row.get("story"),1 if vertical else 0,2 if vertical else 0) or not _int(row.get("deck"),0,2 if rig else 0): return false
+		var has_tier:=vertical or kind=="watchtower"
+		if not _int(row.get("story"),1 if has_tier else 0,2 if has_tier else 0) or not _int(row.get("deck"),0,2 if rig else 0): return false
 		if row.get("branch") not in (["","power","control"] if rig else [""]): return false
 		var max_hp: int=b.storeys.KITS[kind][0] if vertical else b.SPECS[kind][0]
 		var max_ammo:=0 if not rig else 24 if kind=="turret" else int(b.upgrades.profile(kind,row.branch).capacity)
+		if kind=="stoneBasket": max_ammo=int(b.field_data.basketCapacity)
 		if not _int(row.get("hp"),1,max_hp) or not _int(row.get("ammo"),0,max_ammo): return false
 	return true
 
@@ -93,6 +95,7 @@ func apply(data: Variant) -> bool:
 		var row: Dictionary=b.records[id]
 		row.hp=int(item.hp)
 		row.ammo=int(item.ammo)
+		if row.type=="stoneBasket": b.draw_basket(row)
 		if item.branch!="":
 			row.branch=item.branch
 			b.upgrades.set_visual(row)

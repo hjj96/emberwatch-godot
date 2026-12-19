@@ -1,0 +1,122 @@
+extends SceneTree
+# godot --headless --path . --script res://tests/verify_hero_strikes.gd
+var issues:Array[String]=[]
+
+func _initialize()->void:
+	run.call_deferred()
+
+func fail(reason:String)->void:
+	issues.append(reason)
+	printerr(reason)
+
+func step(g:Node3D,dt:=1.0/120.0)->void:
+	g.tick(dt,Vector2.ZERO)
+	g._update_view(dt)
+
+func target_fixture(fort:Node3D,g:Node3D,at:Vector2)->Dictionary:
+	var unit:Dictionary=fort._rune_fixture(g,at,"runner")
+	unit.hp=470
+	return unit
+
+func clear_course(g:Node3D)->Vector2:
+	for z in range(-35,36,3):
+		for x in range(-35,36,3):
+			var p:=Vector2(x,z)
+			if not g._blocked(p,p,0.0,4.6,"",false) and g._surface(p,g.data.wet)<.075:
+				return p
+	return Vector2(0,7)
+
+func test_chain(fort:Node3D,g:Node3D,map:String)->void:
+	g.position_xz=clear_course(g)
+	g.crew.set_local(true)
+	g.siege.phase="wave"
+	g.siege.wave=2
+	g.siege.spawn_index=g.siege.opening.queue.size()
+	var front:=target_fixture(fort,g,g.position_xz+Vector2.UP*1.72)
+	var back:=target_fixture(fort,g,g.position_xz+Vector2.DOWN*1.72)
+	var wrist:Node3D=g.motion_keys.HandR[0]
+	var rest:Vector3=g.motion_keys.HandR[1]
+	var hips:Node3D=g.motion_keys.BodyPivot[0]
+	var pelvis:Vector3=g.motion_keys.BodyPivot[1]
+	var horizon:float=g.now
+	var seen:Dictionary={}
+	for i in 3:
+		var b:int=front.hp
+		var b2:int=back.hp
+		var fired:float=g.now
+		g.yaw=0.0
+		if not g.attack(""):
+			fail(map+": missing accepted swing @ %d"%i)
+			return
+		var m=g.hero_motion
+		var style:StringName=m.strike_style
+		var delay:float=g.contact_at-fired
+		var want:StringName=[&"side",&"rising",&"overhead"][i]
+		var due:float=g.contact_at
+		var ready:float=g.attack_at
+		if style!=want or absf(delay-float([.085,.110,.154][i]))>.002:
+			fail(map+": chain lost order or contact timing")
+		if g.attack("") or m.strike_style!=style:
+			fail(map+": early tap restarted the action")
+		var lift_min:=1.0
+		var lift_max:=-1.0
+		var exact_samples:=0
+		var hand_at_contact:=Vector3.ZERO
+		var hips_sink:=0.0
+		g.yaw=PI
+		while g.now<ready:
+			var prior:float=g.now
+			step(g)
+			var local:=wrist.position-rest
+			lift_min=minf(lift_min,local.y)
+			lift_max=maxf(lift_max,local.y)
+			hips_sink=maxf(hips_sink,pelvis.y-hips.position.y)
+			if g.now<due and (front.hp!=b or back.hp!=b2):
+				fail(map+": early damage before the contact frame")
+			elif prior<due and g.now>=due:
+				hand_at_contact=local
+				if front.hp!=b-29 or back.hp!=b2:
+					fail(map+": expected one exact hit on accepted aim bearing")
+				exact_samples+=1
+		if front.hp!=b-29 or back.hp!=b2 or exact_samples!=1:
+			fail(map+": late or extra damage")
+		seen[style]={"low":lift_min,"high":lift_max,"hand":hand_at_contact,"sink":hips_sink}
+	if g.now-horizon>1.17 or g.now-horizon<1.138:
+		fail(map+": changed the baseline three-swing cadence")
+	if seen.side.hand.x<.19 or seen.side.hand.z<.34 or seen.rising.low>-.115 or seen.rising.high<.40 or seen.overhead.high<.43 or seen.overhead.sink<.15:
+		fail(map+": one of the three real rig silhouettes did not register")
+	for i in range(10):
+		step(g,.06)
+	if not g.attack("") or g.hero_motion.strike_style!=&"side":
+		fail(map+": delayed click did not reset to side cut")
+	while g.now<g.attack_at:
+		step(g)
+	g.siege.phase="prep"
+	# Tree interactions leave the combo, preserving the existing tap and valid
+	# pick at impact. This also verifies resource aim isn't changed to a side arc.
+	var tree:Dictionary=g.resources["tree-0"]
+	var p:=Vector2(tree.x,tree.z)
+	for offset in [Vector2.DOWN,Vector2.UP,Vector2.LEFT,Vector2.RIGHT]:
+		g.position_xz=p+(offset as Vector2)*1.8
+		if g._line_clear(p,tree.id): break
+	var before:int=tree.hp
+	if not g.attack(tree.id) or g.hero_motion.strike_style!=&"harvest" or absf(g.contact_at-g.now-.126)>.002:
+		fail(map+": changed the harvest strike")
+	while g.now<g.attack_at:
+		step(g)
+	if tree.hp!=before-1:
+		fail(map+": harvest hit did not remain exactly one resource tick")
+	print("HERO STRIKES ",map," ",seen,"; total first cycle .38+.34+.42, exact damage 3×29")
+
+func run()->void:
+	var fort:Node3D=load("res://scenes/fort.tscn").instantiate()
+	root.add_child(fort)
+	await process_frame
+	for map in ["compact","frontier"]:
+		fort._open_live(map)
+		var g:Node3D=fort.session
+		g.updating=false
+		test_chain(fort,g,map)
+	fort.queue_free()
+	await process_frame
+	quit(0 if issues.is_empty() else 1)

@@ -93,7 +93,9 @@ func reason(row: Dictionary, needs_resources := true, ignore_reach := false) -> 
 	var at := point(row)
 	var level: int=row.story
 	var restoring: bool=game.creator and game.creator.restoring_layout
-	if at.length()>14 or (not restoring and not ignore_reach and at.distance_to(game.position_xz)>8.5): return "Ставь в пределах двора и подойди ближе"
+	if at.length_squared()>14.0*14.0 and (not is_instance_valid(game.raid_forest) or not game.raid_forest.extension_allowed(at)):
+		return "Здесь заканчивается участок для расширения форта"
+	if not restoring and not ignore_reach and at.distance_to(game.position_xz)>8.5: return "Подойди ближе к месту стройки"
 	if game.siege.phase!="prep": return "Форт строится между волнами"
 	if game.progress.camp_level<level+1: return "Сначала улучши костёр до уровня %d (P)"%(level+1)
 	var bill: Array=KITS[kind]
@@ -111,8 +113,8 @@ func reason(row: Dictionary, needs_resources := true, ignore_reach := false) -> 
 		if builder._point_gap(Vector2(camp.x,camp.z),a,b)<3+rad: return "Оставь место вокруг костра"
 		for prop in [game.data.meta.chest,game.data.meta.workbench]:
 			if builder._point_gap(Vector2(prop.x,prop.z),a,b)<.8+rad: return "Оставь место у верстака и сундука"
-		for r in game.resources.values():
-			if r.hp>0 and builder._point_gap(Vector2(r.x,r.z),a,b)<rad+(.78 if r.type=="tree" else .95): return "Расчисти место"
+		var obstruction: String=builder.harvest_obstruction(a,b,rad)
+		if obstruction!="": return obstruction
 		for prop in game.data.solids:
 			if prop[6]!=null: continue
 			if at.distance_squared_to(Vector2(prop[0],prop[1]))>144 and at.distance_squared_to(Vector2(prop[2],prop[3]))>144: continue

@@ -156,7 +156,7 @@ func hint(at:Vector2) -> String:
 	if site.claimed: return "%s · Уже открыт"%site.name
 	var remaining:=_alive(site)
 	if remaining>0: return "%s · Стражи: %d. Сначала одолей их."%[site.name,remaining]
-	return "E · Открыть: %s\n%s"%[site.name,_loot(site)]
+	return "F · Открыть: %s\n%s"%[site.name,_loot(site)]
 
 func interact() -> bool:
 	var site:=_site_near(g.position_xz) if g.hp>0 and g.air<=.80 and _phase_open() else {}
@@ -234,7 +234,7 @@ func _damage(site:Dictionary,foe:Dictionary,damage:int,from:Vector2,kind:=&"stri
 	else: foe.node.hide()
 	if _alive(site)==0:
 		g.events.append({"kind":"treasure_unsealed","id":site.id})
-		g._say("%s · Теперь открой клад (E)"%site.name)
+		g._say("%s · Теперь открой клад (F)"%site.name)
 		if native_art:
 			var art:Dictionary=site.art
 			art.rune.material_override=art.coin
@@ -306,7 +306,7 @@ func _guard(site:Dictionary,foe:Dictionary,hero:Vector2,dt:float) -> void:
 			var delta:Vector2=old-Vector2(peer.at)
 			if delta.length_squared()<1.45 and delta.length_squared()>.001: move+=delta.normalized()*.58
 		var pace:=2.18+.10*float(foe.seed) if site.alert else 1.58
-		var step:=minf(old.distance_to(target),pace*dt)
+		var step:=minf(old.distance_to(target),pace*dt*.5)
 		for bend in [0.0,.64,-.64,1.26,-1.26]:
 			if _walk(site,foe,old+move.normalized().rotated(bend)*step): break
 	if native_art:

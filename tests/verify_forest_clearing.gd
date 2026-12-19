@@ -137,7 +137,7 @@ func _deposit(g:Node3D,id:String,host:Vector2)->String:
 	g.position_xz=host
 	for i in 6:
 		if not g.build.blueprints.has(id): break
-		_key(g,KEY_E)
+		_key(g,KEY_F)
 	for event in g.events:
 		if event.kind=="blueprintComplete" and event.id==id: return event.built
 	return ""

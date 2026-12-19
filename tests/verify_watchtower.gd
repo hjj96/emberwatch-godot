@@ -158,9 +158,9 @@ func _main() -> void:
 		var s:Node3D=g.watchtower
 		var b:Node3D=g.build
 		check(is_instance_valid(s.minis),label+" real live minimap")
-		key(KEY_F)
-		key(KEY_TAB); key(KEY_TAB); key(KEY_4); key(KEY_F,false)
-		check(b.selected=="watchtower",label+" F → Ярусы → 4 wheel item")
+		key(KEY_E); key(KEY_E,false)
+		key(KEY_TAB); key(KEY_TAB); key(KEY_4); mouse()
+		check(b.selected=="watchtower",label+" E → Ярусы → 4 wheel item")
 		check(b.records.is_empty() and b.blueprints.is_empty(),label+" wheel release never builds")
 		key(KEY_V)
 		check(b.storeys.story==2 and s.gate(2)!="",label+" camp II unlock check")
@@ -181,7 +181,7 @@ func _main() -> void:
 		g.position_xz=here
 		g.bag.wood=6
 		g.bag.stone=3
-		for i in range(7): key(KEY_E)
+		for i in range(7): key(KEY_F)
 		check(b.records.size()==1 and g.bag.wood==1 and g.bag.stone==1 and g.stock.wood==8,label+" exact cost through E")
 		if b.records.is_empty(): continue
 		var lower:Dictionary=b.records.values()[0]
@@ -204,14 +204,14 @@ func _main() -> void:
 		if captures!="":
 			portrait(g,lower)
 			await capture(label+"-03-staffed")
-		key(KEY_E)
+		key(KEY_F)
 		run(g,.63)
 		check(not s.climb.is_empty() and g.air>.3 and g.floor_id=="",label+" ascending over time")
 		run(g,2.4)
 		check(g.floor_id==lower.id and is_equal_approx(g.air+g.ground(g.position_xz),s._deck_y(lower)),label+" hero mounted real deck")
 		run(g,.24)
 		check(g.floor_id==lower.id,label+" safe standing platform")
-		key(KEY_E)
+		key(KEY_F)
 		run(g,2.9)
 		check(g.floor_id=="" and g.air<.01 and s.climb.is_empty(),label+" physical descent returns to base")
 		g.progress.camp_level=2
@@ -265,7 +265,7 @@ func _main() -> void:
 			s.scan()
 			# Test actual climb interruption: free fall, no hanging in a missing ladder.
 			at_base(g,taller)
-			key(KEY_E)
+			key(KEY_F)
 			run(g,.46)
 			check(not s.climb.is_empty() and g.air>.0,label+" climbing when tower fails")
 			taller.hp=0
@@ -300,7 +300,7 @@ func _main() -> void:
 			check(scout.scouts.size()==1 and g.progress.coins==coins,label+" Creator scout explicitly hires once at no coin cost")
 			key(KEY_ENTER)
 			check(g.siege.phase=="wave",label+" staffed Creator tower enters a real trial")
-			key(KEY_E)
+			key(KEY_F)
 			run(g,.71)
 			check(not scout.climb.is_empty() and g.air>.3,label+" real climb in flight when trial stops")
 			key(KEY_BACKSPACE)

@@ -15,6 +15,7 @@ const RUNE = preload("res://scenes/rune_hammer.gd")
 var progress: Node3D
 var rune_hammer: Node3D
 var crew: Node3D
+var contacts := preload("res://scenes/body_contacts.gd").new()
 var build: Node3D
 var watchtower: Node3D
 const HERO_MAX_HP := 100
@@ -68,6 +69,8 @@ var stride := 0.0
 var stride_speed := 0.0
 var stride_vector := Vector2.ZERO
 var attack_at := -1.0
+var melee_held := false
+var melee_queued := false
 var contact_at := -1.0
 var last_attack := -10.0
 var target_id := ""
@@ -258,15 +261,15 @@ func _create_ui(mode: String) -> void:
 	siege_reward.add_theme_color_override("font_color",Color("#ffd596"))
 	siege_reward.add_theme_font_size_override("font_size",17)
 	preview.reparent(rows,false)
-	preview.text = "WASD ходьба · Shift бег · Space прыжок\nЛКМ атака · E внести / сложить · Esc меню\nK найм у костра · Delete отменить чертёж\n1–5 снаряжение · 6–9 форт · V этаж\nF6–F9 орудия и ловушки · M монтаж\nF11 корзина · N взять камень · Y бросить · I пополнить\nF2 второй игрок · F5 звук\nВикинг 2: стрелки и точка / стик и A\nВнести ресурс, починить, зарядить: / или X"
+	preview.text = "WASD ходьба · Shift бег · Space прыжок\nЛКМ атака · F внести / сложить · Esc меню\nK найм у костра · Delete отменить чертёж\n1–5 снаряжение · 6–9 форт · V этаж\nF6–F9 орудия и ловушки · M монтаж\nF11 корзина · N взять камень · Y бросить · I пополнить\nF2 второй игрок · F5 звук\nВикинг 2: стрелки и точка / стик и A\nВнести ресурс, починить, зарядить: / или X"
 	if mode=="creator": preview.text+="\nTab испытание · Enter начать · Backspace закончить"
 	elif mode in ["fort_test","orc_tide"]: preview.text+="\nO ворота · Backspace повторить тест"
 	preview.add_theme_color_override("font_color",Color("#b9b3c0"))
 	preview.add_theme_font_size_override("font_size",15)
 	preview.hide()
 	var help_key:=Label.new()
-	help_key.text="F · Удерживай: чертежи    /    F1 · Управление"
-	preview.text+="\nБашня: F → Ярусы · V высота · E лестница · K дозорный\nКольцо: держи F · мышь или Tab, 1–4 · ЛКМ поставить\nОдин игрок: LB + правый стик · RB поставить"
+	help_key.text="E · Чертежи    /    F1 · Управление"
+	preview.text+="\nБашня: E → Ярусы · V высота · F лестница · K дозорный\nE · колесо мыши · ЛКМ выбор / чертёж · ПКМ выход\nОдин игрок: LB + правый стик · RB поставить"
 	help_key.add_theme_color_override("font_color",Color("#b9b3c0"))
 	help_key.add_theme_font_size_override("font_size",13)
 	rows.add_child(help_key)
@@ -393,6 +396,7 @@ func _set_play_focus(focused: bool) -> void:
 	play_focused=focused
 	if not focused:
 		pace=Vector2.ZERO
+		cancel_melee_input()
 		if is_instance_valid(build_wheel): build_wheel.close_wheel(false,false)
 	if is_instance_valid(crew): crew.set_local_focus(focused)
 	if is_instance_valid(siege_audio): siege_audio.set_focused(focused)
@@ -474,6 +478,10 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 	if contact_at>=0 and now>=contact_at:
 		contact_at = -1
 		_impact()
+	if hp<=0 or build.selected!="" or (is_instance_valid(build_wheel) and build_wheel.opened):
+		cancel_melee_input()
+	elif melee_queued or melee_held:
+		_try_melee()
 	var travel := position_xz-old
 	hero_motion.movement(travel,dt,now)
 	stride_speed = lerpf(stride_speed,travel.length()/maxf(dt,.001),1.0-exp(-22.0*dt))
@@ -486,6 +494,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 		if is_instance_valid(day_cycle): day_cycle.tick(slice)
 		siege.tick(slice)
 		crew.tick(slice)
+		contacts.solve(self)
 		rune_hammer.tick(slice)
 	garrison.tick(dt)
 	hired_builders.tick(dt)
@@ -520,6 +529,7 @@ func hurt_hero(amount: int, source: String, impact_from := Vector2.INF, impact_s
 	events.append({"kind":"heroHit","source":source,"hp":hp})
 	if impact_from.is_finite(): _enemy_contact(impact_from,impact_style,amount,source)
 	if hp==0:
+		cancel_melee_input()
 		down_at=now
 		rescue_since=-1.0
 		pace=Vector2.ZERO
@@ -890,6 +900,19 @@ func pick() -> String:
 			id=row.id
 	return id
 
+func cancel_melee_input() -> void:
+	melee_held=false
+	melee_queued=false
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+		melee_held=false
+
+func _try_melee() -> void:
+	if now<attack_at or now<hero_motion.strike_end or contact_at>=0: return
+	if tactical_siege(): _tactical_aim()
+	if attack(pick()): melee_queued=false
+
 func attack(id: String) -> bool:
 	if is_instance_valid(watchtower) and not watchtower.climb.is_empty(): return false
 	if hp<=0: return false
@@ -903,7 +926,7 @@ func attack(id: String) -> bool:
 	last_attack=now
 	if rune_hammer.equipped:
 		contact_at=now+float(rune_hammer.cfg.melee.windup)
-		attack_at=now+float(rune_hammer.cfg.melee.period)
+		attack_at=now+float(rune_hammer.cfg.melee.finish if melee_held or melee_queued else rune_hammer.cfg.melee.period)
 	else:
 		var timing:Vector2=hero_motion.axe_timing(now,target_id!="")
 		# The first defense has a tightly paced tutorial. Keep its original
@@ -1071,11 +1094,11 @@ func _update_hud() -> void:
 	if build.selected!="":
 		var build_near: String=build.blueprint_hint(position_xz)
 		var kind: String = build.selected
-		var tip: String = build.last_hint if build.last_hint!="" else ("ЛКМ — построить" if creator else "ЛКМ — чертёж")
+		var tip: String = build.last_hint if build.last_hint!="" else ("ЛКМ — построить" if creator else "ЛКМ — чертёж · ПКМ — выход")
 		if build.storeys.KITS.has(kind):
 			var quote: Array=build.storeys.KITS[kind]
 			prompt.text="%s  ·  этаж %d (V)  ·  %d дерева / %d камня  ·  R поворот  ·  %s"%[quote[3],build.storeys.story,quote[1],quote[2],tip]
-			if build_near!="": prompt.text+="\n"+build_near+" · Shift+E из сундука"
+			if build_near!="": prompt.text+="\n"+build_near+" · Shift+F из сундука"
 			if now<message_until: prompt.text=message+"   |   "+prompt.text
 			return
 		var bill: String=build.blueprint_bill_label(build.blueprint_bill(kind))
@@ -1084,7 +1107,7 @@ func _update_hud() -> void:
 		if build.traps.has(kind): prompt.text+="  ·  На землю"
 		if build.mounts.RIGS.has(kind): prompt.text+="  ·  M %s"%("Помост %d"%build.storeys.story if build.mounts.enabled else "Земля")
 		if creator: prompt.text="%s  ·  Комплекты ∞  ·  R поворот  ·  %s"%[title,tip]
-		if build_near!="": prompt.text+="\n"+build_near+" · Shift+E из сундука"
+		if build_near!="": prompt.text+="\n"+build_near+" · Shift+F из сундука"
 		if now<message_until: prompt.text=message+("\n" if kind=="watchtower" else "   |   ")+prompt.text
 		return
 	var id := pick()
@@ -1098,7 +1121,7 @@ func _update_hud() -> void:
 	if now<message_until:
 		prompt.text=message
 	elif blueprint!="":
-		prompt.text=blueprint+" · Shift+E из сундука"
+		prompt.text=blueprint+" · Shift+F из сундука"
 	elif treasure_hint!="":
 		prompt.text=treasure_hint
 	elif watch_hint!="":
@@ -1230,7 +1253,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					_say("Напарник снова следует за тобой")
 				elif not crew.guard(build.aim_point()):
 					_say("Выбери доступную точку рядом — B")
-			KEY_E:
+			KEY_F:
 				if event.shift_pressed:
 					if not build.blueprint_action(position_xz,stock): _say("Подойди к чертежу")
 				elif not build.blueprint_action(position_xz,bag):
@@ -1243,9 +1266,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
-				if not confirm_build_selection():
-					if tactical_siege(): _tactical_aim()
-					attack(pick())
+				if confirm_build_selection(): return
+				melee_held=true
+				if now<hero_motion.strike_end: melee_queued=true
+				else: _try_melee()
+			MOUSE_BUTTON_RIGHT:
+				if build.selected!="": build.hide_selection()
 			MOUSE_BUTTON_WHEEL_UP:
 				if tactical_siege(): fort_test.overview=maxf(25.0,fort_test.overview-2.8)
 				else: distance=maxf(4.5,distance-.65)

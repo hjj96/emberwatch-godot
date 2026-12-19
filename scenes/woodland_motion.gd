@@ -94,7 +94,13 @@ var tool_side := false
 var weight := 0.0
 var reach := 0.0
 var squeeze := 0.0
-var in_gap := false
+var gap_width := INF
+var max_width := 1.48
+var passage_side := 1.0
+var passage_axis := Vector2.ZERO
+var passage_a: Trunk
+var passage_b: Trunk
+var passages := 0
 var peak := Vector3.INF
 var touching := false
 var contacts := 0
@@ -119,14 +125,27 @@ func setup(rig: Node3D, joints: Dictionary, lane: int, spare := true) -> void:
 		hand_root=free_hand.get_parent_node_3d()
 		hand_rest=parts.HandL[1]
 		near_range=clampf(.76+absf(hand_rest.x)*hand_root.global_basis.get_scale().x,1.13,1.52)
+		# Reachable width varies with each model's actual scale. At the
+		# wider end simply brush one trunk rather than faking a corridor.
+		var hand_span:=absf(hand_rest.x)*hand_root.global_basis.get_scale().x
+		max_width=clampf(hand_span*2.0+.52,1.32,1.70)
 
+
+# Two small side shelves avoid a second spatial lookup or all-pairs scan.
+# Pick at most two near tips on each flank; compare at most four pairings.
 func _scan(game: Node3D, nearby: Array, at: Vector2, axis: Vector2, speed: float, now: float) -> void:
 	var grove: Grove=game.woodland
 	grove.offers+=1
 	var best: Trunk
 	var score:=INF
-	var wide_a:=INF
-	var wide_b:=INF
+	var one: Trunk
+	var two: Trunk
+	var other: Trunk
+	var fourth: Trunk
+	var first_rank:=INF
+	var second_rank:=INF
+	var other_rank:=INF
+	var fourth_rank:=INF
 	var forward_span:=clampf(.46+speed*.185,.67,1.47)
 	for row: Trunk in nearby:
 		grove.visits+=1
@@ -135,30 +154,110 @@ func _scan(game: Node3D, nearby: Array, at: Vector2, axis: Vector2, speed: float
 		if ahead<-.19 or ahead>forward_span: continue
 		var signed:=axis.cross(to)
 		var flank:=absf(signed)
-		# A truly frontal run-in is handled by collision/walking rather than
-		# stretching a mitten in front of two feet that haven't gone through.
 		if flank<maxf(.42,row.clearance+.16) or flank>near_range: continue
-		if not row.visible(game): continue
-		if signed>=0.0: wide_a=minf(wide_a,flank-row.clearance)
-		else: wide_b=minf(wide_b,flank-row.clearance)
 		if row==spent and now<cooldown: continue
+		if not row.visible(game): continue
 		var candidate:=flank+.16*absf(ahead)
 		if candidate<score:
 			score=candidate
 			best=row
-	in_gap=wide_a+wide_b<1.46
-	if best and not tree:
-		tree=best
-		var delta:=tree.at-at
-		var lateral:=Vector2.RIGHT.rotated(-actor.rotation.y)
-		side=1.0 if lateral.dot(delta)>=0.0 else -1.0
-		var home:=hand_root.to_global(hand_rest) if is_instance_valid(hand_root) else actor.global_position
-		var free:=Vector2(home.x-at.x,home.z-at.y)
-		tool_side=free.dot(delta)<=.09
-		brushing=allow_hand and is_instance_valid(free_hand) and not tool_side
-		# Different raiders dodge the same obstruction differently without
-		# an all-rank synchronized gesture. Host and P2 always use spare arm.
-		if seed>=0 and posmod(seed*7,11)==2: brushing=false
+		var merit:=flank-row.bark+.36*absf(ahead-.32)
+		if signed>=0.0:
+			if merit<first_rank:
+				two=one
+				second_rank=first_rank
+				one=row
+				first_rank=merit
+			elif merit<second_rank:
+				two=row
+				second_rank=merit
+		else:
+			if merit<other_rank:
+				fourth=other
+				fourth_rank=other_rank
+				other=row
+				other_rank=merit
+			elif merit<fourth_rank:
+				fourth=row
+				fourth_rank=merit
+	if not best: return
+	var new_opening:=false
+	if one and other and not passage_a:
+		var pair_rank:=INF
+		var mate:Trunk
+		var pair:Trunk
+		for i in 2:
+			var a:=one if i==0 else two
+			if not a: continue
+			for j in 2:
+				var b:=other if j==0 else fourth
+				if not b: continue
+				var diff:=b.at-a.at
+				var along:=absf(axis.dot(diff))
+				var width:=absf(axis.cross(diff))-a.bark-b.bark
+				# Opposite sides alone are not a bottleneck: stems must
+				# overlap at the shoulders in the direction of travel.
+				if along>.82 or width>max_width or width<.61: continue
+				var middle:=(a.at+b.at)*.5-at
+				var rank:=width+along*.32+absf(axis.dot(middle)-.34)*.29
+				if rank<pair_rank:
+					pair_rank=rank
+					pair=a
+					mate=b
+		if pair:
+			new_opening=true
+			passage_a=pair
+			passage_b=mate
+			passage_axis=axis
+			gap_width=absf(axis.cross(pair.at-mate.at))-pair.bark-mate.bark
+			var home:=hand_root.to_global(hand_rest)
+			var free:=Vector2(home.x-at.x,home.z-at.y)
+			# Dedicate the spare hand to the single reachable rail. The
+			# weapon shoulder rotates back; neither hand is reassigned
+			# when the corridor changes sides across consecutive frames.
+			var spare:=pair if free.dot(pair.at-at)>free.dot(mate.at-at) else mate
+			var armed:=mate if spare==pair else pair
+			var lead:=pair if axis.dot(pair.at-at)<axis.dot(mate.at-at) else mate
+			var pivot:=armed if absf(axis.dot(pair.at-mate.at))<.32 else lead
+			var lateral:=Vector2.RIGHT.rotated(-actor.rotation.y)
+			passage_side=1.0 if lateral.dot(pivot.at-at)>=0 else -1.0
+			best=spare if allow_hand else armed
+			passages+=1
+	if not tree or new_opening:
+		_choose(best,at)
+
+func _choose(best:Trunk,at:Vector2)->void:
+	tree=best
+	var delta:=tree.at-at
+	var lateral:=Vector2.RIGHT.rotated(-actor.rotation.y)
+	side=1.0 if lateral.dot(delta)>=0.0 else -1.0
+	var home:=hand_root.to_global(hand_rest)
+	var free:=Vector2(home.x-at.x,home.z-at.y)
+	tool_side=free.dot(delta)<=.09
+	brushing=allow_hand and not tool_side
+	if seed>=0 and posmod(seed*7,11)==2: brushing=false
+
+func _gate(game:Node3D,at:Vector2,axis:Vector2,coasting:float)->float:
+	if not passage_a: return 0.0
+	if not passage_a.visible(game) or not passage_b.visible(game):
+		_leave_gate()
+		return 0.0
+	var valid:=axis.dot(passage_axis)
+	var mid:=(passage_a.at+passage_b.at)*.5-at
+	var when:=passage_axis.dot(mid)
+	if when<-.94 or mid.length_squared()>RANGE*RANGE or valid<.08:
+		_leave_gate()
+		return 0.0
+	var ahead:=1.0-smoothstep(.15,1.46,when)
+	var behind:=smoothstep(-.86,-.27,when)
+	var centered:=1.0-smoothstep(.24,.62,absf(passage_axis.cross(mid)))
+	var width:=lerpf(.72,1.0,1.0-smoothstep(max_width-.52,max_width,gap_width))
+	return ahead*behind*centered*width*coasting*smoothstep(.22,.80,valid)
+
+func _leave_gate()->void:
+	passage_a=null
+	passage_b=null
+	passage_axis=Vector2.ZERO
 
 func unapply_position() -> void:
 	# The enemy rig's ordinary animation interpolates its *previous* joint
@@ -180,13 +279,13 @@ func cancel(at: Vector2, now: float) -> void:
 	reach=0.0
 	squeeze=0.0
 	brushing=false
-	in_gap=false
+	_leave_gate()
 	touching=false
 	peak=Vector3.INF
 
 func apply(game: Node3D, at: Vector2, dt: float, now: float, clear: bool) -> void:
 	if not clear:
-		if tree or weight>.001 or last!=at: cancel(at,now)
+		if tree or weight>.001 or squeeze>.001 or last!=at: cancel(at,now)
 		return
 	if dt<=0.0: return
 	applied=0
@@ -201,17 +300,23 @@ func apply(game: Node3D, at: Vector2, dt: float, now: float, clear: bool) -> voi
 	var axis:=velocity.normalized()
 	var facing:=UP.rotated(-actor.rotation.y)
 	var coasting:=smoothstep(.31,1.15,speed)*smoothstep(.26,.65,facing.dot(axis))
-	if is_instance_valid(free_hand) and coasting>.04 and not tree and now>=probe_at:
+	if is_instance_valid(free_hand) and coasting>.04 and now>=probe_at and squeeze<.15 and (not tree or (not passage_a and weight<.13 and reach<.07)):
 		probe_at=now+.080+float(posmod(seed*37,9))*.009
 		var local: Array=game.woodland.candidates(at)
 		if not local.is_empty(): _scan(game,local,at,axis,speed,now)
+	var corridor:=_gate(game,at,axis,coasting)
 	var envelope:=0.0
 	var palm:=0.0
 	var touch:=Vector3.INF
 	if tree:
 		if not tree.visible(game):
-			cancel(at,now)
-			return
+			# Withdraw straight away; the torso can settle separately.
+			spent=tree
+			tree=null
+			reach=0.0
+			peak=Vector3.INF
+			touching=false
+	if tree:
 		var delta:=tree.at-at
 		var ahead:=axis.dot(delta)
 		var across:=absf(axis.cross(delta))
@@ -236,11 +341,11 @@ func apply(game: Node3D, at: Vector2, dt: float, now: float, clear: bool) -> voi
 			spent=tree
 			cooldown=now+.82
 			tree=null
-			in_gap=false
+			if coasting<.03: _leave_gate()
 	weight=lerpf(weight,envelope,1.0-exp(-dt*(21.0 if envelope>weight else 13.0)))
-	squeeze=lerpf(squeeze,envelope*float(in_gap),1.0-exp(-dt*15.0))
+	squeeze=lerpf(squeeze,corridor,1.0-exp(-dt*(19.0 if corridor>squeeze else 11.8)))
 	reach=lerpf(reach,palm,1.0-exp(-dt*(29.0 if palm>reach else 22.0)))
-	if weight<.003 and reach<.003:
+	if weight<.003 and reach<.003 and squeeze<.003:
 		peak=Vector3.INF
 		touching=false
 		return
@@ -258,29 +363,40 @@ func apply(game: Node3D, at: Vector2, dt: float, now: float, clear: bool) -> voi
 		if on_bark and not touching: contacts+=1
 		touching=on_bark
 	else: touching=false
+	if squeeze>.003 and is_instance_valid(free_hand) and allow_hand:
+		if not applied&1:
+			prior_free=free_hand.position
+			applied|=1
+		var inwards:=-signf(hand_rest.x)
+		var tuck:=squeeze*(1.0-smoothstep(.16,.67,reach))
+		free_hand.position+=Vector3(inwards*.24,.09,.13)*tuck
+		free_hand.rotation+=Vector3(-.25,inwards*.31,-inwards*.49)*tuck
 	var head: Array=parts.get("HeadPivot",[])
-	var sign_around:=side*weight
+	var sign_around:=side*weight*(1.0-.82*squeeze)
 	if is_instance_valid(chest):
 		prior_body=chest.position
 		applied|=2
 		var local_x:=chest.get_parent_node_3d().global_basis.x.normalized().dot(Vector3(-facing.y,0,facing.x))
 		var away:=sign_around*signf(local_x)
-		# One shoulder slips back before the mitt lands; tuck the ribcage
-		# away without moving the collision root or planted boot.
-		chest.rotation.y+=away*(.37+squeeze*.12)
-		chest.rotation.z+=away*.20
-		chest.rotation.x+=weight*.092
-		chest.position+=Vector3(-away*(.105+squeeze*.055),-.083*weight-.04*squeeze,-.03*weight)
+		var lead:=passage_side*signf(local_x)*squeeze
+		# Single trunks get a small lean. Two close stems need a
+		# distinct quarter-turn and compact, centered shoulder fold.
+		chest.rotation.y+=away*.37+lead*.99
+		chest.rotation.z+=away*.20+lead*.12
+		chest.rotation.x+=weight*.092+squeeze*.144
+		chest.position+=Vector3(-away*.105-lead*.043,-.083*weight-.087*squeeze,-.03*weight+.073*squeeze)
 		if not head.is_empty():
 			var eyes: Node3D=head[0]
-			eyes.rotation.y-=away*(.65-.24*reach)
-			eyes.rotation.z-=away*.17
-			eyes.rotation.x+=.12*reach-.071*weight
-	if tool_side and is_instance_valid(weapon):
+			eyes.rotation.y-=away*(.65-.24*reach)+lead*.91
+			eyes.rotation.z-=away*.17+lead*.10
+			eyes.rotation.x+=.12*reach-.071*weight-squeeze*.085
+	if (tool_side or squeeze>.003) and is_instance_valid(weapon):
 		prior_tool=weapon.position
 		applied|=4
 		# Weapon remains palmed; on that flank draw it closer to the ribs,
 		# never point it at the tree or animate it as an attacking strike.
 		var inward: float=-signf(float(parts.HandR[1].x))
-		weapon.position+=Vector3(inward*.24,.046,-.16)*weight
-		weapon.rotation.z+=inward*.275*weight
+		var tuck:=weight*float(tool_side)*(1.0-.46*squeeze)
+		weapon.position+=Vector3(inward*.24,.046,-.16)*tuck+Vector3(inward*.37,.12,.17)*squeeze
+		weapon.rotation+=Vector3(-.39,inward*.28,inward*.52)*squeeze
+		weapon.rotation.z+=inward*.275*tuck

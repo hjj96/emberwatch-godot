@@ -488,6 +488,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 		crew.tick(slice)
 		rune_hammer.tick(slice)
 	build.great.tick(dt)
+	build.hive.tick(dt)
 	garrison.tick(dt)
 	hired_builders.tick(dt)
 	if is_instance_valid(raid_forest): raid_forest.renew()
@@ -1084,6 +1085,7 @@ func _update_hud() -> void:
 		if build.mounts.RIGS.has(kind): prompt.text+="  ·  M %s"%("Помост %d"%build.storeys.story if build.mounts.enabled else "Земля")
 		if creator: prompt.text="%s  ·  Комплекты ∞  ·  R поворот  ·  %s"%[title,tip]
 		if build_near!="": prompt.text+="\n"+build_near+" · Shift+E из сундука"
+		if build.variant_tip()!="": prompt.text+="\n"+build.variant_tip()
 		if now<message_until: prompt.text=message+("\n" if kind=="watchtower" else "   |   ")+prompt.text
 		return
 	var id := pick()
@@ -1138,6 +1140,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not updating or not play_focused: return
 	if hp<=0 and not event is InputEventMouseMotion:
 		if not (event is InputEventKey and event.physical_keycode in [KEY_ESCAPE,KEY_BACKSPACE,KEY_F2,KEY_F5,KEY_PERIOD,KEY_SLASH]): return
+	if not build_wheel.opened and build.host_variant(event,Input.get_connected_joypads()):
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if creator and event.ctrl_pressed and event.physical_keycode in [KEY_Z,KEY_Y]:
 			creator.history(event.shift_pressed or event.physical_keycode==KEY_Y)
@@ -1214,7 +1219,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				build.storeys.story=3-build.storeys.story
 				build.last_grid=""
 				_say("Стройка: этаж %d"%build.storeys.story)
-			KEY_R: build.rotate_piece()
+			KEY_R:
+				if event.shift_pressed and build.switch_variant(): return
+				build.rotate_piece()
 			KEY_G: _creator_action(func(): return build.fortify(build.nearest_fence()))
 			KEY_T:
 				if build.bolts_action() and creator and siege.phase=="prep": creator.save_edit()

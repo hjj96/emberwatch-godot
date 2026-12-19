@@ -1,8 +1,8 @@
 extends RefCounted
-## Finite numbered campaigns, with the original authored opening kept intact.
+## Finite numbered campaigns: scouts, flanks, then a four-way siege.
 ## The source plan is read-only so the same reference may be reused by survival.
-const COUNTS := [50,60,72,82,90,98,106,114,122,130,132]
-const CAPS := [50,55,61,66,71,75,79,82,84]
+const COUNTS := [18,28,40,52,66,79,94,106,118,128,132]
+const CAPS := [18,28,38,47,56,64,71,77,82,84]
 const PALETTES := ["Moss","Crest","Slate","Ash","RedAsh","CreamCrest"]
 const PATTERNS := ["crest","rush","hook","crest","column","hook"]
 
@@ -13,7 +13,6 @@ static func budget(wave: int) -> int:
 	return CAPS[clampi(wave-1,0,CAPS.size()-1)]
 
 static func plan(reference: Dictionary,wave: int) -> Dictionary:
-	if wave<=1: return _intro(reference,1)
 	var authored: Array=reference.queue
 	var target:=total(wave)
 	var routes := _routes(reference,wave)
@@ -27,8 +26,9 @@ static func plan(reference: Dictionary,wave: int) -> Dictionary:
 	var batch:=0
 	while queue.size()<target:
 		var route: int=routes[0] if batch==1 else routes[posmod(batch-1 if batch>1 else 0,routes.size())]
-		var style: String=PATTERNS[posmod(batch+wave-2,PATTERNS.size())]
-		var slot_count:=mini(target-queue.size(),5+posmod(batch*5+wave*3+route,4))
+		var style: String=PATTERNS[posmod(batch+wave-1,PATTERNS.size())]
+		var cluster_size:=5+posmod(batch*5+wave*3+route,4)
+		var slot_count:=mini(target-queue.size(),(4 if batch<2 else 5) if wave==1 else cluster_size)
 		var tiles:=4 if style=="column" else mini(5,slot_count)
 		var primary:=route==int(routes[0])
 		for i in range(slot_count):
@@ -37,7 +37,7 @@ static func plan(reference: Dictionary,wave: int) -> Dictionary:
 			var flank: float=(-1.0 if (batch+wave)%2==0 else 1.0)
 			var lane: float=(col-(tiles-1.0)*.5)*(1.08 if style=="column" else 1.54)
 			lane+=row_idx*.36+sin(float(batch*13+i*5))*.14
-			var phase:=float(i)*.068+float(row_idx)*.12+.043*(.5+.5*cos(batch+i*1.4))
+			var phase:=float(i)*.068+float(row_idx)*.12+.043*(.5+.5*cos(batch+i*1.4)) if i>0 else 0.0
 			var use_special: bool=special_index<source.special.size() and (i==2 or i==slot_count-1 or regular_index>=source.light.size())
 			var role: Dictionary
 			if use_special:
@@ -56,7 +56,7 @@ static func plan(reference: Dictionary,wave: int) -> Dictionary:
 				"raid_hook":flank*(3.25 if style=="hook" else 1.17 if style=="column" else -.45),
 				"raid_pace":(1.11 if style=="rush" else .91 if style=="column" else 1.0)+.025*sin(batch+i*3.17)})
 			if entry.type=="runner" and not entry.get("mage",false) and not entry.get("thrower",false) and not entry.get("bone",false):
-				entry.hp=28+mini(6,floori(wave/2.0))+posmod(batch*7+i*3+wave,7)-3
+				entry.hp=(30 if batch==0 else 24+posmod(i+batch,3)) if wave==1 else 28+mini(6,floori(wave/2.0))+posmod(batch*7+i*3+wave,7)-3
 			if entry.type=="runner" and not entry.get("thrower",false):
 				entry.palette=PALETTES[posmod(i*3+batch+floori(i*.7),PALETTES.size())]
 			ranks[route]+=1
@@ -64,6 +64,8 @@ static func plan(reference: Dictionary,wave: int) -> Dictionary:
 		sizes[batch]=slot_count
 		time+=([1.13,1.42,1.82,1.22,1.57][posmod(batch+wave,5)]) if primary else ([1.04,1.32,1.75,1.18][posmod(batch+wave,4)])
 		if batch%3==2: time+=.32
+		if wave==1: time+=3.05
+		elif wave==2: time+=.34
 		batch+=1
 	queue.sort_custom(func(a,b): return float(a.startAt)<float(b.startAt))
 	var warning := {}
@@ -79,7 +81,7 @@ static func plan(reference: Dictionary,wave: int) -> Dictionary:
 	plan.cap=budget(wave)
 	plan.fronts=ranks
 	plan.packets=sizes
-	plan.maxBurst=4
+	plan.maxBurst=3 if wave<=2 else 4
 	if warning.is_empty(): plan.erase("flank")
 	else: plan.flank=warning
 	return plan
@@ -87,10 +89,12 @@ static func plan(reference: Dictionary,wave: int) -> Dictionary:
 static func _routes(reference: Dictionary,wave: int) -> Array:
 	var main: int=reference.queue[0].portal
 	var routes: Array=[main]
+	if wave==1: return routes
+	var wanted:=2 if wave<=2 else 3 if wave<7 else 4
 	for raw_portal in reference.routes:
 		var portal := int(raw_portal)
 		if not routes.has(portal): routes.append(portal)
-	var wanted:=2 if wave==2 else 3 if wave<7 else 4
+		if routes.size()>=wanted: break
 	for i in range(4):
 		var next:=posmod(wave*3+i,4)
 		if routes.size()>=wanted: break
@@ -146,20 +150,3 @@ static func _roster(authored: Array,wave: int,target: int) -> Dictionary:
 		# Early bat dives remain observable before the closing ground reinforcements.
 		special.sort_custom(func(a,b): return (_role(a)=="flyer" and _role(b)!="flyer"))
 	return {"light":light,"special":special}
-
-static func _intro(reference: Dictionary,_wave: int) -> Dictionary:
-	var plan := reference.duplicate(true)
-	var queue: Array = plan.queue
-	var ranks := {}
-	for row in queue:
-		ranks[row.portal] = int(ranks.get(row.portal,0))+1
-	for i in 50-queue.size():
-		var group := floori(float(i)/5.0)
-		var portal: int = int(reference.routes[group % reference.routes.size()])
-		var rank := int(ranks.get(portal,0))
-		queue.append({"type":"runner","portal":portal,"rank":rank,"march":true,
-			"startAt":5.25+group*1.08+(i%5)*.14,"hp":18})
-		ranks[portal]=rank+1
-	queue.sort_custom(func(a,b): return float(a.startAt)<float(b.startAt))
-	plan.cap=50
-	return plan

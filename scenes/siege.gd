@@ -235,6 +235,7 @@ func _spawn(entry: Dictionary) -> void:
 	var spawn := origin+across*spread+to_center*depth
 	if entry.has("x"): spawn=Vector2(entry.x,entry.z)
 	var goal := to_center*1.65+across*spread*.52
+	var forest: Dictionary={}
 	if entry.has("raid_pack"):
 		spread=float(entry.raid_lane)
 		spawn=origin+across*spread+to_center*float(entry.raid_depth)
@@ -242,6 +243,12 @@ func _spawn(entry: Dictionary) -> void:
 			if not _static_at(spawn,.47): break
 			spawn-=to_center*.42
 		goal=to_center*2.9+across*(spread*.94+float(entry.raid_hook))
+		# Scouts still leave different slots in the forest; they regroup into
+		# an obvious north approach before their first fight at the fort.
+		if wave==1: goal=to_center*3.1+across*spread*.30
+		if is_instance_valid(g.raid_forest):
+			forest=g.raid_forest.departure(entry)
+			if not forest.is_empty(): spawn=forest.start
 	if entry.has("tide_lane"):
 		to_center=Tide.DIRECTIONS[portal]
 		across=Vector2(-to_center.y,to_center.x)
@@ -279,7 +286,7 @@ func _spawn(entry: Dictionary) -> void:
 	var model: Node3D=src.duplicate(0)
 	add_child(model)
 	model.position=_world(spawn,0)
-	model.rotation.y=_yaw(spawn.direction_to(goal))
+	model.rotation.y=_yaw(spawn.direction_to(forest.get("neck",goal)))
 	var parts := {}
 	for name in MOTION_PARTS:
 		var part: Node3D=model.find_child(name+"*",true,false)
@@ -308,6 +315,9 @@ func _spawn(entry: Dictionary) -> void:
 		foe.raid=entry
 		foe.raid_link=family!="flyer"
 		foe.raid_axis=to_center
+		if not forest.is_empty() and family!="flyer":
+			foe.route=forest.path
+			foe.forest_edge=(forest.leave as Vector2).dot(to_center)
 		foe.stride=fposmod(float(spawn_index)*2.399963,TAU)
 		if family in ["orc","runner"] and not foe.thrower:
 			var scale_step := .9+.18*(.5+.5*sin(float(entry.raid_slot)*1.71+float(entry.raid_pack)))
@@ -332,7 +342,14 @@ func _spawn(entry: Dictionary) -> void:
 	_open_portal(portal)
 	rifts.first_arrival(portal,elapsed)
 	g.events.append({"kind":"spawn","portal":p.id,"id":foe.id,"type":foe.type,"family":family,"hp":foe.hp,"wave":wave,"at":spawn,
-		"packet":entry.get("raid_pack",-1),"formation":entry.get("raid_style",""),"time":elapsed})
+		"packet":entry.get("raid_pack",-1),"formation":entry.get("raid_style",""),"time":elapsed,
+		"forest":not forest.is_empty()})
+	if not forest.is_empty() and int(entry.raid_slot)==0:
+		g.events.append({"kind":"forestPacket","route":p.id,"start":spawn,"exit":forest.leave,
+			"packet":entry.raid_pack,"time":elapsed})
+		if is_instance_valid(tide_fx):
+			var color:=Color.from_string(str(p.color),Color("#cba87c")).lerp(Color("#e1b478"),.62)
+			tide_fx.pulse(_world(spawn,.18),color,.74,false)
 
 func _near_panel(foe: Dictionary, toward: Vector2) -> Dictionary:
 	var at: Vector2=foe.at
@@ -733,6 +750,9 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 		return
 	var at: Vector2=foe.at
 	var locomoting:=false
+	if foe.has("forest_edge") and at.dot(foe.raid_axis)<=float(foe.forest_edge)+.24:
+		foe.erase("forest_edge")
+		g.events.append({"kind":"forestExit","id":foe.id,"portal":foe.raid.portal,"at":at,"time":elapsed})
 	if foe.get("raid_link",false) and (at.dot(foe.raid_axis)<1.9 or at.distance_squared_to(foe.goal)<2.25):
 		foe.raid_link=false
 		foe.goal=Vector2.ZERO
@@ -780,7 +800,8 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 	else:
 		var panel := _near_panel(foe,forward)
 		if panel.is_empty():
-			var slow := 1.0-(.17 if foe.route.size()>0 else 0.0)
+			var following_path: bool=foe.route.size()>0 and (not foe.has("raid") or foe.point<foe.route.size())
+			var slow := 1.0-(.17 if following_path else 0.0)
 			if float(foe.get("slow_until",0))>elapsed: slow*=.44
 			var step := _march(foe,forward)
 			if elapsed<float(foe.get("bypass_until",-1.0)): step=foe.bypass_heading
@@ -797,6 +818,7 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 				locomoting=true
 			elif foe.has("raid"):
 				var pace: float=foe.raid.raid_pace if foe.raid_link else 1.0
+				if foe.has("forest_edge"): pace*=1.13
 				var previous: Vector2=foe.get("tide_velocity",Vector2.ZERO)
 				velocity=previous.lerp(velocity*pace,1.0-exp(-(13.5 if previous.dot(velocity)>=0.0 else 21.0)*dt))
 				locomoting=true

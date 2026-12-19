@@ -71,6 +71,7 @@ var prompt := Label.new()
 var preview := Label.new()
 var siege_reward := Label.new()
 var shortcuts_open := false
+var build_wheel: Control
 var hud_panel: PanelContainer
 var siege_hud: PanelContainer
 var storm_status := Label.new()
@@ -85,6 +86,9 @@ var field_stones: Node3D
 var garrison: Node3D
 var hired_builders: Node3D
 var siege_audio: Node3D
+const CampLife = preload("res://scenes/camp_life.gd")
+var camp_life: Node3D
+var raid_forest: Node3D
 
 func open(id: String, camera: Camera3D, ui := true, mode := "normal") -> void:
 	map_id = id
@@ -112,6 +116,10 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal") -> void:
 	_restore_batches()
 	preload("res://scenes/meadow.gd").apply(terrain,id)
 	_index_solids()
+	if mode=="normal":
+		raid_forest=preload("res://scenes/raid_forest.gd").new()
+		add_child(raid_forest)
+		raid_forest.setup(self)
 	var spawn: Dictionary = data.meta.players.host
 	position_xz = Vector2(spawn.x,spawn.z)
 	random.seed = 430
@@ -132,6 +140,9 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal") -> void:
 	siege=SIEGE.new()
 	add_child(siege)
 	siege.setup(self)
+	camp_life=CampLife.new()
+	add_child(camp_life)
+	camp_life.setup(self)
 	siege_audio=preload("res://scenes/siege_audio.gd").new()
 	add_child(siege_audio)
 	siege_audio.setup(self)
@@ -162,6 +173,10 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal") -> void:
 	garrison=preload("res://scenes/garrison.gd").new()
 	add_child(garrison)
 	garrison.setup(self)
+	if ui:
+		build_wheel=preload("res://scenes/build_wheel.gd").new()
+		canvas.add_child(build_wheel)
+		build_wheel.setup(self)
 	if creator: creator.init_storage()
 	if is_instance_valid(crosshair): crosshair.visible=not tactical_siege()
 	_update_view(0.0,true)
@@ -206,7 +221,8 @@ func _create_ui() -> void:
 	preview.add_theme_font_size_override("font_size",15)
 	preview.hide()
 	var help_key:=Label.new()
-	help_key.text="F1 · Управление"
+	help_key.text="F · Удерживай: чертежи    /    F1 · Управление"
+	preview.text+="\nКольцо: держи F · мышь или Tab, 1–4 · ЛКМ поставить\nОдин игрок: LB + правый стик · RB поставить"
 	help_key.add_theme_color_override("font_color",Color("#b9b3c0"))
 	help_key.add_theme_font_size_override("font_size",13)
 	rows.add_child(help_key)
@@ -241,6 +257,9 @@ var batch_matrices := {}
 
 func _restore_batches() -> void:
 	preload("res://scenes/map_palette.gd").restore_world(terrain)
+	var wind_cache: Dictionary={}
+	var wind_slots:=CampLife.forest_slots(resources,data.slots)
+	CampLife.sway_standing(meshes,resources,wind_cache)
 	var markers := {}
 	for node in terrain.find_children("NativeBatch_*","MeshInstance3D",true,false):
 		markers[String(node.name)] = node
@@ -250,6 +269,7 @@ func _restore_batches() -> void:
 		var batch := MultiMesh.new()
 		batch.transform_format = MultiMesh.TRANSFORM_3D
 		batch.use_colors = row.colors != null
+		batch.use_custom_data = wind_slots.has(row.key)
 		batch.mesh = marker.mesh
 		var arr: Array = row.matrices
 		batch_matrices[row.key]=arr
@@ -264,18 +284,21 @@ func _restore_batches() -> void:
 		inst.transform = marker.transform
 		marker.get_parent().add_child(inst)
 		marker.hide()
+		if wind_slots.has(row.key): CampLife.sway_batched(inst,wind_slots[row.key],self,wind_cache)
 		batches[row.key] = inst
 
 func _matrix(a: Array,i: int) -> Transform3D:
 	return Transform3D(Basis(Vector3(a[i],a[i+1],a[i+2]),Vector3(a[i+4],a[i+5],a[i+6]),Vector3(a[i+8],a[i+9],a[i+10])),Vector3(a[i+12],a[i+13],a[i+14]))
 
 func _index_solids() -> void:
-	for s in data.solids:
-		for x in range(floori((minf(s[0],s[2])-s[4]-.4)/5.0),floori((maxf(s[0],s[2])+s[4]+.4)/5.0)+1):
-			for z in range(floori((minf(s[1],s[3])-s[4]-.4)/5.0),floori((maxf(s[1],s[3])+s[4]+.4)/5.0)+1):
-				var key := Vector2i(x,z)
-				if not buckets.has(key): buckets[key] = []
-				buckets[key].append(s)
+	for s in data.solids: _index_one_solid(s)
+
+func _index_one_solid(s: Array) -> void:
+	for x in range(floori((minf(s[0],s[2])-s[4]-.4)/5.0),floori((maxf(s[0],s[2])+s[4]+.4)/5.0)+1):
+		for z in range(floori((minf(s[1],s[3])-s[4]-.4)/5.0),floori((maxf(s[1],s[3])+s[4]+.4)/5.0)+1):
+			var key := Vector2i(x,z)
+			if not buckets.has(key): buckets[key] = []
+			buckets[key].append(s)
 
 func _surface(at: Vector2, values: Array) -> float:
 	var limit := int(data.meta.limit)
@@ -323,7 +346,9 @@ func _notification(what: int) -> void:
 func _set_play_focus(focused: bool) -> void:
 	if play_focused==focused: return
 	play_focused=focused
-	if not focused: pace=Vector2.ZERO
+	if not focused:
+		pace=Vector2.ZERO
+		if is_instance_valid(build_wheel): build_wheel.close_wheel(false,false)
 	if is_instance_valid(crew): crew.set_local_focus(focused)
 	if is_instance_valid(siege_audio): siege_audio.set_focused(focused)
 
@@ -333,10 +358,12 @@ func _physics_process(dt: float) -> void:
 		float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
 	crew.sample_local_input()
-	if tactical_siege(): _tactical_aim()
+	var picking_plan:bool=is_instance_valid(build_wheel) and build_wheel.opened
+	if picking_plan: keys=Vector2.ZERO
+	elif tactical_siege(): _tactical_aim()
 	tick(dt,keys if tactical_siege() else keys.rotated(-yaw),Input.is_physical_key_pressed(KEY_SHIFT))
 	_update_view(dt)
-	build.preview()
+	if not picking_plan: build.preview()
 	_update_hud()
 
 func tick(dt: float, input: Vector2, run := false) -> void:
@@ -411,6 +438,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 		rune_hammer.tick(slice)
 	garrison.tick(dt)
 	hired_builders.tick(dt)
+	if is_instance_valid(raid_forest): raid_forest.renew()
 	field_stones.tick(dt)
 	progress.tick(dt)
 	_update_effects(dt)
@@ -728,6 +756,7 @@ func _impact() -> void:
 		dst[material] += 4
 	events.append({"kind":"harvest","target":row.id,"shared":shared,"player":"host"})
 	_fell(row)
+	if is_instance_valid(raid_forest): raid_forest.depleted(row.id)
 	if creator and siege.phase=="prep": creator.save_edit()
 	_say(("Дерево" if material=="wood" else "Камень")+"  +"+str(part if ore else 4)+(" в сундук" if shared else " в сумку"))
 
@@ -1011,12 +1040,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
-				if creator and siege.phase=="prep" and build.selected!="":
-					var snapshot: Dictionary=creator.snapshot()
-					var seq: int=build.sequence
-					build.confirm()
-					if build.sequence!=seq: creator.record(snapshot)
-				elif not build.confirm():
+				if not confirm_build_selection():
 					if tactical_siege(): _tactical_aim()
 					attack(pick())
 			MOUSE_BUTTON_WHEEL_UP:
@@ -1033,3 +1057,13 @@ func _unhandled_input(event: InputEvent) -> void:
 func _creator_action(action: Callable) -> void:
 	var snapshot: Dictionary=creator.snapshot() if creator and siege.phase=="prep" else {}
 	if action.call() and not snapshot.is_empty(): creator.record(snapshot)
+
+func confirm_build_selection() -> bool:
+	if build.selected=="": return false
+	if creator and siege.phase=="prep":
+		var snapshot: Dictionary=creator.snapshot()
+		var seq: int=build.sequence
+		build.confirm()
+		if build.sequence!=seq: creator.record(snapshot)
+		return true
+	return build.confirm()

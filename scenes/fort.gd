@@ -616,7 +616,7 @@ func verify_siege() -> void:
 		if shots.size()<2 or shots[0].firstVolleyBy!="host" or shots[0].hp_before!=30 or shots[0].hp_after!=0 or shots[1].firstVolleyBy!="":
 			failures.append(id+": live first volley or follow-up automatic fire")
 		if not contacted or broken.is_empty() or pass_before or not cross_after: failures.append(id+": intact wall/crossing after breach")
-		if raid.spawn_index<20 or raid.spawn_index>50 or raid.fire==300: failures.append(id+": queue or damage to actual hearth")
+		if raid.spawn_index!=18 or raid.fire==300: failures.append(id+": queue or damage to actual hearth")
 		print("SIEGE ",id," phase=",raid.phase," spawns=",raid.spawn_index," shots=",shots.size()," broken=",broken.size()," crossing=",cross_after," wall_clipping=",pass_before," fire=",raid.fire)
 		_leave_live()
 		_verify_active_siege(id,failures)
@@ -675,7 +675,7 @@ func _verify_active_siege(id: String, failures: Array) -> void:
 	# A watch assist may leave the first runner below its original 30 HP.
 	if hits.is_empty() or hits[0].damage!=29 or hits[0].hp!=maxi(0,int(hits[0].hp_before)-29):
 		failures.append(id+": live axe contact or host damage")
-	if raid.phase!="prep" or raid.wave!=2 or raid.kills!=50 or raid.fire<=0 or raid.last_clear.wave!=1: failures.append(id+": an actively defended wave should be winnable")
+	if raid.phase!="prep" or raid.wave!=2 or raid.kills!=18 or raid.fire<=0 or raid.last_clear.wave!=1: failures.append(id+": an actively defended wave should be winnable")
 	print("DEFENDED ",id," phase=",raid.phase," axe_hits=",hits.size()," killed=",raid.kills," fire=",raid.fire)
 	_leave_live()
 
@@ -723,7 +723,7 @@ func verify_campaign() -> void:
 			var event_index: int=g.events.size()
 			_live_key(g,KEY_ENTER)
 			var expected: int=raid.opening.queue.size()
-			if expected != {1:50,2:60,3:72,4:82,6:98,9:122,65:132}[round]: failures.append(id+": production horde count "+str(round))
+			if expected != {1:18,2:28,3:40,4:52,6:79,9:118,65:132}[round]: failures.append(id+": production horde count "+str(round))
 			var observed := 0
 			for i in 5600:
 				g.tick(.025,Vector2.ZERO)
@@ -1508,7 +1508,7 @@ func verify_creator() -> void:
 		if s.phase!="prep" or c.report.result!="cleared" or not c.report.has("delta"): bad.append(id+": missing repeat-trial comparison")
 		_leave_live()
 		_open_live(id)
-		if session.creator or session.progress.camp_level!=1 or session.siege.opening.queue.size()!=50:
+		if session.creator or session.progress.camp_level!=1 or session.siege.opening.queue.size()!=18:
 			bad.append(id+": Creator leaked into Normal")
 		print("CREATOR ",id," repeatable live 15/16/13 + workshop restore")
 	for item in bad: print("FAIL ",item)

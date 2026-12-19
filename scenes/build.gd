@@ -2,8 +2,8 @@ extends Node3D
 ## Ground opening for Normal. One validation path is shared by the chalk,
 ## ghost and the click, and failed actions never spend resources.
 
-const NAMES := {"fence":"Забор","wall":"Каменная стена","turret":"Баллиста","catapult":"Катапульта","cannon":"Тяжёлая пушка","spikes":"Шипы","gustplate":"Вихревая плита","gate":"Ворота","parapet":"Парапет","snare":"Колючий ковёр","stoneBasket":"Корзина","watchtower":"Дозорная башня","rollstone":"Валун","salute":"Салют Вальхаллы","waspJarl":"Осиный ярл"}
-const SPECS := {"fence":[100,.15,1.05,2],"wall":[220,.27,1.89,1],"turret":[140,.92,100.0,1],"catapult":[146,1.04,100.0,1],"cannon":[230,1.10,100.0,1],"spikes":[80,.82,0.0,1],"gustplate":[82,.83,0.0,1],"rollstone":[126,.79,1.55,1],"stoneBasket":[72,.63,.58,1],"watchtower":[185,1.23,4.1,1],"salute":[160,1.04,1.87,1],"waspJarl":[154,.89,2.18,1]}
+const NAMES := {"fence":"Забор","wall":"Каменная стена","turret":"Баллиста","catapult":"Катапульта","cannon":"Тяжёлая пушка","spikes":"Шипы","gustplate":"Вихревая плита","gate":"Ворота","parapet":"Парапет","snare":"Колючий ковёр","stoneBasket":"Корзина","watchtower":"Дозорная башня","rollstone":"Валун"}
+const SPECS := {"fence":[100,.15,1.05,2],"wall":[220,.27,1.89,1],"turret":[140,.92,100.0,1],"catapult":[146,1.04,100.0,1],"cannon":[230,1.10,100.0,1],"spikes":[80,.82,0.0,1],"gustplate":[82,.83,0.0,1],"rollstone":[126,.79,1.55,1],"stoneBasket":[72,.63,.58,1],"watchtower":[185,1.23,4.1,1]}
 const MATERIALS := ["wood","stone","shard"]
 var game: Node3D
 var db: Dictionary
@@ -97,25 +97,6 @@ var boulder_ammo := {}
 var field_data: Dictionary
 var field_model: Node3D
 
-const SALUTE=preload("res://scenes/valhalla_salute.gd")
-var great:Node3D
-const WASP=preload("res://scenes/wasp_jarl.gd")
-const ALTERNATES:={"catapult":"waspJarl","waspJarl":"catapult"}
-var hive:Node3D
-func variant_tip() -> String:
-	return "Shift+R / Y · Вариант: "+str(NAMES[ALTERNATES[selected]]) if ALTERNATES.has(selected) else ""
-
-func switch_variant() -> bool:
-	if not ALTERNATES.has(selected): return false
-	choose(ALTERNATES[selected])
-	last_grid=""
-	return true
-
-func host_variant(event:InputEvent,devices:PackedInt32Array) -> bool:
-	if not (event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_Y): return false
-	if devices.is_empty() or event.device!=devices[0] or game.crew.local_player: return false
-	return switch_variant()
-
 const WATCHTOWER=preload("res://scenes/watchtower.gd")
 
 func setup(session: Node3D) -> void:
@@ -156,23 +137,6 @@ func setup(session: Node3D) -> void:
 		boulder_ammo[branch]=boulder.find_child("RollAmmo_"+branch,true,false)
 	items.rollstone=0
 	items.watchtower=0
-	items[SALUTE.KIND]=0
-	great=SALUTE.new()
-	add_child(great)
-	great.setup(self,game)
-	var gallery:=Node3D.new()
-	add_child(gallery)
-	gallery.hide()
-	var salute:Node3D=preload("res://scenes/valhalla_salute_art.gd").new().make()
-	gallery.add_child(salute)
-	models[SALUTE.KIND]=salute
-	hive=WASP.new()
-	add_child(hive)
-	hive.setup(self,game)
-	var hive_model:=preload("res://scenes/wasp_jarl_art.gd").new().make()
-	gallery.add_child(hive_model)
-	models[WASP.KIND]=hive_model
-	items[WASP.KIND]=0
 	field_data=JSON.parse_string(FileAccess.get_file_as_string("res://data/field-stones-v430.json"))
 	var field: Node3D=load("res://assets/field-stones-v430.glb").instantiate()
 	add_child(field)
@@ -292,10 +256,6 @@ func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := fa
 		if records.size()>=game.creator.LIMIT: return "Предел: 144 детали"
 	if storeys.KITS.has(type): return storeys.reason(row,needs_kit,ignore_reach)
 	if not SPECS.has(type): return "Неизвестный чертёж"
-	if type==WASP.KIND:
-		if game.siege.phase!="prep": return "Улей строится между волнами"
-		if not game.creator and game.progress.camp_level<mounts.level(WASP.BASE): return "Нужен костёр уровня %d (P)"%mounts.level(WASP.BASE)
-	if type==SALUTE.KIND and game.siege.phase!="prep": return "Салют строится между волнами"
 	if type==WATCHTOWER.TYPE:
 		var reason: String=game.watchtower.reason(row)
 		if reason!="": return reason
@@ -350,7 +310,7 @@ func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := fa
 	var partner: Node3D = game.companion
 	if not restoring and is_instance_valid(partner) and _point_gap(game.crew.at if for_crew else Vector2(partner.position.x,partner.position.z),a,b)<radius+.48:
 		return "Напарник стоит на месте стройки"
-	var spacing := radius if mounts.RIGS.has(type) or type in [WATCHTOWER.TYPE,SALUTE.KIND,WASP.KIND] else .28
+	var spacing := radius if mounts.RIGS.has(type) or type==WATCHTOWER.TYPE else .28
 	var heights: Array = []
 	for v in [a,b,p,p+Vector2.RIGHT*spacing,p+Vector2.LEFT*spacing,p+Vector2.UP*spacing,p+Vector2.DOWN*spacing]:
 		heights.append(game.ground(v))
@@ -395,8 +355,6 @@ func basket_reason(own_plan := "") -> String:
 	return ""
 
 func price(type: String, story := 0) -> Dictionary:
-	if type==WASP.KIND: return WASP.COST
-	if type==SALUTE.KIND: return SALUTE.COST
 	if type==WATCHTOWER.TYPE: return WATCHTOWER.cost(storeys.story if story==0 else story)
 	if type=="stoneBasket": return field_data.basketCost
 	if type=="rollstone":
@@ -423,7 +381,7 @@ func craft(type: String) -> bool:
 		if restriction!="":
 			game._say(restriction)
 			return false
-	var level: int=traps[type].camp if traps.has(type) else mounts.level(WASP.BASE if type==WASP.KIND else type)
+	var level: int=traps[type].camp if traps.has(type) else mounts.level(type)
 	if traps.has(type) and game.siege.phase!="prep":
 		game._say("Ловушки готовятся между волнами")
 		return false
@@ -670,15 +628,6 @@ func preview() -> void:
 						_line(grid,corner,corner-Vector2(signs.x,0)*.20)
 						_line(grid,corner,corner-Vector2(0,signs.y)*.20)
 		if begun: grid.surface_end()
-	if selected==SALUTE.KIND and valid:
-		var axis:=Vector2.UP.rotated(float(row.yaw))
-		var side:=axis.orthogonal()
-		grid.surface_begin(Mesh.PRIMITIVE_LINES,chalk)
-		for distance:float in SALUTE.RANGE:
-			var mark:=p+axis*distance
-			_line(grid,mark-side*.67-axis*.26,mark+axis*.27)
-			_line(grid,mark+axis*.27,mark+side*.67-axis*.26)
-		grid.surface_end()
 	if selected=="rollstone" and valid:
 		var paint := StandardMaterial3D.new()
 		paint.albedo_color=Color("#f5d399")
@@ -825,11 +774,6 @@ func _update_blueprint(row: Dictionary) -> void:
 	var tint := Color("#68d0f9").lerp(Color("#b1efbc"),ratio)
 	tint.a=lerpf(.30,.61,ratio)
 	row.paint.albedo_color=tint
-	if row.type in [SALUTE.KIND,WASP.KIND]:
-		# The coloured runners arrive before the horn fittings; the rest stays ghosted.
-		for spec in [["Runners",.34],["Horns",.83]]:
-			var piece:MeshInstance3D=row.node.get_node_or_null(spec[0])
-			if piece and ratio>=spec[1]: piece.material_override=null
 	row.label.text="%s  %d/%d\n%s"%[_draft_label(row),added,total,rest if rest!="" else "Материалы собраны"]
 
 func _complete_blueprint(id: String) -> bool:

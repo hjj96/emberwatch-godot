@@ -240,6 +240,10 @@ const AXE_CHAIN: Array[StringName]=[&"side",&"rising",&"overhead"]
 const AXE_CONTACT := [.085,.110,.154]
 const AXE_PERIOD := [.380,.340,.420]
 const CHAIN_GRACE := .46
+# Only the authored attack pose and its ribbon sample this clock; input,
+# displacement, damage, AI and the scheduled recovery deadline use real time.
+const CONTACT_HOLD := .045
+var held_strike := false
 var strike_style: StringName=&"side"
 var chain_next:=0
 var chain_until:=-10.0
@@ -257,6 +261,7 @@ func axe_timing(time: float,harvesting: bool) -> Vector2:
 	return Vector2(AXE_CONTACT[step],AXE_PERIOD[step])
 
 func cancel_strike() -> void:
+	held_strike=false
 	strike_from=-10.0
 	strike_contact=-10.0
 	strike_end=-10.0
@@ -269,6 +274,7 @@ func movement(displacement: Vector2,dt: float,time: float) -> void:
 		hold_until=time+.19
 
 func swing(bearing: float,time: float,contact: float,recover: float,hammer: bool) -> void:
+	held_strike=false
 	strike_yaw=bearing
 	strike_from=time
 	strike_contact=contact
@@ -402,7 +408,19 @@ const OVERHEAD_KEYS := [
 	[2.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.],
 ]
 
+func confirm_heavy_contact() -> void:
+	held_strike=strike_style==&"overhead" and strike_from>=0 and strike_end>strike_contact+CONTACT_HOLD
+
+func strike_visual_time(time: float) -> float:
+	if not held_strike or time<=strike_contact or time>=strike_end: return time
+	var after:=time-strike_contact
+	if after<=CONTACT_HOLD: return strike_contact
+	# Meet the original recovery key smoothly without lengthening the combo.
+	var remaining:=strike_end-strike_contact-CONTACT_HOLD
+	return time-CONTACT_HOLD*(1.0-smoothstep(0.0,remaining,after-CONTACT_HOLD))
+
 func strike_pose(time: float) -> Dictionary:
+	time=strike_visual_time(time)
 	if strike_from<0 or time<strike_from or time>=strike_end: return {}
 	var u:=clampf((time-strike_from)/maxf(.015,strike_contact-strike_from),0,1)
 	if time>=strike_contact:

@@ -917,18 +917,28 @@ func attack(id: String) -> bool:
 	hero_motion.swing(bearing,now,contact_at,now+float(rune_hammer.cfg.melee.finish) if rune_hammer.equipped else attack_at,rune_hammer.equipped)
 	return true
 
+func axe_feedback(at:Vector2, height:float, surface:StringName, primary:bool) -> void:
+	var style:=StringName(hero_motion.strike_style)
+	if primary and style==&"overhead": hero_motion.confirm_heavy_contact()
+	if not is_instance_valid(melee_fx): return
+	var y:=ground(at)
+	melee_fx.contact(Vector3(at.x,y+height,at.y),position_xz.direction_to(at),style,now,y,primary,surface)
+
+func axe_landing(at:Vector2, away:Vector2, style:StringName, strength:float) -> void:
+	# A combatant landing on hard-packed ground gets a puff, not one
+	# suspended in the air or over water. All puffs reuse the shared FX mesh.
+	if not is_instance_valid(melee_fx) or at.distance_squared_to(position_xz)>28.0*28.0: return
+	if _surface(at,data.wet)>.28: return
+	melee_fx.recovery_contact(Vector3(at.x,ground(at)+.025,at.y),away,style,&"brace",strength,now)
+
 func _impact() -> void:
 	if rune_hammer.equipped:
 		if rune_hammer.melee(hero_motion.strike_yaw)>0: return
 	elif siege.axe(hero_motion.strike_yaw)>0:
-		if is_instance_valid(melee_fx):
-			var style:=StringName(hero_motion.get("strike_style"))
-			for i in range(siege.last_axe_impacts.size()):
-				var contact: Dictionary=siege.last_axe_impacts[i]
-				var at_hit: Vector2=contact.at
-				var floor_y:=ground(at_hit)
-				melee_fx.contact(Vector3(at_hit.x,floor_y+float(contact.height),at_hit.y),
-					position_xz.direction_to(at_hit),style,now,floor_y,i==0)
+		for i in siege.last_axe_impacts.size():
+			var contact:Dictionary=siege.last_axe_impacts[i]
+			if int(contact.actual_damage)>0:
+				axe_feedback(contact.at,float(contact.height),contact.surface,i==0)
 		return
 	if is_instance_valid(guarded_treasure) and guarded_treasure.player_melee(hero_motion.strike_yaw,rune_hammer.equipped)>0: return
 	var row: Dictionary = resources.get(target_id,{})
@@ -944,6 +954,7 @@ func _impact() -> void:
 	_chips(at,material)
 	last_chop = row.id
 	if row.hp>0:
+		events.append({"kind":"harvestContact","target":row.id})
 		_shake(row.id)
 		return
 	var shared: bool = row.get("campSupply",false)

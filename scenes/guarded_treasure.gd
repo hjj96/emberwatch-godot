@@ -206,7 +206,12 @@ func player_melee(heading: float, hammer:bool) -> int:
 	for i in mini(3,candidates.size()):
 		var amount:=int([29,13,9][i]) if not hammer else int(g.rune_hammer.cfg.melee.damage if i==0 else g.rune_hammer.cfg.melee.side)
 		var heavy:bool=i==0 and (hammer or g.hero_motion.strike_style==&"overhead")
-		_damage(candidates[i].site,candidates[i].foe,amount,from,&"heavy" if heavy else &"strike")
+		var guard:Dictionary=candidates[i].foe
+		var before:=int(guard.hp)
+		_damage(candidates[i].site,guard,amount,from,&"heavy" if heavy else &"strike")
+		if not hammer and guard.hp<before:
+			g.axe_feedback(guard.at,.93,&"bone",i==0)
+			if i==0: g.events.append({"kind":"guardAxeContact","at":guard.at,"surface":&"bone","style":g.hero_motion.strike_style})
 	return mini(3,candidates.size())
 
 func _damage(site:Dictionary,foe:Dictionary,damage:int,from:Vector2,kind:=&"strike") -> void:
@@ -228,9 +233,10 @@ func _damage(site:Dictionary,foe:Dictionary,damage:int,from:Vector2,kind:=&"stri
 		var animation:=create_tween().set_parallel(true)
 		animation.tween_property(skin,"rotation:z",.91 if int(foe.seed)%2==0 else -.97,.28).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 		animation.tween_property(skin,"position:y",skin.position.y-.28,.38)
+		var style:=&"overhead" if kind==&"heavy" else &"side"
+		animation.tween_callback(g.axe_landing.bind(foe.at,from.direction_to(foe.at),style,.74)).set_delay(.38)
 		animation.chain().tween_property(skin,"scale",skin.scale*.02,.38).set_delay(.25)
 		animation.chain().tween_callback(skin.hide)
-		g._chips(foe.at,"stone")
 	else: foe.node.hide()
 	if _alive(site)==0:
 		g.events.append({"kind":"treasure_unsealed","id":site.id})

@@ -9,3 +9,23 @@ dist/
 *.zip
 .DS_Store
 Thumbs.db
+
+# Local Godot settings and export credentials
+/override.cfg
+/export_credentials.cfg
+/.godot-editor/
+/.env
+/.env.local
+*.p12
+*.pfx
+*.keystore
+*.jks
+*.pem
+*.key
+
+# Local tooling
+/.idea/
+/.vscode/*.local.json
+__pycache__/
+*.pyc
+node_modules/

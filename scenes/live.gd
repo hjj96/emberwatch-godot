@@ -483,8 +483,10 @@ func _step_length() -> float:
 	return .88+1.71*clampf(stride_speed/8.5,0,1)
 
 func _pose(dt: float) -> void:
-	var age := now-last_attack
-	var active := age<(.42 if rune_hammer.equipped else .303)
+	var action:Dictionary=hero_motion.strike_pose(now) if hp>0 and last_attack>=0 else {}
+	var active:=not action.is_empty()
+	var attack_mix:=float(action.get("mix",0.0))
+	var strike:Array=action.get("pose",[])
 	var overhead: bool=fort_test!=null and fort_test.orc_tide
 	var stone: bool=not field_stones.windup.is_empty()
 	visual_yaw=hero_motion.facing(yaw,overhead,hp<=0,stone,field_stones.heading() if stone else yaw,now,dt)
@@ -497,12 +499,15 @@ func _pose(dt: float) -> void:
 	var support := .585-.05*clampf((stride_speed-4.9)/4.3,0,1)
 	var length := _step_length()
 	var in_flight:=floor_id=="" and (air>.003 or absf(lift_velocity)>.05)
-	var jump_pose: Dictionary=hero_motion.jump_pose(in_flight,lift_velocity,air,stride_speed,stride,now)
+	var takeoff:Dictionary=tide_stride.get("walk",{})
+	var jump_lead:=stride
+	if in_flight and not hero_motion.airborne and not takeoff.is_empty():
+		jump_lead=.20 if int(takeoff.swing if takeoff.swing>=0 else takeoff.next)==0 else .70
+	var jump_pose: Dictionary=hero_motion.jump_pose(in_flight,lift_velocity,air,stride_speed,jump_lead,now)
 	var flight:=float(jump_pose.get("strength",0.0))
 	var j: Array=jump_pose.get("v",[])
-	var jump_arms:=0.08 if active or stone else 1.0
-	var weight_support:=0.0
-	var bounce:=0.0
+	var jump_arms:=1.0-.91*(1.0 if stone else attack_mix)
+	var touchdown:=false
 	var planted:=false
 	# Shared ground-contact animation, without changing input or hero physics.
 	# Jumps, downed poses and elevated supports retain their authored poses.
@@ -513,9 +518,8 @@ func _pose(dt: float) -> void:
 		tide_stride.at=position_xz
 		var grounding:=TideLocomotion.apply(tide_stride,self,dt,now)
 		planted=not grounding.is_empty()
-		weight_support=float(grounding.get("support",0.0))
-		bounce=absf(float(grounding.get("roll",0.0)))
 		var stamp: Vector3=grounding.get("contact",Vector3.INF)
+		touchdown=stamp.is_finite()
 		if stamp.is_finite() and stride_speed>2.0 and is_instance_valid(siege.tide_fx):
 			stamp.y=ground(Vector2(stamp.x,stamp.z))+.045
 			siege.tide_fx.step(stamp,stride_vector,false)
@@ -541,52 +545,69 @@ func _pose(dt: float) -> void:
 				part.position+=Vector3((1.0 if i==0 else -1.0)*.055*flight,lerpf(float(j[k]),.012*flight,approach),lerpf(float(j[k+1])*float(jump_pose.reach),(.18 if lead else -.045)*flight,approach))
 			part.rotation = row[2]
 			part.rotation.x += sin(u*TAU)*sin(u*PI)*.28*amount*(1.0-flight)+ (lerpf(float(j[3 if i==int(jump_pose.lead) else 6]),.035*flight,float(jump_pose.approach)) if not j.is_empty() else 0.0)
+	# Footfall, stride and actual displacement drive all upper-body beats.
+	# Poses blend over the live input; no extra waiting or altered sprint/jump.
+	var weight:Dictionary=hero_motion.weight_pose(tide_stride.get("walk",{}),stride,stride_speed,flight,not in_flight and hp>0,touchdown,now,dt,1.0 if rune_hammer.equipped else .44)
+	var free_hand:=float(weight.free_swing)
+	var tool_hand:=float(weight.tool_swing)
+	var drive:=float(weight.drive)
+	var brace:float=fort_test.tide_alert*(1.0-amount)*(1.0-flight)*(0.0 if active or hp<=0 else 1.0) if fort_test and fort_test.orc_tide else 0.0
+	var breath:=sin(now*4.4)*(1.0-drive)*(1.0-flight)*(1.0-attack_mix)
+	var stone_wind:=0.0
+	if stone: stone_wind=clampf((now-float(field_stones.windup.start))/float(field_stones.cfg.setup),0,1)
+	var stone_release:=1.0-smoothstep(0,.25,now-float(field_stones.released_at))
+	var release:=1.0-smoothstep(.03,.31,now-float(rune_hammer.throw_at))
+	var catch_beat:=1.0-smoothstep(0,.23,now-float(rune_hammer.catch_at))
+	var chest_twist:=float(strike[0]) if active else 0.0
 	for key in ["HandR","HandL","BodyPivot","HeadPivot"]:
-		var row: Array = motion_keys.get(key,[])
+		var row:Array=motion_keys.get(key,[])
 		if row.is_empty(): continue
-		var part: Node3D = row[0]
-		part.rotation = row[2]
-		part.position = row[1]
-		var walk := sin(stride*TAU)*amount*(1.0-flight)
-		var brace: float=fort_test.tide_alert*(1.0-amount)*(1.0-flight)*(0.0 if active or hp<=0 else 1.0) if fort_test and fort_test.orc_tide else 0.0
-		var breath:=sin(now*4.4)
-		var stone_wind := 0.0
-		if not field_stones.windup.is_empty():
-			stone_wind=clampf((now-float(field_stones.windup.start))/float(field_stones.cfg.setup),0,1)
-		var stone_release := 1.0-smoothstep(0,.25,now-float(field_stones.released_at))
-		var release := 1.0-smoothstep(.03,.31,now-float(rune_hammer.throw_at))
-		var catch_beat := 1.0-smoothstep(0,.23,now-float(rune_hammer.catch_at))
-		if key in ["HandR","HandL"]:
-			var side:=1.0 if key=="HandL" else -1.0
-			part.position.z+=walk*side*.17
-			part.position.y+=(1.0-absf(walk))*.045*amount*(1.0-flight)
+		var part:Node3D=row[0]
+		part.rotation=row[2]
+		part.position=row[1]
+		if key=="HandR" or key=="HandL":
+			var weapon_hand:bool=key=="HandR"
+			var side:=-1.0 if weapon_hand else 1.0
+			var swing_counter:=tool_hand if weapon_hand else free_hand
+			var gain:=1.0-attack_mix*.90
+			var amplitude:=lerpf(.19,.10,float(rune_hammer.equipped)) if weapon_hand else lerpf(.20,.33,float(weight.sprint))
+			part.position.z+=swing_counter*side*amplitude*gain
+			part.position.y+=(.040*drive+.082*absf(swing_counter)*float(weight.sprint))*gain+breath*.007
+			part.rotation.x += side*swing_counter*(.30 if weapon_hand else .51)*gain
+			part.rotation.z += side*(.07*drive+float(weight.settle)*.15)
+			part.rotation.x += float(weight.recoil)*(.38 if weapon_hand else -.62)
 			if not j.is_empty():
-				var k:=8 if key=="HandL" else 11
-				part.position += Vector3(side*.06*flight,float(j[k]),float(j[k+1]))*jump_arms
-				part.rotation.z += float(j[k+2])*jump_arms
-		if key=="HandR":
-			part.rotation.x += (lerpf(-1.3,1.1,smoothstep(.04,.16,age))*(1-smoothstep(.17,.303,age)) if active else walk*.31)
-			part.rotation.x-=release*1.12
-			part.rotation.x+=(-1.38*smoothstep(0,.8,stone_wind))+stone_release*.94
-			part.rotation.z+=catch_beat*.30+brace*.21
-			part.rotation.x-=brace*(.42+.07*breath)
-		elif key=="HandL":
-			part.rotation.x -= walk*.35+brace*.13
+				var k:=11 if weapon_hand else 8
+				part.position+=Vector3(side*.06*flight,float(j[k]),float(j[k+1]))*jump_arms
+				part.rotation.z+=float(j[k+2])*jump_arms
+			if weapon_hand:
+				if active:
+					var power:=1.09 if hero_motion.heavy else 1.0
+					part.position.y+=float(strike[5])*power
+					part.position.z+=float(strike[6])*power
+					part.rotation+=Vector3(float(strike[2]),float(strike[3]),float(strike[4]))*power
+				part.rotation.x+=(-1.38*smoothstep(0,.8,stone_wind))+stone_release*.94-release*1.12-brace*(.42+.07*breath)
+				part.rotation.z+=catch_beat*.30+brace*.21
+			else:
+				part.rotation.x-=brace*.13
+				part.position.z+=float(strike[8]) if active else 0.0
 		elif key=="BodyPivot":
-			part.rotation.y += (-.46*sin(clampf(age/.303,0,1)*PI) if active else walk*.08)
-			part.rotation.x += float(j[7]) if not j.is_empty() else amount*.055
-			part.rotation.z += hero_motion.bank*.65+weight_support*.045
-			part.position.x += weight_support*.044
-			part.position.y += bounce*.055-(float(j[7])*.04 if not j.is_empty() else 0.0)
-			part.rotation.y+=release*.24-catch_beat*.21
-			part.rotation.y+=.36*stone_wind-.43*stone_release + brace*.19
-			part.rotation.x+=brace*(.13+.036*breath)
+			part.rotation.y+=float(weight.chest_yaw)*(1.0-attack_mix*.9)+chest_twist+release*.24-catch_beat*.21
+			part.rotation.y+=.36*stone_wind-.43*stone_release+brace*.19
+			part.rotation.x+=float(j[7]) if not j.is_empty() else 0.0
+			part.rotation.x+=float(weight.chest_pitch)*(1.0-attack_mix*.75)+brace*(.13+.036*breath)
+			part.rotation.z+=float(weight.chest_roll)*(1.0-attack_mix*.75)
+			part.position.x+=float(weight.chest_shift)
+			part.position.y+=float(weight.chest_y)+breath*.016
+			part.position.z+=float(weight.chest_reach)
+			if active:
+				part.rotation.x+=float(strike[1])
+				part.position.y+=float(strike[7])
 		else:
-			part.rotation.x += float(j[14]) if not j.is_empty() else 0.0
-			part.rotation.z += walk*.030+brace*.042*breath-hero_motion.bank*.40
-			part.rotation.y += brace*.08*sin(now*2.5)
-			# The shoulders load the axe; eyes stay on the swing bearing.
-			if active: part.rotation.y+=.36*sin(clampf(age/.303,0,1)*PI)
+			part.rotation.x+=float(j[14]) if not j.is_empty() else 0.0
+			part.rotation.x+=float(weight.head_pitch)+breath*.017
+			part.rotation.z-=float(weight.chest_roll)*.66
+			part.rotation.y+=brace*.08*sin(now*2.5)-chest_twist*.98
 
 func _update_view(dt: float,snap := false) -> void:
 	actor.position = Vector3(position_xz.x,ground(position_xz)+air,position_xz.y)
@@ -679,7 +700,7 @@ func attack(id: String) -> bool:
 	if target_id!="":
 		var delta:=Vector2(row.x,row.z)-position_xz
 		if delta.length_squared()>.0625: bearing=atan2(-delta.x,-delta.y)
-	hero_motion.swing(bearing,contact_at,rune_hammer.equipped)
+	hero_motion.swing(bearing,now,contact_at,now+float(rune_hammer.cfg.melee.finish) if rune_hammer.equipped else attack_at,rune_hammer.equipped)
 	return true
 
 func _impact() -> void:

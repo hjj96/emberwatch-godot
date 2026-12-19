@@ -1,4 +1,4 @@
-Emberwatch native candidate 47
+Emberwatch native candidate 48
 Base: Emberwatch-Godot-42.zip (authored web v430 wave data retained)
 Engine/export: Godot 4.8 stable · GL Compatibility
 Feature: Normal horde defense, 50/54/57 enemies then 60 per wave.
@@ -9,3 +9,4 @@ Environment: layered meadow for both maps; native transparent camp decals replac
 Movement: planted footsteps for ground orcs and hero; collision-resolved velocity and web-inspired five-unit squads in Orc Tide.
 Tactical camera: top-down ortho, wheel zoom, cursor aiming; fully equipped test fort with four guard posts.
 Hero: corrected GLTF front, travel-facing with attack lock, airborne and landing poses derived from the web rig.
+Hero animation pass: contact-driven arm counter-motion, acceleration/braking load, cornering and contact-timed swing recovery.

@@ -50,6 +50,56 @@ func clear_course(g:Node3D)->Vector2:
 			if not g._blocked(p,p,0.0,5.4,"",false) and g._surface(p,g.data.wet)<.04: return p
 	return Vector2(0,6)
 
+func weight_case(g:Node3D,map:String)->void:
+	var chest:Node3D=g.motion_keys.BodyPivot[0]
+	var free:Node3D=g.motion_keys.HandL[0]
+	var tool:Node3D=g.motion_keys.HandR[0]
+	var neutral:Vector3=g.motion_keys.BodyPivot[1]
+	var start:Vector2=g.position_xz
+	var push:=0.0
+	var min_brake:=0.0
+	var max_bank:=0.0
+	var balance:=Vector2.ZERO
+	var opposing:=0
+	var raw_release:=0.0
+	var coast:=0.0
+	# Same contact timing and controls used in game. The chest has to take
+	# the weight while the floating hands move in real opposition.
+	for i in 48:
+		var wish:=Vector2.RIGHT if i<32 else Vector2.DOWN
+		g.tick(1.0/60.0,wish,i>=12)
+		g._update_view(1.0/60.0)
+		if i<8: push=maxf(push,chest.rotation.x)
+		if i in range(32,45): max_bank=maxf(max_bank,absf(chest.rotation.z))
+		var l:float=free.position.z-float(g.motion_keys.HandL[1].z)
+		var r:float=tool.position.z-float(g.motion_keys.HandR[1].z)
+		if absf(l)>.05 and absf(r)>.04 and l*r<0: opposing+=1
+		balance.x=minf(balance.x,chest.position.x-neutral.x)
+		balance.y=maxf(balance.y,chest.position.x-neutral.x)
+	var ran:float=(g.position_xz-start).length()
+	var halt:Vector2=g.position_xz
+	for i in 12:
+		g.tick(1.0/60.0,Vector2.ZERO)
+		g._update_view(1.0/60.0)
+		coast=maxf(coast,g.position_xz.distance_to(halt))
+		min_brake=minf(min_brake,chest.rotation.x)
+		raw_release=maxf(raw_release,absf(chest.position.z-neutral.z))
+	tick(g,32,Vector2.ZERO)
+	var idle_min:=chest.position.y
+	var idle_max:=idle_min
+	for i in 40:
+		tick(g,1,Vector2.ZERO)
+		idle_min=minf(idle_min,chest.position.y)
+		idle_max=maxf(idle_max,chest.position.y)
+	print("HERO WEIGHT ",map," launch=",push," stop=",min_brake," bank=",max_bank,
+		" opposing=",opposing," shift=",balance," idle spread=",idle_max-idle_min," coast=",coast)
+	if push<.16 or min_brake>-.10 or max_bank<.075 or raw_release<.045:
+		fail(map+" missing launch/corner/deceleration anticipation")
+	if opposing<10 or balance.x>-.052 or balance.y<.052:
+		fail(map+" not tracking alternating foot support")
+	if ran<3.8 or coast>.14 or idle_max-idle_min>.0322:
+		fail(map+" controls lost responsiveness or motion failed to settle")
+
 func run()->void:
 	var fort:Node3D=load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
@@ -62,6 +112,9 @@ func run()->void:
 		g.position_xz=seed_point
 		tick(g,3,Vector2.ZERO)
 		check_heading(g,Vector2.UP,map+" idle")
+		weight_case(g,map)
+		g.position_xz=seed_point
+		tick(g,20,Vector2.ZERO)
 		for dir in [Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT,Vector2.UP]:
 			tick(g,24,dir)
 			check_heading(g,dir,map+" walking")
@@ -86,24 +139,30 @@ func run()->void:
 		g.siege.phase="prep"
 		tick(g,32,Vector2.ZERO)
 		check_heading(g,Vector2.DOWN,map+" release after impact")
+		var press:float=g.now
 		g.jump()
 		var height:=0.0
 		var max_leg_sep:=0.0
 		var lifted:int=0
 		var max_hand_lift:=0.0
 		var landing_frames:=0
+		var squash:=0.0
+		var first_lift:=0.0
 		for i in 85:
 			tick(g,1,Vector2.RIGHT)
 			height=maxf(height,g.air)
+			if first_lift==0 and g.air>.003: first_lift=g.now-press
 			if g.air>.2:
 				lifted+=1
 				var left:Node3D=g.motion_keys.FootL[0]
 				var right:Node3D=g.motion_keys.FootR[0]
 				max_leg_sep=maxf(max_leg_sep,absf((left.position.z-g.motion_keys.FootL[1].z)-(right.position.z-g.motion_keys.FootR[1].z)))
 				max_hand_lift=maxf(max_hand_lift,g.motion_keys.HandL[0].position.y-g.motion_keys.HandL[1].y)
-			elif g.hero_motion.landing_at>=0 and g.now-g.hero_motion.landing_at<.12: landing_frames+=1
-		if height<1.6 or lifted<30 or max_leg_sep<.25 or max_hand_lift<.25 or landing_frames<4: fail("%s incomplete air/land poses"%map)
-		print("HERO MOTION ",map," real mesh headings ≥",min_alignment,"; apex=",height," pair reach spread=",max_leg_sep," arm lift=",max_hand_lift," landing frames=",landing_frames)
+			elif g.hero_motion.landing_at>=0 and g.now-g.hero_motion.landing_at<.12:
+				landing_frames+=1
+				squash=maxf(squash,float(g.motion_keys.BodyPivot[1].y)-float(g.motion_keys.BodyPivot[0].position.y))
+		if height<1.6 or lifted<30 or max_leg_sep<.25 or max_hand_lift<.25 or landing_frames<4 or squash<.107 or first_lift>.017: fail("%s incomplete air/land poses"%map)
+		print("HERO MOTION ",map," real mesh headings ≥",min_alignment,"; apex=",height," pair reach spread=",max_leg_sep," arm lift=",max_hand_lift," landing frames=",landing_frames," crouch=",squash," jump input=",first_lift)
 	print("FOOT CONTACT: worst flat displacement from neutral=",max_reach," held slip=",max_slip," measured=",support_ticks)
 	if max_reach>1.02 or max_slip>.006 or support_ticks<130: fail("Boot range/plant stability")
 	var h=preload("res://scenes/hero_motion.gd").new()

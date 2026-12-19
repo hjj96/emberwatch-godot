@@ -1,0 +1,38 @@
+{
+  "commit": "f04c7397ad672ab78eedf20a8d7538f2a762e21e",
+  "specs": {
+    "spikes": {
+      "range": 1.04,
+      "wind": 0.25,
+      "rise": 0.075,
+      "hold": 0.18,
+      "drop": 0.29,
+      "cooldown": 2.55,
+      "cap": 5,
+      "camp": 2,
+      "cost": {
+        "wood": 1,
+        "stone": 2,
+        "shard": 0
+      }
+    },
+    "gustplate": {
+      "trigger": 1.04,
+      "radius": 2.27,
+      "cap": 4,
+      "tell": 0.34,
+      "live": 1.18,
+      "rearm": 10.8,
+      "rise": 0.49,
+      "foeRest": 13,
+      "ink": "#c998ff",
+      "wash": "#8665b6",
+      "camp": 2,
+      "cost": {
+        "wood": 1,
+        "stone": 2,
+        "shard": 1
+      }
+    }
+  }
+}

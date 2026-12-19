@@ -1,0 +1,589 @@
+{
+  "commit": "f04c7397ad672ab78eedf20a8d7538f2a762e21e",
+  "maps": {
+    "compact": {
+      "rush": {
+        "cap": 15,
+        "routes": [
+          0
+        ],
+        "queue": [
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 0.35
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 1.27
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 2.19
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 3.11
+          },
+          {
+            "type": "brute",
+            "portal": 0,
+            "shard": false,
+            "startAt": 4.03
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 4.95
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 5.87
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 6.79
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 7.71
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 8.63
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 9.55
+          },
+          {
+            "type": "brute",
+            "portal": 0,
+            "shard": false,
+            "startAt": 10.47
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 11.39
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 12.31
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 13.23
+          }
+        ]
+      },
+      "split": {
+        "cap": 16,
+        "routes": [
+          0,
+          3
+        ],
+        "queue": [
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 0.35
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 1.27
+          },
+          {
+            "type": "runner",
+            "portal": 3,
+            "shard": false,
+            "startAt": 2.19
+          },
+          {
+            "type": "runner",
+            "portal": 3,
+            "shard": false,
+            "startAt": 3.11
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 4.03
+          },
+          {
+            "type": "brute",
+            "portal": 0,
+            "shard": false,
+            "startAt": 4.95
+          },
+          {
+            "type": "runner",
+            "portal": 3,
+            "shard": false,
+            "startAt": 5.87
+          },
+          {
+            "type": "runner",
+            "portal": 3,
+            "shard": false,
+            "startAt": 6.79
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 7.71
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 8.63
+          },
+          {
+            "type": "runner",
+            "portal": 3,
+            "shard": false,
+            "startAt": 9.55
+          },
+          {
+            "type": "runner",
+            "portal": 3,
+            "shard": false,
+            "startAt": 10.47
+          },
+          {
+            "type": "brute",
+            "portal": 0,
+            "shard": false,
+            "startAt": 11.39
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 12.31
+          },
+          {
+            "type": "runner",
+            "portal": 3,
+            "shard": false,
+            "startAt": 13.23
+          },
+          {
+            "type": "runner",
+            "portal": 3,
+            "shard": false,
+            "startAt": 14.15
+          }
+        ]
+      },
+      "breaker": {
+        "cap": 13,
+        "routes": [
+          0
+        ],
+        "queue": [
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 0.35
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 1.27
+          },
+          {
+            "type": "brute",
+            "portal": 0,
+            "shard": false,
+            "startAt": 2.19
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 3.11
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 4.03
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 4.95
+          },
+          {
+            "type": "brute",
+            "portal": 0,
+            "shard": false,
+            "startAt": 5.87
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 6.79
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 7.71
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 8.63
+          },
+          {
+            "type": "brute",
+            "portal": 0,
+            "shard": false,
+            "startAt": 9.55
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 10.47
+          },
+          {
+            "type": "champion",
+            "portal": 0,
+            "shard": false,
+            "warning": true,
+            "startAt": 14.09
+          }
+        ]
+      }
+    },
+    "frontier": {
+      "rush": {
+        "cap": 15,
+        "routes": [
+          0
+        ],
+        "queue": [
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 0.35
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 1.27
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 2.19
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 3.11
+          },
+          {
+            "type": "brute",
+            "portal": 0,
+            "shard": false,
+            "startAt": 4.03
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 4.95
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 5.87
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 6.79
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 7.71
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 8.63
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 9.55
+          },
+          {
+            "type": "brute",
+            "portal": 0,
+            "shard": false,
+            "startAt": 10.47
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 11.39
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 12.31
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 13.23
+          }
+        ]
+      },
+      "split": {
+        "cap": 16,
+        "routes": [
+          0,
+          3
+        ],
+        "queue": [
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 0.35
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 1.27
+          },
+          {
+            "type": "runner",
+            "portal": 3,
+            "shard": false,
+            "startAt": 2.19
+          },
+          {
+            "type": "runner",
+            "portal": 3,
+            "shard": false,
+            "startAt": 3.11
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 4.03
+          },
+          {
+            "type": "brute",
+            "portal": 0,
+            "shard": false,
+            "startAt": 4.95
+          },
+          {
+            "type": "runner",
+            "portal": 3,
+            "shard": false,
+            "startAt": 5.87
+          },
+          {
+            "type": "runner",
+            "portal": 3,
+            "shard": false,
+            "startAt": 6.79
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 7.71
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 8.63
+          },
+          {
+            "type": "runner",
+            "portal": 3,
+            "shard": false,
+            "startAt": 9.55
+          },
+          {
+            "type": "runner",
+            "portal": 3,
+            "shard": false,
+            "startAt": 10.47
+          },
+          {
+            "type": "brute",
+            "portal": 0,
+            "shard": false,
+            "startAt": 11.39
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 12.31
+          },
+          {
+            "type": "runner",
+            "portal": 3,
+            "shard": false,
+            "startAt": 13.23
+          },
+          {
+            "type": "runner",
+            "portal": 3,
+            "shard": false,
+            "startAt": 14.15
+          }
+        ]
+      },
+      "breaker": {
+        "cap": 13,
+        "routes": [
+          0
+        ],
+        "queue": [
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 0.35
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 1.27
+          },
+          {
+            "type": "brute",
+            "portal": 0,
+            "shard": false,
+            "startAt": 2.19
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 3.11
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 4.03
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 4.95
+          },
+          {
+            "type": "brute",
+            "portal": 0,
+            "shard": false,
+            "startAt": 5.87
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 6.79
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 7.71
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 8.63
+          },
+          {
+            "type": "brute",
+            "portal": 0,
+            "shard": false,
+            "startAt": 9.55
+          },
+          {
+            "type": "runner",
+            "portal": 0,
+            "shard": false,
+            "startAt": 10.47
+          },
+          {
+            "type": "champion",
+            "portal": 0,
+            "shard": false,
+            "warning": true,
+            "startAt": 14.09
+          }
+        ]
+      }
+    }
+  }
+}

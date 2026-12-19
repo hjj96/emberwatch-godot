@@ -1,0 +1,919 @@
+extends Node3D
+## Interactive movement and harvesting in the Normal opening, separately from
+## the recorded Warfront. Scene art and collision proxies are exported from v430.
+
+signal return_to_menu
+signal restart_fort(staged: bool)
+const BUILD = preload("res://scenes/build.gd")
+const SIEGE = preload("res://scenes/siege.gd")
+const CREW = preload("res://scenes/companion.gd")
+var siege: Node3D
+const PROGRESS = preload("res://scenes/progression.gd")
+const RUNE = preload("res://scenes/rune_hammer.gd")
+var progress: Node3D
+var rune_hammer: Node3D
+var crew: Node3D
+var build: Node3D
+const HERO_MAX_HP := 100
+const RESCUE_DISTANCE := 1.9
+const RESCUE_SECONDS := .96
+var hp := HERO_MAX_HP
+var down_at := -1.0
+var hit_at := -10.0
+var recover_at := -1.0
+var rescue_since := -1.0
+var down_pose := 0.0
+var map_id := ""
+var data: Dictionary
+var cam: Camera3D
+var actor: Node3D
+var companion: Node3D
+var terrain: Node3D
+var meshes := {}
+var batches := {}
+var resources := {}
+var stock := {}
+var bag := {}
+var events: Array = []
+var buckets := {}
+var axes := Vector2.ZERO
+var pace := Vector2.ZERO
+var position_xz := Vector2.ZERO
+var air := 0.0
+var floor_id := ""
+var lift_velocity := 0.0
+var jump_buffer := 0.0
+var now := 0.0
+var yaw := 0.0
+var visual_yaw := 0.0
+var pitch := 0.38
+var distance := 7.7
+var local_framing := Vector2.ZERO
+var local_zoom := 0.0
+var stride := 0.0
+var stride_speed := 0.0
+var stride_vector := Vector2.ZERO
+var attack_at := -1.0
+var contact_at := -1.0
+var last_attack := -10.0
+var target_id := ""
+var last_chop := ""
+var message := ""
+var message_until := 0.0
+var motion_keys := {}
+var canvas := CanvasLayer.new()
+var readout := Label.new()
+var prompt := Label.new()
+var preview := Label.new()
+var siege_reward := Label.new()
+var shortcuts_open := false
+var hud_panel: PanelContainer
+var siege_hud: PanelContainer
+var storm_status := Label.new()
+var storm_meter := ProgressBar.new()
+var random := RandomNumberGenerator.new()
+var effects: Array = []
+var updating := false
+var play_focused := true
+var creator: Node
+var fort_test: Node
+var field_stones: Node3D
+var garrison: Node3D
+var hired_builders: Node3D
+var siege_audio: Node3D
+
+func open(id: String, camera: Camera3D, ui := true, mode := "normal") -> void:
+	map_id = id
+	cam = camera
+	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/%s-live.json" % id))
+	stock = data.meta.stock.duplicate()
+	bag = data.meta.players.host.bag.duplicate()
+	var terrain_path := "res://assets/%s-live.gltf" % id
+	if not ResourceLoader.exists(terrain_path):
+		terrain_path = "res://assets/%s-live.glb" % id
+	terrain = load(terrain_path).instantiate()
+	add_child(terrain)
+	var heroes: Node3D = load("res://assets/%s-live-heroes.glb" % id).instantiate()
+	add_child(heroes)
+	actor = heroes.find_child("Hero_host", true, false)
+	companion = heroes.find_child("Hero_guest", true, false)
+	for key in ["FootL","FootR","HandL","HandR","BodyPivot","HeadPivot"]:
+		var part: Node3D = actor.find_child(key,true,false)
+		if part:
+			motion_keys[key] = [part, part.position, part.rotation]
+	for node in terrain.find_children("Gather_*", "Node3D", true, false):
+		meshes[String(node.name).trim_prefix("Gather_")] = node
+	for row in data.resources:
+		resources[row.id] = row
+	_restore_batches()
+	_index_solids()
+	var spawn: Dictionary = data.meta.players.host
+	position_xz = Vector2(spawn.x,spawn.z)
+	random.seed = 430
+	add_child(canvas)
+	canvas.add_child(readout)
+	canvas.add_child(prompt)
+	canvas.add_child(preview)
+	canvas.add_child(siege_reward)
+	siege_reward.hide()
+	canvas.add_child(storm_meter)
+	storm_meter.hide()
+	if ui:
+		_create_ui()
+		updating = true
+	build = BUILD.new()
+	add_child(build)
+	build.setup(self)
+	siege=SIEGE.new()
+	add_child(siege)
+	siege.setup(self)
+	siege_audio=preload("res://scenes/siege_audio.gd").new()
+	add_child(siege_audio)
+	siege_audio.setup(self)
+	crew=CREW.new()
+	add_child(crew)
+	crew.setup(self,companion)
+	if not play_focused: crew.set_local_focus(false)
+	progress=PROGRESS.new()
+	add_child(progress)
+	progress.setup(self)
+	hired_builders=preload("res://scenes/hired_builders.gd").new()
+	add_child(hired_builders)
+	hired_builders.setup(self)
+	rune_hammer=RUNE.new()
+	add_child(rune_hammer)
+	rune_hammer.setup(self)
+	if mode=="creator":
+		creator=preload("res://scenes/creator.gd").new()
+		add_child(creator)
+		creator.setup(self)
+	elif mode=="fort_test":
+		fort_test=preload("res://scenes/fort_test.gd").new()
+		add_child(fort_test)
+		fort_test.setup(self)
+	field_stones=preload("res://scenes/field_stones.gd").new()
+	add_child(field_stones)
+	field_stones.setup(self)
+	garrison=preload("res://scenes/garrison.gd").new()
+	add_child(garrison)
+	garrison.setup(self)
+	if creator: creator.init_storage()
+	_update_view(0.0,true)
+	if ui: _update_hud()
+
+func _create_ui() -> void:
+	siege_hud=preload("res://scenes/siege_hud.gd").new()
+	canvas.add_child(siege_hud)
+	siege_hud.setup()
+	var panel := PanelContainer.new()
+	hud_panel=panel
+	panel.position = Vector2(26,24)
+	var frame := StyleBoxFlat.new()
+	frame.bg_color = Color("#18171ddf")
+	frame.border_color = Color("#ac7844")
+	frame.set_border_width_all(2)
+	frame.set_corner_radius_all(10)
+	frame.content_margin_left = 18
+	frame.content_margin_right = 18
+	frame.content_margin_top = 12
+	frame.content_margin_bottom = 12
+	panel.add_theme_stylebox_override("panel",frame)
+	canvas.add_child(panel)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation",7)
+	panel.add_child(rows)
+	var heading := Label.new()
+	heading.text = "ОТРЯД   /   %s" % map_id.capitalize()
+	heading.add_theme_color_override("font_color",Color("#ffcc8b"))
+	heading.add_theme_font_size_override("font_size",18)
+	rows.add_child(heading)
+	readout.reparent(rows,false)
+	readout.custom_minimum_size.x=310
+	readout.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	siege_reward.reparent(rows,false)
+	siege_reward.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	siege_reward.add_theme_color_override("font_color",Color("#ffd596"))
+	siege_reward.add_theme_font_size_override("font_size",17)
+	preview.reparent(rows,false)
+	preview.text = "WASD ходьба · Shift бег · Space прыжок\nЛКМ атака · E внести / сложить · Esc меню\nK найм у костра · Delete отменить чертёж\n1–5 снаряжение · 6–9 форт · V этаж\nF6–F9 орудия и ловушки · M монтаж\nF2 второй игрок · F5 звук\nТест: O ворота · Backspace повторить\nВикинг 2: стрелки и точка / стик и A\nВнести ресурс, починить, зарядить: / или X"
+	preview.add_theme_color_override("font_color",Color("#b9b3c0"))
+	preview.add_theme_font_size_override("font_size",15)
+	preview.hide()
+	var help_key:=Label.new()
+	help_key.text="F1 · Управление"
+	help_key.add_theme_color_override("font_color",Color("#b9b3c0"))
+	help_key.add_theme_font_size_override("font_size",13)
+	rows.add_child(help_key)
+	storm_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	storm_status.add_theme_font_size_override("font_size",15)
+	rows.add_child(storm_status)
+	storm_meter.custom_minimum_size=Vector2(0,7)
+	storm_meter.show_percentage=false
+	storm_meter.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	for item in [["background",Color("#333d4b")],["fill",Color("#64dcfc")]]:
+		var gauge := StyleBoxFlat.new()
+		gauge.bg_color=item[1]
+		gauge.set_corner_radius_all(3)
+		storm_meter.add_theme_stylebox_override(item[0],gauge)
+	storm_meter.reparent(rows,false)
+	storm_meter.hide()
+	var cross := Label.new()
+	cross.text = "·"
+	cross.add_theme_font_size_override("font_size",36)
+	cross.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	canvas.add_child(cross)
+	prompt.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	prompt.offset_top = -76
+	prompt.offset_bottom = -18
+	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prompt.add_theme_font_size_override("font_size",20)
+	prompt.add_theme_color_override("font_shadow_color",Color.BLACK)
+	prompt.add_theme_constant_override("shadow_offset_y",2)
+
+var batch_matrices := {}
+
+func _restore_batches() -> void:
+	preload("res://scenes/map_palette.gd").restore_world(terrain)
+	var markers := {}
+	for node in terrain.find_children("NativeBatch_*","MeshInstance3D",true,false):
+		markers[String(node.name)] = node
+	for row in data.instanceSets:
+		if not markers.has(row.key): continue
+		var marker: MeshInstance3D = markers[row.key]
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.use_colors = row.colors != null
+		batch.mesh = marker.mesh
+		var arr: Array = row.matrices
+		batch_matrices[row.key]=arr
+		batch.instance_count = int(arr.size()/16.0)
+		for j in batch.instance_count:
+			batch.set_instance_transform(j,_matrix(arr,j*16))
+			if batch.use_colors:
+				batch.set_instance_color(j,Color(row.colors[j*3],row.colors[j*3+1],row.colors[j*3+2]))
+		var inst := MultiMeshInstance3D.new()
+		inst.multimesh = batch
+		preload("res://scenes/map_palette.gd").restore_batch_colors(inst)
+		inst.transform = marker.transform
+		marker.get_parent().add_child(inst)
+		marker.hide()
+		batches[row.key] = inst
+
+func _matrix(a: Array,i: int) -> Transform3D:
+	return Transform3D(Basis(Vector3(a[i],a[i+1],a[i+2]),Vector3(a[i+4],a[i+5],a[i+6]),Vector3(a[i+8],a[i+9],a[i+10])),Vector3(a[i+12],a[i+13],a[i+14]))
+
+func _index_solids() -> void:
+	for s in data.solids:
+		for x in range(floori((minf(s[0],s[2])-s[4]-.4)/5.0),floori((maxf(s[0],s[2])+s[4]+.4)/5.0)+1):
+			for z in range(floori((minf(s[1],s[3])-s[4]-.4)/5.0),floori((maxf(s[1],s[3])+s[4]+.4)/5.0)+1):
+				var key := Vector2i(x,z)
+				if not buckets.has(key): buckets[key] = []
+				buckets[key].append(s)
+
+func _surface(at: Vector2, values: Array) -> float:
+	var limit := int(data.meta.limit)
+	var w := limit*2+1
+	var x := clampf(at.x+limit,0,w-1)
+	var z := clampf(at.y+limit,0,w-1)
+	var x0 := floori(x)
+	var z0 := floori(z)
+	var x1 := mini(w-1,x0+1)
+	var z1 := mini(w-1,z0+1)
+	return lerpf(lerpf(values[z0*w+x0],values[z0*w+x1],x-x0),lerpf(values[z1*w+x0],values[z1*w+x1],x-x0),z-z0)
+
+func ground(at: Vector2) -> float:
+	return _surface(at,data.ground)
+
+func _gap(point: Vector2,s: Array) -> float:
+	var a := Vector2(s[0],s[1])
+	var b := Vector2(s[2],s[3])
+	if a.is_equal_approx(b): return point.distance_to(a)
+	return point.distance_to(Geometry2D.get_closest_point_to_segment(point,a,b))
+
+func _blocked(from: Vector2,to: Vector2,height: float, padding := .32, ignore := "", escape := true) -> bool:
+	if is_instance_valid(build) and build.blocking(from,to,height,padding,escape): return true
+	var key := Vector2i(floori(to.x/5.0),floori(to.y/5.0))
+	for s in buckets.get(key,[]):
+		var id: String = "" if s[6]==null else str(s[6])
+		if height>=float(s[5]) or id!="" and (id==ignore or int(resources[id].hp)<=0): continue
+		var gap := _gap(to,s)
+		if gap<float(s[4])+padding and (not escape or gap<=_gap(from,s)+.0001):
+			return true
+	return false
+
+func _line_clear(to: Vector2,id: String) -> bool:
+	for i in range(1,11):
+		var at := position_xz.lerp(to,float(i)/10.0)
+		if _blocked(at,at,air,.04,id,false): return false
+	return true
+
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_set_play_focus(false)
+	elif what==NOTIFICATION_APPLICATION_FOCUS_IN:
+		_set_play_focus(true)
+
+func _set_play_focus(focused: bool) -> void:
+	if play_focused==focused: return
+	play_focused=focused
+	if not focused: pace=Vector2.ZERO
+	if is_instance_valid(crew): crew.set_local_focus(focused)
+	if is_instance_valid(siege_audio): siege_audio.set_focused(focused)
+
+func _physics_process(dt: float) -> void:
+	if not updating or not play_focused: return
+	var keys := Vector2(
+		float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),
+		float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
+	crew.sample_local_input()
+	tick(dt,keys.rotated(-yaw),Input.is_physical_key_pressed(KEY_SHIFT))
+	_update_view(dt)
+	build.preview()
+	_update_hud()
+
+func tick(dt: float, input: Vector2, run := false) -> void:
+	now += dt
+	_update_rescue()
+	if hp<=0:
+		input=Vector2.ZERO
+		pace=Vector2.ZERO
+	var old := position_xz
+	var magnitude := input.length()
+	var steps := ceili(dt/.025)
+	var slice := dt/float(maxi(1,steps))
+	for i in steps:
+		var old_ground := ground(position_xz)
+		var before := old_ground+air
+		var grounded: bool= air<=.0001 or (floor_id!="" and build.records.has(floor_id) and build.records[floor_id].hp>0)
+		if grounded and jump_buffer>0 and now<=jump_buffer:
+			jump_buffer = 0
+			lift_velocity = 8.6
+			grounded=false
+			floor_id=""
+		var speed := (8.7 if run else 6.1)*float(rune_hammer.speed())*(1.0-.28*_surface(position_xz,data.wet) if grounded and floor_id=="" else 1.0)
+		var aim := input.limit_length(1.0)*speed
+		var alignment := input.dot(pace)/maxf(.001,magnitude*pace.length())
+		var accelerate := run and alignment>.86 and pace.length()>3.4 and pace.length()<aim.length()-.25
+		var rate := (9.5 if magnitude>.01 else 2.4) if not grounded else (14.0 if accelerate else 44.0) if magnitude>.01 else 68.0
+		pace = pace.lerp(aim,1.0-exp(-rate*slice))
+		if pace.length()<.035: pace=Vector2.ZERO
+		var predicted := before
+		if not grounded:
+			var gravity := 22.0 if lift_velocity>0 else 29.0
+			predicted=build.storeys.ceiling(position_xz,before,before+lift_velocity*slice-.5*gravity*slice*slice)
+			lift_velocity=0.0 if predicted==before and lift_velocity>0 else lift_velocity-gravity*slice
+		var move_height := maxf(0,predicted-old_ground)
+		var want := (position_xz+pace*slice).clamp(Vector2.ONE*-float(data.meta.limit),Vector2.ONE*float(data.meta.limit))
+		if floor_id=="" and before>predicted and _blocked(position_xz,position_xz,move_height,.32,"",false) and not _blocked(position_xz,position_xz,air,.32,"",false):
+			predicted=before
+			move_height=air
+			lift_velocity=0
+		if not _blocked(position_xz,want,move_height):
+			position_xz=want
+		else:
+			var x := Vector2(want.x,position_xz.y)
+			var z := Vector2(position_xz.x,want.y)
+			if not _blocked(position_xz,x,move_height): position_xz=x
+			elif not _blocked(position_xz,z,move_height): position_xz=z
+		var local_ground := ground(position_xz)
+		var landing: Array=build.storeys.contact(position_xz,before,predicted,grounded,floor_id)
+		var prior_floor := floor_id
+		floor_id=landing[0]
+		if floor_id!="":
+			air=maxf(0,float(landing[1])-local_ground)
+			lift_velocity=0
+		elif grounded and prior_floor=="" or predicted<=local_ground:
+			air=0
+			lift_velocity=0
+		else:
+			air=predicted-local_ground
+	if contact_at>=0 and now>=contact_at:
+		contact_at = -1
+		_impact()
+	var travel := position_xz-old
+	stride_speed = lerpf(stride_speed,travel.length()/maxf(dt,.001),1.0-exp(-22.0*dt))
+	if travel.length()>.00025:
+		if air<=.02 or floor_id!="":
+			stride = fposmod(stride+travel.length()/_step_length(),1.0)
+		stride_vector = stride_vector.lerp(travel.normalized(),1.0-exp(-26.0*dt))
+	for i in steps:
+		siege.tick(slice)
+		crew.tick(slice)
+		rune_hammer.tick(slice)
+	garrison.tick(dt)
+	hired_builders.tick(dt)
+	field_stones.tick(dt)
+	progress.tick(dt)
+	_update_effects(dt)
+	siege_audio.tick(dt)
+
+func jump() -> void:
+	if hp>0: jump_buffer = now+.17
+
+# Melee requires reach, same elevation band and clear line at contact.
+func hero_melee_reachable(at: Vector2, reach: float) -> bool:
+	if creator or hp<=0 or siege.phase!="wave" or at.distance_squared_to(position_xz)>reach*reach:
+		return false
+	var y := ground(position_xz)+air
+	if absf(y-ground(at))>.85: return false
+	return siege.projectile_clear(Vector3(at.x,ground(at)+.58,at.y),Vector3(position_xz.x,y+.56,position_xz.y),"",floor_id)
+
+func hurt_hero(amount: int, source: String) -> bool:
+	if amount<=0 or hp<=0 or now<recover_at or creator or siege.phase!="wave": return false
+	hp=maxi(0,hp-amount)
+	hit_at=now
+	field_stones.windup.clear()
+	events.append({"kind":"heroHit","source":source,"hp":hp})
+	if hp==0:
+		down_at=now
+		rescue_since=-1.0
+		pace=Vector2.ZERO
+		jump_buffer=0.0
+		contact_at=-1.0
+		attack_at=-1.0
+		last_attack=-10.0
+		rune_hammer.thunder_end=-1.0
+		build.hide_selection()
+		events.append({"kind":"heroDown","source":source})
+		_say("Ты упал! Напарник может поднять тебя")
+	return true
+
+func _update_rescue() -> void:
+	if hp>0 or not siege.phase in ["wave","prep"]: return
+	var ally: Vector2=crew.at
+	var eligible: bool = crew.hp>0 and air<.24 and ground(position_xz)-ground(ally)<.45 and ground(ally)-ground(position_xz)<.45 and ally.distance_to(position_xz)<RESCUE_DISTANCE and crew._clear(ally,position_xz)
+	if eligible:
+		if rescue_since<0.0: rescue_since=now
+		elif now-rescue_since>=RESCUE_SECONDS:
+			_revive_hero(false)
+			return
+	else: rescue_since=-1.0
+	# Native fallback prevents a soft lock when the bot cannot reach the hero.
+	if now-down_at>=10.0: _revive_hero(true)
+
+func _revive_hero(fallback: bool) -> void:
+	if fallback:
+		var spawn: Dictionary=data.meta.players.host
+		var preferred:=Vector2(-1.5,3.25)
+		var home_point:=Vector2(spawn.x,spawn.z)
+		for point in [preferred,home_point,preferred+Vector2(-1,0),preferred+Vector2(1,0),preferred+Vector2(0,1)]:
+			if not _blocked(point,point,0.0,.32,"",false):
+				position_xz=point
+				floor_id=""
+				air=0.0
+				break
+		pace=Vector2.ZERO
+	hp=55
+	down_at=-1.0
+	rescue_since=-1.0
+	recover_at=now+1.25
+	events.append({"kind":"heroRevived","method":"camp" if fallback else "companion","hp":hp})
+	_say("Костёр вернул тебя в бой" if fallback else "Напарник поставил тебя на ноги")
+
+func _step_length() -> float:
+	return .88+1.71*clampf(stride_speed/8.5,0,1)
+
+func _pose(dt: float) -> void:
+	var local := stride_vector.rotated(yaw)
+	var aim_turn := clampf(-atan2(-local.x,maxf(0.0,-local.y)+.20),-.70,.70)*clampf(stride_speed/3.5,0,1)
+	var age := now-last_attack
+	var active := age<(.42 if rune_hammer.equipped else .303)
+	visual_yaw = lerp_angle(visual_yaw,yaw+(0.0 if active else aim_turn),1.0-exp(-22.0*dt))
+	if not field_stones.windup.is_empty(): visual_yaw=lerp_angle(visual_yaw,field_stones.heading(),1.0-exp(-26.0*dt))
+	actor.rotation.y = PI+visual_yaw
+	down_pose=lerpf(down_pose,1.0 if hp<=0 else 0.0,1.0-exp(-11.0*dt))
+	var flinch:=1.0-smoothstep(0.0,.22,now-hit_at)
+	actor.rotation.z=down_pose*1.38+flinch*(1.0-down_pose)*.19
+	var local_travel := stride_vector.rotated(visual_yaw)
+	var amount := smoothstep(0,2.5,stride_speed)
+	var support := .585-.05*clampf((stride_speed-4.9)/4.3,0,1)
+	var length := _step_length()
+	var flight := clampf(air/.45,0,1) if floor_id=="" else 0.0
+	for i in range(2):
+		var row: Array = motion_keys.get("FootL" if i==0 else "FootR",[])
+		if row.is_empty(): continue
+		var part: Node3D = row[0]
+		var t := fposmod(stride+i*.5,1.0)
+		var half := length*support*.5
+		var u := clampf((t-support)/(1.0-support),0,1)
+		var step := half-length*t if t<support else (smoothstep(0,1,u)*2-1)*half
+		var h := pow(sin(PI*u),1.55)*.18
+		var base: Vector3 = row[1]
+		var fit := maxf(.2,part.get_parent().global_transform.basis.get_scale().y)
+		part.position = base + Vector3(-local_travel.x*step,h,-local_travel.y*step)*(amount*(1.0-flight)/fit)
+		part.position.y += (flight*(.20 if i==0 else .30)) / fit
+		part.rotation = row[2]
+		part.rotation.x += sin(u*TAU)*sin(u*PI)*.28*amount*(1.0-flight)+flight*(.33 if lift_velocity>0 else -.24)
+	for key in ["HandR","HandL","BodyPivot","HeadPivot"]:
+		var row: Array = motion_keys.get(key,[])
+		if row.is_empty(): continue
+		var part: Node3D = row[0]
+		part.rotation = row[2]
+		var walk := sin(stride*TAU)*amount*(1.0-flight)
+		var stone_wind := 0.0
+		if not field_stones.windup.is_empty():
+			stone_wind=clampf((now-float(field_stones.windup.start))/float(field_stones.cfg.setup),0,1)
+		var stone_release := 1.0-smoothstep(0,.25,now-float(field_stones.released_at))
+		var release := 1.0-smoothstep(.03,.31,now-float(rune_hammer.throw_at))
+		var catch_beat := 1.0-smoothstep(0,.23,now-float(rune_hammer.catch_at))
+		if key=="HandR":
+			part.rotation.x += (lerpf(-1.3,1.1,smoothstep(.04,.16,age))*(1-smoothstep(.17,.303,age)) if active else walk*.31)-flight*.38
+			part.rotation.x-=release*1.12
+			part.rotation.x+=(-1.38*smoothstep(0,.8,stone_wind))+stone_release*.94
+			part.rotation.z+=catch_beat*.30
+		elif key=="HandL":
+			part.rotation.x -= walk*.35+flight*.43
+		elif key=="BodyPivot":
+			part.rotation.y += (-.46*sin(clampf(age/.303,0,1)*PI) if active else walk*.08)
+			part.rotation.x += flight*(.13 if lift_velocity>0 else -.15)
+			part.rotation.y+=release*.24-catch_beat*.21
+			part.rotation.y+=.36*stone_wind-.43*stone_release
+		else:
+			part.rotation.z += walk*.045
+
+func _update_view(dt: float,snap := false) -> void:
+	actor.position = Vector3(position_xz.x,ground(position_xz)+air,position_xz.y)
+	_pose(dt)
+	rune_hammer.pose()
+	field_stones.pose()
+	var spread: Vector2=crew.at-position_xz if crew.local_player else Vector2.ZERO
+	var smoothing:=1.0 if snap else 1.0-exp(-6.0*dt)
+	local_framing=local_framing.lerp((spread*.48).limit_length(5.2),smoothing)
+	local_zoom=lerpf(local_zoom,clampf((spread.length()-2.5)*.51,0.0,5.3),smoothing)
+	var view_distance:=distance+local_zoom
+	var boom := Basis(Vector3.UP,yaw)*Vector3(0,sin(pitch)*view_distance,cos(pitch)*view_distance)
+	var target := Vector3(actor.position.x+local_framing.x,ground(position_xz)+1.2+air*(1.0 if floor_id!="" or air>1.92 else .32),actor.position.z+local_framing.y)
+	var wanted := target+boom
+	for i in range(1,15):
+		var t := float(i)/14.0
+		var pt := target.lerp(wanted,t)
+		var xz := Vector2(pt.x,pt.z)
+		if pt.y<ground(xz)+.28 or _blocked(xz,xz,pt.y-ground(xz),.14,"",false):
+			wanted = target.lerp(wanted,maxf(.19,t-.10))
+			break
+	cam.position = wanted if snap else cam.position.lerp(wanted,1-exp(-16.0*dt))
+	cam.look_at(target,Vector3.UP)
+
+func pick() -> String:
+	var pointer := cam.project_ray_origin(get_viewport().get_visible_rect().size*.5)
+	var ray := cam.project_ray_normal(get_viewport().get_visible_rect().size*.5)
+	var best := INF
+	var id := ""
+	for row in resources.values():
+		if row.hp<=0: continue
+		var xz := Vector2(row.x,row.z)
+		if xz.distance_to(position_xz)>3.25: continue
+		var center := Vector3(row.x,ground(xz)+(1.10 if row.type=="tree" else .45),row.z)
+		var to: Vector3 = center-pointer
+		var along := to.dot(ray)
+		if along<=0: continue
+		var gap := (to-ray*along).length()
+		var forward := Vector2(0,-1).rotated(-yaw).dot((xz-position_xz).normalized())
+		var score := gap if gap<.78 else 2.0+1.3*(1.0-forward)+xz.distance_to(position_xz)*.12 if forward>.58 else INF
+		if score<best and _line_clear(xz,row.id):
+			best=score
+			id=row.id
+	return id
+
+func attack(id: String) -> bool:
+	if hp<=0: return false
+	if now<attack_at or not rune_hammer.flight.is_empty() or not field_stones.windup.is_empty(): return false
+	var row: Dictionary = resources.get(id,{})
+	target_id = ""
+	if not row.is_empty() and row.hp>0:
+		var to := Vector2(row.x,row.z)
+		if position_xz.distance_to(to)<=3.25 and _line_clear(to,id):
+			target_id=id
+	last_attack=now
+	if rune_hammer.equipped:
+		contact_at=now+float(rune_hammer.cfg.melee.windup)
+		attack_at=now+float(rune_hammer.cfg.melee.period)
+	else:
+		contact_at = now+(.126 if target_id!="" else .085)
+		attack_at = now+(.445 if target_id!="" else .38)
+	return true
+
+func _impact() -> void:
+	if rune_hammer.equipped:
+		if rune_hammer.melee(yaw)>0: return
+	elif siege.axe(yaw)>0: return
+	var row: Dictionary = resources.get(target_id,{})
+	if row.is_empty() or row.hp<=0: return
+	var at := Vector2(row.x,row.z)
+	if position_xz.distance_to(at)>3.25 or not _line_clear(at,row.id): return
+	var before := int(row.hp)
+	row.hp = before-1
+	var material := "wood" if row.type=="tree" else "stone"
+	var ore: bool = map_id=="frontier" and material=="stone" and not row.get("campSupply",false) and row.id!="quarry-block"
+	var part := floori(float((int(row.maxHp)-int(row.hp))*4)/float(row.maxHp))-floori(float((int(row.maxHp)-before)*4)/float(row.maxHp))
+	if ore: bag.stone += part
+	_chips(at,material)
+	last_chop = row.id
+	if row.hp>0:
+		_shake(row.id)
+		return
+	var shared: bool = row.get("campSupply",false)
+	if not ore:
+		var dst: Dictionary = stock if shared else bag
+		dst[material] += 4
+	events.append({"kind":"harvest","target":row.id,"shared":shared,"player":"host"})
+	_fell(row)
+	if creator and siege.phase=="prep": creator.save_edit()
+	_say(("Дерево" if material=="wood" else "Камень")+"  +"+str(part if ore else 4)+(" в сундук" if shared else " в сумку"))
+
+func deposit() -> bool:
+	var chest: Dictionary = data.meta.chest
+	if position_xz.distance_to(Vector2(chest.x,chest.z))>4.5: return false
+	if int(bag.wood)+int(bag.stone)+int(bag.shard)==0: return false
+	for key in ["wood","stone","shard"]:
+		stock[key]+=bag[key]
+		bag[key]=0
+	_say("Ресурсы в общем сундуке")
+	return true
+
+func _shake(id: String) -> void:
+	if not meshes.has(id) or DisplayServer.get_name()=="headless": return
+	var node: Node3D = meshes[id]
+	var base := node.rotation.z
+	var tween := create_tween()
+	tween.tween_property(node,"rotation:z",base+.075,.065)
+	tween.tween_property(node,"rotation:z",base,.21).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+
+func _fell(row: Dictionary, animate := true) -> void:
+	var id := str(row.id)
+	if meshes.has(id):
+		var model: Node3D = meshes[id]
+		if animate and row.type=="tree" and DisplayServer.get_name()!="headless":
+			var tween := create_tween()
+			model.set_meta("fall_tween",tween)
+			if not model.has_meta("unfallen"): model.set_meta("unfallen",model.rotation)
+			tween.tween_property(model,"rotation:z",model.rotation.z+1.43,.42).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+			tween.tween_callback(model.hide)
+		else: model.hide()
+	var slot: Dictionary = data.slots.get(id,{})
+	for part in slot.get("parts",[]):
+		var batch: MultiMeshInstance3D = batches.get(part[0])
+		if batch: batch.multimesh.set_instance_transform(part[1],Transform3D(Basis.from_scale(Vector3.ZERO),Vector3.ZERO))
+	var stump: Variant = slot.get("stump")
+	if stump!=null and animate:
+		var batch: MultiMeshInstance3D = batches.get(stump[0])
+		if batch: batch.multimesh.set_instance_transform(stump[1],_matrix(stump[2],0))
+
+func _restore_resource(id: String) -> void:
+	var model: Node3D=meshes.get(id)
+	if is_instance_valid(model):
+		if model.has_meta("fall_tween"):
+			var tween: Tween=model.get_meta("fall_tween")
+			if tween and tween.is_valid(): tween.kill()
+			model.remove_meta("fall_tween")
+		if model.has_meta("unfallen"): model.rotation=model.get_meta("unfallen")
+		model.show()
+	var slot: Dictionary=data.slots.get(id,{})
+	for part in slot.get("parts",[]):
+		var batch: MultiMeshInstance3D=batches.get(part[0])
+		if batch: batch.multimesh.set_instance_transform(part[1],_matrix(batch_matrices[part[0]],int(part[1])*16))
+	var stump: Variant=slot.get("stump")
+	if stump!=null:
+		var batch: MultiMeshInstance3D=batches.get(stump[0])
+		if batch: batch.multimesh.set_instance_transform(stump[1],Transform3D(Basis.from_scale(Vector3.ZERO),Vector3.ZERO))
+
+func _chips(at: Vector2,material: String) -> void:
+	if DisplayServer.get_name()=="headless": return
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color("#c28949") if material=="wood" else Color("#abb0af")
+	var block := BoxMesh.new()
+	block.size = Vector3(.085,.044,.14)
+	block.material = paint
+	for i in range(11):
+		var n := MeshInstance3D.new()
+		n.mesh = block
+		add_child(n)
+		var away := (position_xz-at).normalized().rotated(random.randf_range(-1.38,1.38))
+		n.position = Vector3(at.x+away.x*.43,ground(at)+(1.02 if material=="wood" else .49),at.y+away.y*.43)
+		var push := random.randf_range(1.25,4.35)
+		effects.append({"n":n,"v":Vector3(away.x*push,random.randf_range(1.0,3.8),away.y*push),"life":random.randf_range(.24,.56)})
+
+func _update_effects(dt: float) -> void:
+	for i in range(effects.size()-1,-1,-1):
+		var f: Dictionary = effects[i]
+		f.life -= dt
+		if f.life<=0:
+			f.n.queue_free()
+			effects.remove_at(i)
+		else:
+			f.v.y-=12.0*dt
+			f.n.position+=f.v*dt
+			f.n.rotation+=Vector3(6.0,5.0,2.0)*dt
+
+func _say(what: String) -> void:
+	message=what
+	message_until=now+2.4
+
+func _update_hud() -> void:
+	siege.refresh_breach_marker()
+	if is_instance_valid(siege_hud): siege_hud.update_state(self)
+	siege_reward.text=siege.reward_readout()
+	var show_reward:=siege_reward.text!=""
+	if siege_reward.visible!=show_reward or preview.visible!=shortcuts_open:
+		siege_reward.visible=show_reward
+		preview.visible=shortcuts_open
+		if is_instance_valid(hud_panel): hud_panel.reset_size.call_deferred()
+	var ally: String=crew.label()
+	if crew.local_player and crew.hp>0: ally="Викинг 2  %d/%d"%[crew.hp,crew.MAX_HP]+build.crew_service_hint()
+	readout.text="Сундук  %d дерева · %d камня\nСумка  %d / %d · Камни %d/2\nЗдоровье  %d/%d · Монеты %d\n%s"%[stock.wood,stock.stone,bag.wood,bag.stone,field_stones.carried,hp,HERO_MAX_HP,int(progress.coins),ally]
+	if creator: readout.text="Ресурсы ∞ · Костёр III\n"+creator.label()+"\n"+ally
+	if not hired_builders.team.is_empty(): readout.text+="\nСтроители  %d/%d"%[hired_builders.team.size(),hired_builders.CAP]
+	if is_instance_valid(storm_status) and storm_status.is_inside_tree():
+		var hammer: Node3D=rune_hammer
+		var charge_ready: bool=hammer.rune and hammer.charge>=int(hammer.cfg.thunder.max)
+		var can_activate: bool=charge_ready and hammer.equipped and siege.phase=="wave" and hammer.flight.is_empty() and build.selected=="" and hp>0
+		storm_status.visible=hammer.made
+		if charge_ready and not hammer.empowered() and hammer.flight.is_empty():
+			storm_status.text="Гром готов  ·  H" if can_activate else "Гром готов  ·  "+("5 — взять молот" if not hammer.equipped else "во время осады" if siege.phase!="wave" else "выйди из стройки" if build.selected!="" else "после подъёма")
+		else: storm_status.text=hammer.status()
+		storm_status.add_theme_color_override("font_color",Color("#94ecff") if can_activate or hammer.empowered() else Color("#ddd0c2"))
+	storm_meter.visible=rune_hammer.rune
+	storm_meter.value=clampf(float(rune_hammer.thunder_end-now)/maxf(.01,float(rune_hammer.cfg.thunder.seconds))*100.0,0,100) if rune_hammer.empowered() else 100.0*float(rune_hammer.charge)/maxf(1.0,float(rune_hammer.cfg.thunder.max))
+	if hp<=0:
+		prompt.text="Напарник поднимает тебя…" if rescue_since>=0.0 else "Ты сбит с ног · Возврат через %d с"%ceili(maxf(0,10.0-(now-down_at)))
+		return
+	if build.selected!="":
+		var build_near: String=build.blueprint_hint(position_xz)
+		var kind: String = build.selected
+		var tip: String = build.last_hint if build.last_hint!="" else ("ЛКМ — построить" if creator else "ЛКМ — чертёж")
+		if build.storeys.KITS.has(kind):
+			var quote: Array=build.storeys.KITS[kind]
+			prompt.text="%s  ·  этаж %d (V)  ·  %d дерева / %d камня  ·  R поворот  ·  %s"%[quote[3],build.storeys.story,quote[1],quote[2],tip]
+			if build_near!="": prompt.text+="\n"+build_near+" · Shift+E из сундука"
+			if now<message_until: prompt.text=message+"   |   "+prompt.text
+			return
+		var bill: String=build.blueprint_bill_label(build.blueprint_bill(kind))
+		prompt.text="%s  ·  %s  ·  R поворот  ·  %s"%[build.NAMES[kind],bill,tip]
+		if build.traps.has(kind): prompt.text+="  ·  На землю"
+		if build.mounts.RIGS.has(kind): prompt.text+="  ·  M %s"%("Помост %d"%build.storeys.story if build.mounts.enabled else "Земля")
+		if creator: prompt.text="%s  ·  Комплекты ∞  ·  R поворот  ·  %s"%[build.NAMES[kind],tip]
+		if build_near!="": prompt.text+="\n"+build_near+" · Shift+E из сундука"
+		if now<message_until: prompt.text=message+"   |   "+prompt.text
+		return
+	var id := pick()
+	var blueprint: String=build.blueprint_hint(position_xz)
+	var hire_hint: String=hired_builders.hint()
+	var stone: Dictionary=siege.roller.nearby()
+	var pickup: Dictionary=field_stones.near()
+	var repair: String=build.repair_hint()
+	if now<message_until:
+		prompt.text=message
+	elif blueprint!="":
+		prompt.text=blueprint+" · Shift+E из сундука"
+	elif hire_hint!="":
+		var camp_tip: String=progress.camp_hint()
+		prompt.text=hire_hint+("\n"+camp_tip if camp_tip!="" else "")
+	elif repair.begins_with("J · Закрыть пролом"):
+		prompt.text=repair
+	elif not stone.is_empty():
+		prompt.text=siege.roller.hint(stone)
+	elif not pickup.is_empty():
+		prompt.text=field_stones.hint(pickup)
+	elif id!="":
+		var row: Dictionary = resources[id]
+		prompt.text = "ЛКМ  ·  %s  (%d / %d)" % ["Срубить ель" if row.type=="tree" else "Добыть камень",row.hp,row.maxHp]
+	elif not build._serviceable("bolt").is_empty():
+		var service: Dictionary=build._serviceable("bolt")
+		prompt.text = "T  ·  Зарядить: %s (%d с собой)  ·  J починить"%[build.NAMES[service.type],int(build.items.bolts if service.type=="turret" else build.items.slingstones)]
+		var upgrade_hint: String=build.upgrades.label(service)
+		if upgrade_hint!="": prompt.text+="\n"+upgrade_hint
+	elif repair!="":
+		prompt.text=repair
+		if build.nearest_fence()!="": prompt.text+="   ·   G — усилить забор"
+	elif build.nearest_fence()!="":
+		prompt.text = "G  ·  Усилить забор камнем"
+	elif progress.camp_hint()!="":
+		prompt.text=progress.camp_hint()
+	elif not siege.prep_breach().is_empty():
+		prompt.text="Подойди к метке пролома, чтобы восстановить стену (J)"
+	else:
+		prompt.text = ""
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not updating or not play_focused: return
+	if hp<=0 and not event is InputEventMouseMotion:
+		if not (event is InputEventKey and event.physical_keycode in [KEY_ESCAPE,KEY_BACKSPACE,KEY_F2,KEY_F5,KEY_PERIOD,KEY_SLASH]): return
+	if event is InputEventKey and event.pressed and not event.echo:
+		if creator and event.ctrl_pressed and event.physical_keycode in [KEY_Z,KEY_Y]:
+			creator.history(event.shift_pressed or event.physical_keycode==KEY_Y)
+			return
+		match event.physical_keycode:
+			KEY_F1:
+				shortcuts_open=not shortcuts_open
+				_update_hud()
+			KEY_F5: siege_audio.toggle()
+			KEY_F2:
+				if not creator:
+					crew.set_local(not crew.local_player)
+					_say("Викинг 2: стрелки и точка или левый стик и A" if crew.local_player else "Напарник снова под управлением игры")
+			KEY_PERIOD:
+				crew.local_key(true)
+			KEY_SLASH:
+				crew.local_key(false)
+			KEY_TAB:
+				if creator: creator.cycle()
+			KEY_BACKSPACE:
+				if creator and siege.phase=="wave": creator.finish("stopped")
+				elif fort_test: restart_fort.emit(event.ctrl_pressed)
+			KEY_O:
+				if fort_test and not fort_test.gate(): _say("Подойди к воротам")
+			KEY_ENTER: siege.begin()
+			KEY_Q:
+				if siege.phase=="wave" and not siege.first_shot and siege.first_rig!="" and not siege.manual():
+					_say("Залп: подойди к баллисте и дождись цели")
+			KEY_SPACE: jump()
+			KEY_1:
+				build.hide_selection()
+				rune_hammer.choose(false)
+			KEY_5:
+				build.hide_selection()
+				rune_hammer.choose(true)
+			KEY_P: progress.buy_camp()
+			KEY_U: rune_hammer.engrave()
+			KEY_C:
+				if field_stones.windup.is_empty(): rune_hammer.throw_key()
+			KEY_2: build.choose("fence")
+			KEY_3: build.choose("wall")
+			KEY_4: build.choose("turret")
+			KEY_6: build.choose("frame")
+			KEY_7: build.choose("edge_wall")
+			KEY_8: build.choose("deck")
+			KEY_9: build.choose("stairs")
+			KEY_F6: build.choose("catapult")
+			KEY_F7: build.choose("cannon")
+			KEY_F8: build.choose("spikes")
+			KEY_F9: build.choose("gustplate")
+			KEY_F10: build.choose("rollstone")
+			KEY_F11:
+				if fort_test: build.choose("stoneBasket")
+			KEY_N: field_stones.take()
+			KEY_I:
+				if fort_test: field_stones.refill()
+			KEY_Y:
+				if not field_stones.begin(build.aim_point()):
+					_say("Сначала подними камень (N)" if field_stones.carried<=0 else "Для броска встань на землю и прицелься")
+
+			KEY_L:
+				if siege.roller.nearby().is_empty(): _say("Подойди к рычагу валуна")
+				else: siege.roller.pull()
+			KEY_M:
+				build.mounts.enabled=not build.mounts.enabled
+				build.last_grid=""
+				_say("Орудия: на помост (V — этаж)" if build.mounts.enabled else "Орудия: на землю")
+			KEY_V:
+				build.storeys.story=3-build.storeys.story
+				build.last_grid=""
+				_say("Стройка: этаж %d"%build.storeys.story)
+			KEY_R: build.rotate_piece()
+			KEY_G: _creator_action(func(): return build.fortify(build.nearest_fence()))
+			KEY_T:
+				if build.bolts_action() and creator and siege.phase=="prep": creator.save_edit()
+			KEY_H: rune_hammer.activate()
+			KEY_K:
+				if not hired_builders.in_range() or siege.phase!="prep": _say("Найм у костра доступен между волнами")
+				else: hired_builders.hire()
+			KEY_DELETE:
+				build.cancel_near_blueprint(position_xz)
+			KEY_J:
+				if build.repair_action() and creator and siege.phase=="prep": creator.save_edit()
+			KEY_Z: _creator_action(func(): return build.upgrades.buy("power"))
+			KEY_X: _creator_action(func(): return build.upgrades.buy("control"))
+			KEY_B:
+				if crew.local_player: return
+				if not crew.order.is_empty() and not crew.order.auto:
+					crew.release()
+					_say("Напарник снова следует за тобой")
+				elif not crew.guard(build.aim_point()):
+					_say("Выбери доступную точку рядом — B")
+			KEY_E:
+				if event.shift_pressed:
+					if not build.blueprint_action(position_xz,stock): _say("Подойди к чертежу")
+				elif not build.blueprint_action(position_xz,bag) and not deposit(): _say("Подойди к чертежу или сундуку с ресурсами")
+			KEY_ESCAPE:
+				if build.selected!="": build.hide_selection()
+				else: return_to_menu.emit()
+	if event is InputEventMouseButton and event.pressed:
+		match event.button_index:
+			MOUSE_BUTTON_LEFT:
+				if creator and siege.phase=="prep" and build.selected!="":
+					var snapshot: Dictionary=creator.snapshot()
+					var seq: int=build.sequence
+					build.confirm()
+					if build.sequence!=seq: creator.record(snapshot)
+				elif not build.confirm(): attack(pick())
+			MOUSE_BUTTON_WHEEL_UP: distance=maxf(4.5,distance-.65)
+			MOUSE_BUTTON_WHEEL_DOWN: distance=minf(11.0,distance+.65)
+	if event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
+		yaw-=event.relative.x*.003
+		pitch=clampf(pitch+event.relative.y*.0028,.12,1.15)
+
+
+func _creator_action(action: Callable) -> void:
+	var snapshot: Dictionary=creator.snapshot() if creator and siege.phase=="prep" else {}
+	if action.call() and not snapshot.is_empty(): creator.record(snapshot)

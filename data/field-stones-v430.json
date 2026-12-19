@@ -1,0 +1,875 @@
+{
+  "commit": "f04c7397ad672ab78eedf20a8d7538f2a762e21e",
+  "capacity": 2,
+  "basketCapacity": 6,
+  "basketBuildStock": 4,
+  "maxBaskets": 4,
+  "pickup": 1.75,
+  "setup": 0.46,
+  "recovery": 0.31,
+  "range": 11.2,
+  "near": 1.7,
+  "radius": 1.74,
+  "splash": 29,
+  "center": 44,
+  "rockRadius": 0.28,
+  "basketCost": {
+    "wood": 3,
+    "stone": 1,
+    "shard": 0
+  },
+  "maps": {
+    "compact": {
+      "normal": [
+        {
+          "id": "field-stone-0",
+          "x": -6,
+          "z": 13,
+          "seed": 47
+        },
+        {
+          "id": "field-stone-1",
+          "x": 0,
+          "z": 13.8,
+          "seed": 168
+        },
+        {
+          "id": "field-stone-2",
+          "x": 5.3,
+          "z": 13.5,
+          "seed": 289
+        },
+        {
+          "id": "field-stone-3",
+          "x": -10,
+          "z": 11.8,
+          "seed": 410
+        },
+        {
+          "id": "field-stone-4",
+          "x": 10.86,
+          "z": 10.17,
+          "seed": 531
+        },
+        {
+          "id": "field-stone-5",
+          "x": -13.83,
+          "z": 8.07,
+          "seed": 652
+        },
+        {
+          "id": "field-stone-6",
+          "x": 14.14,
+          "z": 7.760000000000001,
+          "seed": 773
+        },
+        {
+          "id": "field-stone-7",
+          "x": -14.5,
+          "z": 2,
+          "seed": 894
+        },
+        {
+          "id": "field-stone-8",
+          "x": 14.5,
+          "z": 1.5,
+          "seed": 1015
+        },
+        {
+          "id": "field-stone-9",
+          "x": -13.8,
+          "z": -5.7,
+          "seed": 1136
+        },
+        {
+          "id": "field-stone-10",
+          "x": 13.2,
+          "z": -6.8,
+          "seed": 1257
+        },
+        {
+          "id": "field-stone-11",
+          "x": -10.2,
+          "z": -10.7,
+          "seed": 1378
+        },
+        {
+          "id": "field-stone-12",
+          "x": 11.34,
+          "z": -11.040000000000001,
+          "seed": 1499
+        },
+        {
+          "id": "field-stone-13",
+          "x": -5.7,
+          "z": -13.6,
+          "seed": 1620
+        },
+        {
+          "id": "field-stone-14",
+          "x": 0,
+          "z": -14.5,
+          "seed": 1741
+        },
+        {
+          "id": "field-stone-15",
+          "x": 5.7,
+          "z": -13.8,
+          "seed": 1862
+        },
+        {
+          "id": "field-stone-16",
+          "x": -19,
+          "z": 10,
+          "seed": 1983
+        },
+        {
+          "id": "field-stone-17",
+          "x": 18,
+          "z": 11,
+          "seed": 2104
+        },
+        {
+          "id": "field-stone-18",
+          "x": 0,
+          "z": 20,
+          "seed": 2225
+        },
+        {
+          "id": "field-stone-19",
+          "x": -11.83,
+          "z": 19.77,
+          "seed": 2346
+        },
+        {
+          "id": "field-stone-20",
+          "x": 12,
+          "z": 20,
+          "seed": 2467
+        },
+        {
+          "id": "field-stone-21",
+          "x": -21,
+          "z": 1,
+          "seed": 2588
+        },
+        {
+          "id": "field-stone-22",
+          "x": 21,
+          "z": 1,
+          "seed": 2709
+        },
+        {
+          "id": "field-stone-23",
+          "x": -16,
+          "z": -14,
+          "seed": 2830
+        },
+        {
+          "id": "field-stone-24",
+          "x": 18.14,
+          "z": -13.64,
+          "seed": 2951
+        },
+        {
+          "id": "field-stone-25",
+          "x": 0,
+          "z": -21,
+          "seed": 3072
+        },
+        {
+          "id": "field-stone-26",
+          "x": -9,
+          "z": -23,
+          "seed": 3193
+        },
+        {
+          "id": "field-stone-27",
+          "x": 10,
+          "z": -23,
+          "seed": 3314
+        },
+        {
+          "id": "field-stone-28",
+          "x": -22,
+          "z": -7,
+          "seed": 3435
+        },
+        {
+          "id": "field-stone-29",
+          "x": 23,
+          "z": -7,
+          "seed": 3556
+        },
+        {
+          "id": "field-stone-30",
+          "x": -32,
+          "z": -11,
+          "seed": 3677
+        },
+        {
+          "id": "field-stone-31",
+          "x": -25,
+          "z": -23,
+          "seed": 3798
+        },
+        {
+          "id": "field-stone-32",
+          "x": -11,
+          "z": -32,
+          "seed": 3919
+        },
+        {
+          "id": "field-stone-33",
+          "x": 8,
+          "z": -35,
+          "seed": 4040
+        },
+        {
+          "id": "field-stone-34",
+          "x": 26,
+          "z": -26,
+          "seed": 4161
+        },
+        {
+          "id": "field-stone-35",
+          "x": 32,
+          "z": -12,
+          "seed": 4282
+        },
+        {
+          "id": "field-stone-36",
+          "x": 31,
+          "z": 13,
+          "seed": 4403
+        },
+        {
+          "id": "field-stone-37",
+          "x": 24,
+          "z": 24,
+          "seed": 4524
+        },
+        {
+          "id": "field-stone-38",
+          "x": 11,
+          "z": 34,
+          "seed": 4645
+        },
+        {
+          "id": "field-stone-39",
+          "x": -9,
+          "z": 31,
+          "seed": 4766
+        },
+        {
+          "id": "field-stone-40",
+          "x": -24,
+          "z": 26,
+          "seed": 4887
+        },
+        {
+          "id": "field-stone-41",
+          "x": -31,
+          "z": 15,
+          "seed": 5008
+        }
+      ],
+      "fort": [
+        {
+          "id": "field-stone-0",
+          "x": -7,
+          "z": -10,
+          "seed": 47
+        },
+        {
+          "id": "field-stone-1",
+          "x": -2,
+          "z": -10,
+          "seed": 168
+        },
+        {
+          "id": "field-stone-2",
+          "x": 4,
+          "z": -10,
+          "seed": 289
+        },
+        {
+          "id": "field-stone-3",
+          "x": 9,
+          "z": -10,
+          "seed": 410
+        },
+        {
+          "id": "field-stone-4",
+          "x": -11.65,
+          "z": 1.73,
+          "seed": 531
+        },
+        {
+          "id": "field-stone-5",
+          "x": -12.75,
+          "z": 2.94,
+          "seed": 652
+        },
+        {
+          "id": "field-stone-6",
+          "x": -12,
+          "z": 6,
+          "seed": 773
+        },
+        {
+          "id": "field-stone-7",
+          "x": 12,
+          "z": -3,
+          "seed": 894
+        },
+        {
+          "id": "field-stone-8",
+          "x": 11.55,
+          "z": 3.75,
+          "seed": 1015
+        },
+        {
+          "id": "field-stone-9",
+          "x": 12,
+          "z": 7,
+          "seed": 1136
+        },
+        {
+          "id": "field-stone-12",
+          "x": -20,
+          "z": -5,
+          "seed": 1499
+        },
+        {
+          "id": "field-stone-13",
+          "x": 18,
+          "z": -9,
+          "seed": 1620
+        },
+        {
+          "id": "field-stone-14",
+          "x": -6,
+          "z": -20,
+          "seed": 1741
+        },
+        {
+          "id": "field-stone-15",
+          "x": 11,
+          "z": 22,
+          "seed": 1862
+        },
+        {
+          "id": "field-stone-16",
+          "x": -13,
+          "z": 21,
+          "seed": 1983
+        },
+        {
+          "id": "field-stone-17",
+          "x": 13.35,
+          "z": -21.27,
+          "seed": 2104
+        },
+        {
+          "id": "field-stone-18",
+          "x": -4.67,
+          "z": 30.56,
+          "seed": 2225
+        }
+      ]
+    },
+    "frontier": {
+      "normal": [
+        {
+          "id": "field-stone-0",
+          "x": -6,
+          "z": 13,
+          "seed": 47
+        },
+        {
+          "id": "field-stone-1",
+          "x": 0,
+          "z": 13.8,
+          "seed": 168
+        },
+        {
+          "id": "field-stone-2",
+          "x": 5.3,
+          "z": 13.5,
+          "seed": 289
+        },
+        {
+          "id": "field-stone-3",
+          "x": -10,
+          "z": 11.8,
+          "seed": 410
+        },
+        {
+          "id": "field-stone-4",
+          "x": 10.86,
+          "z": 10.17,
+          "seed": 531
+        },
+        {
+          "id": "field-stone-5",
+          "x": -13.83,
+          "z": 8.07,
+          "seed": 652
+        },
+        {
+          "id": "field-stone-6",
+          "x": 13,
+          "z": 7.4,
+          "seed": 773
+        },
+        {
+          "id": "field-stone-7",
+          "x": -14.5,
+          "z": 2,
+          "seed": 894
+        },
+        {
+          "id": "field-stone-8",
+          "x": 14.5,
+          "z": 1.5,
+          "seed": 1015
+        },
+        {
+          "id": "field-stone-9",
+          "x": -13.8,
+          "z": -5.7,
+          "seed": 1136
+        },
+        {
+          "id": "field-stone-10",
+          "x": 13.2,
+          "z": -6.8,
+          "seed": 1257
+        },
+        {
+          "id": "field-stone-11",
+          "x": -10.2,
+          "z": -10.7,
+          "seed": 1378
+        },
+        {
+          "id": "field-stone-12",
+          "x": 11.34,
+          "z": -11.040000000000001,
+          "seed": 1499
+        },
+        {
+          "id": "field-stone-13",
+          "x": -5.7,
+          "z": -13.6,
+          "seed": 1620
+        },
+        {
+          "id": "field-stone-14",
+          "x": 0,
+          "z": -14.5,
+          "seed": 1741
+        },
+        {
+          "id": "field-stone-15",
+          "x": 5.7,
+          "z": -13.8,
+          "seed": 1862
+        },
+        {
+          "id": "field-stone-16",
+          "x": -19,
+          "z": 10,
+          "seed": 1983
+        },
+        {
+          "id": "field-stone-17",
+          "x": 18,
+          "z": 11,
+          "seed": 2104
+        },
+        {
+          "id": "field-stone-18",
+          "x": 0,
+          "z": 20,
+          "seed": 2225
+        },
+        {
+          "id": "field-stone-19",
+          "x": -11.83,
+          "z": 19.77,
+          "seed": 2346
+        },
+        {
+          "id": "field-stone-20",
+          "x": 12,
+          "z": 20,
+          "seed": 2467
+        },
+        {
+          "id": "field-stone-21",
+          "x": -21,
+          "z": 1,
+          "seed": 2588
+        },
+        {
+          "id": "field-stone-22",
+          "x": 21,
+          "z": 1,
+          "seed": 2709
+        },
+        {
+          "id": "field-stone-23",
+          "x": -16,
+          "z": -14,
+          "seed": 2830
+        },
+        {
+          "id": "field-stone-24",
+          "x": 18.14,
+          "z": -13.64,
+          "seed": 2951
+        },
+        {
+          "id": "field-stone-25",
+          "x": 0,
+          "z": -21,
+          "seed": 3072
+        },
+        {
+          "id": "field-stone-26",
+          "x": -9,
+          "z": -23,
+          "seed": 3193
+        },
+        {
+          "id": "field-stone-27",
+          "x": 10,
+          "z": -23,
+          "seed": 3314
+        },
+        {
+          "id": "field-stone-28",
+          "x": -22,
+          "z": -7,
+          "seed": 3435
+        },
+        {
+          "id": "field-stone-29",
+          "x": 23,
+          "z": -7,
+          "seed": 3556
+        },
+        {
+          "id": "field-stone-30",
+          "x": -32,
+          "z": -11,
+          "seed": 3677
+        },
+        {
+          "id": "field-stone-31",
+          "x": -24.64,
+          "z": -24.23,
+          "seed": 3798
+        },
+        {
+          "id": "field-stone-32",
+          "x": -11,
+          "z": -32,
+          "seed": 3919
+        },
+        {
+          "id": "field-stone-33",
+          "x": 8,
+          "z": -35,
+          "seed": 4040
+        },
+        {
+          "id": "field-stone-34",
+          "x": 27.14,
+          "z": -25.64,
+          "seed": 4161
+        },
+        {
+          "id": "field-stone-35",
+          "x": 32,
+          "z": -12,
+          "seed": 4282
+        },
+        {
+          "id": "field-stone-36",
+          "x": 31,
+          "z": 13,
+          "seed": 4403
+        },
+        {
+          "id": "field-stone-37",
+          "x": 24,
+          "z": 24,
+          "seed": 4524
+        },
+        {
+          "id": "field-stone-38",
+          "x": 10.17,
+          "z": 34.77,
+          "seed": 4645
+        },
+        {
+          "id": "field-stone-39",
+          "x": -9,
+          "z": 31,
+          "seed": 4766
+        },
+        {
+          "id": "field-stone-40",
+          "x": -24,
+          "z": 26,
+          "seed": 4887
+        },
+        {
+          "id": "field-stone-41",
+          "x": -31,
+          "z": 15,
+          "seed": 5008
+        },
+        {
+          "id": "field-stone-42",
+          "x": -42,
+          "z": -26,
+          "seed": 5129
+        },
+        {
+          "id": "field-stone-43",
+          "x": -24,
+          "z": -47,
+          "seed": 5250
+        },
+        {
+          "id": "field-stone-44",
+          "x": -59,
+          "z": -31,
+          "seed": 5371
+        },
+        {
+          "id": "field-stone-45",
+          "x": -44,
+          "z": 11,
+          "seed": 5492
+        },
+        {
+          "id": "field-stone-46",
+          "x": -53,
+          "z": 31,
+          "seed": 5613
+        },
+        {
+          "id": "field-stone-47",
+          "x": -20,
+          "z": 49,
+          "seed": 5734
+        },
+        {
+          "id": "field-stone-48",
+          "x": -9,
+          "z": 63,
+          "seed": 5855
+        },
+        {
+          "id": "field-stone-49",
+          "x": 19,
+          "z": 49,
+          "seed": 5976
+        },
+        {
+          "id": "field-stone-50",
+          "x": 42,
+          "z": 37,
+          "seed": 6097
+        },
+        {
+          "id": "field-stone-51",
+          "x": 57,
+          "z": 22,
+          "seed": 6218
+        },
+        {
+          "id": "field-stone-52",
+          "x": 55,
+          "z": -12,
+          "seed": 6339
+        },
+        {
+          "id": "field-stone-53",
+          "x": 43,
+          "z": -34,
+          "seed": 6460
+        },
+        {
+          "id": "field-stone-54",
+          "x": 21,
+          "z": -52,
+          "seed": 6581
+        }
+      ],
+      "fort": [
+        {
+          "id": "field-stone-0",
+          "x": -7,
+          "z": -10,
+          "seed": 47
+        },
+        {
+          "id": "field-stone-1",
+          "x": -2,
+          "z": -10,
+          "seed": 168
+        },
+        {
+          "id": "field-stone-2",
+          "x": 4,
+          "z": -10,
+          "seed": 289
+        },
+        {
+          "id": "field-stone-3",
+          "x": 9,
+          "z": -10,
+          "seed": 410
+        },
+        {
+          "id": "field-stone-4",
+          "x": -11.65,
+          "z": 1.73,
+          "seed": 531
+        },
+        {
+          "id": "field-stone-5",
+          "x": -12.75,
+          "z": 2.94,
+          "seed": 652
+        },
+        {
+          "id": "field-stone-6",
+          "x": -12,
+          "z": 6,
+          "seed": 773
+        },
+        {
+          "id": "field-stone-7",
+          "x": 12,
+          "z": -3,
+          "seed": 894
+        },
+        {
+          "id": "field-stone-8",
+          "x": 11.55,
+          "z": 3.75,
+          "seed": 1015
+        },
+        {
+          "id": "field-stone-9",
+          "x": 12,
+          "z": 7,
+          "seed": 1136
+        },
+        {
+          "id": "field-stone-12",
+          "x": -20,
+          "z": -5,
+          "seed": 1499
+        },
+        {
+          "id": "field-stone-13",
+          "x": 18,
+          "z": -9,
+          "seed": 1620
+        },
+        {
+          "id": "field-stone-14",
+          "x": -6,
+          "z": -20,
+          "seed": 1741
+        },
+        {
+          "id": "field-stone-15",
+          "x": 11,
+          "z": 22,
+          "seed": 1862
+        },
+        {
+          "id": "field-stone-16",
+          "x": -13,
+          "z": 21,
+          "seed": 1983
+        },
+        {
+          "id": "field-stone-17",
+          "x": 13.35,
+          "z": -21.27,
+          "seed": 2104
+        },
+        {
+          "id": "field-stone-18",
+          "x": -30,
+          "z": -17,
+          "seed": 2225
+        },
+        {
+          "id": "field-stone-19",
+          "x": -42,
+          "z": -26,
+          "seed": 2346
+        },
+        {
+          "id": "field-stone-20",
+          "x": 24,
+          "z": -25,
+          "seed": 2467
+        },
+        {
+          "id": "field-stone-21",
+          "x": 43,
+          "z": -34,
+          "seed": 2588
+        },
+        {
+          "id": "field-stone-22",
+          "x": -31,
+          "z": 18,
+          "seed": 2709
+        },
+        {
+          "id": "field-stone-23",
+          "x": 29,
+          "z": 27,
+          "seed": 2830
+        },
+        {
+          "id": "field-stone-24",
+          "x": -52,
+          "z": 31,
+          "seed": 2951
+        },
+        {
+          "id": "field-stone-25",
+          "x": 47,
+          "z": 34,
+          "seed": 3072
+        },
+        {
+          "id": "field-stone-26",
+          "x": -24,
+          "z": -47,
+          "seed": 3193
+        },
+        {
+          "id": "field-stone-27",
+          "x": 9,
+          "z": 58,
+          "seed": 3314
+        }
+      ]
+    }
+  }
+}

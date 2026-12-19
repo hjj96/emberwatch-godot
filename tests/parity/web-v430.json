@@ -1,0 +1,814 @@
+{
+  "schema": 1,
+  "commit": "f04c7397ad672ab78eedf20a8d7538f2a762e21e",
+  "comparison": {
+    "exact": [
+      "hp",
+      "economy",
+      "accepted actions",
+      "target ids",
+      "event order",
+      "surviving structures"
+    ],
+    "spatial": "Coordinates are staging references, not per-frame assertions.",
+    "separate": "Recorded 96-enemy assault is a visual reference, not a live input test."
+  },
+  "cases": [
+    {
+      "map": "Compact",
+      "startSeed": 0,
+      "harvest": [
+        {
+          "input": {
+            "type": "attack",
+            "targetId": "tree-0",
+            "x": -2.7,
+            "z": 13
+          },
+          "hitHp": [
+            1,
+            0
+          ],
+          "before": {
+            "stock": {
+              "wood": 8,
+              "stone": 6,
+              "shard": 0
+            },
+            "bag": {
+              "wood": 0,
+              "stone": 0,
+              "shard": 0
+            },
+            "coins": 0
+          },
+          "after": {
+            "stock": {
+              "wood": 12,
+              "stone": 6,
+              "shard": 0
+            },
+            "bag": {
+              "wood": 0,
+              "stone": 0,
+              "shard": 0
+            },
+            "coins": 0
+          },
+          "event": {
+            "kind": "harvest",
+            "target": "tree-0",
+            "shared": true,
+            "player": "host"
+          }
+        },
+        {
+          "input": {
+            "type": "attack",
+            "targetId": "tree-5",
+            "x": 6.4,
+            "z": 15
+          },
+          "hitHp": [
+            2,
+            1,
+            0
+          ],
+          "before": {
+            "stock": {
+              "wood": 12,
+              "stone": 6,
+              "shard": 0
+            },
+            "bag": {
+              "wood": 0,
+              "stone": 0,
+              "shard": 0
+            },
+            "coins": 0
+          },
+          "after": {
+            "stock": {
+              "wood": 12,
+              "stone": 6,
+              "shard": 0
+            },
+            "bag": {
+              "wood": 4,
+              "stone": 0,
+              "shard": 0
+            },
+            "coins": 0
+          },
+          "event": {
+            "kind": "harvest",
+            "target": "tree-5",
+            "shared": false,
+            "player": "host"
+          }
+        }
+      ],
+      "opener": [
+        {
+          "action": "placeFence",
+          "input": {
+            "item": "fence",
+            "x": 1,
+            "z": -8,
+            "yaw": 0,
+            "wave": 1,
+            "portal": "north",
+            "type": "place"
+          },
+          "id": "build-1",
+          "economy": {
+            "stock": {
+              "wood": 8,
+              "stone": 6,
+              "shard": 0
+            },
+            "bag": {
+              "wood": 0,
+              "stone": 0,
+              "shard": 0
+            },
+            "coins": 0
+          }
+        },
+        {
+          "input": {
+            "type": "fortify",
+            "id": "build-1"
+          },
+          "id": "build-1",
+          "piece": {
+            "type": "wall",
+            "x": 1,
+            "z": -8,
+            "yaw": 0,
+            "hp": 220
+          },
+          "economy": {
+            "stock": {
+              "wood": 6,
+              "stone": 4,
+              "shard": 0
+            },
+            "bag": {
+              "wood": 0,
+              "stone": 0,
+              "shard": 0
+            },
+            "coins": 0
+          }
+        },
+        {
+          "input": {
+            "type": "place",
+            "item": "wall",
+            "x": 1,
+            "z": -8,
+            "yaw": 0
+          },
+          "ok": false,
+          "wallKitsBefore": 1,
+          "wallKitsAfter": 1,
+          "pieceCount": 1,
+          "economy": {
+            "stock": {
+              "wood": 6,
+              "stone": 4,
+              "shard": 0
+            },
+            "bag": {
+              "wood": 0,
+              "stone": 0,
+              "shard": 0
+            },
+            "coins": 0
+          }
+        },
+        {
+          "action": "placeBallista",
+          "craft": {
+            "type": "craft",
+            "recipe": "turret"
+          },
+          "input": {
+            "item": "turret",
+            "x": 4,
+            "z": -6,
+            "yaw": 0,
+            "wave": 1,
+            "portal": "north",
+            "valid": false,
+            "reason": "Move closer to the build site.",
+            "snapped": false,
+            "type": "place"
+          },
+          "rigId": "build-8",
+          "x": 4,
+          "z": -6,
+          "economy": {
+            "stock": {
+              "wood": 2,
+              "stone": 1,
+              "shard": 0
+            },
+            "bag": {
+              "wood": 0,
+              "stone": 0,
+              "shard": 0
+            },
+            "coins": 0
+          }
+        },
+        {
+          "action": "firstVolley",
+          "input": {
+            "type": "firstSiegeShot",
+            "id": "build-8",
+            "wave": 1
+          },
+          "portal": 0,
+          "targetId": "enemy-12",
+          "targetType": "runner",
+          "early": false,
+          "repeat": false,
+          "ammoBefore": 6,
+          "ammoAfter": 5,
+          "targetHpBefore": 30,
+          "targetHpAfter": 0,
+          "event": {
+            "kind": "shoot",
+            "source": "build-8",
+            "firstVolleyBy": "host"
+          }
+        }
+      ],
+      "collapse": {
+        "placements": [
+          {
+            "input": {
+              "type": "fortPlace",
+              "kind": "frame",
+              "x": -8,
+              "z": 4,
+              "story": 1,
+              "turn": 0
+            },
+            "id": "build-1"
+          },
+          {
+            "input": {
+              "type": "fortPlace",
+              "kind": "deck",
+              "x": -8,
+              "z": 4,
+              "story": 1,
+              "turn": 0
+            },
+            "id": "build-3"
+          },
+          {
+            "input": {
+              "type": "fortPlace",
+              "kind": "frame",
+              "x": -8,
+              "z": 4,
+              "story": 2,
+              "turn": 0
+            },
+            "id": "build-5"
+          },
+          {
+            "input": {
+              "type": "fortPlace",
+              "kind": "deck",
+              "x": -8,
+              "z": 4,
+              "story": 2,
+              "turn": 0
+            },
+            "id": "build-7"
+          },
+          {
+            "input": {
+              "type": "fortPlace",
+              "kind": "frame",
+              "x": -8,
+              "z": 8,
+              "story": 1,
+              "turn": 0
+            },
+            "id": "build-9"
+          },
+          {
+            "input": {
+              "type": "fortPlace",
+              "kind": "deck",
+              "x": -8,
+              "z": 8,
+              "story": 1,
+              "turn": 0
+            },
+            "id": "build-11"
+          },
+          {
+            "input": {
+              "type": "fortPlace",
+              "kind": "stairs",
+              "x": -8,
+              "z": 6,
+              "story": 2,
+              "turn": 0
+            },
+            "id": "build-13"
+          },
+          {
+            "input": {
+              "type": "fortPlace",
+              "kind": "wall",
+              "x": -9,
+              "z": 4,
+              "story": 1,
+              "turn": 1
+            },
+            "id": "build-17"
+          },
+          {
+            "input": {
+              "type": "fortPlace",
+              "kind": "wall",
+              "x": -7,
+              "z": 4,
+              "story": 1,
+              "turn": 1
+            },
+            "id": "build-19"
+          }
+        ],
+        "mounted": {
+          "input": {
+            "type": "place",
+            "access": "isolated",
+            "item": "cannon",
+            "x": -8,
+            "z": 4,
+            "yaw": 0,
+            "mountId": "build-3",
+            "mountLift": 1.89,
+            "valid": true,
+            "reason": "",
+            "snapped": true
+          },
+          "id": "build-15"
+        },
+        "rootHpBefore": 1,
+        "attack": {
+          "id": "hammer-orc",
+          "type": "champion",
+          "x": -8,
+          "z": 6,
+          "yaw": 0,
+          "hp": 99,
+          "maxHp": 99,
+          "attackAt": 0,
+          "windup": {
+            "kind": "building",
+            "id": "build-1",
+            "x": -8,
+            "z": 4,
+            "started": -1,
+            "ends": 0
+          }
+        },
+        "broken": [
+          "build-1",
+          "build-5",
+          "build-7",
+          "build-13"
+        ],
+        "breakOrder": [
+          "build-1",
+          "build-5",
+          "build-7",
+          "build-13"
+        ],
+        "surviving": [
+          "build-3",
+          "build-9",
+          "build-11",
+          "build-15",
+          "build-17",
+          "build-19"
+        ],
+        "landingFloor": "build-3",
+        "independentGroundSupport": [
+          "build-3",
+          "build-9",
+          "build-11",
+          "build-15"
+        ]
+      }
+    },
+    {
+      "map": "Frontier",
+      "startSeed": 0,
+      "harvest": [
+        {
+          "input": {
+            "type": "attack",
+            "targetId": "tree-0",
+            "x": -2.7,
+            "z": 13
+          },
+          "hitHp": [
+            1,
+            0
+          ],
+          "before": {
+            "stock": {
+              "wood": 8,
+              "stone": 6,
+              "shard": 0
+            },
+            "bag": {
+              "wood": 0,
+              "stone": 0,
+              "shard": 0
+            },
+            "coins": 0
+          },
+          "after": {
+            "stock": {
+              "wood": 12,
+              "stone": 6,
+              "shard": 0
+            },
+            "bag": {
+              "wood": 0,
+              "stone": 0,
+              "shard": 0
+            },
+            "coins": 0
+          },
+          "event": {
+            "kind": "harvest",
+            "target": "tree-0",
+            "shared": true,
+            "player": "host"
+          }
+        },
+        {
+          "input": {
+            "type": "attack",
+            "targetId": "tree-5",
+            "x": 6.4,
+            "z": 15
+          },
+          "hitHp": [
+            2,
+            1,
+            0
+          ],
+          "before": {
+            "stock": {
+              "wood": 12,
+              "stone": 6,
+              "shard": 0
+            },
+            "bag": {
+              "wood": 0,
+              "stone": 0,
+              "shard": 0
+            },
+            "coins": 0
+          },
+          "after": {
+            "stock": {
+              "wood": 12,
+              "stone": 6,
+              "shard": 0
+            },
+            "bag": {
+              "wood": 4,
+              "stone": 0,
+              "shard": 0
+            },
+            "coins": 0
+          },
+          "event": {
+            "kind": "harvest",
+            "target": "tree-5",
+            "shared": false,
+            "player": "host"
+          }
+        }
+      ],
+      "opener": [
+        {
+          "action": "placeFence",
+          "input": {
+            "item": "fence",
+            "x": 1,
+            "z": -8,
+            "yaw": 0,
+            "wave": 1,
+            "portal": "north",
+            "type": "place"
+          },
+          "id": "build-1",
+          "economy": {
+            "stock": {
+              "wood": 8,
+              "stone": 6,
+              "shard": 0
+            },
+            "bag": {
+              "wood": 0,
+              "stone": 0,
+              "shard": 0
+            },
+            "coins": 0
+          }
+        },
+        {
+          "input": {
+            "type": "fortify",
+            "id": "build-1"
+          },
+          "id": "build-1",
+          "piece": {
+            "type": "wall",
+            "x": 1,
+            "z": -8,
+            "yaw": 0,
+            "hp": 220
+          },
+          "economy": {
+            "stock": {
+              "wood": 6,
+              "stone": 4,
+              "shard": 0
+            },
+            "bag": {
+              "wood": 0,
+              "stone": 0,
+              "shard": 0
+            },
+            "coins": 0
+          }
+        },
+        {
+          "input": {
+            "type": "place",
+            "item": "wall",
+            "x": 1,
+            "z": -8,
+            "yaw": 0
+          },
+          "ok": false,
+          "wallKitsBefore": 1,
+          "wallKitsAfter": 1,
+          "pieceCount": 1,
+          "economy": {
+            "stock": {
+              "wood": 6,
+              "stone": 4,
+              "shard": 0
+            },
+            "bag": {
+              "wood": 0,
+              "stone": 0,
+              "shard": 0
+            },
+            "coins": 0
+          }
+        },
+        {
+          "action": "placeBallista",
+          "craft": {
+            "type": "craft",
+            "recipe": "turret"
+          },
+          "input": {
+            "item": "turret",
+            "x": 4,
+            "z": -6,
+            "yaw": 0,
+            "wave": 1,
+            "portal": "north",
+            "valid": false,
+            "reason": "Move closer to the build site.",
+            "snapped": false,
+            "type": "place"
+          },
+          "rigId": "build-8",
+          "x": 4,
+          "z": -6,
+          "economy": {
+            "stock": {
+              "wood": 2,
+              "stone": 1,
+              "shard": 0
+            },
+            "bag": {
+              "wood": 0,
+              "stone": 0,
+              "shard": 0
+            },
+            "coins": 0
+          }
+        },
+        {
+          "action": "firstVolley",
+          "input": {
+            "type": "firstSiegeShot",
+            "id": "build-8",
+            "wave": 1
+          },
+          "portal": 0,
+          "targetId": "enemy-12",
+          "targetType": "runner",
+          "early": false,
+          "repeat": false,
+          "ammoBefore": 6,
+          "ammoAfter": 5,
+          "targetHpBefore": 30,
+          "targetHpAfter": 0,
+          "event": {
+            "kind": "shoot",
+            "source": "build-8",
+            "firstVolleyBy": "host"
+          }
+        }
+      ],
+      "collapse": {
+        "placements": [
+          {
+            "input": {
+              "type": "fortPlace",
+              "kind": "frame",
+              "x": -8,
+              "z": 4,
+              "story": 1,
+              "turn": 0
+            },
+            "id": "build-1"
+          },
+          {
+            "input": {
+              "type": "fortPlace",
+              "kind": "deck",
+              "x": -8,
+              "z": 4,
+              "story": 1,
+              "turn": 0
+            },
+            "id": "build-3"
+          },
+          {
+            "input": {
+              "type": "fortPlace",
+              "kind": "frame",
+              "x": -8,
+              "z": 4,
+              "story": 2,
+              "turn": 0
+            },
+            "id": "build-5"
+          },
+          {
+            "input": {
+              "type": "fortPlace",
+              "kind": "deck",
+              "x": -8,
+              "z": 4,
+              "story": 2,
+              "turn": 0
+            },
+            "id": "build-7"
+          },
+          {
+            "input": {
+              "type": "fortPlace",
+              "kind": "frame",
+              "x": -8,
+              "z": 8,
+              "story": 1,
+              "turn": 0
+            },
+            "id": "build-9"
+          },
+          {
+            "input": {
+              "type": "fortPlace",
+              "kind": "deck",
+              "x": -8,
+              "z": 8,
+              "story": 1,
+              "turn": 0
+            },
+            "id": "build-11"
+          },
+          {
+            "input": {
+              "type": "fortPlace",
+              "kind": "stairs",
+              "x": -8,
+              "z": 6,
+              "story": 2,
+              "turn": 0
+            },
+            "id": "build-13"
+          },
+          {
+            "input": {
+              "type": "fortPlace",
+              "kind": "wall",
+              "x": -9,
+              "z": 4,
+              "story": 1,
+              "turn": 1
+            },
+            "id": "build-17"
+          },
+          {
+            "input": {
+              "type": "fortPlace",
+              "kind": "wall",
+              "x": -7,
+              "z": 4,
+              "story": 1,
+              "turn": 1
+            },
+            "id": "build-19"
+          }
+        ],
+        "mounted": {
+          "input": {
+            "type": "place",
+            "access": "isolated",
+            "item": "cannon",
+            "x": -8,
+            "z": 4,
+            "yaw": 0,
+            "mountId": "build-3",
+            "mountLift": 1.89,
+            "valid": true,
+            "reason": "",
+            "snapped": true
+          },
+          "id": "build-15"
+        },
+        "rootHpBefore": 1,
+        "attack": {
+          "id": "hammer-orc",
+          "type": "champion",
+          "x": -8,
+          "z": 6,
+          "yaw": 0,
+          "hp": 99,
+          "maxHp": 99,
+          "attackAt": 0,
+          "windup": {
+            "kind": "building",
+            "id": "build-1",
+            "x": -8,
+            "z": 4,
+            "started": -1,
+            "ends": 0
+          }
+        },
+        "broken": [
+          "build-1",
+          "build-5",
+          "build-7",
+          "build-13"
+        ],
+        "breakOrder": [
+          "build-1",
+          "build-5",
+          "build-7",
+          "build-13"
+        ],
+        "surviving": [
+          "build-3",
+          "build-9",
+          "build-11",
+          "build-15",
+          "build-17",
+          "build-19"
+        ],
+        "landingFloor": "build-3",
+        "independentGroundSupport": [
+          "build-3",
+          "build-9",
+          "build-11",
+          "build-15"
+        ]
+      }
+    }
+  ]
+}

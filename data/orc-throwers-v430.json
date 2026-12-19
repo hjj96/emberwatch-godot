@@ -1,0 +1,20 @@
+{
+  "commit": "f04c7397ad672ab78eedf20a8d7538f2a762e21e",
+  "hp": 50,
+  "setup": 1.04,
+  "recovery": 0.44,
+  "cooldown": 7.25,
+  "interrupted": 2.55,
+  "near": 3.85,
+  "far": 8.8,
+  "flight": 0.82,
+  "radius": 1.54,
+  "rockRadius": 0.33,
+  "apex": 2.32,
+  "damage": 22,
+  "panelDamage": 18,
+  "lift": 1.74,
+  "reach": 0.67,
+  "releasePhase": 0.65,
+  "ink": "#ffb074"
+}

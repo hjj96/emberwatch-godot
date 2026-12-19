@@ -1,0 +1,52 @@
+extends Node
+## A rig has exactly one deck. A deck may lose one support without losing a rig.
+const RIGS := ["turret","catapult","cannon"]
+const INFO := {"catapult":{"cost":{"wood":4,"stone":3,"shard":0},"camp":2,"capacity":7,"start":3},
+	"cannon":{"cost":{"wood":5,"stone":5,"shard":0},"camp":3,"capacity":8,"start":4}}
+var b: Node3D
+var g: Node3D
+var enabled := false
+
+func deck(row: Dictionary) -> Dictionary:
+	return b.storeys.slots.get(b.storeys.key("deck",Vector2(row.x,row.z),int(row.get("mount_story",b.storeys.story))),{})
+
+func datum(row: Dictionary) -> float:
+	return float(row.get("mount_y",g.ground(Vector2(row.x,row.z))))
+
+func on_landing(id: String) -> bool:
+	for stair in b.storeys.slots.values():
+		if stair.type=="stairs" and (stair.landing==id or stair.get("lower","")==id): return true
+	return false
+
+func has_rig(id: String) -> bool:
+	if id=="": return false
+	for row in b.records.values():
+		if row.hp>0 and row.get("mount","")==id: return true
+	return false
+
+func level(kind: String) -> int:
+	return int(INFO.get(kind,{}).get("camp",1))
+
+func reason(row: Dictionary,seat: Dictionary, needs_kit := true, ignore_reach := false) -> String:
+	if g.siege.phase!="prep": return "Устанавливай орудия между волнами"
+	if seat.is_empty(): return "Выбери помост на этом этаже (V)"
+	var restoring: bool=g.creator and g.creator.restoring_layout
+	if not restoring and not ignore_reach and Vector2(row.x,row.z).distance_to(g.position_xz)>12: return "Подойди к помосту"
+	if has_rig(seat.id): return "На помосте уже стоит орудие"
+	if on_landing(seat.id): return "Оставь лестничную площадку свободной"
+	var at := Vector2(row.x,row.z)
+	if not restoring and at.distance_to(g.position_xz)<1.01 and absf(g.ground(g.position_xz)+g.air-float(seat.top))<.43:
+		return "Отойди от точки крепления"
+	if g.progress.camp_level<level(row.type): return "Нужен костёр уровня %d (P)"%level(row.type)
+	if needs_kit and not g.creator and int(b.items[row.type])<=0: return "Сделай комплект у верстака (F)"
+	return ""
+
+func collapse() -> void:
+	for row in b.records.values():
+		var seat_id: String=row.get("mount","")
+		if row.hp<=0 or seat_id=="": continue
+		var seat: Dictionary=b.records.get(seat_id,{})
+		if not seat.is_empty() and seat.hp>0: continue
+		row.hp=0
+		g.siege._collapse_model(row)
+		g.events.append({"kind":"mountCollapse","target":row.id,"deck":seat_id})

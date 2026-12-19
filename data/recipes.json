@@ -1,0 +1,322 @@
+{
+  "gustplate": {
+    "name": "Gust Plate",
+    "description": "Orcs step on the rune. A violet vortex tosses up to four light raiders and drops them in a cluster for the next shot.",
+    "cost": {
+      "wood": 1,
+      "stone": 2,
+      "shard": 1
+    },
+    "kind": "building",
+    "camp": 2
+  },
+  "rollstone": {
+    "name": "Rolling Boulder",
+    "description": "A boulder and a lever. Place on ground or a deck socket. Pull once per wave to bowl through a crowd.",
+    "cost": {
+      "wood": 1,
+      "stone": 4,
+      "shard": 0
+    },
+    "kind": "building",
+    "camp": 2
+  },
+  "stoneBasket": {
+    "name": "Stone Basket",
+    "description": "Shared throwing stones, separate from catapult ammunition. Starts with four. Refill an empty basket between waves.",
+    "cost": {
+      "wood": 3,
+      "stone": 1,
+      "shard": 0
+    },
+    "kind": "building",
+    "camp": 2
+  },
+  "fence": {
+    "name": "Fence ×2",
+    "description": "Funnels enemies into ballista fire.",
+    "cost": {
+      "wood": 4,
+      "stone": 0,
+      "shard": 0
+    },
+    "kind": "building",
+    "amount": 2
+  },
+  "gate": {
+    "name": "Gate",
+    "description": "Opens for your team. Enemies must go around or break it.",
+    "cost": {
+      "wood": 4,
+      "stone": 2,
+      "shard": 0
+    },
+    "kind": "building",
+    "amount": 1
+  },
+  "wall": {
+    "name": "Stone Wall",
+    "description": "A sturdier barrier that holds longer than a fence.",
+    "cost": {
+      "wood": 4,
+      "stone": 6,
+      "shard": 0
+    },
+    "kind": "building",
+    "amount": 1
+  },
+  "turret": {
+    "name": "Ballista",
+    "description": "Fires automatically. Hits harder against enemies caught in brambles. Starts with 6 bolts.",
+    "cost": {
+      "wood": 10,
+      "stone": 8,
+      "shard": 0
+    },
+    "kind": "building",
+    "amount": 1
+  },
+  "snare": {
+    "name": "Bramble Patch",
+    "description": "Slows grounded enemies. The first ballista bolt hits them harder.",
+    "cost": {
+      "wood": 3,
+      "stone": 2,
+      "shard": 0
+    },
+    "kind": "building",
+    "camp": 2
+  },
+  "spikes": {
+    "name": "Spike Plate",
+    "description": "Warns, then raises iron teeth under a few grounded enemies. Resets on its own.",
+    "cost": {
+      "wood": 2,
+      "stone": 3,
+      "shard": 0
+    },
+    "kind": "building",
+    "camp": 2
+  },
+  "spring": {
+    "name": "Springboard",
+    "description": "Tosses a runner into a nearby bramble patch.",
+    "cost": {
+      "wood": 3,
+      "stone": 2,
+      "shard": 0
+    },
+    "kind": "building",
+    "camp": 2
+  },
+  "lobber": {
+    "name": "Acorn Lobber",
+    "description": "Lobs an acorn into groups of grounded enemies. Comes with four acorns.",
+    "cost": {
+      "wood": 7,
+      "stone": 5,
+      "shard": 1
+    },
+    "kind": "building",
+    "camp": 3
+  },
+  "parapet": {
+    "name": "Stone Parapet",
+    "description": "Protects a gallery edge. Fire through the low gaps between the stone teeth.",
+    "cost": {
+      "wood": 1,
+      "stone": 3,
+      "shard": 0
+    },
+    "kind": "building",
+    "camp": 2,
+    "rules": "stampede"
+  },
+  "deck": {
+    "name": "Watch Platform",
+    "description": "Fire over low walls or pin foes caught in brambles. Attach stairs for access.",
+    "cost": {
+      "wood": 5,
+      "stone": 4,
+      "shard": 0
+    },
+    "kind": "building",
+    "camp": 2
+  },
+  "stairs": {
+    "name": "Timber Stairs",
+    "description": "Snaps to a watch platform. Walk up or back down without jumping.",
+    "cost": {
+      "wood": 4,
+      "stone": 0,
+      "shard": 0
+    },
+    "kind": "building",
+    "camp": 2
+  },
+  "catapult": {
+    "name": "Stone Catapult",
+    "description": "Throws a stone into groups of ground enemies, over your walls. Starts with three stones.",
+    "cost": {
+      "wood": 6,
+      "stone": 5,
+      "shard": 0
+    },
+    "kind": "building",
+    "camp": 2,
+    "rules": "stampede"
+  },
+  "cannon": {
+    "name": "Ember Cannon",
+    "description": "Blasts a cluster on clear ground. Mount it high to fire over stone walls. Starts with four shots.",
+    "cost": {
+      "wood": 5,
+      "stone": 5,
+      "shard": 0
+    },
+    "kind": "building",
+    "camp": 3
+  },
+  "slingstones": {
+    "name": "Stone Ammo ×4",
+    "description": "Reload a catapult or ember cannon while standing next to it.",
+    "cost": {
+      "wood": 0,
+      "stone": 3,
+      "shard": 0
+    },
+    "kind": "ammo",
+    "amount": 4,
+    "camp": 2,
+    "rules": "stampede"
+  },
+  "acorns": {
+    "name": "Acorns ×6",
+    "description": "Refills the acorn lobber.",
+    "cost": {
+      "wood": 2,
+      "stone": 1,
+      "shard": 0
+    },
+    "kind": "ammo",
+    "amount": 6,
+    "camp": 3
+  },
+  "bolts": {
+    "name": "Bolts ×12",
+    "description": "Reload a ballista while standing next to it.",
+    "cost": {
+      "wood": 2,
+      "stone": 2,
+      "shard": 0
+    },
+    "kind": "ammo",
+    "amount": 12
+  },
+  "racket": {
+    "name": "Mushroom Racket",
+    "description": "Bat one mushroom into a springboard or brambles. A precise, long punt for a single enemy.",
+    "cost": {
+      "wood": 4,
+      "stone": 2,
+      "shard": 0
+    },
+    "kind": "weapon",
+    "camp": 2,
+    "rules": "stampede"
+  },
+  "bow": {
+    "name": "Bow",
+    "description": "Hits distant targets and flyers. Arrows are unlimited.",
+    "cost": {
+      "wood": 6,
+      "stone": 0,
+      "shard": 0
+    },
+    "kind": "weapon"
+  },
+  "mjolnir": {
+    "name": "Mjolnir",
+    "description": "Heavy close-range strikes. Throw with C or the Throw button. Press again to recall early. Engrave the Storm Rune to unlock God Mode.",
+    "cost": {
+      "wood": 2,
+      "stone": 3,
+      "shard": 1
+    },
+    "kind": "weapon",
+    "camp": 2
+  },
+  "hammer": {
+    "name": "Hammer",
+    "description": "Hits several enemies with one swing and breaks rocks faster.",
+    "cost": {
+      "wood": 4,
+      "stone": 4,
+      "shard": 0
+    },
+    "kind": "weapon"
+  },
+  "firebolts": {
+    "name": "Fire Bolts ×6",
+    "description": "Deals splash damage to enemies near the target.",
+    "cost": {
+      "wood": 2,
+      "stone": 2,
+      "shard": 1
+    },
+    "kind": "ammo",
+    "amount": 6
+  },
+  "repair": {
+    "name": "Repair Kit ×3",
+    "description": "Each charge restores 35% of a structure’s health.",
+    "cost": {
+      "wood": 3,
+      "stone": 3,
+      "shard": 0
+    },
+    "kind": "tool",
+    "amount": 3
+  },
+  "upgradeBow": {
+    "name": "Bow Upgrade",
+    "description": "Deals 60% more damage per shot.",
+    "cost": {
+      "wood": 4,
+      "stone": 0,
+      "shard": 1
+    },
+    "kind": "upgrade"
+  },
+  "upgradeHammer": {
+    "name": "Hammer Upgrade",
+    "description": "Increases swing range and damage.",
+    "cost": {
+      "wood": 0,
+      "stone": 4,
+      "shard": 1
+    },
+    "kind": "upgrade"
+  },
+  "upgradeMjolnir": {
+    "name": "Storm Rune",
+    "description": "Adds lightning to strikes and throws. Arcs to up to two nearby foes. Real hits charge 7 seconds of God Mode: +17% speed and +20% hammer damage. You can still take damage.",
+    "cost": {
+      "wood": 0,
+      "stone": 2,
+      "shard": 1
+    },
+    "kind": "upgrade",
+    "camp": 2
+  },
+  "upgradeTurret": {
+    "name": "Ballista Upgrade",
+    "description": "Use on a ballista to extend its range and target flyers.",
+    "cost": {
+      "wood": 4,
+      "stone": 4,
+      "shard": 1
+    },
+    "kind": "upgrade"
+  }
+}

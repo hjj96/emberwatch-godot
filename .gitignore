@@ -1,0 +1,11 @@
+.godot/
+.tmpcache/
+.tmpconfig/
+.tmpdata/
+build/
+dist/
+*.pck
+*.exe
+*.zip
+.DS_Store
+Thumbs.db

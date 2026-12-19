@@ -1,0 +1,5 @@
+Emberwatch native candidate 43
+Base: Emberwatch-Godot-42.zip (authored web v430 wave data retained)
+Engine/export: Godot 4.8 stable · GL Compatibility
+Feature: Normal horde defense, 50/54/57 enemies then 60 per wave.
+Creator and the scripted 96-enemy Fort Test remain separate.

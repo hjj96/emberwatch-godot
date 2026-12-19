@@ -1,0 +1,952 @@
+extends Node3D
+## Live Normal siege. Authored routes seed the native horde director.
+const HordeDirector = preload("res://scenes/horde_director.gd")
+const REFERENCE := "res://data/normal-campaign.json"
+const LIMIT := 18.0
+const CYCLE := 1.05
+const BOLT_DAMAGE := 36
+const VOLLEY_WINDOW := 2.65
+const SERVICE_RANGE := 3.5
+const BOLT_LIFT := 1.49
+const MOTION_PARTS := ["FootL","FootR","HandL","HandR","BodyPivot","HeadPivot"]
+var g: Node3D
+var db: Dictionary
+var campaign: Dictionary
+var opening: Dictionary
+var wave := 1
+var departure_delay := 0.0
+var active_portals := {}
+var last_clear := {}
+const REWARD_READOUT_SECONDS := 8.0
+var latest_breach := {}
+var breach_marker: Label3D
+var flank_order := {}
+var warning := ""
+var warning_until := 0.0
+var cast := {}
+var phase := "prep"
+var elapsed := 0.0
+var fire := 300
+var spawn_index := 0
+var first_rig := ""
+var first_shot := false
+var first_window_end := -1.0
+var kills := 0
+var enemies: Array = []
+var paths := AStarGrid2D.new()
+var nav_ready := false
+const CROWD_CELL := 1.8
+var crowd := {}
+var heavy: Node3D
+var traps: Node
+var roller: Node3D
+var throwers: Node3D
+var hexes: Node3D
+var rifts: Node3D
+
+func setup(live: Node3D) -> void:
+	g=live
+	db=JSON.parse_string(FileAccess.get_file_as_string(REFERENCE))
+	campaign=db.maps[g.map_id]
+	opening=_wave_plan(wave)
+	heavy=preload("res://scenes/heavy_rigs.gd").new()
+	add_child(heavy)
+	heavy.setup(self,g)
+	traps=preload("res://scenes/floor_traps.gd").new()
+	add_child(traps)
+	traps.setup(self,g)
+	roller=preload("res://scenes/rolling_boulder.gd").new()
+	add_child(roller)
+	roller.setup(self,g)
+	throwers=preload("res://scenes/orc_throwers.gd").new()
+	add_child(throwers)
+	throwers.setup(g,self)
+	hexes=preload("res://scenes/mage_cast.gd").new()
+	add_child(hexes)
+	hexes.setup(g,self)
+	rifts=preload("res://scenes/siege_rifts.gd").new()
+	add_child(rifts)
+	rifts.setup(self,g)
+	fire=int(campaign.fire)
+	var stash: Node3D=load("res://assets/enemy-cast.glb").instantiate()
+	add_child(stash)
+	stash.hide()
+	for node in stash.find_children("Foe_*","Node3D",true,false):
+		cast[String(node.name).trim_prefix("Foe_")]=node
+
+func _wave_plan(number: int) -> Dictionary:
+	var slot := number-1
+	if slot>=campaign.waves.size():
+		var origin := int(db.cycle.start)
+		slot=origin-1+posmod(number-origin,int(db.cycle.length))
+	return HordeDirector.plan(campaign.waves[slot],number)
+
+func _portal_name(index: int) -> String:
+	match String(g.data.meta.portals[index].id):
+		"north": return "Север"
+		"south": return "Юг"
+		"west": return "Запад"
+		"east": return "Восток"
+	return "Портал"
+
+func begin() -> bool:
+	if phase!="prep": return false
+	if g.creator: g.creator.start()
+	phase="wave"
+	traps.reset()
+	roller.prepare()
+	throwers.reset()
+	hexes.reset()
+	elapsed=0.0
+	departure_delay=0.0
+	spawn_index=0
+	kills=0
+	active_portals.clear()
+	rifts.reset()
+	latest_breach.clear()
+	flank_order.clear()
+	first_rig=""
+	first_shot=false
+	first_window_end=-1.0
+	warning=""
+	warning_until=0.0
+	opening=g.creator.plan() if g.creator else g.fort_test.scenario.opening if g.fort_test else _wave_plan(wave)
+	for row in g.build.records.values():
+		row.erase("last_shot")
+		row.erase("aim_again")
+		if not g.creator and wave==1 and first_rig=="" and row.type=="turret" and row.hp>0 and row.ammo>0:
+			first_rig=row.id
+	var portal := int(opening.queue[0].portal)
+	_open_portal(portal)
+	rifts.tick()
+	g.events.append({"kind":"waveOpen","wave":wave})
+	g._say("Волна %d · %s"%( [wave,_portal_name(portal)] ))
+	return true
+
+func _open_portal(index: int) -> void:
+	if active_portals.has(index): return
+	active_portals[index]=true
+	g.events.append({"kind":"portalOpen","portal":String(g.data.meta.portals[index].id),"wave":wave})
+
+func _supplies(number: int) -> Dictionary:
+	if number<=campaign.supplies.size(): return campaign.supplies[number-1]
+	var n := mini(5,floori(float(number-3)/2.0))
+	return {"wood":7+n,"stone":6+n,"shard":2 if number%3==0 else 1}
+
+func _cleared() -> void:
+	var reward := _supplies(wave)
+	var before := fire
+	for key in ["wood","stone","shard"]: g.stock[key]+=int(reward[key])
+	fire=mini(int(campaign.maxFire),fire+50)
+	last_clear={"wave":wave,"kills":kills,"reward":reward,"fire_before":before,"fire_after":fire,"at":g.now}
+	g.events.append({"kind":"waveCleared","wave":wave,"reward":reward,"fire":fire})
+	wave+=1
+	if g.field_stones: g.field_stones.renew()
+	roller.prepare()
+	opening=_wave_plan(wave)
+	phase="prep"
+	rifts.reset()
+	heavy.reset()
+	nav_ready=false
+
+
+func _point(row: Dictionary) -> Vector2:
+	return Vector2(row.x,row.z)
+
+func _yaw(forward: Vector2) -> float:
+	return -atan2(forward.x,-forward.y)
+
+func _world(at: Vector2, height: float) -> Vector3:
+	return Vector3(at.x,g.ground(at)+height,at.y)
+
+func _static_at(at: Vector2, pad: float) -> bool:
+	var key := Vector2i(floori(at.x/5.0),floori(at.y/5.0))
+	for shape in g.buckets.get(key,[]):
+		var id: String = "" if shape[6]==null else str(shape[6])
+		if id!="" and int(g.resources[id].hp)<=0: continue
+		if g._gap(at,shape)<float(shape[4])+pad: return true
+	return false
+
+func _make_navigation() -> void:
+	if nav_ready: return
+	nav_ready=true
+	var half := ceili(float(g.data.meta.limit)/1.4)
+	paths.region=Rect2i(-half,-half,half*2+1,half*2+1)
+	paths.cell_size=Vector2.ONE*1.4
+	paths.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	paths.update()
+	for y in range(-half,half+1):
+		for x in range(-half,half+1):
+			var cell := Vector2i(x,y)
+			if _static_at(Vector2(cell)*1.4,.48): paths.set_point_solid(cell,true)
+
+func _free_cell(at: Vector2) -> Vector2i:
+	var cell := Vector2i((at/1.4).round())
+	var best := INF
+	var choice := cell
+	for y in range(-3,4):
+		for x in range(-3,4):
+			var check := cell+Vector2i(x,y)
+			if not paths.region.has_point(check) or paths.is_point_solid(check): continue
+			var distance := (Vector2(check)*1.4).distance_squared_to(at)
+			if distance<best:
+				best=distance
+				choice=check
+	return choice
+
+func _route(from: Vector2, goal: Vector2) -> PackedVector2Array:
+	_make_navigation()
+	var a := _free_cell(from)
+	var b := _free_cell(goal)
+	if not paths.region.has_point(a) or not paths.region.has_point(b): return PackedVector2Array()
+	return paths.get_point_path(a,b)
+
+func _spawn(entry: Dictionary) -> void:
+	var portal := int(entry.portal)
+	var p: Dictionary=g.data.meta.portals[portal]
+	var origin := _point(p)
+	var to_center := origin.normalized()
+	var across := Vector2(-to_center.y,to_center.x)
+	var rank := int(entry.get("rank",spawn_index))
+	var spread := float((spawn_index%5)-2)*.68
+	var depth := 0.0
+	if entry.get("march",false):
+		spread=float(rank%7-3)*.84+sin(float(rank)*1.72)*.18
+		depth=float(floori(float(rank)/7.0)%3)*.80+cos(float(rank)*1.3)*.17
+	var spawn := origin+across*spread+to_center*depth
+	if entry.has("x"): spawn=Vector2(entry.x,entry.z)
+	var goal := to_center*1.65+across*spread*.52
+	var family := String(entry.type)
+	var palettes := ["Moss","Crest","Slate","Ash","RedAsh","CreamCrest"]
+	var model_key: String = "_runner_orc__"+palettes[rank%palettes.size()]
+	match family:
+		"brute": model_key="_brute_spider__"
+		"champion": model_key="_champion_orc__"
+		"flyer": model_key="_flyer_bat__"
+	if entry.get("bone",false):
+		model_key="forest_skeleton_orc___"
+		family="bone"
+	elif entry.get("mage",false):
+		model_key="_runner_orc_mage_CreamCrest"
+		family="mage"
+	var stats: Dictionary=db.stats.get(family,db.stats.runner)
+	if entry.get("palette") is String and family in ["orc","runner"]:
+		var match_skin: String="_runner_orc__"+entry.palette
+		if cast.has(match_skin): model_key=match_skin
+	if entry.get("thrower",false):
+		var thrower_skin: String="_runner_orc_thrower_"+str(entry.palette)
+		model_key=thrower_skin if cast.has(thrower_skin) else "_runner_orc_thrower_CreamCrest"
+	var src: Node3D=cast.get(model_key)
+	if not is_instance_valid(src):
+		push_error("Missing native siege model: "+model_key)
+		return
+	var model: Node3D=src.duplicate(0)
+	add_child(model)
+	model.position=_world(spawn,0)
+	model.rotation.y=_yaw(spawn.direction_to(goal))
+	var parts := {}
+	for name in MOTION_PARTS:
+		var part: Node3D=model.find_child(name+"*",true,false)
+		if part: parts[name]=[part,part.position,part.rotation]
+	for side in ["left","right"]:
+		var membrane: Node3D=model.find_child("Bat "+side+" membrane and fingers*",true,false)
+		if membrane:
+			var pivot: Node3D=membrane.get_parent().get_parent()
+			if pivot==model or not pivot.get_parent() is Node3D: continue
+			var mount: Node3D=pivot.get_parent()
+			mount.position.y=0.0
+			parts["WingL" if side=="left" else "WingR"]=[pivot,pivot.position,pivot.rotation]
+	var leg_index := 0
+	for leg in model.find_children("Floating lower spider leg*","Node3D",true,false):
+		var joint: Node3D=leg.get_parent().get_parent()
+		if joint==model: continue
+		parts["Leg%d"%leg_index]=[joint,joint.position,joint.rotation]
+		leg_index+=1
+	var foe := {"id":"w%d-foe-%d"%[wave,spawn_index+1],"at":spawn,"goal":goal,
+		"hp":int(entry.get("hp",db.mage.hp if family=="mage" else stats.hp)),"type":entry.type,
+		"family":family,"thrower":entry.get("thrower",false),"shard":entry.get("shard",false),"stats":stats,"node":model,"parts":parts,"strike":-1.0,"next":0.0,
+		"march_id":spawn_index,"stride":float(spawn_index)*.173,"lift":2.5 if family=="flyer" else 0.0,"dive":-9.0,
+		"hex_end":-1.0,"hex_next":0.0,"hex_target":{},
+		"route":PackedVector2Array(),"point":0,"stuck":0.0,"replan":0.0,"stun":0.0,"push":Vector2.ZERO}
+	enemies.append(foe)
+	_open_portal(portal)
+	rifts.first_arrival(portal,elapsed)
+	g.events.append({"kind":"spawn","portal":p.id,"id":foe.id,"type":foe.type,"family":family,"hp":foe.hp,"wave":wave})
+
+func _near_panel(foe: Dictionary, toward: Vector2) -> Dictionary:
+	var at: Vector2=foe.at
+	var next := at+toward*(float(foe.stats.radius)+.54)
+	var best := INF
+	var panel := {}
+	for row in g.build.nearby(at):
+		if g.build.is_passable(row) or row.type=="parapet" or int(row.hp)<=0 or row.has("mount") or (g.build.storeys.KITS.has(row.type) and row.bottom>g.ground(at)+.6) or _point(row).distance_squared_to(at)>9.0: continue
+		var shape: Array=g.build.shape(row)
+		var a := Vector2(shape[0],shape[1])
+		var b := Vector2(shape[2],shape[3])
+		var gap: float=g.build._point_gap(at,a,b)
+		if gap>=best or gap>float(shape[4])+float(foe.stats.reach): continue
+		if g.build._gap_line(at,next,a,b)>float(shape[4])+float(foe.stats.radius)+.05: continue
+		if g.build._point_gap(next,a,b)>gap+.08: continue
+		best=gap
+		panel=row
+	return panel
+
+func _collapse_model(row: Dictionary) -> void:
+	var model: Node3D=row.node
+	if DisplayServer.get_name()=="headless":
+		model.hide()
+		return
+	var fall := create_tween().set_parallel(true)
+	fall.tween_property(model,"position:y",model.position.y-.75,.31).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	fall.tween_property(model,"rotation:z",model.rotation.z+.36,.30)
+	fall.chain().tween_callback(model.hide)
+
+func _structure_hit(row: Dictionary, foe: Dictionary, spell := 0) -> void:
+	row.hp=maxi(0,int(row.hp)-(spell if spell>0 else int(foe.stats.damage)))
+	g.events.append({"kind":"raidHit","target":row.id,"source":foe.id,"hp":row.hp})
+	if spell<=0 and g.crew: g.crew.note_wall_contact(row,foe)
+	if row.hp==0:
+		_collapse_model(row)
+		g.events.append({"kind":"breach","target":row.id})
+		if g.build.storeys.KITS.has(row.type):
+			g.build.storeys.collapse()
+			for rail in g.build.records.values():
+				if not rail.has("rail_deck") or rail.hp<=0: continue
+				if g.build.records[rail.rail_deck].hp<=0:
+					rail.hp=0
+					_collapse_model(rail)
+		if g.build.is_panel(row.type):
+			latest_breach={"id":row.id,"at":_point(row),"time":g.now,"yaw":row.yaw}
+			# Retire pre-breach detours only at this front; the usual collision
+			# check still guards surviving panels and any newly placed walls.
+			for nearby in enemies:
+				if nearby.family=="flyer" or nearby.at.distance_squared_to(latest_breach.at)>28.0: continue
+				nearby.route=PackedVector2Array()
+				nearby.point=0
+				nearby.stuck=0.0
+				nearby.replan=elapsed+.24
+		g._say("Пролом! Орки идут к костру")
+		g._chips(_point(row),"wood" if row.type=="fence" else "stone")
+	else:
+		g._chips(_point(row),"wood" if row.type=="fence" else "stone")
+
+func _move(foe: Dictionary, want: Vector2) -> bool:
+	var at: Vector2=foe.at
+	var radius: float=foe.stats.radius
+	if not g._blocked(at,want,0.0,radius):
+		foe.at=want
+		return true
+	var x := Vector2(want.x,at.y)
+	var z := Vector2(at.x,want.y)
+	if x.distance_squared_to(at)>.00001 and not g._blocked(at,x,0.0,radius):
+		foe.at=x
+		return true
+	if z.distance_squared_to(at)>.00001 and not g._blocked(at,z,0.0,radius):
+		foe.at=z
+		return true
+	return false
+
+# A hunting bat telegraphs on the spot, dives at a committed courtyard point,
+# and pulls away before returning to the hearth route.
+const BAT_TELEGRAPH := .55
+const BAT_SWEEP := .36
+const BAT_CLIMB := .64
+
+func _start_bat_hunt(foe: Dictionary) -> bool:
+	if g.creator or g.hp<=0 or g.now<g.recover_at or g.air>.48 or elapsed<float(foe.next): return false
+	var from: Vector2=foe.at
+	var mark: Vector2=g.position_xz
+	var distance:=from.distance_to(mark)
+	if distance<1.6 or distance>5.0 or float(foe.lift)<1.9: return false
+	if not projectile_clear(_world(from,float(foe.lift)),_world(mark,.63),""): return false
+	for other in enemies:
+		if other.hp>0 and other.has("bat_hunt") and not other.bat_hunt.done: return false
+	var aim:=from.direction_to(mark)
+	foe.bat_hunt={"start":elapsed,"from":from,"aim":aim,"mark":mark,"height":float(foe.lift),"done":false}
+	foe.next=elapsed+float(foe.stats.interval)+1.2
+	g.events.append({"kind":"batHuntWindup","source":foe.id,"at":mark})
+	return true
+
+func _finish_bat_hunt(foe: Dictionary, order: Dictionary, blocked: bool) -> void:
+	var here: Vector2=foe.at
+	var host: Vector2=g.position_xz
+	var struck:=false
+	if not blocked and here.distance_squared_to(host)<.86*.86 and g.air<.86:
+		var head:=_world(host,float(g.air)+.56)
+		if projectile_clear(_world(here,float(foe.lift)),head,""):
+			struck=g.hurt_hero(int(foe.stats.damage),String(foe.id))
+	order.done=true
+	order.climb=elapsed
+	order.exit=here
+	order.exit_lift=foe.lift
+	g.events.append({"kind":"batHuntEnd","source":foe.id,"hit":struck,"blocked":blocked})
+
+func _bat_hunt_pose(foe: Dictionary, dt: float) -> void:
+	var order: Dictionary=foe.bat_hunt
+	var from: Vector2=foe.at
+	var aim: Vector2=order.aim
+	var beat:=elapsed-float(order.start)
+	if order.done:
+		var u:=clampf((elapsed-float(order.climb))/BAT_CLIMB,0.0,1.0)
+		var away:=Vector2(-aim.y,aim.x)
+		var want: Vector2=order.exit+away*.85*u
+		var height:=lerpf(float(order.exit_lift),2.45,smoothstep(0.0,1.0,u))
+		if projectile_clear(_world(from,float(foe.lift)),_world(want,height),""):
+			foe.at=want
+		foe.lift=height
+		_pose(foe,away,from.distance_to(foe.at),dt)
+		if u>=1.0: foe.erase("bat_hunt")
+		return
+	if beat<BAT_TELEGRAPH:
+		foe.lift=float(order.height)+.35*sin(beat/BAT_TELEGRAPH*PI*.72)
+	else:
+		var u:=clampf((beat-BAT_TELEGRAPH)/BAT_SWEEP,0.0,1.0)
+		var ease:=u*u*(2.0-u)
+		var origin: Vector2=order.from
+		var mark: Vector2=order.mark
+		var want:=origin.lerp(mark,ease)
+		var height:=lerpf(float(order.height)+.27,.63,ease)
+		if not projectile_clear(_world(from,float(foe.lift)),_world(want,height),""):
+			_finish_bat_hunt(foe,order,true)
+		else:
+			foe.at=want
+			foe.lift=height
+			if u>=1.0: _finish_bat_hunt(foe,order,false)
+	_pose(foe,aim,from.distance_to(foe.at),dt)
+
+func _bat(foe: Dictionary, dt: float) -> void:
+	if foe.stun>0 and foe.has("bat_hunt"): foe.erase("bat_hunt")
+	if foe.stun<=0 and (foe.has("bat_hunt") or _start_bat_hunt(foe)):
+		_bat_hunt_pose(foe,dt)
+		return
+	var from: Vector2=foe.at
+	var gap := from.length()
+	var direction := from.direction_to(Vector2.ZERO)
+	if foe.stun>0:
+		foe.stun-=dt
+		foe.at=from+foe.push*dt
+	else:
+		if gap<5.3 and elapsed>=foe.next:
+			foe.dive=elapsed
+			foe.next=elapsed+float(foe.stats.interval)+.75
+			foe.hit_on_dive=false
+		var stage := elapsed-float(foe.dive)
+		if stage<.35:
+			foe.lift=lerpf(2.45,.42,clampf(stage/.35,0,1))
+		elif stage<.80:
+			foe.lift=.42
+			if gap<2.1 and not foe.get("hit_on_dive",false):
+				foe.hit_on_dive=true
+				fire=maxi(0,fire-int(foe.stats.damage))
+				g.events.append({"kind":"hearthHit","source":foe.id,"hp":fire,"flyer":true})
+		elif stage<1.38:
+			foe.lift=lerpf(.42,2.45,(stage-.80)/.58)
+			direction=-direction
+		else:
+			foe.lift=2.45+sin(elapsed*6.4+float(foe.stride)*.3)*.16
+		if gap>.89 or direction.dot(from)>0:
+			foe.at=from+direction*float(foe.stats.speed)*(1.32 if stage<.8 else .92)*dt
+	_pose(foe,direction,from.distance_to(foe.at),dt)
+
+func interrupt_hex(foe: Dictionary) -> void:
+	if foe.hex_end<0: return
+	hexes.clear_order(foe)
+	foe.hex_next=elapsed+3.4
+	g.events.append({"kind":"hexInterrupted","id":foe.id,"wave":wave})
+
+func _cancel_hero_swing(foe: Dictionary) -> void:
+	if not foe.has("hero_swing"): return
+	foe.erase("hero_swing")
+	foe.next=maxf(float(foe.next),elapsed+.24)
+	g.events.append({"kind":"enemySwingInterrupted","source":foe.id})
+
+func _hero_attack(foe: Dictionary) -> bool:
+	var at: Vector2=foe.at
+	var reach:=1.32+float(foe.stats.radius)*.30
+	if foe.has("hero_swing"):
+		var order: Dictionary=foe.hero_swing
+		if elapsed<float(order.contact): return true
+		foe.erase("hero_swing")
+		foe.strike=elapsed
+		foe.hero_follow_until=elapsed+.22
+		foe.next=elapsed+float(foe.stats.interval)
+		var guest: bool=order.get("guest",false)
+		var target_at: Vector2=g.crew.at if guest else g.position_xz
+		var delta: Vector2=target_at-at
+		var in_arc: bool=delta.length_squared()<.04 or delta.normalized().dot(order.aim)>=.53
+		var struck:=false
+		if in_arc:
+			if guest:
+				if order.seat==g.crew.seat_revision and g.crew.melee_reachable(at,reach):
+					struck=g.crew.hurt(int(foe.stats.damage),String(foe.id))
+			elif g.hero_melee_reachable(at,reach):
+				struck=g.hurt_hero(int(foe.stats.damage),String(foe.id))
+		if not struck:
+			g.events.append({"kind":"enemySwingMiss","source":foe.id,"guest":guest})
+		return true
+	if elapsed<float(foe.get("hero_follow_until",-1.0)): return true
+	if elapsed<float(foe.next): return false
+	var host_open: bool=g.now>=g.recover_at and g.hero_melee_reachable(at,reach)
+	var guest_open: bool=g.crew.melee_reachable(at,reach)
+	if not host_open and not guest_open: return false
+	var guest: bool=guest_open and (not host_open or at.distance_squared_to(g.crew.at)<at.distance_squared_to(g.position_xz))
+	var target_at: Vector2=g.crew.at if guest else g.position_xz
+	var duration: float={"bone":.29,"brute":.35,"champion":.48,"mage":.34}.get(foe.family,.37)
+	var direction: Vector2=at.direction_to(target_at)
+	if direction.is_zero_approx(): direction=Vector2.UP.rotated(-float(foe.node.rotation.y))
+	foe.hero_aim=direction
+	foe.hero_swing={"start":elapsed,"contact":elapsed+duration,"aim":direction,"guest":guest,"seat":g.crew.seat_revision}
+	g.events.append({"kind":"enemySwingWindup","source":foe.id,"family":foe.family,"guest":guest})
+	return true
+
+func _crowd_cell(at: Vector2) -> Vector2i:
+	return Vector2i(floori(at.x/CROWD_CELL),floori(at.y/CROWD_CELL))
+
+func _sample_crowd() -> void:
+	crowd.clear()
+	for foe in enemies:
+		if foe.hp<=0 or foe.family=="flyer" or float(foe.lift)>.6: continue
+		var cell := _crowd_cell(foe.at)
+		if not crowd.has(cell): crowd[cell]=[]
+		crowd[cell].append([foe.march_id,foe.at,float(foe.stats.radius)])
+
+func _march(foe: Dictionary, forward: Vector2) -> Vector2:
+	if forward.is_zero_approx(): return forward
+	var at: Vector2=foe.at
+	var left := Vector2(-forward.y,forward.x)
+	var cell := _crowd_cell(at)
+	var sway := 0.0
+	var pressure := 0.0
+	for z in range(-1,2):
+		for x in range(-1,2):
+			for peer: Array in crowd.get(cell+Vector2i(x,z),[]):
+				if peer[0]==foe.march_id: continue
+				var offset: Vector2=peer[1]-at
+				var side := offset.dot(left)
+				var ahead := offset.dot(forward)
+				var width := float(foe.stats.radius)+float(peer[2])+.23
+				if ahead<-.26 or ahead>1.3 or absf(side)>=width: continue
+				var influence := (1.0-absf(side)/width)*(1.0-maxf(ahead,0.0)/1.3)
+				var sign_side := -signf(side) if absf(side)>.055 else (-1.0 if foe.march_id<peer[0] else 1.0)
+				sway+=influence*sign_side
+				if ahead>=-.05: pressure=maxf(pressure,influence)
+	# Compress rather than hard-block. A rear rank can slip by, even at a breach.
+	return (forward+left*clampf(sway,-.82,.82)).normalized()*(1.0-.36*pressure)
+
+func _enemy(foe: Dictionary, dt: float) -> void:
+	if traps.flight(foe,dt):
+		interrupt_hex(foe)
+		_cancel_hero_swing(foe)
+		foe.erase("bat_hunt")
+		if foe.has("throw_order"): throwers.abort(foe,"displaced")
+		return
+	if foe.family=="flyer":
+		_bat(foe,dt)
+		return
+	var at: Vector2=foe.at
+	var route: PackedVector2Array=foe.route
+	var seek: Vector2=foe.goal
+	if foe.point<route.size():
+		while foe.point<route.size() and at.distance_to(route[foe.point])<.56: foe.point+=1
+		if foe.point<route.size(): seek=route[foe.point]
+	var forward := at.direction_to(seek)
+	if foe.stun>0:
+		_cancel_hero_swing(foe)
+		if foe.has("throw_order"): throwers.abort(foe,"displaced")
+		_move(foe,at+foe.push*dt)
+		foe.push=foe.push.move_toward(Vector2.ZERO,11.0*dt)
+		foe.stun-=dt
+	elif (foe.has("hero_swing") or elapsed<float(foe.get("hero_follow_until",-1.0))) and _hero_attack(foe):
+		forward=foe.hero_aim
+	elif throwers.update(foe):
+		forward=throwers.aim(foe,forward)
+	elif foe.family=="mage" and hexes.update(foe):
+		if not foe.hex_target.is_empty(): forward=at.direction_to(_point(foe.hex_target))
+	elif _hero_attack(foe):
+		forward=foe.hero_aim
+	elif at.distance_to(Vector2.ZERO)<2.13:
+		forward=at.direction_to(Vector2.ZERO)
+		if elapsed>=foe.next:
+			foe.strike=elapsed
+			foe.next=elapsed+float(foe.stats.interval)
+			fire=maxi(0,fire-int(foe.stats.damage))
+			g.events.append({"kind":"hearthHit","source":foe.id,"hp":fire})
+	else:
+		var panel := _near_panel(foe,forward)
+		if panel.is_empty():
+			var slow := 1.0-(.17 if foe.route.size()>0 else 0.0)
+			if float(foe.get("slow_until",0))>elapsed: slow*=.44
+			var step := _march(foe,forward)
+			_move(foe,at+step*float(foe.stats.speed)*slow*dt)
+			var moved: Vector2=foe.at-at
+			if moved.length_squared()>.00001: forward=moved.normalized()
+			if at.distance_squared_to(foe.at)<pow(float(foe.stats.speed)*dt*.42,2):
+				foe.stuck+=dt
+				if foe.stuck>.20 and elapsed>=foe.replan:
+					foe.route=_route(at,foe.goal)
+					foe.point=0
+					foe.replan=elapsed+1.4
+			else:
+				foe.stuck=maxf(0.0,foe.stuck-dt*1.5)
+		else:
+			if elapsed>=foe.next:
+				foe.strike=elapsed
+				foe.next=elapsed+float(foe.stats.interval)
+				_structure_hit(panel,foe)
+	_pose(foe,forward,at.distance_to(foe.at),dt)
+
+func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
+	var node: Node3D=foe.node
+	node.position=_world(foe.at,float(foe.lift))
+	if not foe.has("gust"): node.rotation.z=0.0
+	if forward.length_squared()>.001:
+		node.rotation.y=lerp_angle(node.rotation.y,_yaw(forward),1.0-exp(-14.0*dt))
+	foe.stride+=dist*5.25
+	var run := minf(1.0,dist/maxf(.001,dt)/2.5)
+	var swing := sin(PI*clampf((elapsed-float(foe.strike))/.31,0.0,1.0))
+	var melee_wind := 0.0
+	if foe.has("hero_swing"):
+		var order: Dictionary=foe.hero_swing
+		melee_wind=smoothstep(0,.75,inverse_lerp(float(order.start),float(order.contact),elapsed))
+	node.rotation.x=lerpf(node.rotation.x,-.15*melee_wind,1.0-exp(-18.0*dt))
+	var wind := 0.0
+	if foe.has("throw_order"):
+		wind=smoothstep(0,.70,(elapsed-float(foe.throw_order.start))/float(throwers.cfg.setup))
+	var spell_wind := 0.0
+	if foe.has("hex_order"):
+		spell_wind=smoothstep(0,.74,inverse_lerp(float(foe.hex_order.start),float(foe.hex_end),elapsed))
+	var released:=1.0-smoothstep(0,float(throwers.cfg.recovery),elapsed-float(foe.get("throw_released",-5.0)))
+	for name in foe.parts:
+		var base: Array=foe.parts[name]
+		var part: Node3D=base[0]
+		var phase_offset: float = 0.0 if name.ends_with("L") else PI
+		var pulse := float(foe.stride)+phase_offset
+		var desired: Vector3=base[1]
+		var rot: Vector3=base[2]
+		if name.contains("Wing"):
+			var sign_side:=1.0 if name.ends_with("L") else -1.0
+			if foe.has("bat_hunt") and not foe.bat_hunt.done:
+				var age:=elapsed-float(foe.bat_hunt.start)
+				var stack:=smoothstep(0.0,BAT_TELEGRAPH,age)
+				rot.z+=sign_side*(lerpf(.86,.14,stack)+sin(elapsed*16.0)*.20*(1.0-stack))
+				rot.x+=.48*stack
+			else:
+				rot.z+=sin(elapsed*23.0+float(foe.stride)*.23)*.68*sign_side
+		elif name.begins_with("Leg"):
+			var leg := int(String(name).trim_prefix("Leg"))
+			var beat := pulse+float(leg%4)*PI+.54*float(leg/4)
+			var sign := -1.0 if desired.x<0 else 1.0
+			rot.y+=cos(beat)*.15*run*sign
+			rot.z-=maxf(0.0,sin(beat))*.19*run*sign
+		elif name.begins_with("Foot"):
+			desired.y+=maxf(0.0,sin(pulse))*.21*run
+			desired.z+=cos(pulse)*.27*run
+		elif name.begins_with("Hand"):
+			rot.x+=-1.42*wind+1.10*released
+			desired.y+=.36*wind
+			desired.z-=cos(pulse)*.20*run
+			if name.ends_with("R"):
+				desired.z+=swing*.52-melee_wind*.43
+				desired.y+=melee_wind*.23
+				rot.x-=1.23*spell_wind
+				desired.y+=.32*spell_wind
+				rot.x+=swing*1.05-melee_wind*(.78 if foe.family=="bone" else 1.14)
+		elif name=="BodyPivot":
+			rot.z+=sin(float(foe.stride))*.075*run
+			desired.y+=absf(sin(float(foe.stride)))*.07*run
+		else:
+			rot.x-=swing*.17
+		part.position=part.position.lerp(desired,1.0-exp(-26.0*dt))
+		part.rotation=rot
+
+func _line_clear(from: Vector2,to: Vector2, ignore: String, height: float) -> bool:
+	if not g.build.storeys.slots.is_empty(): return projectile_clear(_world(from,height),_world(to,height),ignore)
+	var steps := ceili(from.distance_to(to)/.32)
+	for i in range(1,steps):
+		var at := from.lerp(to,float(i)/steps)
+		var key := Vector2i(floori(at.x/5.0),floori(at.y/5.0))
+		for s in g.buckets.get(key,[]):
+			if height>=float(s[5]): continue
+			var id: String="" if s[6]==null else str(s[6])
+			if id!="" and int(g.resources[id].hp)<=0: continue
+			if g._gap(at,s)<float(s[4])+.04: return false
+	for row in g.build.along(from,to):
+		if g.build.is_passable(row) or row.hp<=0 or row.id==ignore or row.has("mount") or g.build.storeys.KITS.has(row.type): continue
+		var s: Array=g.build.shape(row)
+		if height>=float(s[5]): continue
+		if g.build._gap_line(from,to,Vector2(s[0],s[1]),Vector2(s[2],s[3]))<float(s[4])+.04: return false
+	return true
+
+func projectile_clear(start: Vector3,finish: Vector3,ignore: String,own_deck := "",arc := 0.0) -> bool:
+	var steps:=maxi(2,ceili(start.distance_to(finish)/.24))
+	var from:=Vector2(start.x,start.z)
+	var to:=Vector2(finish.x,finish.z)
+	var candidates: Array=[]
+	for row in g.build.along(from,to):
+		if g.build.is_passable(row) or row.hp<=0 or row.id==ignore or row.id==own_deck: continue
+		var center:=_point(row)
+		if g.build._point_gap(center,from,to)>=1.9: continue
+		var shape: Array=g.build.shape(row)
+		var bottom: float=row.bottom if row.has("bottom") else g.build.mounts.datum(row)
+		var top: float=row.get("top",bottom+(1.45 if row.has("mount") or g.build.mounts.RIGS.has(row.type) else float(shape[5])))
+		if row.type=="deck": bottom=top-.17
+		var radius:=.61 if row.has("mount") else float(shape[4])+.04
+		var a:=Vector2(shape[0],shape[1])
+		var b:=Vector2(shape[2],shape[3])
+		candidates.append([row, bottom-.03, top+.03, radius, a, b])
+	for i in range(1,steps):
+		var u:=float(i)/steps
+		var point:=start.lerp(finish,u)
+		if arc!=0.0: point.y+=sin(u*PI)*arc
+		var at:=Vector2(point.x,point.z)
+		var tile:=Vector2i(floori(at.x/5),floori(at.y/5))
+		for s in g.buckets.get(tile,[]):
+			if s[6]!=null and int(g.resources[s[6]].hp)<=0: continue
+			if g._gap(at,s)<float(s[4])+.04 and point.y<g.ground(at)+float(s[5]): return false
+		for hit in candidates:
+			if point.y<hit[1] or point.y>hit[2]: continue
+			var row: Dictionary=hit[0]
+			if row.type=="frame":
+				var p:=_point(row)
+				for x in [-.78,.78]:
+					for z in [-.78,.78]:
+						if at.distance_to(p+Vector2(x,z))<.20: return false
+			elif row.type=="stairs":
+				var surface: float=g.build.storeys.surface(row,at)
+				if point.y<=surface+.07 and point.y>surface-.27: return false
+			elif row.type=="deck":
+				if g.build.storeys.surface(row,at)>-INF: return false
+			elif g.build._point_gap(at,hit[4],hit[5])<float(hit[3]): return false
+	return true
+
+func _muzzle(row: Dictionary,y: float) -> Vector3:
+	return Vector3(row.x,g.build.mounts.datum(row)+y,row.z)
+
+func _target(row: Dictionary) -> Dictionary:
+	var cycle: Dictionary=g.build.upgrades.profile("turret",row.get("branch",""))
+	var nearest := INF
+	var target := {}
+	var at := _point(row)
+	for foe in enemies:
+		var flying: bool=float(foe.lift)>.67
+		if foe.hp<=0 or flying and not cycle.flying: continue
+		var distance := at.distance_to(foe.at)
+		var score:=distance-(20.0 if flying else 0.0)
+		if distance>=float(cycle.range) or score>=nearest: continue
+		var clear: bool=projectile_clear(_muzzle(row,BOLT_LIFT),_world(foe.at,.85+float(foe.lift)),row.id,row.get("mount","")) if flying or row.has("mount") or not g.build.storeys.slots.is_empty() else _line_clear(at,foe.at,row.id,BOLT_LIFT)
+		if clear:
+			nearest=score
+			target=foe
+	return target
+
+func _track_ballista(row: Dictionary,yaw: float,dt: float) -> void:
+	var model: Node3D=row.node
+	if not row.has("aim_head"):
+		row.aim_head=model.find_child("Ballista traverse head*",true,false)
+	var swivel: Node3D=row.aim_head
+	if is_instance_valid(swivel):
+		swivel.rotation.y=lerp_angle(swivel.rotation.y,yaw-model.rotation.y,1.0-exp(-15*dt))
+	else:
+		model.rotation.y=lerp_angle(model.rotation.y,yaw,1.0-exp(-15*dt))
+
+func _shot(row: Dictionary, target: Dictionary, manual: bool) -> void:
+	var from := _point(row)
+	var to: Vector2=target.at
+	var hp: int=target.hp
+	row.ammo-=1
+	row.last_shot=elapsed
+	_track_ballista(row,_yaw(to-from),1.0)
+	var cycle: Dictionary=g.build.upgrades.profile("turret",row.get("branch",""))
+	_damage(target,int(cycle.damage),from)
+	g.events.append({"kind":"shoot","source":row.id,"target":target.id,"hp_before":hp,
+		"hp_after":target.hp,"branch":row.get("branch",""),"origin_y":_muzzle(row,BOLT_LIFT).y,"firstVolleyBy":"host" if manual else ""})
+	if DisplayServer.get_name()!="headless":
+		var bolt := MeshInstance3D.new()
+		var shape := BoxMesh.new()
+		shape.size=Vector3(.07,.07,.63)
+		var paint := StandardMaterial3D.new()
+		paint.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		paint.albedo_color=Color("#9ae8ff") if row.get("branch","")=="control" else Color("#ffad88") if row.get("branch","")=="power" else Color("#ffcc7b")
+		shape.material=paint
+		bolt.mesh=shape
+		bolt.set_meta("trial_effect",true)
+		add_child(bolt)
+		bolt.position=_muzzle(row,BOLT_LIFT)
+		var end:=_world(to,.85+float(target.lift))
+		bolt.look_at(end)
+		var tween := create_tween()
+		tween.tween_property(bolt,"position",end,clampf(from.distance_to(to)/30.0,.07,.4))
+		tween.tween_callback(bolt.queue_free)
+
+func _operator(row: Dictionary) -> bool:
+	var pos: Vector2=g.position_xz
+	var at := _point(row)
+	return pos.distance_to(at)<=SERVICE_RANGE and absf(g.ground(pos)+g.air-g.build.mounts.datum(row))<=.79
+
+func manual() -> bool:
+	if phase!="wave" or first_shot or first_rig=="": return false
+	var row: Dictionary=g.build.records.get(first_rig,{})
+	if row.is_empty() or row.hp<=0 or row.ammo<=0: return false
+	if not _operator(row): return false
+	var target := _target(row)
+	if target.is_empty(): return false
+	first_shot=true
+	_shot(row,target,true)
+	g._say("Первый залп!")
+	return true
+
+func _turrets(dt: float) -> void:
+	for row in g.build.records.values():
+		if row.type!="turret" or row.hp<=0 or row.ammo<=0: continue
+		var target := _target(row)
+		if target.is_empty(): continue
+		var delta: Vector2=target.at-_point(row)
+		_track_ballista(row,_yaw(delta),dt)
+		var cycle: Dictionary=g.build.upgrades.profile("turret",row.get("branch",""))
+		if elapsed-float(row.get("last_shot",-10))<float(cycle.interval): continue
+		if row.id==first_rig and not first_shot:
+			if _operator(row):
+				if first_window_end<0: first_window_end=elapsed+VOLLEY_WINDOW
+				if elapsed<first_window_end: continue
+			first_shot=true
+		_shot(row,target,false)
+
+func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true) -> void:
+	if foe.hp<=0 or amount<=0: return
+	foe.hp=maxi(0,int(foe.hp)-amount)
+	_cancel_hero_swing(foe)
+	if foe.has("bat_hunt") and not foe.bat_hunt.done:
+		foe.erase("bat_hunt")
+		g.events.append({"kind":"batHuntInterrupted","source":foe.id})
+	if foe.has("throw_order"): throwers.abort(foe,"hit")
+	interrupt_hex(foe)
+	if foe.hp==0:
+		kills+=1
+		g.progress.award(foe)
+		g.events.append({"kind":"foeDown","id":foe.id})
+		if DisplayServer.get_name()!="headless":
+			var node: Node3D=foe.node
+			node.set_meta("trial_effect",true)
+			var away := from.direction_to(foe.at)
+			var tween := create_tween().set_parallel(true)
+			tween.tween_property(node,"position",node.position+Vector3(away.x*.75,.16,away.y*.75),.18)
+			tween.tween_property(node,"rotation:x",1.3,.24)
+			tween.chain().tween_callback(node.queue_free)
+		else: foe.node.queue_free()
+	else:
+		if shove:
+			foe.stun=.205
+			foe.push=from.direction_to(foe.at)*3.9
+		g._chips(foe.at,"stone")
+
+func axe(heading: float) -> int:
+	if phase!="wave" or g.air>.55: return 0
+	var from: Vector2=g.position_xz
+	var dir := Vector2.UP.rotated(-heading)
+	var hits := []
+	for foe in enemies:
+		if foe.hp<=0 or float(foe.lift)>g.air+.67: continue
+		var delta: Vector2=foe.at-from
+		if delta.length_squared()>pow(3.25,2) or delta.normalized().dot(dir)<.50: continue
+		if not _line_clear(from,foe.at,"",.78): continue
+		hits.append(foe)
+	hits.sort_custom(func(a,b): return from.distance_squared_to(a.at)<from.distance_squared_to(b.at))
+	for i in mini(3,hits.size()):
+		var before := int(hits[i].hp)
+		var amount: int=[29,13,9][i]
+		_damage(hits[i],amount,from)
+		g.events.append({"kind":"axeHit","target":hits[i].id,"hp_before":before,"hp":hits[i].hp,"damage":amount})
+	return mini(3,hits.size())
+
+func tick(dt: float) -> void:
+	if phase!="wave": return
+	elapsed+=dt
+	var cap := int(opening.cap)
+	enemies=enemies.filter(func(e): return e.hp>0)
+	while spawn_index<opening.queue.size() and elapsed+.000001>=float(opening.queue[spawn_index].startAt)+departure_delay:
+		if enemies.size()>=cap:
+			departure_delay+=dt
+			break
+		_spawn(opening.queue[spawn_index])
+		spawn_index+=1
+		var flank: Dictionary=opening.get("flank",{})
+		if not flank.is_empty() and spawn_index==int(flank.warnAfter) and not active_portals.has(int(flank.index)):
+			warning="Следующий натиск: "+_portal_name(int(flank.index))
+			warning_until=elapsed+3.8
+			flank_order={"portal":int(flank.index),"time":g.now,"wave":wave}
+			g.events.append({"kind":"flankWarning","portal":String(g.data.meta.portals[int(flank.index)].id),"wave":wave})
+	_sample_crowd()
+	for foe in enemies:
+		if foe.hp>0 and fire>0: _enemy(foe,dt)
+	if fire<=0:
+		if g.fort_test:
+			g.fort_test.end("defeat")
+			return
+		if g.creator:
+			g.creator.finish("defeat")
+			return
+		phase="lose"
+		rifts.reset()
+		heavy.reset()
+		roller.prepare()
+		throwers.reset()
+		hexes.reset()
+		traps.reset()
+		g._say("Костёр погас. Esc — вернуться в меню")
+		return
+	traps.tick()
+	roller.tick()
+	throwers.tick()
+	hexes.tick()
+	if g.fort_test: g.fort_test.tick()
+	_turrets(dt)
+	heavy.tick(dt)
+	enemies=enemies.filter(func(e): return e.hp>0)
+	rifts.tick()
+	if spawn_index==opening.queue.size() and enemies.is_empty() and throwers.shots.is_empty() and hexes.shots.is_empty():
+		traps.reset()
+		if g.creator: g.creator.finish("cleared")
+		elif g.fort_test: g.fort_test.end("victory")
+		else: _cleared()
+
+func refresh_breach_marker() -> void:
+	if DisplayServer.get_name()=="headless" or g.creator: return
+	var row: Dictionary=g.build.records.get(latest_breach.get("id",""),{})
+	var active: bool=not row.is_empty() and row.hp<=0 and g.position_xz.distance_to(latest_breach.at)<28.0 and phase in ["prep","wave"]
+	if not active:
+		if is_instance_valid(breach_marker): breach_marker.hide()
+		return
+	if not is_instance_valid(breach_marker):
+		breach_marker=Label3D.new()
+		breach_marker.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		breach_marker.font_size=42
+		breach_marker.outline_size=8
+		breach_marker.pixel_size=.008
+		breach_marker.modulate=Color("#ffd387")
+		breach_marker.outline_modulate=Color("#261419")
+		add_child(breach_marker)
+	breach_marker.position=_world(latest_breach.at,2.4)
+	breach_marker.text="Пролом · J" if phase=="prep" and row.type in ["wall","fence"] and g.position_xz.distance_to(latest_breach.at)<=3.5 else "Пролом"
+	breach_marker.show()
+
+func reward_readout() -> String:
+	if phase!="prep" or g.creator or g.fort_test or last_clear.is_empty() or g.now>=float(last_clear.at)+REWARD_READOUT_SECONDS:
+		return ""
+	var reward: Dictionary=last_clear.reward
+	return "Волна %d отбита   ·   Дерево +%d   Камень +%d   Осколки +%d"%[last_clear.wave,reward.wood,reward.stone,reward.shard]
+
+func prep_breach() -> Dictionary:
+	if phase!="prep" or g.creator or g.fort_test: return {}
+	var row: Dictionary=g.build.records.get(latest_breach.get("id",""),{})
+	if not row.is_empty() and g.build._rebuildable(row) and g.position_xz.distance_to(_point(row))<28.0: return row
+	return {}
+
+func label() -> String:
+	match phase:
+		"prep":
+			var first := _portal_name(int(opening.queue[0].portal))
+			return "Костёр %d  ·  Волна %d: первый удар — %s   ·   Enter — начать"%[fire,wave,first]
+		"wave":
+			var tip := warning if elapsed<warning_until else "Q — первый залп" if not first_shot and first_rig!="" else _portal_name(int(opening.queue[0].portal))
+			return "Костёр %d  ·  Волна %d: %d / %d  ·  %s"%[fire,wave,kills,opening.queue.size(),tip]
+		_: return "Костёр погас на волне %d  ·  Esc — меню"%wave

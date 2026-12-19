@@ -23,7 +23,7 @@ func clear_course(g:Node3D)->Vector2:
 			if not g._blocked(p,p,0.0,5.2,"",false) and g._surface(p,g.data.wet)<.06: return p
 	return Vector2(0,7)
 
-func reaction_case(g:Node3D,direction:Vector2,heavy:bool,map:String)->void:
+func reaction_case(g:Node3D,direction:Vector2,style:StringName,map:String)->void:
 	var feet:=[part(g,"FootL"),part(g,"FootR")]
 	var hands:=[part(g,"HandL"),part(g,"HandR")]
 	var eye:=part(g,"HeadPivot")
@@ -37,20 +37,41 @@ func reaction_case(g:Node3D,direction:Vector2,heavy:bool,map:String)->void:
 	var max_shift:=Vector2.ZERO
 	var max_hands:=Vector2.ZERO
 	var shift:=0.0
-	var shake:=0.0
+	var head_finish:=0.0
+	var head_high:=0.0
+	var head_reset:=0.0
+	var hip_drop:=0.0
+	var sweep:=0.0
+	var brace_x:=0.0
+	var contact_map:Dictionary={}
 	var settle:=0.0
 	var stationary:=0.0
 	var stops:=0
 	var m=g.hero_motion
 	var instant:float=g.now
-	m.receive_hit(direction,.95,instant,true,heavy)
+	m.receive_hit(direction,.95,instant,true,style==&"overhead",style)
+	if m.hit_style!=style: fail(map+" lost the real attack style")
 	var previous:=Vector3.INF
 	var peak_step_error:=0.0
 	for i in 102:
 		step(g)
 		stationary=maxf(stationary,g.position_xz.distance_to(start_at))
 		shift=maxf(shift,Vector2(body.global_position.x-before_body.x,body.global_position.z-before_body.z).dot(direction))
-		if g.now-instant>.30 and g.now-instant<.58: shake=maxf(shake,absf(eye.rotation.y-before_eye.y))
+		var ratio:float=(g.now-instant)/m.hit_length
+		if ratio>.43 and ratio<.80: head_finish=maxf(head_finish,eye.rotation.distance_to(before_eye))
+		head_high=maxf(head_high,before_eye.x-eye.rotation.x)
+		if ratio>.47 and ratio<.75: head_reset=maxf(head_reset,eye.rotation.x-before_eye.x)
+		hip_drop=maxf(hip_drop,before_body.y-body.global_position.y)
+		if ratio>.46 and ratio<.75: sweep=maxf(sweep,float(hands[0].position.x-before_hands[0].x))
+		if ratio>.22 and ratio<.50: brace_x=maxf(brace_x,float(hands[0].position.z-before_hands[0].z))
+		for stamp in m.recovery_stamps:
+			var id:String=String(stamp.foot)+":"+String(stamp.phase)
+			if contact_map.has(id) or stamp.style!=style: fail(map+" repeated or mismatched replant")
+			contact_map[id]=ratio
+			var foot_at:Vector3=part(g,String(stamp.foot)).global_position
+			var p:Vector3=stamp.at
+			if Vector2(foot_at.x-p.x,foot_at.z-p.z).length()>.0001 or absf(p.y-g.ground(Vector2(p.x,p.z))-.02)>.001:
+				fail(map+" stamp is not at displayed contact")
 		for k in 2:
 			var foot_at:Vector3=feet[k].global_position
 			max_lift[k]=maxf(max_lift[k],foot_at.y-float(before_feet[k].y))
@@ -61,20 +82,32 @@ func reaction_case(g:Node3D,direction:Vector2,heavy:bool,map:String)->void:
 			var age:float=(g.now-instant)/m.hit_length
 			var idx:int=m.hit_feet.tip
 			var p:Vector3=feet[idx].global_position
-			if age>.32 and age<.46:
+			var fixed_since:=.36 if style==&"rising" else .32
+			if age>fixed_since and age<fixed_since+.13:
 				stops+=1
 				if previous.is_finite(): peak_step_error=maxf(peak_step_error,p.distance_to(previous))
 				previous=p
 		if i>=95:
 			settle=maxf(settle,(body.global_position-before_body).length())
-	print("HERO RECOIL ",map," direction=",direction," lift=",max_lift," feet shift=",max_shift,
-		" arm offsets=",max_hands," recoil=",shift," settle=",settle," shake=",shake," drift=",peak_step_error)
-	if minf(max_lift.x,max_lift.y)<.105 or minf(max_shift.x,max_shift.y)<.108 or maxf(max_shift.x,max_shift.y)<.28:
+	print("HERO RECOIL ",map," style=",style," direction=",direction," lift=",max_lift," feet shift=",max_shift,
+		" arm offsets=",max_hands," recoil=",shift," settle=",settle," finish=",head_finish,
+		" high chin=",head_high," reset pitch=",head_reset," hip dip=",hip_drop," brush=",sweep," brace reach=",brace_x,
+		" drift=",peak_step_error," contacts=",contact_map)
+	if minf(max_lift.x,max_lift.y)<.105 or minf(max_shift.x,max_shift.y)<.098 or maxf(max_shift.x,max_shift.y)<.28:
 		fail(map+" no separate lift/replant on both feet")
-	if minf(max_hands.x,max_hands.y)<.18 or shake<.065 or shift<.15 or settle>.046:
+	if minf(max_hands.x,max_hands.y)<.18 or head_finish<.060 or shift<.15 or settle>.046:
 		fail(map+" lost directional full body pose or return")
 	if stationary>.0001 or stops<7 or peak_step_error>.001:
 		fail(map+" cosmetic planting moved the hitbox or slid the lead foot")
+	if contact_map.size()!=4:
+		fail(map+" did not emit exactly two catches and two returns")
+	match style:
+		&"side":
+			if sweep<.15 or hip_drop>.20: fail(map+" no clear side ward/brush")
+		&"rising":
+			if head_high<.37 or head_reset<.10 or hip_drop>.24: fail(map+" lost chin pop and nod")
+		&"overhead":
+			if hip_drop<.27 or brace_x<.22 or head_reset<.05: fail(map+" lost the deep weighted brace")
 
 func run()->void:
 	var f:Node3D=load("res://scenes/fort.tscn").instantiate()
@@ -86,9 +119,9 @@ func run()->void:
 		g.updating=false
 		g.position_xz=clear_course(g)
 		for _i in 8: step(g)
-		reaction_case(g,Vector2.LEFT,false,map)
-		reaction_case(g,Vector2.RIGHT,true,map)
-		reaction_case(g,Vector2.DOWN,true,map)
+		reaction_case(g,Vector2.LEFT,&"side",map)
+		reaction_case(g,Vector2.RIGHT,&"rising",map)
+		reaction_case(g,Vector2.DOWN,&"overhead",map)
 		var begin:Vector2=g.position_xz
 		g.hero_motion.receive_hit(Vector2.LEFT,1.0,g.now,true,true)
 		var max_actual:=0.0
@@ -108,7 +141,8 @@ func run()->void:
 		for _i in 60:
 			step(g)
 			actual_apex=maxf(actual_apex,g.air)
-			if not g.hero_motion.hit_feet.is_empty(): fail(map+" ghost feet planted in midair")
+			if not g.hero_motion.hit_feet.is_empty() or not g.hero_motion.recovery_stamps.is_empty():
+				fail(map+" ghost feet planted in midair")
 			air_layer=maxf(air_layer,float(g.hero_motion.received_pose(g.now,g.visual_yaw).get("snap",0.0)))
 		g.hero_motion.clear_hit()
 		g.position_xz=jump_position

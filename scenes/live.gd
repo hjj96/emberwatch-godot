@@ -471,7 +471,9 @@ func _enemy_contact(from: Vector2, style: StringName, damage: int, source: Strin
 	var away:=from.direction_to(position_xz)
 	if away.is_zero_approx(): away=Vector2.DOWN.rotated(-visual_yaw)
 	var high:=1.26 if style==&"overhead" else .85 if style==&"rising" else 1.04
-	var edge:=position_xz-away*.31
+	# The previous contact point was inside the torso mesh from most views.
+	var rim:=.50 if style==&"overhead" else .55 if style==&"rising" else .58
+	var edge:=position_xz-away*rim
 	var at:=Vector3(edge.x,ground(position_xz)+air+high,edge.y)
 	var planted:=floor_id!="" or (air<.04 and absf(lift_velocity)<.10)
 	var strength:=.46+.47*smoothstep(4.0,21.0,float(damage))
@@ -481,7 +483,10 @@ func _enemy_contact(from: Vector2, style: StringName, damage: int, source: Strin
 	events.append(last_enemy_contact)
 	if is_instance_valid(melee_fx): melee_fx.enemy_contact(last_enemy_contact)
 	if hp>0 and hero_motion.has_method("receive_hit"):
-		hero_motion.call("receive_hit",away,strength,now,planted,style==&"overhead")
+		if hero_motion.get_method_argument_count("receive_hit")>=6:
+			hero_motion.call("receive_hit",away,strength,now,planted,style==&"overhead",style)
+		else:
+			hero_motion.call("receive_hit",away,strength,now,planted,style==&"overhead")
 
 func _update_rescue() -> void:
 	if hp>0 or not siege.phase in ["wave","prep"]: return
@@ -663,7 +668,13 @@ func _pose(dt: float) -> void:
 			var sink:=float(hurt.compress)
 			var guard:=float(hurt.guard)
 			var snap:=float(hurt.snap)
-			var shake:=float(hurt.shake)
+			var ward:=float(hurt.ward)
+			var brush:=float(hurt.brush)
+			var chin:=float(hurt.chin)
+			var reset:=float(hurt.reset)
+			var stance:float=(1.0-smoothstep(.22,2.35,stride_speed)) if not in_flight and bool(hurt.planted) else .0
+			var knee:=float(hurt.knee)*stance
+			var push_up:=float(hurt.push_up)*stance
 			var strength:=1.0-attack_mix*.53
 			if key=="HandR" or key=="HandL":
 				var armed:bool=key=="HandR"
@@ -674,23 +685,67 @@ func _pose(dt: float) -> void:
 				var brace_lift:=lerpf(.20,.41,close_side)*guard*(.70 if armed else 1.0)
 				var reach:float=-axis.y*guard*lerpf(.14,.32,close_side)+axis.y*snap*.15
 				part.position+=Vector3((axis.x*recoil*.18+side*snap*.16),brace_lift+snap*.10,reach)*strength
-				part.rotation.x+=(-guard*(.48 if armed else .78)+recoil*.21+shake*.084)*strength
+				part.rotation.x+=(-guard*(.48 if armed else .78)+recoil*.21)*strength
 				part.rotation.y+=axis.x*(guard*.30+snap*.13)*strength
 				part.rotation.z+=(-side*guard*.37+side*snap*.32)*strength
+				# Forearm wards, then sweeps away; on an uppercut it lifts
+				# to the chin; on an overhead the spare palm braces the leg.
+				var screen_side:float=lerpf(.32,1.0,close_side)
+				part.position+=Vector3(-side*.215, .255,.153)*ward*screen_side*strength
+				part.rotation+=Vector3(-.69,.06*side,-.51*side)*ward*screen_side*strength
+				if not armed:
+					part.position+=Vector3(.228,.16,.265)*brush*strength
+					part.rotation+=Vector3(.24,-.26,.70)*brush*strength
+				else:
+					part.position+=Vector3(-.077,.025,-.111)*brush*strength
+				part.position+=Vector3(side*.096,.235 if not armed else .166,-.072)*chin*strength
+				part.rotation.x-=chin*(.46 if armed else .62)*strength
+				part.position.y-=reset*.093*strength
+				part.position.y-=knee*(.334 if not armed else .100)*strength
+				part.position.z+=knee*(.323 if not armed else .106)*strength
+				part.rotation.x+=(knee*(.51 if not armed else -.09)-push_up*.21)*strength
 			elif key=="BodyPivot":
 				part.position+=Vector3(axis.x*(recoil*.275+guard*.054),-sink*.175,axis.y*(recoil*.24+guard*.047))
 				part.rotation.x+=axis.y*(recoil*.46+guard*.12)+sink*.10
-				part.rotation.y+=axis.x*(snap*.39+guard*.14)+shake*.040
+				part.rotation.y+=axis.x*(snap*.39+guard*.14)
 				part.rotation.z-=axis.x*(recoil*.52+guard*.12)
+				part.position.y+=chin*.152-reset*.083-knee*.235+push_up*.082
+				part.position.x+=axis.x*knee*.113
+				part.position.z+=axis.y*knee*.068
+				part.rotation.x+=-chin*.190+reset*.143+knee*.195-push_up*.106
+				part.rotation.y+=brush*(.174 if axis.x>=0 else -.174)
 			else:
 				part.rotation.x+=axis.y*snap*.20-sink*.068
-				part.rotation.y+=-axis.x*(snap*.25+guard*.13)+shake*.187
-				part.rotation.z+=axis.x*snap*.26+shake*.095
+				part.rotation.y+=-axis.x*(snap*.25+guard*.13)
+				part.rotation.z+=axis.x*snap*.26
+				part.rotation.x+=-chin*.455+reset*.302+knee*.195-push_up*.176
+				part.rotation.y+=brush*(.267 if axis.x>=0 else -.267)
+				part.rotation.z+=brush*(.115 if axis.x>=0 else -.115)
+				part.position.y+=chin*.087-knee*.060
+				part.position.z+=chin*.037
+
+func _melee_recovery_fx() -> void:
+	if last_enemy_contact.is_empty() or now-float(last_enemy_contact.timestamp)>.78: return
+	if not "recovery_stamps" in hero_motion: return
+	var stamps: Array=hero_motion.recovery_stamps
+	if stamps.is_empty(): return
+	# A render may be snapped twice in a frame; consume actual pose stamps
+	# exactly once. An air/deck brace is animated but doesn't kick up soil.
+	if hp>0 and not last_enemy_contact.fatal and floor_id=="" and air<.04 and absf(lift_velocity)<.10:
+		var away: Vector2=last_enemy_contact.away
+		for stamp in stamps:
+			var at: Vector3=stamp.at
+			var foot_at:=Vector2(at.x,at.z)
+			if not at.is_finite() or foot_at.distance_squared_to(position_xz)>2.25: continue
+			if _surface(foot_at,data.wet)>.28 or absf(at.y-ground(foot_at))>.13: continue
+			melee_fx.recovery_contact(at,away,stamp.style,stamp.phase,float(stamp.strength),now)
+	stamps.clear()
 
 func _update_view(dt: float,snap := false) -> void:
 	actor.position = Vector3(position_xz.x,ground(position_xz)+air,position_xz.y)
 	_pose(dt)
 	if is_instance_valid(melee_fx):
+		_melee_recovery_fx()
 		melee_fx.draw_tick(now,actor.position,hero_motion,cam)
 	rune_hammer.pose()
 	field_stones.pose()

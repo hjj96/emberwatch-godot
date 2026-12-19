@@ -34,13 +34,27 @@ var hit_gain:=0.0
 var hit_direction:=Vector2.ZERO
 var hit_planted:=false
 var hit_feet:Dictionary={}
+var hit_style:StringName=&"side"
+## Transient contact stream read after Live._pose(); no gameplay event.
+var recovery_stamps:Array[Dictionary]=[]
+const REPLANT_KEYS: Array[StringName]=[&"FootL",&"FootR"]
+# Out start/end, return start/end, lift and reach by stance.
+const RECOVERY_FEET: Dictionary={
+	&"side":[Vector4(.014,.264,.51,.84),Vector4(.13,.402,.61,.92),Vector4(.21,.149,1.0,1.0)],
+	&"rising":[Vector4(.070,.34,.51,.79),Vector4(.16,.47,.63,.94),Vector4(.287,.206,.84,.83)],
+	&"overhead":[Vector4(.015,.237,.57,.85),Vector4(.22,.432,.66,.94),Vector4(.188,.115,1.066,.95)]
+}
 
-func receive_hit(direction:Vector2,strength:float,time:float,planted:bool,heavy_hit:=false)->void:
+func receive_hit(direction:Vector2,strength:float,time:float,planted:bool,heavy_hit:=false,style:StringName=&"")->void:
 	var power:=clampf(strength,0.0,1.0)
 	# If simultaneous hazards overlap, keep the strongest readable direction.
 	if time-hit_from<.038 and power+.06<hit_gain: return
 	hit_from=time
-	hit_length=lerpf(.49,.59,power)+(.075 if heavy_hit else 0.0)
+	hit_style=style if RECOVERY_FEET.has(style) else &"overhead" if heavy_hit else &"side"
+	hit_length=lerpf(.49,.58,power)
+	match hit_style:
+		&"rising": hit_length+=.058
+		&"overhead": hit_length+=.137
 	hit_gain=power
 	hit_direction=direction.normalized() if direction.is_finite() and direction.length_squared()>.0025 else Vector2.DOWN.rotated(-visual)
 	hit_planted=planted
@@ -64,7 +78,11 @@ const RECEIVE_KEYS := [
 	[1.00, 0.00,0.00,0.00,0.00],
 ]
 
+func _window(t:float,start:float,full:float,hold:float,end:float)->float:
+	return smoothstep(start,full,t)*(1.0-smoothstep(hold,end,t))
+
 func received_pose(time:float,heading:float)->Dictionary:
+	recovery_stamps.clear()
 	var t:=(time-hit_from)/hit_length
 	if t>=1.0:
 		if not hit_feet.is_empty(): hit_feet.clear()
@@ -78,11 +96,28 @@ func received_pose(time:float,heading:float)->Dictionary:
 	var amplitude:=lerpf(.58,1.0,hit_gain)
 	# The Scene under Hero_host already turns the rig through Pi.
 	var direction:Vector2=-hit_direction.rotated(heading)
-	var shake_window:=smoothstep(.50,.59,t)*(1.0-smoothstep(.72,.96,t))
-	var shake:=sin(inverse_lerp(.50,1.0,t)*TAU*1.52)*shake_window*amplitude
+	# Side ward/brush, rising pop/nod, heavy crouch/push-up. The recovery
+	# tasks replace the previous single oscillation for all three strikes.
+	var ward:=0.0
+	var brush:=0.0
+	var chin:=0.0
+	var reset:=0.0
+	var knee:=0.0
+	var push_up:=0.0
+	match hit_style:
+		&"side":
+			ward=_window(t,.065,.22,.35,.54)*amplitude
+			brush=_window(t,.42,.55,.65,.866)*amplitude
+		&"rising":
+			chin=_window(t,.023,.18,.28,.46)*amplitude
+			reset=_window(t,.41,.545,.61,.83)*amplitude
+		&"overhead":
+			knee=_window(t,.068,.34,.50,.72)*amplitude
+			push_up=_window(t,.53,.694,.76,.93)*amplitude
 	return {"t":t,"axis":direction,"amplitude":amplitude,"recoil":lerpf(float(a[1]),float(b[1]),u)*amplitude,
 		"compress":lerpf(float(a[2]),float(b[2]),u)*amplitude,"guard":lerpf(float(a[3]),float(b[3]),u)*amplitude,
-		"snap":lerpf(float(a[4]),float(b[4]),u)*amplitude,"shake":shake}
+		"snap":lerpf(float(a[4]),float(b[4]),u)*amplitude,"ward":ward,"brush":brush,"chin":chin,
+		"reset":reset,"knee":knee,"push_up":push_up,"planted":hit_planted}
 
 func _landing_point(game:Node3D,foot:Node3D,rest:Vector3,from:Vector3,wish:Vector2)->Vector3:
 	var root_xz:=Vector2(from.x,from.z)
@@ -144,35 +179,59 @@ func brace_feet(game:Node3D,parts:Dictionary,speed:float,flying:bool,grounded:bo
 			if row.is_empty(): return
 			var foot:Node3D=row[0]
 			var start:Vector3=foot.global_position
-			var direction:=hit_direction*(lerpf(.27,.44,hit_gain) if i==forefoot else lerpf(.12,.22,hit_gain))
+			var tune:Vector4=RECOVERY_FEET[hit_style][2]
+			var direction:=hit_direction*(lerpf(.27,.44,hit_gain)*tune.z if i==forefoot else lerpf(.12,.22,hit_gain)*tune.w)
 			direction+=lateral*(.076 if i==0 else -.076)*power
 			anchors.append([start,_landing_point(game,foot,row[1],start,direction)])
-		hit_feet={"pins":anchors,"tip":forefoot,"root":game.position_xz,"yaw":visual}
+		hit_feet={"pins":anchors,"tip":forefoot,"root":game.position_xz,"yaw":visual,"stamp_mask":0,"phase":t}
 	var root_error:float=(hit_feet.root as Vector2).distance_to(game.position_xz)
 	var turn_error:=absf(angle_difference(float(hit_feet.yaw),visual))
 	var mix:=1.0-maxf(smoothstep(.22,2.4,speed),maxf(smoothstep(.14,.43,root_error),smoothstep(.37,1.02,turn_error)))
+	var previous_t:=float(hit_feet.phase)
+	hit_feet.phase=t
 	if mix<=0.0: return
+	var timing:Array=RECOVERY_FEET[hit_style]
+	var tune:Vector4=timing[2]
 	for i in 2:
-		var row:Array=parts[["FootL","FootR"][i]]
+		var row:Array=parts[REPLANT_KEYS[i]]
 		var foot:Node3D=row[0]
 		var first:bool=i==int(hit_feet.tip)
-		var out0:=.018 if first else .145
-		var out1:=.288 if first else .445
-		var back0:=.49 if first else .61
-		var back1:=.86 if first else .985
-		var ease:=smoothstep(out0,out1,t)
-		var back:=smoothstep(back0,back1,t)
+		var phases:Vector4=timing[0] if first else timing[1]
+		var ease:=smoothstep(phases.x,phases.y,t)
+		var back:=smoothstep(phases.z,phases.w,t)
 		var anchors:Array=hit_feet.pins[i]
 		var anchor:Vector3=(anchors[0] as Vector3).lerp(anchors[1],ease)
-		var hump:=sin(ease*PI)*power*(.23 if first else .147)
+		var hump:=sin(ease*PI)*power*(tune.x if first else tune.y)
 		var home_hop:=sin(back*PI)*power*(.128 if first else .097)
 		anchor.y+=hump
 		anchor=anchor.lerp(foot.global_position,back)
 		anchor.y+=home_hop
 		foot.global_position=foot.global_position.lerp(anchor,mix)
-		# Articulated ankle peels up from behind and presses down at contact.
 		var peel:=sin(ease*TAU)*(.31 if first else .22)+sin(back*TAU)*.15
 		foot.rotation.x+=peel*mix*power
+		if mix<.94 or speed>.38: continue
+		_record_replant(game,foot,row[1],anchors,phases,previous_t,t,i,first,power)
+
+func _record_replant(game:Node3D,foot:Node3D,rest:Vector3,anchors:Array,phases:Vector4,previous_t:float,t:float,i:int,first:bool,power:float)->void:
+	var phase:StringName=&""
+	var flag:=0
+	if previous_t<phases.w and t>=phases.w:
+		phase=&"return"
+		flag=1<<(i+2)
+	elif previous_t<phases.y and t>=phases.y and t<phases.z:
+		phase=&"brace"
+		flag=1<<i
+	if flag==0 or (int(hit_feet.stamp_mask)&flag)!=0: return
+	var delta:Vector3=anchors[1]-anchors[0]
+	if Vector2(delta.x,delta.z).length_squared()<.059*.059: return
+	var q:=foot.global_position
+	var level:float=game.ground(Vector2(q.x,q.z))
+	var sole:=rest.y*foot.get_parent_node_3d().global_basis.get_scale().y
+	if absf(q.y-(level+sole))>.021: return
+	hit_feet.stamp_mask=int(hit_feet.stamp_mask)|flag
+	var force:=power*(1.0 if first and hit_style==&"overhead" else .70 if first else .55)
+	if phase==&"return": force*=.51
+	recovery_stamps.append({"at":Vector3(q.x,level+.02,q.z),"foot":REPLANT_KEYS[i],"phase":phase,"style":hit_style,"strength":force})
 
 # 3 clicks at the existing average cadence: .38 + .34 + .42 = 3*.38.
 # Style is frozen with attack bearing; damage, cone and distance are not

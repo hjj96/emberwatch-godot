@@ -1,10 +1,19 @@
 extends SceneTree
 # godot --headless --path . --script res://tests/verify_enemy_contact.gd
 const Fx := preload("res://scenes/melee_impact_fx.gd")
-class MotionProbe extends "res://scenes/hero_motion.gd":
+# Integration probe speaks the same path as the real controller without
+# baking a particular parent signature into this independently run fixture.
+class MotionProbe extends RefCounted:
 	var received: Array[Dictionary]=[]
-	func receive_hit(away: Vector2, strength: float, now: float, planted: bool, heavy := false) -> void:
-		received.append({"away":away,"strength":strength,"now":now,"planted":planted,"heavy":heavy})
+	var recovery_stamps: Array[Dictionary]=[]
+	var strike_style:=&""
+	var strike_contact:=-10.0
+	var strike_from:=-10.0
+	var strike_yaw:=0.0
+	func receive_hit(away: Vector2, strength: float, now: float, planted: bool, heavy := false, style := &"") -> void:
+		received.append({"away":away,"strength":strength,"now":now,"planted":planted,"heavy":heavy,"style":style})
+	func cancel_strike() -> void:
+		pass
 
 var host: Node3D
 var g: Node3D
@@ -89,10 +98,10 @@ func ordered_contact(land: Vector2) -> void:
 		var payload: Dictionary=g.last_enemy_contact
 		var world: Vector3=payload.get("at",Vector3.INF)
 		check(hp==before-int(foe.stats.damage) and cue_count()==cues+1 and event_count("heroContact")==events+1,"not exactly one accepted hit/sound")
-		check(g.hero_motion.received.size()==calls+1 and bool(g.hero_motion.received[-1].heavy)==(style==&"overhead"),"body callback lost or additional calls")
+		check(g.hero_motion.received.size()==calls+1 and bool(g.hero_motion.received[-1].heavy)==(style==&"overhead") and g.hero_motion.received[-1].style==style,"body callback lost or additional calls")
 		check(g.position_xz==old_pose and is_equal_approx(g.air,air),"feedback moved physical avatar")
 		check(payload.get("style")==style and payload.get("source")==foe.id and payload.get("away",Vector2.UP).dot(Vector2.DOWN)>.999,"contact bearing or role wrong")
-		check(absf(world.z-(land.y-.31))<.001 and absf(world.x-land.x)<.001 and bool(payload.get("planted",false))==(air==0.0),"contact is not at near armor surface/grounded state")
+		check(land.y-world.z>=.49 and land.y-world.z<=.59 and absf(world.x-land.x)<.001 and bool(payload.get("planted",false))==(air==0.0),"contact is not at near armor surface/grounded state")
 		check(g.melee_fx.incoming.back()==payload and g.melee_fx.hits.is_empty(),"wrong effect pool")
 		var flags: Array=g.siege_audio._cue(payload,false)
 		check(flags[1]==Vector2(world.x,world.z) and flags[5]==world.y,"3D sound not at armor/contact")
@@ -193,6 +202,56 @@ func pool_and_sound(land: Vector2) -> void:
 	check(g.melee_fx.incoming.is_empty() and not g.melee_fx.visible_last,"expired impact never cleared")
 	print("HERO CONTACT pool ",g.map_id," capped=",Fx.MAX_INCOMING," voices=",g.siege_audio.voices.size()," played one")
 
+func recovery_pool(land: Vector2) -> void:
+	g.hp=100
+	g.recover_at=-1.0
+	g.position_xz=land
+	g.air=0.0
+	g.lift_velocity=0.0
+	g.melee_fx.clear_impact()
+	var shoe:=Vector3(land.x+.18,g.ground(land)+.025,land.y-.09)
+	var stamp: Dictionary={"at":shoe,"strength":.80,"style":&"overhead","foot":&"FootL","phase":&"brace"}
+	g.last_enemy_contact={}
+	g.hero_motion.recovery_stamps.append(stamp)
+	g._melee_recovery_fx()
+	check(g.melee_fx.dust.is_empty(),"unaccepted hit created a foot puff")
+	g.hero_motion.recovery_stamps.clear()
+	g.hurt_hero(12,"dust-setup",land+Vector2.UP,&"overhead")
+	g._melee_recovery_fx()
+	check(g.melee_fx.dust.is_empty(),"impact invented a footfall before the real brace")
+	g.hero_motion.recovery_stamps.append(stamp)
+	g._melee_recovery_fx()
+	g._melee_recovery_fx()
+	check(g.melee_fx.dust.size()==1 and g.melee_fx.dust[-1].at==shoe and g.melee_fx.dust[-1].phase==&"brace","footfall did not render once at the real shoe")
+	g.air=.30
+	g.hero_motion.recovery_stamps.append(stamp)
+	g._melee_recovery_fx()
+	check(g.melee_fx.dust.size()==1 and g.hero_motion.recovery_stamps.is_empty(),"aerial contact stamped ground")
+	g.air=0.0
+	g.floor_id="fixture-deck"
+	g.hero_motion.recovery_stamps.append(stamp)
+	g._melee_recovery_fx()
+	check(g.melee_fx.dust.size()==1 and g.hero_motion.recovery_stamps.is_empty(),"wood platform stamped dirt")
+	g.floor_id=""
+	var too_high: Dictionary=stamp.duplicate()
+	too_high.at+=Vector3.UP*.45
+	g.hero_motion.recovery_stamps.append(too_high)
+	g._melee_recovery_fx()
+	check(g.melee_fx.dust.size()==1,"foot floating above ground stamped dirt")
+	var back: Dictionary=stamp.duplicate()
+	back.phase=&"return"
+	back.strength=.35
+	for i in 12: g.hero_motion.recovery_stamps.append(stamp)
+	g.hero_motion.recovery_stamps.append(back)
+	g._melee_recovery_fx()
+	check(g.melee_fx.dust.size()==Fx.MAX_DUST and g.melee_fx.dust[-1].phase==&"return","dust cap or return phase lost")
+	g.melee_fx.draw_tick(g.now+.06,g.actor.position,g.hero_motion,g.cam)
+	check(g.melee_fx.visible_last and g.melee_fx.geometry.get_surface_count()==1 and g.melee_fx.get_child_count()==1 and not g.melee_fx.paint.no_depth_test,
+		"dust and sparks failed to share one depth-tested batch")
+	g.melee_fx.draw_tick(g.now+.38,g.actor.position,g.hero_motion,g.cam)
+	check(g.melee_fx.dust.is_empty() and not g.melee_fx.visible_last,"dust survived life budget")
+	print("RECOVERY FX ",g.map_id," unaccepted+air+deck=0 brace=1 return=1 cap=",Fx.MAX_DUST," shared_batch=1")
+
 func run() -> void:
 	host=(load("res://scenes/fort.tscn") as PackedScene).instantiate()
 	root.add_child(host)
@@ -219,5 +278,6 @@ func run() -> void:
 		rejected_contact(land)
 		wall_contact()
 		pool_and_sound(land)
+		recovery_pool(land)
 		print("HERO CONTACT QA ",map," passed=",errors.is_empty())
 	quit(0 if errors.is_empty() else 1)

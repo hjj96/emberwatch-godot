@@ -4,7 +4,11 @@ extends Node3D
 const STYLES := [&"side",&"rising",&"overhead"]
 const MAX_HITS := 9
 const MAX_INCOMING := 3
-const INCOMING_LIFE := .31
+const INCOMING_LIFE := .34
+const MAX_DUST := 4
+const DUST_LIFE := .32
+const DUST_LARGE := Color("#b59a72")
+const DUST_BRIGHT := Color("#d9bc8d")
 const INCOMING_COPPER := Color("#ce6240")
 const INCOMING_EMBER := Color("#f89553")
 const INCOMING_CREAM := Color("#ffe4ab")
@@ -15,6 +19,7 @@ var geometry := ImmediateMesh.new()
 var paint := StandardMaterial3D.new()
 var hits: Array[Dictionary]=[]
 var incoming: Array[Dictionary]=[]
+var dust: Array[Dictionary]=[]
 var renderer: MeshInstance3D
 var visible_last := false
 
@@ -33,6 +38,7 @@ func setup() -> void:
 func clear_impact() -> void:
 	hits.clear()
 	incoming.clear()
+	dust.clear()
 	if not renderer: return
 	geometry.clear_surfaces()
 	renderer.hide()
@@ -48,6 +54,11 @@ func enemy_contact(impact: Dictionary) -> void:
 	if incoming.size()>=MAX_INCOMING: incoming.pop_front()
 	incoming.append(impact)
 
+func recovery_contact(at: Vector3, away: Vector2, style: StringName, phase: StringName, strength: float, time: float) -> void:
+	if not at.is_finite() or strength<.14 or phase not in [&"brace",&"return"]: return
+	if dust.size()>=MAX_DUST: dust.pop_front()
+	dust.append({"at":at,"away":away,"style":style,"phase":phase,"strength":clampf(strength,0,1),"time":time})
+
 func draw_tick(time: float, at: Vector3, motion: RefCounted, camera: Camera3D) -> void:
 	if not renderer: return
 	for i in range(hits.size()-1,-1,-1):
@@ -56,12 +67,14 @@ func draw_tick(time: float, at: Vector3, motion: RefCounted, camera: Camera3D) -
 		if time-float(hit.time)>=cutoff: hits.remove_at(i)
 	for i in range(incoming.size()-1,-1,-1):
 		if time-float(incoming[i].timestamp)>=INCOMING_LIFE: incoming.remove_at(i)
+	for i in range(dust.size()-1,-1,-1):
+		if time-float(dust[i].time)>=DUST_LIFE: dust.remove_at(i)
 	var kind: Variant=motion.get("strike_style")
 	var style:=StringName(kind) if kind!=null else &""
 	var cross: float=motion.strike_contact
 	var age:=time-cross
 	var trail: bool=style in STYLES and motion.strike_from>=0 and age>=-.06 and age<=.19
-	if not trail and hits.is_empty() and incoming.is_empty():
+	if not trail and hits.is_empty() and incoming.is_empty() and dust.is_empty():
 		if visible_last:
 			geometry.clear_surfaces()
 			renderer.hide()
@@ -69,6 +82,10 @@ func draw_tick(time: float, at: Vector3, motion: RefCounted, camera: Camera3D) -
 		return
 	geometry.clear_surfaces()
 	geometry.surface_begin(Mesh.PRIMITIVE_TRIANGLES,paint)
+	# Paint the soil puffs behind the crisp, very short metal accents.
+	for step in dust:
+		var life:=time-float(step.time)
+		if life>=0.0: _recovery_dust(step,life,camera)
 	if trail: _trail(at,motion.strike_yaw,style,age)
 	for hit in hits:
 		var life:=time-float(hit.time)
@@ -173,32 +190,76 @@ func _enemy_sparks(impact: Dictionary, age: float, camera: Camera3D) -> void:
 	var strength: float=impact.strength
 	var t:=clampf(age/INCOMING_LIFE,0.0,1.0)
 	var alpha:=1.0-smoothstep(.12,1.0,t)
-	var count:=8 if heavy else 6
+	# Metal flakes leave the armor on the striking side; not all points
+	# fly into the silhouette (where correct depth occlusion hides them).
+	var count:=9 if heavy else 7
+	var eye:=camera.global_position
+	var camera_right:=camera.global_basis.x
 	for i in count:
 		var u:=float(i)*2.39996323
-		var forward:=.93+sin(u)*.54
-		var spread:=sin(u+1.03)*(3.32 if profile==&"side" else 2.45)
-		var rise: float=(1.03+.77*cos(u))+(1.95 if upper else -.52 if heavy else .15)
+		var forward: float=-1.24+sin(u)*.95
+		var spread:=sin(u+1.03)*(4.45 if profile==&"side" else 3.02)
+		var rise: float=(1.03+.77*cos(u))+(2.65 if upper else -1.72 if heavy else .15)
 		var speed:=direction*forward+cross*spread+Vector3.UP*rise
-		speed*=lerpf(.72,1.14,strength)
-		var point:=at+speed*(age+.037)-Vector3.UP*age*age*3.2
+		speed*=lerpf(.82,1.18,strength)
+		var point:=at+speed*(age+.042)-Vector3.UP*age*age*3.2
 		var along: Vector3=(speed-Vector3.UP*age*6.4).normalized()
-		var wing:=along.cross(point.direction_to(camera.global_position)).normalized()
-		if wing.length_squared()<.01: wing=camera.global_basis.x
-		var length:=lerpf(.24,.065,t)*lerpf(.80,1.15,strength)
-		var side:=wing*lerpf(.058,.018,t)
+		var wing:=along.cross(point.direction_to(eye)).normalized()
+		if wing.length_squared()<.01: wing=camera_right
+		var length:=lerpf(.32,.08,t)*lerpf(.91,1.21,strength)
+		if i%4==0: length*=1.24
+		var side:=wing*lerpf(.066,.015,t)
 		var hot:=INCOMING_CREAM if i%3==0 else INCOMING_EMBER
-		_quad(point-along*length,point+side,point+along*length*.29,point-side,
-			Color(INCOMING_COPPER,0),Color(hot,alpha),Color(INCOMING_EMBER,alpha*.52),Color(hot,alpha))
-	if age>=.091: return
-	var flash:=1.0-smoothstep(.015,.091,age)
-	# A finite, asymmetric glint at the armor plane, smaller than the face.
-	var edge:=cross*.23*flash
-	var stem:=Vector3.UP*(.27 if heavy else .18)*flash
-	var drift:=direction*.12*flash
-	_quad(at-stem*.7,at+edge-drift,at+stem,at-edge*.77+drift,
+		_quad(point-along*length,point+side,point+along*length*.33,point-side,
+			Color(INCOMING_COPPER,0),Color(hot,alpha),Color(INCOMING_EMBER,alpha*.67),Color(hot,alpha))
+	if age>=.11: return
+	# Two short crossing shards: vertical on a chop, rising on an uppercut,
+	# horizontal on a side blow. No whole-character flash.
+	var flash:=1.0-smoothstep(.021,.11,age)
+	var stem:=Vector3.UP*(.33 if heavy or upper else .17)*flash
+	var edge:=cross*(.16 if heavy else .34)*flash
+	var drift:=direction*.15*flash
+	_quad(at-stem*.71,at+edge-drift,at+stem,at-edge*.77+drift,
 		Color(INCOMING_COPPER,0),Color(INCOMING_EMBER,.69*flash),
-		Color(INCOMING_CREAM,.82*flash),Color(INCOMING_COPPER,.24*flash))
+		Color(INCOMING_CREAM,.96*flash),Color(INCOMING_COPPER,.24*flash))
+	var offset:=at-direction*.115
+	_quad(offset-stem*.61-edge*.76,offset+stem*.08-edge*.36,offset+stem*.66+edge*.69,offset-stem*.08+edge*.36,
+		Color(INCOMING_COPPER,0),Color(INCOMING_EMBER,.58*flash),
+		Color(INCOMING_CREAM,.72*flash),Color(INCOMING_EMBER,.31*flash))
+
+func _recovery_dust(step: Dictionary, age: float, camera: Camera3D) -> void:
+	var t:=clampf(age/DUST_LIFE,0.0,1.0)
+	var strength: float=step.strength
+	var planted: bool=step.phase==&"brace"
+	var heavy: bool=step.style==&"overhead"
+	var alpha: float=(1.0-smoothstep(.15,1.0,t))*lerpf(.38,.63,strength)*(1.0 if planted else .51)
+	var away: Vector2=step.away
+	var forward:=Vector3(away.x,0,away.y)
+	var lateral:=Vector3(-away.y,0,away.x)
+	var world_right:=camera.global_basis.x
+	var at: Vector3=step.at
+	var scale:=lerpf(.71,1.12,strength)*(1.08 if heavy else 1.0)
+	for i in (3 if planted else 2):
+		var sign:= -.90 if i==0 else .84 if i==1 else .05
+		var point:=at+forward*(.08+t*.49)*(1.0 if planted else -.48)*scale+lateral*sign*(.09+t*.27)*scale
+		point.y+=.045+t*(.15 if planted else .095)+float(i)*.035
+		var width:=world_right*(.15+.18*t)*scale*(1.0-absf(sign)*.16)
+		var height:=Vector3.UP*(.074+.092*t)*scale
+		var fill:=Color(DUST_BRIGHT if i==1 else DUST_LARGE,alpha*(.78 if i==1 else 1.0))
+		var fade:=Color(DUST_LARGE,0)
+		var a:=point-width-height*.32
+		var b:=point-height
+		var c:=point+width-height*.05
+		var d:=point+height
+		_feather(point,a,b,fill,fade)
+		_feather(point,b,c,fill,fade)
+		_feather(point,c,d,fill,fade)
+		_feather(point,d,a,fill,fade)
+
+func _feather(center: Vector3, low: Vector3, high: Vector3, tint: Color, fade: Color) -> void:
+	_vert(center,tint)
+	_vert(low,fade)
+	_vert(high,fade)
 
 func _vert(at: Vector3,color: Color) -> void:
 	geometry.surface_set_color(color)

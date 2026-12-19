@@ -17,8 +17,9 @@ func run() -> void:
 	root.add_child(game)
 	await process_frame
 	for take:Dictionary in [
-		{"name":"side","family":"runner","offset":Vector2(-1.04,-.35),"angle":2.04},
-		{"name":"heavy","family":"champion","offset":Vector2(-.36,-1.05),"angle":2.23}
+		{"name":"side","style":&"side","family":"runner","offset":Vector2(-1.04,-.35),"angle":2.04},
+		{"name":"rising","style":&"rising","family":"bone","offset":Vector2(.91,-.44),"angle":-2.08},
+		{"name":"heavy","style":&"overhead","family":"champion","offset":Vector2(-.36,-1.05),"angle":2.23}
 	]:
 		game._open_live("frontier","normal")
 		var g:Node3D=game.session
@@ -37,7 +38,9 @@ func run() -> void:
 		future.startAt=99.0
 		siege.opening={"queue":[future],"cap":2}
 		var loc:Vector2=g.position_xz+take.offset
-		siege._spawn({"type":take.family,"portal":0,"x":loc.x,"z":loc.y,"rank":0,"hp":170})
+		var entry:Dictionary={"type":take.family,"portal":0,"x":loc.x,"z":loc.y,"rank":0,"hp":170}
+		if take.family=="bone": entry.bone=true
+		siege._spawn(entry)
 		siege.spawn_index+=1
 		var unit:Dictionary=siege.enemies.back()
 		unit.stats=unit.stats.duplicate()
@@ -46,11 +49,13 @@ func run() -> void:
 		unit.node.rotation.y=atan2(take.offset.x,take.offset.y)
 		var hp:int=g.hp
 		var trace:Array=[]
-		for i in range(63):
+		var dust_peak:=0
+		for i in range(55):
 			g.tick(dt,Vector2.ZERO)
 			g.tick(dt,Vector2.ZERO)
 			if g.hp<hp: unit.next=60.0
 			g._update_view(dt*2.0)
+			if is_instance_valid(g.melee_fx): dust_peak=maxi(dust_peak,g.melee_fx.dust.size())
 			_close_up(game,g,float(take.angle),i)
 			await RenderingServer.frame_post_draw
 			var img:Image=root.get_texture().get_image()
@@ -58,11 +63,11 @@ func run() -> void:
 			if img.save_jpg(out.path_join("%s-%04d.jpg"%[take.name,i]),.94)!=OK:
 				push_error("Could not save gameplay frame"); quit(3); return
 			trace=g.events.filter(func(e): return e.kind in ["heroHit","heroContact","enemyMeleeContact"])
-		if g.hp>=hp or not trace.any(func(e): return e.kind=="enemyMeleeContact" and e.get("hit",false)):
+		if g.hp>=hp or not trace.any(func(e): return e.kind=="enemyMeleeContact" and e.get("hit",false) and e.get("style")==take.style):
 			push_error("Real enemy contact missing for %s: %s"%[take.name,trace]); quit(1); return
-		if require_reaction and trace.filter(func(e): return e.kind=="heroContact").size()!=1:
-			push_error("Expected exactly one accepted visual impact: %s"%trace); quit(1); return
-		print("HURT CAPTURE ",take.name," hp=",hp,"→",g.hp," after contact ",trace)
+		if require_reaction and (trace.filter(func(e): return e.kind=="heroContact").size()!=1 or dust_peak<1):
+			push_error("Expected one visual impact and at least one footfall: %s, dust=%d"%[trace,dust_peak]); quit(1); return
+		print("HURT CAPTURE ",take.name," hp=",hp,"→",g.hp," peak ground FX=",dust_peak," contacts=",trace)
 		game._leave_live()
 		await process_frame
 	quit(0)

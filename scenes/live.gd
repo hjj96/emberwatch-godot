@@ -487,9 +487,6 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 		siege.tick(slice)
 		crew.tick(slice)
 		rune_hammer.tick(slice)
-	build.great.tick(dt)
-	build.hive.tick(dt)
-	build.kettle.tick(dt)
 	garrison.tick(dt)
 	hired_builders.tick(dt)
 	if is_instance_valid(raid_forest): raid_forest.renew()
@@ -1086,7 +1083,6 @@ func _update_hud() -> void:
 		if build.mounts.RIGS.has(kind): prompt.text+="  ·  M %s"%("Помост %d"%build.storeys.story if build.mounts.enabled else "Земля")
 		if creator: prompt.text="%s  ·  Комплекты ∞  ·  R поворот  ·  %s"%[title,tip]
 		if build_near!="": prompt.text+="\n"+build_near+" · Shift+E из сундука"
-		if build.variant_tip()!="": prompt.text+="\n"+build.variant_tip()
 		if now<message_until: prompt.text=message+("\n" if kind=="watchtower" else "   |   ")+prompt.text
 		return
 	var id := pick()
@@ -1094,7 +1090,6 @@ func _update_hud() -> void:
 	var treasure_hint: String=guarded_treasure.hint(position_xz) if is_instance_valid(guarded_treasure) else ""
 	var watch_hint: String=watchtower.hint() if is_instance_valid(watchtower) else ""
 	var hire_hint: String=hired_builders.hint()
-	var great_rig:Dictionary=build.great.nearby()
 	var stone: Dictionary=siege.roller.nearby()
 	var pickup: Dictionary=field_stones.near()
 	var repair: String=build.repair_hint()
@@ -1111,8 +1106,6 @@ func _update_hud() -> void:
 		prompt.text=hire_hint+("\n"+camp_tip if camp_tip!="" else "")
 	elif repair.begins_with("J · Закрыть пролом"):
 		prompt.text=repair
-	elif not great_rig.is_empty():
-		prompt.text=build.great.hint(great_rig)
 	elif not stone.is_empty():
 		prompt.text=siege.roller.hint(stone)
 	elif not pickup.is_empty():
@@ -1141,9 +1134,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not updating or not play_focused: return
 	if hp<=0 and not event is InputEventMouseMotion:
 		if not (event is InputEventKey and event.physical_keycode in [KEY_ESCAPE,KEY_BACKSPACE,KEY_F2,KEY_F5,KEY_PERIOD,KEY_SLASH]): return
-	if not build_wheel.opened and build.host_variant(event,Input.get_connected_joypads()):
-		get_viewport().set_input_as_handled()
-		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if creator and event.ctrl_pressed and event.physical_keycode in [KEY_Z,KEY_Y]:
 			creator.history(event.shift_pressed or event.physical_keycode==KEY_Y)
@@ -1206,10 +1196,6 @@ func _unhandled_input(event: InputEvent) -> void:
 					_say("Сначала подними камень (N)" if field_stones.carried<=0 else "Для броска встань на землю и прицелься")
 
 			KEY_L:
-				var great_rig:Dictionary=build.great.nearby()
-				if not great_rig.is_empty():
-					build.great.fire(great_rig)
-					return
 				if siege.roller.nearby().is_empty(): _say("Подойди к рычагу валуна")
 				else: siege.roller.pull()
 			KEY_M:
@@ -1220,9 +1206,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				build.storeys.story=3-build.storeys.story
 				build.last_grid=""
 				_say("Стройка: этаж %d"%build.storeys.story)
-			KEY_R:
-				if event.shift_pressed and build.switch_variant(): return
-				build.rotate_piece()
+			KEY_R: build.rotate_piece()
 			KEY_G: _creator_action(func(): return build.fortify(build.nearest_fence()))
 			KEY_T:
 				if build.bolts_action() and creator and siege.phase=="prep": creator.save_edit()

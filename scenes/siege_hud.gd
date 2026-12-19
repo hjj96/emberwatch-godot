@@ -1,5 +1,6 @@
 extends PanelContainer
 ## A glanceable objective band. Actor inventory and key prompts stay separate.
+const CARVED: Font = preload("res://assets/ember-hewn.ttf")
 const INK:=Color("#fff0db")
 const MUTED:=Color("#d4beb4")
 const AMBER:=Color("#edb06e")
@@ -34,6 +35,8 @@ func setup() -> void:
 	line.add_theme_constant_override("separation",16)
 	rows.add_child(line)
 	title=_label(19,INK)
+	title.uppercase=true
+	title.add_theme_font_override("font",CARVED)
 	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	line.add_child(title)
 	fire_text=_label(16,AMBER)

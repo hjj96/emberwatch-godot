@@ -1,0 +1,232 @@
+extends SceneTree
+# godot --headless --path . --script res://tests/verify_damage_type.gd
+const Type = preload("res://scenes/damage_type.gd")
+var problems: Array[String]=[]
+
+func _initialize()->void:
+	run.call_deferred()
+
+func fail(reason:String)->void:
+	problems.append(reason)
+	printerr(reason)
+
+func open_normal(fort:Node3D,map:String)->Node3D:
+	fort.menu._select_map(map)
+	fort.menu.find_child("normal_"+map,true,false).pressed.emit()
+	var g:Node3D=fort.session
+	g.updating=false
+	g.enable_damage_type()
+	return g
+
+func opening(g:Node3D)->Vector2:
+	for z in [-9,7,9,11,-11,13,-13,15]:
+		for x in [9,-9,12,-12,16,-16,20,-20,24,-24]:
+			var p:=Vector2(x,z)
+			if not g._blocked(p,p,0.0,4.0,"",false) and g._surface(p,g.data.wet)<.065:
+				return p
+	return Vector2.INF
+
+func stage(g:Node3D,at:Vector2)->void:
+	g.position_xz=at
+	g.yaw=0.0
+	g.air=0.0
+	g._update_view(0.0,true)
+	g.siege.phase="wave"
+	g.siege.wave=2
+	g.siege.elapsed=0.0
+	g.siege.spawn_index=g.siege.opening.queue.size()
+	g.siege.departure_delay=0.0
+
+func unit(g:Node3D,at:Vector2,hp:int,rank:int)->Dictionary:
+	g.siege.spawn_index=rank
+	g.siege._spawn({"type":"runner","portal":0,"x":at.x,"z":at.y,"hp":hp,"rank":rank})
+	var foe:Dictionary=g.siege.enemies.back()
+	foe.goal=at
+	foe.next=150.0
+	var node:Node3D=foe.node
+	node.rotation.y=PI
+	g.siege.spawn_index=g.siege.opening.queue.size()
+	return foe
+
+func last(dm:Type,key:StringName)->Type.Slug:
+	var index:=int(dm.by_target.get(key,-1))
+	return dm.slugs[index] if index>=0 else null
+
+func counts(dm:Type,now:float)->Vector2i:
+	var shown:=0
+	var sparks:=0
+	for s in dm.slugs:
+		if s.until>now: shown+=1
+	for c in dm.chips:
+		if c.index>=0 and now-c.birth<.31: sparks+=1
+	return Vector2i(shown,sparks)
+
+func hit_test(g:Node3D,map:String)->void:
+	var focus:=opening(g)
+	if not focus.is_finite(): fail(map+" test lane"); return
+	stage(g,focus)
+	var dm:Type=g.damage_type
+	var slugs_before:=dm.get_child_count()
+	# All 33 Cyrillic capitals and actual HUD marks belong to the same face.
+	for ch in "0123456789АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯABCDEFGHIJKLMNOPQRSTUVWXYZ·/✦":
+		if not Type.FACE.has_char(ch.unicode_at(0)): fail(map+" missing carved glyph "+ch)
+	if g.siege_hud.title.get_theme_font("font")!=Type.FACE or not g.siege_hud.title.uppercase:
+		fail(map+" headline not using the carved face")
+	var light:=unit(g,focus+Vector2(0,-1.7),54,11)
+	if g.siege.axe(PI,&"side")!=0 or not dm.by_target.is_empty():
+		fail(map+" back-swing/miss printed damage")
+	if g.siege.axe(0.0,&"side")!=1:
+		fail(map+" did not strike actual target")
+	var first:=last(dm,StringName(light.id))
+	if first==null or first.amount!=29 or first.mode!=Type.STRIKE or light.hp!=25:
+		fail(map+" ivory value is not accepted first strike")
+	g.now+=.11
+	g.siege._damage(light,7,focus,false)
+	if last(dm,StringName(light.id))!=first or first.amount!=36 or counts(dm,g.now).x!=1:
+		fail(map+" fast actual HP deltas were not coalesced by target")
+	var finish:=unit(g,focus+Vector2(.12,-1.13),9,12)
+	g.now+=.30
+	if g.siege.axe(0.0,&"overhead")!=2:
+		fail(map+" heavy contact did not reach both actual targets")
+	var heavy:=last(dm,StringName(finish.id))
+	if heavy==null or heavy.amount!=9 or heavy.mode!=Type.HEAVY or finish.hp!=0 or int(g.siege.last_axe_impacts.front().actual_damage)!=9:
+		fail(map+" overkill not clamped or heavy incorrectly classified")
+	var same:=counts(dm,g.now)
+	g.siege._damage(finish,200,focus)
+	g.siege._damage(light,0,focus)
+	if counts(dm,g.now)!=same: fail(map+" already dead or zero damage printed")
+	dm.draw_at(g.now+.10,g.cam)
+	if heavy and (not heavy.mark.visible or heavy.mark.no_depth_test or absf(heavy.mark.modulate.g-Type.AMBER.g)>.02):
+		fail(map+" heavy unreadable or ignores scene depth")
+	if same.y!=1: fail(map+" one heavy should lease one effect slot")
+	g.hp=5
+	g.recover_at=g.now+.1
+	if g.hurt_hero(12,"guard") or last(dm,&"Viking/host")!=null:
+		fail(map+" invulnerability leaked incoming damage")
+	g.now+=.15
+	if not g.hurt_hero(12,"guard",focus+Vector2.UP,&"overhead"):
+		fail(map+" accepted incoming rejected")
+	var incoming:=last(dm,&"Viking/host")
+	if incoming==null or incoming.mode!=Type.CRUSH or incoming.amount!=5:
+		fail(map+" fatal incoming was not clamped")
+	var guest:Node3D=g.crew
+	guest.set_local(true)
+	guest.at=focus+Vector2(-1.3,-1.7)
+	guest.hp=5
+	guest.recover_at=-1.0
+	if not guest.hurt(14,"local-test"):
+		fail(map+" co-op health fixture not accepted")
+	var buddy:=last(dm,&"Viking/guest")
+	if buddy==null or buddy.amount!=5 or buddy.mode!=Type.INCOMING:
+		fail(map+" guest displayed wrong health delta")
+	# Same action closes the visual pool at expiry, without allocation.
+	dm.draw_at(g.now+1.30,g.cam)
+	if not dm.by_target.is_empty() or dm.get_child_count()!=slugs_before:
+		fail(map+" expired labels didn't return to the pool")
+	var at:=Vector3(focus.x,g.ground(focus)+1.55,focus.y-1.6)
+	var behind:Vector3=g.cam.global_position+g.cam.global_basis.z*3.0
+	if dm.push(&"behind",behind,5,Type.STRIKE,g.now,focus,g.cam) or dm.push(&"remote",at+Vector3.RIGHT*33.0,5,Type.STRIKE,g.now,focus,g.cam):
+		fail(map+" camera/observer cull off")
+	dm.clear()
+	g.now+=2.0
+	for i in 114:
+		var offset:=Vector3(float(i%7-3)*.10,float(i%3)*.033,float(i%5-2)*.10)
+		dm.push(StringName("volley/%d"%i),at+offset,11,Type.SUPPORT,g.now,focus,g.cam)
+	var full:=counts(dm,g.now)
+	if full.x!=Type.LIMIT or dm.by_target.size()!=Type.LIMIT or dm.get_child_count()!=slugs_before:
+		fail(map+" volley escapes fixed pool")
+	g.now+=.08
+	for i in 9:
+		dm.push(StringName("heavy/%d"%i),at,17,Type.HEAVY,g.now,focus,g.cam)
+	if counts(dm,g.now)!=Vector2i(Type.LIMIT,Type.EMBERS) or last(dm,&"heavy/8")==null:
+		fail(map+" direct hit priority or heavy effects budget failed")
+	print("DAMAGE ",map," accepted first=29 merged=36 overkill=9 incoming=5 P2=5 pool=",full.x," sparks=",counts(dm,g.now).y," glyphs=",Type.FACE.get_supported_chars().length())
+
+func tide(fort:Node3D,map:String,capture:bool)->void:
+	fort.menu._select_map(map)
+	fort.menu.find_child("OrcTide",true,false).pressed.emit()
+	var g:Node3D=fort.session
+	g.updating=false
+	g.enable_damage_type()
+	await process_frame
+	var peak:=0
+	var max_labels:=0
+	var max_sparks:=0
+	var dm:Type=g.damage_type
+	var count:=dm.get_child_count()
+	var bins:Dictionary={}
+	var folder:=OS.get_environment("DAMAGE_CAPTURE")
+	for i in (288 if capture else 1100):
+		g.tick(.05,Vector2.ZERO)
+		if i%2==0 or capture: g._update_view(.05)
+		var present:=counts(dm,g.now)
+		peak=maxi(peak,g.siege.enemies.size())
+		max_labels=maxi(max_labels,present.x)
+		max_sparks=maxi(max_sparks,present.y)
+		for s in dm.slugs:
+			if s.until>g.now: bins[s.target]=true
+		if capture and i>=206:
+			g._update_hud()
+			await RenderingServer.frame_post_draw
+			var frame:=root.get_texture().get_image()
+			if frame.save_jpg(folder.path_join("%03d.jpg"%(i-206)),.93)!=OK: fail("tide capture failed"); return
+		if g.siege.phase=="done": break
+	if peak<83 or max_labels<3 or max_labels>Type.LIMIT or max_sparks>Type.EMBERS or dm.get_child_count()!=count:
+		fail(map+" live stamp pressure or capacity incorrect")
+	if not capture and (g.siege.kills!=100 or g.fort_test.status!="victory"): fail(map+" numbers changed four-front victory")
+	print("DAMAGE TIDE ",map," peak=",peak," numbers=",max_labels," heavy sparks=",max_sparks,
+		" targets=",bins.size()," kills=",g.siege.kills," no alloc live children=",dm.get_child_count()," outcome=",g.fort_test.status)
+
+func render_damage(fort:Node3D)->void:
+	var g:=open_normal(fort,"frontier")
+	var focus:=opening(g)
+	if not focus.is_finite(): quit(2); return
+	stage(g,focus)
+	var front:=Vector2.UP
+	var primary:=unit(g,focus+Vector2(-.37,-1.92),190,21)
+	primary.next=200.0
+	var rival:=unit(g,focus+Vector2(.89,-2.16),115,22)
+	rival.next=200.0
+	var alternate:=unit(g,focus+Vector2(.35,-2.53),76,23)
+	alternate.next=200.0
+	g._update_hud()
+	g.crew.model.hide()
+	for guard:Dictionary in g.garrison.guards: (guard.node as Node3D).hide()
+	var output:=OS.get_environment("DAMAGE_CAPTURE")
+	for i in 140:
+		var dt:=1.0/30.0
+		if i in [3,20,37,85,102,119]:
+			# The real hero chain picks side -> rising -> overhead.
+			g.attack("")
+		var step:=front*.13 if i in range(18,26) or i in range(34,43) or i in range(66,78) else Vector2.ZERO
+		g.tick(dt,step)
+		g._update_view(dt)
+		g._update_hud()
+		var look:=Vector3(focus.x,g.ground(focus)+1.06,focus.y-1.10)
+		g.cam.position=look+Vector3(3.57,2.24,4.28)
+		g.cam.look_at(look)
+		g.damage_type.draw_at(g.now,g.cam)
+		await RenderingServer.frame_post_draw
+		var frame:=root.get_texture().get_image()
+		if frame.save_jpg(output.path_join("%03d.jpg"%i),.94)!=OK: quit(3); return
+	quit(0)
+
+func run()->void:
+	var fort:Node3D=load("res://scenes/fort.tscn").instantiate()
+	root.add_child(fort)
+	await process_frame
+	var args:=OS.get_cmdline_user_args()
+	if args.has("--damage-gallery"):
+		await render_damage(fort)
+		return
+	if args.has("--damage-tide-gallery"):
+		await tide(fort,"frontier",true)
+	else:
+		for map in ["compact","frontier"]:
+			if args.has("--damage-tide"): await tide(fort,map,false)
+			else:
+				var g:=open_normal(fort,map)
+				hit_test(g,map)
+	fort.queue_free()
+	await process_frame
+	quit(0 if problems.is_empty() else 1)

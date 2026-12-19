@@ -1,0 +1,267 @@
+extends Node3D
+## Values are accepted HP deltas; the bounded pool owns presentation only.
+## Labels live in 3D and leave depth testing on, including overhead mode.
+const FACE: Font = preload("res://assets/ember-hewn.ttf")
+const LIMIT := 24
+const EMBERS := 6
+const FONT_SIZE := 68
+const LANES := [0.0,-1.0,1.0,-1.8,1.8]
+const STRIKE := &"strike"
+const HEAVY := &"heavy"
+const SUPPORT := &"support"
+const INCOMING := &"incoming"
+const CRUSH := &"crush"
+const IVORY := Color("#fff1da")
+const AMBER := Color("#ffc567")
+const DROP := Color("#efa79a")
+const GRIT := Color("#261913")
+
+class Slug:
+	var mark: Label3D
+	var target: StringName
+	var mode: StringName
+	var anchor: Vector3
+	var first := -20.0
+	var last := -20.0
+	var until := -20.0
+	var amount := 0
+	var rank := 0
+	var ordinal := 0
+	var splay := 0.0
+	var tier := 0.0
+
+class Chisel:
+	var mark: Label3D
+	var index := -1
+	var ordinal := -1
+	var birth := -20.0
+	var turn := 1.0
+
+var slugs: Array[Slug]=[]
+var chips: Array[Chisel]=[]
+var by_target: Dictionary={}
+var ordinal := 0
+
+func setup() -> void:
+	for i in LIMIT:
+		var s:=Slug.new()
+		s.mark=_glyph(FONT_SIZE,8)
+		slugs.append(s)
+	for i in EMBERS:
+		var c:=Chisel.new()
+		c.mark=_glyph(54,4)
+		c.mark.text="✦"
+		chips.append(c)
+
+func _glyph(size: int, stroke: int) -> Label3D:
+	var word:=Label3D.new()
+	word.name="CarvedGlyph"
+	word.font=FACE
+	word.font_size=size
+	word.outline_size=stroke
+	word.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	word.no_depth_test=false
+	word.shaded=false
+	word.double_sided=false
+	word.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	word.pixel_size=.007
+	word.hide()
+	add_child(word)
+	return word
+
+func clear() -> void:
+	for s in slugs:
+		s.until=-20.0
+		s.mark.hide()
+	for c in chips:
+		c.index=-1
+		c.mark.hide()
+	by_target.clear()
+
+static func _rank(mode: StringName) -> int:
+	match mode:
+		CRUSH,INCOMING: return 5
+		HEAVY: return 4
+		STRIKE: return 3
+		_: return 1
+
+static func _heavy(mode: StringName) -> bool:
+	return mode==HEAVY or mode==CRUSH
+
+static func _color(mode: StringName) -> Color:
+	if mode==INCOMING or mode==CRUSH: return DROP
+	return AMBER if mode==HEAVY else IVORY
+
+static func _life(mode: StringName) -> float:
+	return .94 if _heavy(mode) else .71 if mode==SUPPORT else .82
+
+func _vacate(s: Slug, index: int) -> void:
+	if int(by_target.get(s.target,-1))==index: by_target.erase(s.target)
+	s.until=-20.0
+	s.mark.hide()
+
+func _slot(now: float, rank: int) -> int:
+	var found:=-1
+	var worst:=-INF
+	for i in slugs.size():
+		var s:=slugs[i]
+		if s.until<=now: return i
+		var age:=now-s.first
+		# Protect readable direct/received hits from a background volley.
+		if rank<s.rank or (s.rank==rank and age<.19) or age<.06: continue
+		var score:=age+(rank-s.rank)*1.25
+		if score>worst:
+			worst=score
+			found=i
+	return found
+
+func _etch(index: int, now: float) -> void:
+	for c in chips:
+		if c.index>=0 and now-c.birth<.30: continue
+		c.index=index
+		c.ordinal=slugs[index].ordinal
+		c.birth=now
+		c.turn=-1.0 if c.ordinal%2==0 else 1.0
+		c.mark.hide()
+		return
+
+## Travel/damage are settled by the caller before entering this method.
+## A rare large volley may be suppressed by design; it never invents or
+## modifies numbers already accepted.
+func push(target: StringName, p: Vector3, dealt: int, mode: StringName, now: float,
+		observer: Vector2, camera: Camera3D) -> bool:
+	if dealt<=0 or target==&"" or not p.is_finite() or not is_instance_valid(camera): return false
+	var far:=maxf(23.0,camera.size*.72) if camera.projection==Camera3D.PROJECTION_ORTHOGONAL else 24.0
+	if _rank(mode)==1: far*=.75
+	if observer.distance_squared_to(Vector2(p.x,p.z))>far*far: return false
+	if camera.is_position_behind(p): return false
+	var screen:=camera.get_viewport().get_visible_rect()
+	var pad:=clampf(screen.size.y*.12,28.0,98.0)
+	if not screen.grow(pad).has_point(camera.unproject_position(p)): return false
+	var rank:=_rank(mode)
+	var existing:=int(by_target.get(target,-1))
+	if existing>=0:
+		var s:=slugs[existing]
+		if s.until>now and now-s.last<=.147 and now-s.first<=.30 and p.distance_squared_to(s.anchor)<5.0:
+			s.amount+=dealt
+			s.last=now
+			if rank>s.rank:
+				s.rank=rank
+				s.mode=mode
+				if _heavy(mode): _etch(existing,now)
+			s.until=maxf(s.until,now+_life(s.mode)*.67)
+			s.mark.text=str(s.amount)
+			return true
+	var i:=_slot(now,rank)
+	if i<0: return false
+	var s:=slugs[i]
+	_vacate(s,i)
+	s.target=target
+	s.mode=mode
+	s.anchor=p
+	s.amount=dealt
+	s.rank=rank
+	s.first=now
+	s.last=now
+	s.until=now+_life(mode)
+	s.ordinal=ordinal
+	ordinal+=1
+	_place(s,now,camera)
+	if _heavy(mode): _etch(i,now)
+	s.mark.text=str(dealt)
+	by_target[target]=i
+	return true
+
+static func _size(mode: StringName) -> float:
+	return 37.0 if _heavy(mode) else 29.0 if mode!=SUPPORT else 23.0
+
+static func _rise(s:Slug,now:float)->float:
+	var phase:=clampf((now-s.first)/maxf(.1,s.until-s.first),0,1)
+	return .08+.72*(1.0-pow(1.0-phase,1.52))
+
+func _place(s:Slug,now:float,camera:Camera3D)->void:
+	# Bounded emission-only parking. Project each neighboring claim at
+	# most once, then reserve one of five positions beside the strike.
+	# In the absence of another number, p stays directly above its target.
+	var screen:=camera.unproject_position(s.anchor+Vector3.UP*.25)
+	var right:=camera.global_basis.x
+	var unit:=_world_pixel(camera,s.anchor)
+	var stride:=_size(s.mode)*.92
+	var half:=_size(s.mode)*.31*str(s.amount).length()
+	var mask:=0
+	var stack:=0
+	var side:=1.0 if s.ordinal%2==0 else -1.0
+	for other in slugs:
+		if other==s or other.until<=now or other.anchor.distance_squared_to(s.anchor)>3.24: continue
+		var place:=other.anchor+Vector3.UP*(_rise(other,now+.12)+other.tier)+right*other.splay
+		var offset:=camera.unproject_position(place)-screen
+		var their_size:=_size(other.mode)
+		if absf(offset.y)>(their_size+_size(s.mode))*.39: continue
+		var their_half:=their_size*.31*str(other.amount).length()
+		for q in LANES.size():
+			if absf(offset.x-float(LANES[q])*stride*side)<half+their_half+5.0:
+				mask|=(1<<q)
+		stack+=1
+	s.splay=0.0
+	s.tier=0.0
+	for q in LANES.size():
+		if not mask&(1<<q):
+			s.splay=clampf(float(LANES[q])*stride*side*unit,-.63,.63)
+			return
+	s.tier=clampf(float(stack)*.069+.16,.17,.42)
+	s.splay=side*.20
+
+static func _world_pixel(camera: Camera3D, at: Vector3) -> float:
+	var view:=camera.get_viewport().get_visible_rect().size
+	var across:=camera.keep_aspect==Camera3D.KEEP_WIDTH
+	var measured:=view.x if across else view.y
+	if camera.projection==Camera3D.PROJECTION_ORTHOGONAL: return camera.size/maxf(1.0,measured)
+	var depth:=maxf(1.25,-camera.to_local(at).z)
+	return 2.0*depth*tan(deg_to_rad(camera.fov)*.5)/maxf(1.0,measured)
+
+func draw_at(now: float,camera: Camera3D) -> void:
+	if not is_instance_valid(camera): return
+	var right:=camera.global_basis.x
+	for i in slugs.size():
+		var s:=slugs[i]
+		if now>=s.until:
+			if s.until>0: _vacate(s,i)
+			continue
+		var age:=maxf(0.0,now-s.first)
+		var total:=maxf(.1,s.until-s.first)
+		var u:=clampf(age/total,0.0,1.0)
+		var draw_p:=s.anchor+Vector3.UP*(_rise(s,now)+s.tier)+right*s.splay*(.96+.12*u)
+		if camera.is_position_behind(draw_p):
+			s.mark.hide()
+			continue
+		var entry:=smoothstep(.0,.14,age)
+		var accent:=.24 if _heavy(s.mode) else .11
+		var impact:=sin(PI*smoothstep(.017,.19,age))*accent
+		var merge:=.075*(1.0-smoothstep(.0,.12,now-s.last)) if s.last>s.first else 0.0
+		var oomph:=lerpf(.75,1.0,entry)+impact+merge
+		var pixels:=_size(s.mode)
+		# Pixel planning doesn't disable depth: trees and walls still mask
+		# the lettering. The same text reads in the tactical camera.
+		s.mark.pixel_size=clampf(_world_pixel(camera,draw_p)*pixels/float(FONT_SIZE)*oomph,.0024,.049)
+		s.mark.global_position=draw_p
+		var ink:=_color(s.mode)
+		var alpha:=smoothstep(0,.053,age)*(1.0-smoothstep(.58,1.0,u))
+		var density:=.84 if s.mode==SUPPORT else 1.0
+		s.mark.modulate=Color(ink,alpha*density)
+		s.mark.outline_modulate=Color(GRIT,alpha*(.89 if s.mode==SUPPORT else .97))
+		s.mark.visible=alpha>.025
+	for c in chips:
+		if c.index<0: continue
+		var s:=slugs[c.index]
+		var phase:=clampf((now-c.birth)/.31,0,1)
+		if phase>=1.0 or s.ordinal!=c.ordinal or not s.mark.visible:
+			c.mark.hide()
+			if phase>=1.0 or s.ordinal!=c.ordinal: c.index=-1
+			continue
+		var step:=sin(PI*sqrt(phase))
+		var glow:=step*(1.0-phase)
+		c.mark.global_position=s.mark.global_position+right*c.turn*(.32+.25*phase)+Vector3.UP*(.07+.19*phase)
+		c.mark.pixel_size=s.mark.pixel_size*(.44+.39*glow)
+		c.mark.modulate=Color(_color(s.mode),glow)
+		c.mark.outline_modulate=Color(GRIT,glow*.43)
+		c.mark.visible=glow>.045

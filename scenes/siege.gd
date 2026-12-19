@@ -4,6 +4,7 @@ const HordeDirector = preload("res://scenes/horde_director.gd")
 const Tide = preload("res://scenes/orc_tide.gd")
 const TideArt = preload("res://scenes/orc_tide_art.gd")
 const TideLocomotion = preload("res://scenes/orc_tide_locomotion.gd")
+const OrcPerformance = preload("res://scenes/orc_performance.gd")
 var tide_fx: Node3D
 const REFERENCE := "res://data/normal-campaign.json"
 const LIMIT := 18.0
@@ -495,6 +496,53 @@ func _cancel_hero_swing(foe: Dictionary) -> void:
 	foe.next=maxf(float(foe.next),elapsed+.24)
 	g.events.append({"kind":"enemySwingInterrupted","source":foe.id})
 
+func _swing_cue(foe: Dictionary,start: float,contact: float,finish: float) -> void:
+	if not OrcPerformance.orc(foe): return
+	var previous: int=int(foe.get("attack_serial",0))
+	var style: int=1 if foe.family=="champion" else posmod(int(foe.march_id)+previous,3)
+	foe.attack_serial=previous+1
+	foe.actor_attack={"start":start,"contact":contact,"end":finish,"style":style}
+
+func _wall_begin(foe: Dictionary,row: Dictionary,look: Vector2) -> void:
+	var duration:=OrcPerformance.wind_time(foe)
+	var end:=elapsed+duration
+	foe.wall_order={"row":row,"look":look,"start":elapsed,"contact":end}
+	foe.next=elapsed+float(foe.stats.interval)
+	_swing_cue(foe,elapsed,end,end+(.34 if foe.family=="champion" else .23))
+	g.events.append({"kind":"orcWallWindup","source":foe.id,"target":row.id,"at":elapsed,"contact":end})
+
+func _wall_resolve(foe: Dictionary) -> Vector2:
+	var wind: Dictionary=foe.wall_order
+	var row: Dictionary=wind.row
+	var towards: Vector2=wind.look
+	if row.hp<=0 or g.build.is_passable(row):
+		foe.erase("wall_order")
+		foe.erase("actor_attack")
+		return towards
+	if elapsed+.000001<float(wind.contact): return towards
+	foe.erase("wall_order")
+	var found:=_near_panel(foe,towards)
+	if not found.is_empty() and str(found.id)==str(row.id):
+		foe.strike=elapsed
+		_structure_hit(row,foe)
+		var cue: Dictionary=foe.actor_attack
+		g.events.append({"kind":"orcWallContact","source":foe.id,"target":row.id,"at":elapsed,"planned":wind.contact,
+			"style":cue.style,"wind":float(wind.contact)-float(wind.start)})
+		foe.wall_recover=elapsed+(.19 if foe.family=="champion" else .12)
+		foe.wall_aim=towards
+	else:
+		foe.erase("actor_attack")
+	return towards
+
+func _interrupt_orc(foe: Dictionary) -> void:
+	var had := foe.has("wall_order") or foe.has("hero_swing")
+	if foe.has("wall_order"):
+		var order: Dictionary=foe.wall_order
+		foe.erase("wall_order")
+		g.events.append({"kind":"orcWallInterrupted","source":foe.id,"target":order.row.id})
+	_cancel_hero_swing(foe)
+	if had: foe.erase("actor_attack")
+
 func _hero_attack(foe: Dictionary) -> bool:
 	var at: Vector2=foe.at
 	var reach:=1.32+float(foe.stats.radius)*.30
@@ -531,6 +579,7 @@ func _hero_attack(foe: Dictionary) -> bool:
 	if direction.is_zero_approx(): direction=Vector2.UP.rotated(-float(foe.node.rotation.y))
 	foe.hero_aim=direction
 	foe.hero_swing={"start":elapsed,"contact":elapsed+duration,"aim":direction,"guest":guest,"seat":g.crew.seat_revision}
+	_swing_cue(foe,elapsed,elapsed+duration,elapsed+duration+(.34 if foe.family=="champion" else .25))
 	g.events.append({"kind":"enemySwingWindup","source":foe.id,"family":foe.family,"guest":guest})
 	return true
 
@@ -621,7 +670,7 @@ func _tide_bypass(foe: Dictionary, forward: Vector2) -> void:
 func _enemy(foe: Dictionary, dt: float) -> void:
 	if traps.flight(foe,dt):
 		interrupt_hex(foe)
-		_cancel_hero_swing(foe)
+		_interrupt_orc(foe)
 		foe.erase("bat_hunt")
 		if foe.has("throw_order"): throwers.abort(foe,"displaced")
 		return
@@ -644,11 +693,15 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 		if foe.point<route.size(): seek=route[foe.point]
 	var forward := at.direction_to(seek)
 	if foe.stun>0:
-		_cancel_hero_swing(foe)
+		_interrupt_orc(foe)
 		if foe.has("throw_order"): throwers.abort(foe,"displaced")
 		_move(foe,at+foe.push*dt)
 		foe.push=foe.push.move_toward(Vector2.ZERO,11.0*dt)
 		foe.stun-=dt
+	elif foe.has("wall_order"):
+		forward=_wall_resolve(foe)
+	elif elapsed<float(foe.get("wall_recover",-1.0)):
+		forward=foe.wall_aim
 	elif (foe.has("hero_swing") or elapsed<float(foe.get("hero_follow_until",-1.0))) and _hero_attack(foe):
 		forward=foe.hero_aim
 	elif throwers.update(foe):
@@ -663,6 +716,7 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 			foe.strike=elapsed
 			foe.next=elapsed+float(foe.stats.interval)
 			fire=maxi(0,fire-int(foe.stats.damage))
+			_swing_cue(foe,elapsed-.11,elapsed,elapsed+.25)
 			g.events.append({"kind":"hearthHit","source":foe.id,"hp":fire})
 	else:
 		var panel := _near_panel(foe,forward)
@@ -701,9 +755,18 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 				foe.stuck=maxf(0.0,foe.stuck-dt*1.5)
 		else:
 			if elapsed>=foe.next:
-				foe.strike=elapsed
-				foe.next=elapsed+float(foe.stats.interval)
-				_structure_hit(panel,foe)
+				if foe.has("profile") and OrcPerformance.orc(foe):
+					_wall_begin(foe,panel,forward)
+				else:
+					# Keep the original damage deadline / cadence outside Orc Tide.
+					# Later blows create their windup visually before that deadline.
+					if OrcPerformance.orc(foe) and not foe.has("actor_attack"):
+						_swing_cue(foe,elapsed-.10,elapsed,elapsed+.25)
+					foe.strike=elapsed
+					foe.next=elapsed+float(foe.stats.interval)
+					_structure_hit(panel,foe)
+			elif not foe.has("profile") and OrcPerformance.orc(foe) and float(foe.next)-elapsed<=OrcPerformance.wind_time(foe) and not foe.has("actor_attack"):
+				_swing_cue(foe,elapsed,float(foe.next),float(foe.next)+(.34 if foe.family=="champion" else .23))
 	if foe.has("profile") and not locomoting:
 		var old: Vector2=foe.get("tide_velocity",Vector2.ZERO)
 		foe.tide_velocity=old.move_toward(Vector2.ZERO,dt*19.0)
@@ -713,8 +776,13 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 	var node: Node3D=foe.node
 	node.position=_world(foe.at,float(foe.lift))
 	if not foe.has("gust"): node.rotation.z=0.0
+	var true_orc:=OrcPerformance.orc(foe)
 	if forward.length_squared()>.001:
-		node.rotation.y=lerp_angle(node.rotation.y,_yaw(forward),1.0-exp(-14.0*dt))
+		var steer:=14.0
+		if true_orc:
+			steer=10.5 if foe.family=="champion" else 15.4
+			if foe.stun>0.0: steer*=.42
+		node.rotation.y=lerp_angle(node.rotation.y,_yaw(forward),1.0-exp(-steer*dt))
 	var character: Dictionary=foe.get("profile",{})
 	var varied := not character.is_empty()
 	var bulk: float=character.get("bulk",.5)
@@ -760,8 +828,12 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 	if foe.has("hex_order"):
 		spell_wind=smoothstep(0,.74,inverse_lerp(float(foe.hex_order.start),float(foe.hex_end),elapsed))
 	var released:=1.0-smoothstep(0,float(throwers.cfg.recovery),elapsed-float(foe.get("throw_released",-5.0)))
+	var beats:=OrcPerformance.state(foe,dt,elapsed,grounding,node,float(throwers.cfg.recovery)) if true_orc else {}
 	for name in foe.parts:
 		var base: Array=foe.parts[name]
+		if true_orc and (String(name).begins_with("Hand") or name in ["BodyPivot","HeadPivot"]):
+			OrcPerformance.pose(name,base,beats,banner,dt)
+			continue
 		var part: Node3D=base[0]
 		var phase_offset: float = 0.0 if name.ends_with("L") else PI
 		var pulse := float(foe.stride)+phase_offset
@@ -832,6 +904,13 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 				rot.z-=body_turn*.54+impact*.12
 		part.position=part.position.lerp(desired,1.0-exp(-26.0*dt))
 		part.rotation=rot
+
+	if true_orc and foe.has("throw_order") and is_instance_valid(foe.get("rock_prop")) and foe.parts.has("HandL") and foe.parts.has("HandR"):
+		var a: Node3D=foe.parts.HandL[0]
+		var b: Node3D=foe.parts.HandR[0]
+		var hold:=a.global_position.lerp(b.global_position,.5)
+		var ahead:=Vector3(forward.x,0,forward.y)*.17
+		foe.rock_prop.global_position=hold+Vector3.UP*.13+ahead
 
 func _line_clear(from: Vector2,to: Vector2, ignore: String, height: float) -> bool:
 	if not g.build.storeys.slots.is_empty(): return projectile_clear(_world(from,height),_world(to,height),ignore)
@@ -988,11 +1067,15 @@ func _turrets(dt: float) -> void:
 func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true) -> void:
 	if foe.hp<=0 or amount<=0: return
 	foe.hp=maxi(0,int(foe.hp)-amount)
+	if OrcPerformance.orc(foe):
+		var facing:=Vector2.UP.rotated(-float(foe.node.rotation.y))
+		var direction:=from.direction_to(foe.at)
+		foe.impact_cue=Vector3(elapsed,clampf(amount/46.0,.22,1.0)*(1.0 if shove else .7),clampf(direction.dot(Vector2(-facing.y,facing.x)),-1.0,1.0))
 	if foe.has("profile"):
 		foe.flinch_at=elapsed
 		if is_instance_valid(tide_fx) and (g.cam.global_position-foe.node.global_position).length_squared()<1200.0:
 			tide_fx.pulse(_world(foe.at,1.04),Color("#e9ad67"),.91 if foe.hp<=0 else .59,shove and amount>=95)
-	_cancel_hero_swing(foe)
+	_interrupt_orc(foe)
 	if foe.has("bat_hunt") and not foe.bat_hunt.done:
 		foe.erase("bat_hunt")
 		g.events.append({"kind":"batHuntInterrupted","source":foe.id})

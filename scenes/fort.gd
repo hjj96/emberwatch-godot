@@ -33,7 +33,9 @@ func _ready() -> void:
 	_index_cast(catalog)
 	_create_lighting()
 	_create_ui()
-	if OS.get_cmdline_user_args().has("--verify-orc-tide") or OS.get_cmdline_user_args().has("--capture-orc-tide"):
+	if OS.get_cmdline_user_args().has("--verify-orc-motion") or OS.get_cmdline_user_args().has("--capture-orc-motion"):
+		preload("res://tests/orc_pose_qa.gd").run.call_deferred(self,OS.get_cmdline_user_args().has("--capture-orc-motion"))
+	elif OS.get_cmdline_user_args().has("--verify-orc-tide") or OS.get_cmdline_user_args().has("--capture-orc-tide"):
 		preload("res://tests/orc_tide.gd").run.call_deferred(self,OS.get_cmdline_user_args().has("--capture-orc-tide"))
 	elif OS.get_cmdline_user_args().has("--verify-siege-hud"):
 		verify_siege_hud()

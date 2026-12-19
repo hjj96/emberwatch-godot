@@ -43,11 +43,14 @@ static func apply(foe: Dictionary,game: Node3D,dt: float,clock: float) -> Dictio
 	walk.clock=clock
 	var speed:=velocity.length()
 	var hero: bool=foe.get("hero",false)
+	var orc: bool=foe.family in ["runner","orc","champion","mage"] and not hero
 	var load:=clampf(smoothed.length()/(6.1 if hero else 3.15),0.0,1.0)
 	var tempo: float=foe.get("profile",{}).get("tempo",.52)
 	var span:=lerpf(.69,.86,load)*lerpf(1.055,.94,tempo)
 	if hero: span=lerpf(.46,.94,smoothstep(.35,8.2,smoothed.length()))
-	if foe.family=="champion": span*=1.17
+	if foe.family=="champion": span*=1.22
+	elif orc and foe.get("thrower",false): span*=1.06
+	elif orc and foe.family!="mage": span*=.91
 	if strike_slip: span=.48
 	var swing: int=walk.swing
 	var contact := Vector3.INF
@@ -57,7 +60,7 @@ static func apply(foe: Dictionary,game: Node3D,dt: float,clock: float) -> Dictio
 		# settle plants an airborne foot even when the actor abruptly stops.
 		var delta:=maxf(0,movement.dot(walk.dir))
 		var settle := speed<STOP_SPEED or strike_slip or (not hero and velocity.dot(walk.dir)<-.15)
-		if hero and not settle:
+		if (hero or orc) and not settle:
 			# Predict the footfall from where the body will be at touchdown,
 			# not from the position at toe-off. A turn must still advance a
 			# step across the arc, even when it is orthogonal to its first frame.
@@ -67,6 +70,9 @@ static func apply(foe: Dictionary,game: Node3D,dt: float,clock: float) -> Dictio
 			var dir:=velocity.normalized()
 			var remaining:=1.0-float(walk.u)
 			var target:=neutral+_vector(dir)*float(walk.span)*(.47+remaining)
+			if not hero:
+				var previous: Vector3=walk.target
+				target=previous.lerp(target,1.0-exp(-15.0*dt))
 			walk.target=_floor(game,target,float(walk.sole[swing]))
 			delta=movement.length()
 			if walk.get("settling",false):
@@ -80,7 +86,7 @@ static func apply(foe: Dictionary,game: Node3D,dt: float,clock: float) -> Dictio
 			var reach:=Vector2(hip.x-held.x,hip.z-held.z).length()
 			# Finish this swing earlier on a hard cut, releasing the held boot
 			# instead of stretching it far behind the body.
-			if reach>span*.57: delta*=1.0+2.8*clampf((reach/span-.57)*3.2,0.0,1.0)
+			if reach>span*.57: delta*=1.0+(2.8 if hero else 2.45)*clampf((reach/span-.57)*3.2,0.0,1.0)
 		if settle and not walk.get("settling",false):
 			var row: Array=parts[FEET[swing]]
 			var foot: Node3D=row[0]
@@ -119,7 +125,8 @@ static func apply(foe: Dictionary,game: Node3D,dt: float,clock: float) -> Dictio
 		var go: bool=speed>STOP_SPEED and (err.dot(direction)>span*.31 or walk.starting)
 		var recover:=err.length()>(span*.50 if speed<STOP_SPEED else span*.65)
 		if go or recover:
-			var target:=neutral+_vector(direction)*span*((1.47 if hero else .57) if speed>STOP_SPEED else .0)
+			var prediction:=1.47 if hero else 1.10 if orc else .57
+			var target:=neutral+_vector(direction)*span*(prediction if speed>STOP_SPEED else .0)
 			target=_floor(game,target,float(walk.sole[i]))
 			walk.swing=i
 			walk.from=anchor
@@ -130,6 +137,7 @@ static func apply(foe: Dictionary,game: Node3D,dt: float,clock: float) -> Dictio
 			walk.span=span
 			walk.height=lerpf(.075,.17,load) if speed>STOP_SPEED else .067
 			if hero: walk.height*=1.24
+			elif orc: walk.height*=.73 if foe.family=="champion" else 1.13 if foe.family=="runner" else .93
 			if strike_slip: walk.height=.09
 			walk.settling=speed<STOP_SPEED
 			walk.starting=false
@@ -144,4 +152,14 @@ static func apply(foe: Dictionary,game: Node3D,dt: float,clock: float) -> Dictio
 	walk.support=lerpf(float(walk.support),side*cos(phase*PI)*load,1.0-exp(-16.0*dt))
 	walk.roll=lerpf(float(walk.roll),side*sin(phase*PI*.72)*load,1.0-exp(-14.0*dt))
 	walk.yaw_amount=lerpf(float(walk.yaw_amount),clampf(velocity.dot(Vector2(-heading.y,heading.x))*.11,-.22,.22),1.0-exp(-11.0*dt))
-	return {"load":load,"support":walk.support,"roll":walk.roll,"turn":walk.yaw_amount,"contact":contact if fresh else Vector3.INF,"speed":speed}
+	var arm:=0.0
+	if orc:
+		# Derive wrist counter-swing from the distance between the real boots.
+		# On a reversal settle from their current positions instead of changing
+		# the phase of a second, unrelated arm cycle.
+		var left: Node3D=parts.FootL[0]
+		var right: Node3D=parts.FootR[0]
+		var axis:=smoothed.normalized() if smoothed.length_squared()>.12 else heading
+		var span_between:=Vector2(left.global_position.x-right.global_position.x,left.global_position.z-right.global_position.z)
+		arm=clampf(span_between.dot(axis)/maxf(.34,span),-1.0,1.0)*load
+	return {"load":load,"support":walk.support,"roll":walk.roll,"turn":walk.yaw_amount,"contact":contact if fresh else Vector3.INF,"speed":speed,"arm":arm}

@@ -90,6 +90,7 @@ func update(foe: Dictionary) -> bool:
 			foe.hex_target={}
 			foe.hex_next=now+float(siege.db.mage.rest)
 			foe.strike=now
+			foe.cast_release=now
 			g.events.append({"kind":"hexLaunch","target":order.wall.id,"source":foe.id})
 		return true
 	if now<float(foe.hex_next) or now<float(foe.get("hex_probe",0.0)): return false

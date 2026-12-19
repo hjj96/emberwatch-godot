@@ -47,6 +47,26 @@ var stick := Vector2.ZERO
 var pad_blueprint := false
 var font: Font
 
+# Input and paint have independent lifetimes: releasing F arms a blueprint NOW.
+# Only the ornament remains for a few frames; it is not an input control.
+const REVEAL := .19
+const SETTLE := .16
+const RELEASE := .14
+var reveal_time := 0.0
+var focus_time := SETTLE
+var tail_time := RELEASE
+var tail_commit := false
+var focus_start := 0.0
+var focus_end := 0.0
+var draw_origin := Vector2.ZERO
+var draw_zoom := 1.0
+var wedge_meshes := {}
+var icon_meshes := {}
+var rim_mesh := PackedVector2Array()
+var rim_facets: Array[PackedVector2Array] = []
+var joiner := PackedVector2Array([Vector2(0,-6),Vector2(4.5,0),Vector2(0,6),Vector2(-4.5,0)])
+var hub_mark := PackedVector2Array([Vector2(-14,-18),Vector2(0,-32),Vector2(14,-18),Vector2(0,-4),Vector2(-14,-18)])
+
 func setup(session: Node3D) -> void:
 	game=session
 	name="BuildWheel"
@@ -55,11 +75,15 @@ func setup(session: Node3D) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	z_index=50
 	font=ThemeDB.fallback_font
+	_bake_ornaments()
 	hide()
 	set_process(false)
 
 func _scale_factor() -> float:
-	return maxf(.12,minf(1.05,minf(size.x/570.0,size.y/650.0)))
+	return maxf(.12,minf(1.19 if _compact() else 1.05,minf(size.x/640.0,size.y/650.0)))
+
+func _compact() -> bool:
+	return get_window().size.y<490 or get_window().size.x<780
 func _center_point() -> Vector2:
 	return (size*.5).round()
 
@@ -71,6 +95,10 @@ func _can_open() -> bool:
 func _open(device := -1) -> void:
 	if not _can_open(): return
 	opened=true
+	reveal_time=0.0
+	focus_time=SETTLE
+	tail_time=RELEASE
+	tail_commit=false
 	pad=device
 	branch=-1
 	piece=-1
@@ -90,8 +118,13 @@ func close_wheel(commit := false, restore_cursor := true) -> void:
 	var on_pad:=pad>=0
 	var note:=restriction(choice) if choice!="" and commit else ""
 	opened=false
-	hide()
-	set_process(false)
+	tail_commit=commit and choice!="" and note==""
+	# Nothing to animate after an unseen tap or loss of focus.
+	if not restore_cursor or not _can_open() or reveal_time<=.01:
+		_finish_tail()
+	else:
+		tail_time=0.0
+		queue_redraw()
 	if visible_pointer and restore_cursor: get_viewport().warp_mouse(original_mouse)
 	visible_pointer=false
 	pad=-1
@@ -104,11 +137,35 @@ func close_wheel(commit := false, restore_cursor := true) -> void:
 	game.build.choose(choice)
 	# Intentionally no placement here. Existing snap, payment, history and co-op path owns it.
 
+func _finish_tail() -> void:
+	tail_time=RELEASE
+	hide()
+	set_process(false)
+
+func _sector_angle() -> float:
+	return FIRST+QUAD*branch+QUAD*(piece+.5)/GROUPS[branch].kits.size()
+
+func _focus_angle() -> float:
+	return lerp_angle(focus_start,focus_end,_out(focus_time/SETTLE))
+
+func _changed(old_group: int, old_slot: int) -> void:
+	if branch<0 or (old_group==branch and old_slot==piece): return
+	var wanted:=_sector_angle()
+	focus_start=_focus_angle() if old_group>=0 else wanted
+	focus_end=wanted
+	focus_time=0.0
+
+func _out(t: float) -> float:
+	var x:=1.0-clampf(t,0.0,1.0)
+	return 1.0-x*x*x
+
 func selected_piece() -> String:
 	if branch<0 or piece<0: return ""
 	return str(GROUPS[branch].kits[piece])
 
 func track_pointer(next: Vector2) -> void:
+	var old_group:=branch
+	var old_slot:=piece
 	cursor=next.limit_length(OUTER+14.0)
 	var length:=cursor.length()
 	if length<DEAD:
@@ -119,14 +176,18 @@ func track_pointer(next: Vector2) -> void:
 		branch=clampi(floori(az/QUAD),0,3)
 		var count:int=GROUPS[branch].kits.size()
 		piece=clampi(floori(fposmod(az,QUAD)/QUAD*count),0,count-1) if length>=SPLIT else int(history[branch])
+	_changed(old_group,old_slot)
 	queue_redraw()
 
 func _select_pair(group: int, slot: int) -> void:
+	var old_group:=branch
+	var old_slot:=piece
 	branch=posmod(group,GROUPS.size())
 	var count:int=GROUPS[branch].kits.size()
 	piece=posmod(slot,count)
 	var angle:=FIRST+QUAD*branch+QUAD*(piece+.5)/count
 	cursor=Vector2.from_angle(angle)*201.0
+	_changed(old_group,old_slot)
 	queue_redraw()
 
 func restriction(id: String) -> String:
@@ -148,9 +209,19 @@ func restriction(id: String) -> String:
 		lvl=b.mounts.level(id)
 	return "Нужен костёр уровня %d (P)"%lvl if game.progress.camp_level<lvl else ""
 
-func _process(_dt: float) -> void:
-	if not _can_open(): close_wheel()
-	elif pad>=0 and (game.crew.local_player or pad not in Input.get_connected_joypads()): close_wheel()
+func _process(dt: float) -> void:
+	if not opened:
+		tail_time=minf(RELEASE,tail_time+dt)
+		if tail_time>=RELEASE or not _can_open(): _finish_tail()
+		else: queue_redraw()
+		return
+	if not _can_open() or (pad>=0 and (game.crew.local_player or pad not in Input.get_connected_joypads())):
+		close_wheel(false,false)
+		return
+	if reveal_time<REVEAL or focus_time<SETTLE:
+		reveal_time=minf(REVEAL,reveal_time+dt)
+		focus_time=minf(SETTLE,focus_time+dt)
+		queue_redraw()
 
 func _input(event: InputEvent) -> void:
 	if handle(event): get_viewport().set_input_as_handled()
@@ -222,13 +293,44 @@ func _arc_points(radius: float, start: float, stop: float, samples: int) -> Pack
 	for i in range(samples+1): pts.append(Vector2.from_angle(lerpf(start,stop,float(i)/float(samples)))*radius)
 	return pts
 
-func _band(inner: float, outer: float, a: float, z: float, fill: Color, rim: Color) -> void:
+func _bake_band(inner: float, outer: float, a: float, z: float, key: String) -> void:
 	var steps:=maxi(5,ceili(24*(z-a)))
 	var border:=_arc_points(outer,a,z,steps)
 	var poly:=border.duplicate()
 	poly.append_array(_arc_points(inner,z,a,steps))
-	draw_colored_polygon(poly,fill)
-	draw_polyline(border,rim,1.3,true)
+	wedge_meshes[key]=[poly,border]
+
+func _bake_ornaments() -> void:
+	const BEVEL := 32
+	rim_mesh=_arc_points(OUTER+4.0,FIRST,FIRST+TAU,BEVEL)
+	for k in range(BEVEL):
+		var start:=FIRST+k*TAU/BEVEL
+		rim_facets.append(PackedVector2Array([Vector2.from_angle(start)*(OUTER-.4),rim_mesh[k],rim_mesh[k+1],Vector2.from_angle(start+TAU/BEVEL)*(OUTER-.4)]))
+	for n in GROUPS.size():
+		var group:Dictionary=GROUPS[n]
+		var a:=FIRST+QUAD*n
+		_bake_band(92,151,a+.017,a+QUAD-.017,group.name)
+		for i in group.kits.size():
+			var id:String=group.kits[i]
+			_bake_band(156,OUTER,a+QUAD*i/group.kits.size()+.008,a+QUAD*(i+1)/group.kits.size()-.008,id)
+			var layers: Array=[[],[]]
+			for j in 2:
+				for coords:Array in ICONS[id][j]:
+					var points:=PackedVector2Array()
+					for k in range(0,coords.size(),2):
+						points.append(Vector2(coords[k]-12,coords[k+1]-10))
+					var outline:=points.duplicate()
+					outline.append(points[0])
+					layers[j].append([points,outline])
+			icon_meshes[id]=layers
+
+func _band(key: String, fill: Color, rim: Color) -> void:
+	var geometry:Array=wedge_meshes[key]
+	draw_colored_polygon(geometry[0],fill)
+	draw_polyline(geometry[1],rim,1.4,true)
+
+func _pose(offset:=Vector2.ZERO, relative_scale:=1.0, angle:=0.0) -> void:
+	draw_set_transform(draw_origin+offset*draw_zoom,angle,Vector2.ONE*draw_zoom*relative_scale)
 
 func _text(value: String, at: Vector2, width: float, point: int, color: Color) -> void:
 	var origin:=at+Vector2(-width*.5,0)
@@ -236,61 +338,74 @@ func _text(value: String, at: Vector2, width: float, point: int, color: Color) -
 	draw_string_outline(font,origin,value,HORIZONTAL_ALIGNMENT_CENTER,width,point,3,Color("#100c16de"))
 	draw_string(font,origin,value,HORIZONTAL_ALIGNMENT_CENTER,width,point,color)
 
-func _shape(path: Array, center: Vector2, zoom: float) -> PackedVector2Array:
-	var pts:=PackedVector2Array()
-	for n in range(0,path.size(),2):
-		pts.append(center+(Vector2(path[n],path[n+1])-Vector2(12,10))*zoom)
-	return pts
-
 func _icon(id: String, center: Vector2, zoom: float, color: Color) -> void:
 	var shape:Array=ICONS[id]
+	var layers:Array=icon_meshes[id]
 	var shade:=Color(str(shape[2])).lerp(color,.20)
 	var lit:=Color(str(shape[3])).lerp(color,.15)
 	var shadow:=Color("#1b1916")
 	if color==Color("#9a9f99"):
 		shade=shade.lerp(Color("#73746a"),.55)
 		lit=lit.lerp(Color("#8c8d7f"),.6)
-	for outline:Array in shape[0]:
-		var shadow_shape:=_shape(outline,center+Vector2(1.45,2.1)*zoom,zoom)
-		draw_colored_polygon(shadow_shape,shadow)
-		var pts:=_shape(outline,center,zoom)
-		draw_colored_polygon(pts,shade)
-		pts.append(pts[0])
-		draw_polyline(pts,shadow,1.30,true)
-	for highlight:Array in shape[1]:
-		var pts:=_shape(highlight,center,zoom)
-		draw_colored_polygon(pts,lit)
-		pts.append(pts[0])
-		draw_polyline(pts,shade.darkened(.28),1.0,true)
+	_pose(center+Vector2(1.45,2.1)*zoom,zoom)
+	for path:Array in layers[0]: draw_colored_polygon(path[0],shadow)
+	_pose(center,zoom)
+	for path:Array in layers[0]:
+		draw_colored_polygon(path[0],shade)
+		draw_polyline(path[1],shadow,1.30/zoom,true)
+	for path:Array in layers[1]:
+		draw_colored_polygon(path[0],lit)
+		draw_polyline(path[1],shade.darkened(.28),1.0/zoom,true)
+	_pose()
+
+func _draw_focus(angle: float, radius: float, tint: Color, strength: float, span: float) -> void:
+	if strength<=.01: return
+	draw_arc(Vector2.ZERO,radius,angle-span,angle+span,16,Color(INK,strength),5.2,true)
+	draw_arc(Vector2.ZERO,radius,angle-span,angle+span,16,Color(tint,strength),2.6,true)
+	_pose(Vector2.from_angle(angle)*radius,1.0,angle+PI*.5)
+	draw_colored_polygon(joiner,Color(GOLD,strength))
+	_pose()
 
 func _draw() -> void:
-	if not opened: return
-	var scale_ui:=_scale_factor()
-	draw_rect(Rect2(Vector2.ZERO,size),Color("#15121a2e"))
-	draw_set_transform(_center_point(),0.0,Vector2.ONE*scale_ui)
-	# Only the narrow cut edge is opaque wood. No disc under the wedges:
-	# the arena is visible through each sector, including the center seams.
-	const BEVEL := 32
-	var rim:=_arc_points(OUTER+4.0,FIRST,FIRST+TAU,BEVEL)
-	for k in range(BEVEL):
-		var angle:=FIRST+k*TAU/BEVEL
-		var next:=angle+TAU/BEVEL
-		var facet:=PackedVector2Array([Vector2.from_angle(angle)*(OUTER-.4),rim[k],rim[k+1],Vector2.from_angle(next)*(OUTER-.4)])
-		draw_colored_polygon(facet,Color("#bd9a68cc") if k%4==0 else (Color("#99774ebf") if k%2==0 else Color("#7d5a40cc")))
-	draw_polyline(rim,Color("#3a2831cc"),1.25,true)
+	draw_origin=_center_point()
+	draw_zoom=_scale_factor()
+	_pose()
+	if not opened:
+		if tail_time>=RELEASE: return
+		var t:=_out(tail_time/RELEASE)
+		if tail_commit and branch>=0:
+			# A small travelling seal on the chosen rim, never a modal closing overlay.
+			_draw_focus(_sector_angle(),OUTER+4.0+9.0*t,Color(GROUPS[branch].color),1.0-t,.15*(1.0-t)+.025)
+		else:
+			draw_arc(Vector2.ZERO,86.0-8.0*t,FIRST,FIRST+TAU,48,Color(DIM,(1.0-t)*.65),1.2,true)
+		return
+	# The world is left uncovered; contrast comes from the wells, not a screen-sized veil.
+	var open_t:=clampf(reveal_time/REVEAL,0.0,1.0)
+	var compact:=_compact()
+	var rim_t:=_out(open_t/.72)
+	draw_zoom*=lerpf(.82,1.0,rim_t)
+	_pose()
+	for k in rim_facets.size():
+		var tone:=Color("#bd9a68cc") if k%4==0 else (Color("#99774ebf") if k%2==0 else Color("#7d5a40cc"))
+		draw_colored_polygon(rim_facets[k],Color(tone,tone.a*(.22+.78*rim_t)))
+	draw_polyline(rim_mesh,Color("#3a2831cc"),1.25,true)
 	for n in range(4):
 		var accent:=Color(GROUPS[n].color)
 		var a:=FIRST+QUAD*n
 		var b:=a+QUAD
 		var dir:=Vector2.from_angle((a+b)*.5)
 		var active:=branch==n
+		var unfold:=_out((open_t-.042*n)/.86)
+		var glide:=dir*(1.0-unfold)*-19.0
+		_pose(glide)
 		var well:=INK.lerp(accent,.27 if active else .08)
-		well.a=.79 if active else .64
-		_band(92,151,a+.017,b-.017,well,accent if active else Color(accent.darkened(.42),.72))
-		_text(GROUPS[n].name,dir*121.0+Vector2(0,4),144,14,accent.lightened(.18) if active else accent)
+		well.a=(.76 if active else .55)*(.30+.70*unfold)
+		_band(GROUPS[n].name,well,accent if active else Color(accent.darkened(.42),.72))
+		_text(GROUPS[n].name,dir*(133.0 if n%2==1 else 121.0)+Vector2(0,4),144,19 if compact else 15,accent.lightened(.18) if active else accent)
 		var kits:Array=GROUPS[n].kits
 		for i in range(kits.size()):
 			var id:String=kits[i]
+			_pose(glide)
 			var inner_a:=a+QUAD*i/kits.size()
 			var inner_b:=a+QUAD*(i+1)/kits.size()
 			var lit:=active and piece==i
@@ -298,32 +413,45 @@ func _draw() -> void:
 			var fg:=GOLD if lit else (Color("#9a9f99") if blocked else Color("#d0d6ca"))
 			var cell_fill:=Color("#211b24")
 			if active: cell_fill=cell_fill.lerp(accent,.10)
-			if lit: cell_fill=cell_fill.lerp(accent,.26)
-			cell_fill.a=.88 if lit else (.68 if active else .60)
-			_band(156,OUTER,inner_a+.008,inner_b-.008,cell_fill,accent if lit else Color("#a181667b"))
+			if lit: cell_fill=cell_fill.lerp(accent,.32)
+			cell_fill.a=(.82 if lit else (.60 if active else .50))*(.25+.75*unfold)
+			_band(id,cell_fill,accent if lit else Color("#a181667b"))
+			if lit:
+				# Carved brass corners belong to the target, while the little diamond catches up.
+				for edge:float in [inner_a+.023,inner_b-.023]:
+					var v:=Vector2.from_angle(edge)
+					draw_line(v*233.0,v*244.0,GOLD,2.1,true)
+				draw_arc(Vector2.ZERO,159.0,inner_a+.025,inner_b-.025,12,Color(accent,.86),1.6,true)
 			var point:=Vector2.from_angle((inner_a+inner_b)*.5)*202.0
-			_icon(id,point+Vector2(0,-6),1.65 if lit else 1.48,fg)
-			_text(SHORT[id],point+Vector2(0,26),105,13,fg)
+			# Slight weight on focus; the lettering never bounces or spins.
+			var pulse:=sin(PI*clampf(focus_time/SETTLE,0.0,1.0)) if lit else 0.0
+			var icon_scale:float=(1.87 if compact else 1.48)+(.16+.13*pulse if lit else 0.0)
+			_icon(id,point+glide+Vector2(0,-2 if compact else -6),icon_scale*(.88+.12*unfold),fg)
+			_pose(glide)
+			if not compact: _text(SHORT[id],point+Vector2(0,26),105,14,fg)
 			if blocked:
 				# Compact locked marker; actual reason (including camp level) is underneath the wheel.
 				var lock:=Vector2.from_angle((inner_a+inner_b)*.5)*236.0
 				draw_line(lock+Vector2(-3,0),lock+Vector2(3,0),Color("#979b8e"),1.8,true)
-	draw_circle(Vector2.ZERO,86,Color("#18131cce"),true,-1.0,true)
+	_pose()
+	if branch>=0: _draw_focus(_focus_angle(),OUTER+4.5,Color(GROUPS[branch].color),1.0,.13)
+	draw_circle(Vector2.ZERO,86,Color("#18131cbf"),true,-1.0,true)
 	draw_circle(Vector2.ZERO,86,Color("#9c7a61cc"),false,1.2,true)
 	var chosen:=selected_piece()
 	var active_color:=Color(GROUPS[branch].color) if branch>=0 else GOLD
 	if chosen!="":
 		_icon(chosen,Vector2(0,-25),2.18,active_color)
-		_text(SHORT[chosen],Vector2(0,22),164,21,GOLD)
-		_text("ЧЕРТЁЖ %02d / %02d"%[piece+1,GROUPS[branch].kits.size()],Vector2(0,43),160,11,DIM)
+		_text(SHORT[chosen],Vector2(0,22),164,24 if compact else 21,GOLD)
+		_text("ЧЕРТЁЖ %02d / %02d"%[piece+1,GROUPS[branch].kits.size()],Vector2(0,43),160,15 if compact else 12,DIM)
 	else:
 		# A joiner's mark, not a cursor or a weapon reticle.
-		draw_polyline(PackedVector2Array([Vector2(-14,-18),Vector2(0,-32),Vector2(14,-18),Vector2(0,-4),Vector2(-14,-18)]),GOLD,2.0,true)
+		draw_polyline(hub_mark,GOLD,2.0,true)
 		draw_line(Vector2(-6,-18),Vector2(6,-18),GOLD,1.5,true)
-		_text("Что строим?",Vector2(0,23),162,20,GOLD)
-		_text("ВЫБЕРИ ВЕТКУ",Vector2(0,44),160,11,DIM)
-	_plate_line(-278,105)
-	_text("ЧЕРТЕЖИ ФОРТА",Vector2(0,-273),260,19,GOLD)
+		_text("Что строим?",Vector2(0,23),162,24 if compact else 20,GOLD)
+		_text("ВЫБЕРИ ВЕТКУ",Vector2(0,44),160,15 if compact else 12,DIM)
+	if not compact:
+		_plate_line(-278,105)
+		_text("ЧЕРТЕЖИ ФОРТА",Vector2(0,-273),260,19,GOLD)
 	if not visible_pointer and not cursor.is_zero_approx():
 		# Captured-mouse mode uses a virtual cursor and never releases the gameplay mouse.
 		draw_circle(cursor,5,Color("#15201e"),true,-1.0,true)
@@ -334,8 +462,9 @@ func _draw() -> void:
 		if lock_reason!="": tip=lock_reason
 		elif game.creator: tip="Без затрат · Мгновенная постройка"
 		else: tip=game.build.blueprint_bill_label(game.build.blueprint_bill(chosen)).capitalize()
-	_text(tip,Vector2(0,277),510,18,GOLD)
-	_text("LB выбрать  ·  RB поставить  ·  B отмена" if pad>=0 else "Отпусти F для выбора  ·  ЛКМ поставить  ·  Esc отмена",Vector2(0,302),535,15,Color("#eaeadf"))
+	_text(tip,Vector2(0,277),510,21 if compact else 18,GOLD)
+	var controls:="LB: выбор  ·  RB: поставить  ·  B: отмена" if pad>=0 else "Отпусти F: выбор  ·  ЛКМ: поставить  ·  Esc: отмена"
+	_text(controls,Vector2(0,303),610,19 if compact else 15,Color("#eaeadf"))
 
 func _plate_line(y: float, gap: float) -> void:
 	for signum in [-1,1]:

@@ -378,6 +378,8 @@ func melee_reachable(from: Vector2, reach: float) -> bool:
 
 func hurt(amount: int, source: String) -> bool:
 	if not local_player or hp<=0 or amount<=0 or g.now<recover_at or g.creator or g.siege.phase!="wave": return false
+	amount=g.siege.incoming_damage(source,"guest",amount)
+	if amount==0: return true
 	var before:=hp
 	hp=maxi(0,hp-amount)
 	g.show_damage(&"Viking/guest",Vector3(at.x,g.ground(at)+1.76,at.y),before-hp,DamageType.INCOMING)

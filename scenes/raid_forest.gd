@@ -1,6 +1,8 @@
 extends Node3D
 ## Normal-only spruce groves and preflighted approaches. The trees use the
 ## same harvest/solid records as the existing frontier forest.
+const Director=preload("res://scenes/horde_director.gd")
+var gates: Array[Dictionary]=[]
 const WIND=preload("res://scenes/camp_life.gd")
 const TREASURE=preload("res://scenes/guarded_treasure.gd")
 const STEMS:="RaidForestSpruce"
@@ -71,6 +73,7 @@ func setup(live: Node3D) -> void:
 		groves.append(group)
 	_fill_groves()
 	_fill_outcrops()
+	_prepare_gates()
 
 func _clear(at: Vector2, width: float) -> bool:
 	var edge:=float(game.data.meta.limit)-1.0-width
@@ -451,8 +454,41 @@ func renew() -> void:
 		game.events.append({"kind":"forestRenew","id":id,"type":row.type,"at":at})
 		budget-=1
 
+# Gate IDs interleave N/W/E/S. The first four are centred on the
+# respective sides. Search only inside the chosen fifth of the edge.
+func _approach(gate: int) -> Dictionary:
+	var axis:Vector2=Director.SIDES[gate%4]
+	var right:=Vector2(-axis.y,axis.x)
+	var limit:=float(game.data.meta.limit)
+	var lateral:float=Director.OFFSETS[gate/4]*limit
+	for inset in [2.6,4.2,5.8,7.4]:
+		for shift in [0.0,1.4,-1.4,2.8,-2.8,4.2,-4.2,5.6,-5.6,7.0,-7.0]:
+			var start:=axis*(limit-float(inset))+right*(lateral+float(shift))
+			if not _clear(start,WIDTH): continue
+			for turn in [0.0,.38,-.38,.73,-.73]:
+				var direction:=(-start.normalized()).rotated(float(turn))
+				var leave:=start+direction*5.2
+				if not _link(start,leave,WIDTH): continue
+				return {"start":start,"neck":leave,"leave":leave,"path":PackedVector2Array([leave])}
+	return {}
+
+func _prepare_gates() -> void:
+	for gate in Director.GATES:
+		var path:=_approach(gate)
+		if path.is_empty():
+			push_error("No clear perimeter gate %d on %s"%[gate,game.map_id])
+		gates.append(path)
+
 func departure(entry: Dictionary) -> Dictionary:
 	var index:=int(entry.portal)
+	var gate:=int(entry.get("gate",-1))
+	if gate>=0 and gate<gates.size() and gate%4==index:
+		var site:=gates[gate]
+		if not site.is_empty() and _clear(site.start,WIDTH): return site
+		var alternate:=_approach(gate)
+		if not alternate.is_empty():
+			gates[gate]=alternate
+			return alternate
 	if index<0 or index>=groves.size(): return {}
 	var pockets:Array=groves[index].pockets
 	var slot:=int(entry.raid_slot)

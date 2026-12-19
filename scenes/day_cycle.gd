@@ -167,8 +167,8 @@ func _refresh(force := false) -> void:
 				if force or prep_cue.is_empty():
 					var raid:Node3D=g.siege
 					var total:int=raid.opening.queue.size()
-					var first:String=raid._portal_name(int(raid.opening.queue[0].portal)) if total else "—"
-					prep_cue="Орда: %d  ·  %s  ·  Enter — приблизить ночь"%[total,first]
+					var first:String=raid.front_label()
+					prep_cue="Орда: %d  ·  %s  ·  Enter — к ночи"%[total,first]
 			&"dusk":
 				time_label="Орда через %s"%_format(count)
 				prep_cue="Сумерки  ·  Орда через %d с"%count

@@ -153,11 +153,7 @@ func _clear_actions() -> void:
 			projectile.model.hide()
 			projectile.model.queue_free()
 	g.field_stones.projectiles.clear()
-	for effect in g.effects:
-		if is_instance_valid(effect.n):
-			effect.n.hide()
-			effect.n.queue_free()
-	g.effects.clear()
+	g.clear_effects()
 
 func start() -> void:
 	before=snapshot()

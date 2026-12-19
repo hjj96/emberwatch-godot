@@ -77,7 +77,7 @@ var siege_hud: PanelContainer
 var storm_status := Label.new()
 var storm_meter := ProgressBar.new()
 var random := RandomNumberGenerator.new()
-var effects: Array = []
+var debris: Node3D
 var updating := false
 var play_focused := true
 var creator: Node
@@ -799,31 +799,16 @@ func _restore_resource(id: String) -> void:
 
 func _chips(at: Vector2,material: String) -> void:
 	if DisplayServer.get_name()=="headless": return
-	var paint := StandardMaterial3D.new()
-	paint.albedo_color = Color("#c28949") if material=="wood" else Color("#abb0af")
-	var block := BoxMesh.new()
-	block.size = Vector3(.085,.044,.14)
-	block.material = paint
-	for i in range(11):
-		var n := MeshInstance3D.new()
-		n.mesh = block
-		add_child(n)
-		var away := (position_xz-at).normalized().rotated(random.randf_range(-1.38,1.38))
-		n.position = Vector3(at.x+away.x*.43,ground(at)+(1.02 if material=="wood" else .49),at.y+away.y*.43)
-		var push := random.randf_range(1.25,4.35)
-		effects.append({"n":n,"v":Vector3(away.x*push,random.randf_range(1.0,3.8),away.y*push),"life":random.randf_range(.24,.56)})
+	if not is_instance_valid(debris):
+		debris=preload("res://scenes/debris_chips.gd").new()
+		add_child(debris)
+	debris.burst(at,position_xz,ground(at),material,random)
 
 func _update_effects(dt: float) -> void:
-	for i in range(effects.size()-1,-1,-1):
-		var f: Dictionary = effects[i]
-		f.life -= dt
-		if f.life<=0:
-			f.n.queue_free()
-			effects.remove_at(i)
-		else:
-			f.v.y-=12.0*dt
-			f.n.position+=f.v*dt
-			f.n.rotation+=Vector3(6.0,5.0,2.0)*dt
+	if is_instance_valid(debris): debris.advance(dt)
+
+func clear_effects() -> void:
+	if is_instance_valid(debris): debris.clear()
 
 func _say(what: String) -> void:
 	message=what

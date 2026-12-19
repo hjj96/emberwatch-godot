@@ -235,6 +235,8 @@ func _main() -> void:
 		if aim_point.is_finite():
 			# Actual enemy scene controlled for distance/LOS. No fabricated minimap points.
 			key(KEY_ENTER)
+			# Wait through actual normal dusk, including its world/phase gate.
+			g.day_cycle.tick(g.day_cycle.seconds_left()+.001)
 			check(g.siege.phase=="wave",label+" wave start activates spotting")
 			g.siege._spawn({"portal":0,"type":"runner","x":aim_point.x,"z":aim_point.y})
 			var f:Dictionary=g.siege.enemies[-1]

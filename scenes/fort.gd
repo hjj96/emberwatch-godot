@@ -23,6 +23,7 @@ var track: HSlider
 var dragging := false
 var home: Transform3D
 var viewport_lighting: WorldEnvironment
+var sun: DirectionalLight3D
 var restored_batches := 0
 const LIVE = preload("res://scenes/live.gd")
 var session: Node3D
@@ -128,7 +129,7 @@ func _create_lighting() -> void:
 	env.ambient_light_energy = 0.66
 	viewport_lighting.environment = env
 	add_child(viewport_lighting)
-	var sun := DirectionalLight3D.new()
+	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-49, -30, 0)
 	sun.light_color = Color("#ffdfae")
 	sun.light_energy = 0.94
@@ -184,6 +185,7 @@ func _close_live() -> void:
 	if is_instance_valid(session):
 		cam.projection=Camera3D.PROJECTION_PERSPECTIVE
 		if session.creator: session.creator.auto_save()
+		if is_instance_valid(session.day_cycle): session.day_cycle.reset_lighting()
 		remove_child(session)
 		session.queue_free()
 		session = null
@@ -202,7 +204,7 @@ func _open_live(id: String, mode := "normal", staged := false) -> void:
 	add_child(session)
 	session.return_to_menu.connect(_leave_live)
 	session.restart_fort.connect(_restart_fort.bind(session,id),CONNECT_DEFERRED)
-	session.open(id,cam,true,mode)
+	session.open(id,cam,true,mode,sun,viewport_lighting.environment)
 	menu.hide()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if mode=="orc_tide" else Input.MOUSE_MODE_CAPTURED
 	if mode in ["fort_test","orc_tide"]:
@@ -553,6 +555,12 @@ func _live_key(g: Node3D, code: int) -> void:
 	key.pressed=true
 	g.updating=true
 	g._unhandled_input(key)
+	# Legacy battle tests exercise raid internals after Enter. Advance the
+	# real dusk here, not in gameplay input and not by bypassing the gate.
+	if code==KEY_ENTER and is_instance_valid(g.day_cycle):
+		for step in 2:
+			if g.day_cycle.phase not in [&"dusk",&"dawn"]: break
+			g.day_cycle.tick(g.day_cycle.seconds_left()+.001)
 	g.updating=false
 
 func verify_siege() -> void:
@@ -908,16 +916,17 @@ func verify_rune() -> void:
 		_live_key(g,KEY_5)
 		if r.made: failures.append(id+": hammer forged before first wave")
 		_live_key(g,KEY_ENTER)
+		var first_purse:int=raid.opening.queue.size()
 		for i in 1900:
 			g.tick(.02,Vector2.ZERO)
 			for foe in raid.enemies:
 				if foe.hp>0: raid._damage(foe,999,Vector2.ZERO)
 			if raid.phase!="wave": break
-		if raid.wave!=2 or g.progress.coins!=20: failures.append(id+": native night-one purse")
+		if raid.wave!=2 or raid.kills!=first_purse or g.progress.coins!=first_purse: failures.append(id+": native night-one purse")
 		g.position_xz=Vector2(0,-3.9)
 		var supplies: Dictionary=g.stock.duplicate()
 		_live_key(g,KEY_P)
-		if g.progress.camp_level!=2 or g.progress.coins!=19 or g.stock.wood!=supplies.wood-2 or g.stock.stone!=supplies.stone-1:
+		if g.progress.camp_level!=2 or g.progress.coins!=first_purse-1 or g.stock.wood!=supplies.wood-2 or g.stock.stone!=supplies.stone-1:
 			failures.append(id+": actual camp spend")
 		g.position_xz=w
 		supplies=g.stock.duplicate()

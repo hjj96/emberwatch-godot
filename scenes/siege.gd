@@ -102,6 +102,7 @@ func _portal_name(index: int) -> String:
 
 func begin() -> bool:
 	if phase!="prep": return false
+	if is_instance_valid(g.day_cycle): g.day_cycle.enter_night()
 	if g.creator: g.creator.start()
 	phase="wave"
 	traps.reset()
@@ -167,6 +168,7 @@ func _cleared() -> void:
 	roller.prepare()
 	opening=_wave_plan(wave)
 	phase="prep"
+	if is_instance_valid(g.day_cycle): g.day_cycle.wave_cleared()
 	rifts.reset()
 	heavy.reset()
 	nav_ready=false
@@ -1364,6 +1366,7 @@ func tick(dt: float) -> void:
 			g.creator.finish("defeat")
 			return
 		phase="lose"
+		if is_instance_valid(g.day_cycle): g.day_cycle.wave_lost()
 		_clear_raid_fx()
 		rifts.reset()
 		heavy.reset()

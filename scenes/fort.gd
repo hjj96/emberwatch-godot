@@ -3182,7 +3182,7 @@ func verify_siege_hud() -> void:
 		g.updating=false
 		var raid: Node3D=g.siege
 		var hud: PanelContainer=g.siege_hud
-		if hud.title.text!="Волна 1" or not hud.cue.text.contains("Орда: 50") or g.preview.visible or hud.bar.value!=100.0:
+		if hud.title.text!="Волна 1" or not hud.cue.text.contains("Орда: 18") or g.preview.visible or hud.bar.value!=100.0:
 			failures.append(id+": opening card has wrong content")
 		_live_key(g,KEY_F1)
 		if not g.preview.visible or not g.preview.text.contains("WASD"): failures.append(id+": F1 does not disclose controls")

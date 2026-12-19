@@ -5,6 +5,7 @@ const Tide = preload("res://scenes/orc_tide.gd")
 const TideArt = preload("res://scenes/orc_tide_art.gd")
 const TideLocomotion = preload("res://scenes/orc_tide_locomotion.gd")
 const OrcPerformance = preload("res://scenes/orc_performance.gd")
+const EnemyMelee = preload("res://scenes/enemy_melee.gd")
 var tide_fx: Node3D
 const REFERENCE := "res://data/normal-campaign.json"
 const LIMIT := 18.0
@@ -38,6 +39,7 @@ var first_shot := false
 var first_window_end := -1.0
 var kills := 0
 var enemies: Array = []
+var last_axe_impacts: Array[Dictionary] = []
 var paths := AStarGrid2D.new()
 var nav_ready := false
 const CROWD_CELL := 1.8
@@ -284,7 +286,7 @@ func _spawn(entry: Dictionary) -> void:
 		leg_index+=1
 	var foe := {"id":"w%d-foe-%d"%[wave,spawn_index+1],"at":spawn,"goal":goal,
 		"hp":int(entry.get("hp",db.mage.hp if family=="mage" else stats.hp)),"type":entry.type,
-		"family":family,"thrower":entry.get("thrower",false),"shard":entry.get("shard",false),"stats":stats,"node":model,"parts":parts,"strike":-1.0,"next":0.0,
+		"family":family,"carries_bow":model_key.ends_with("__Crest"),"thrower":entry.get("thrower",false),"shard":entry.get("shard",false),"stats":stats,"node":model,"parts":parts,"strike":-1.0,"next":0.0,
 		"march_id":spawn_index,"stride":float(spawn_index)*.173,"lift":2.5 if family=="flyer" else 0.0,"dive":-9.0,
 		"hex_end":-1.0,"hex_next":0.0,"hex_target":{},
 		"route":PackedVector2Array(),"point":0,"stuck":0.0,"replan":0.0,"stun":0.0,"push":Vector2.ZERO}
@@ -497,11 +499,12 @@ func _cancel_hero_swing(foe: Dictionary) -> void:
 	g.events.append({"kind":"enemySwingInterrupted","source":foe.id})
 
 func _swing_cue(foe: Dictionary,start: float,contact: float,finish: float) -> void:
-	if not OrcPerformance.orc(foe): return
+	var armed:=EnemyMelee.uses_weapon(foe)
+	if not armed and not OrcPerformance.orc(foe): return
 	var previous: int=int(foe.get("attack_serial",0))
-	var style: int=1 if foe.family=="champion" else posmod(int(foe.march_id)+previous,3)
+	var style:=EnemyMelee.next_style(foe,previous) if armed else posmod(int(foe.march_id)+previous,3)
 	foe.attack_serial=previous+1
-	foe.actor_attack={"start":start,"contact":contact,"end":finish,"style":style}
+	foe.actor_attack={"start":start,"contact":contact,"end":finish,"style":style,"armed":armed}
 
 func _wall_begin(foe: Dictionary,row: Dictionary,look: Vector2) -> void:
 	var duration:=OrcPerformance.wind_time(foe)
@@ -566,6 +569,8 @@ func _hero_attack(foe: Dictionary) -> bool:
 				struck=g.hurt_hero(int(foe.stats.damage),String(foe.id))
 		if not struck:
 			g.events.append({"kind":"enemySwingMiss","source":foe.id,"guest":guest})
+		if order.has("style"):
+			g.events.append({"kind":"enemyMeleeContact","source":foe.id,"style":order.style,"hit":struck,"at":elapsed,"planned":order.contact})
 		return true
 	if elapsed<float(foe.get("hero_follow_until",-1.0)): return true
 	if elapsed<float(foe.next): return false
@@ -580,7 +585,10 @@ func _hero_attack(foe: Dictionary) -> bool:
 	foe.hero_aim=direction
 	foe.hero_swing={"start":elapsed,"contact":elapsed+duration,"aim":direction,"guest":guest,"seat":g.crew.seat_revision}
 	_swing_cue(foe,elapsed,elapsed+duration,elapsed+duration+(.34 if foe.family=="champion" else .25))
-	g.events.append({"kind":"enemySwingWindup","source":foe.id,"family":foe.family,"guest":guest})
+	var cue: Dictionary=foe.get("actor_attack",{})
+	if cue.get("armed",false): foe.hero_swing.style=EnemyMelee.NAMES[int(cue.style)]
+	g.events.append({"kind":"enemySwingWindup","source":foe.id,"family":foe.family,"guest":guest,
+		"style":foe.hero_swing.get("style",&""),"at":elapsed,"planned":elapsed+duration})
 	return true
 
 func _crowd_cell(at: Vector2) -> Vector2i:
@@ -668,6 +676,9 @@ func _tide_bypass(foe: Dictionary, forward: Vector2) -> void:
 				return
 
 func _enemy(foe: Dictionary, dt: float) -> void:
+	if foe.has("gust") and foe.has("axe_recoil"):
+		foe.erase("axe_recoil")
+		foe.erase("walk")
 	if traps.flight(foe,dt):
 		interrupt_hex(foe)
 		_interrupt_orc(foe)
@@ -695,9 +706,31 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 	if foe.stun>0:
 		_interrupt_orc(foe)
 		if foe.has("throw_order"): throwers.abort(foe,"displaced")
-		_move(foe,at+foe.push*dt)
-		foe.push=foe.push.move_toward(Vector2.ZERO,11.0*dt)
-		foe.stun-=dt
+		var impulse: Dictionary=foe.get("axe_recoil",{})
+		if impulse.is_empty() or impulse.get("opening",false):
+			_move(foe,at+foe.push*dt)
+			foe.push=foe.push.move_toward(Vector2.ZERO,11.0*dt)
+			foe.stun-=dt
+		else:
+			var away: Vector2=impulse.away
+			# Analytic distance makes a recoil travel just as far at low FPS.
+			var duration: float=impulse.duration
+			var from_t:=clampf((elapsed-dt-float(impulse.time))/duration,0.0,1.0)
+			var to_t:=clampf((elapsed-float(impulse.time))/duration,0.0,1.0)
+			var distance:=float(impulse.speed)*duration*(to_t-from_t)*(1.0-.62*(from_t+to_t)*.5)
+			var edge:=float(g.data.meta.limit)-float(foe.stats.radius)
+			if distance>.00001:
+				var target: Vector2=(at+away*distance).clamp(Vector2.ONE*-edge,Vector2.ONE*edge)
+				_move(foe,target)
+			# Do not spin toward the point to which the foe was knocked back.
+			forward=Vector2.UP.rotated(-float(foe.node.rotation.y))
+			foe.stun=maxf(0.0,float(impulse.time)+duration-elapsed)
+		if not impulse.is_empty() and foe.stun<=.00001:
+			foe.stun=0.0
+			foe.push=Vector2.ZERO
+			foe.erase("axe_recoil")
+			foe.erase("walk")
+			g.events.append({"kind":"enemyRecoilLand","id":foe.id,"style":impulse.style,"at":foe.at})
 	elif foe.has("wall_order"):
 		forward=_wall_resolve(foe)
 	elif elapsed<float(foe.get("wall_recover",-1.0)):
@@ -760,12 +793,12 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 				else:
 					# Keep the original damage deadline / cadence outside Orc Tide.
 					# Later blows create their windup visually before that deadline.
-					if OrcPerformance.orc(foe) and not foe.has("actor_attack"):
+					if (OrcPerformance.orc(foe) or EnemyMelee.uses_weapon(foe)) and not foe.has("actor_attack"):
 						_swing_cue(foe,elapsed-.10,elapsed,elapsed+.25)
 					foe.strike=elapsed
 					foe.next=elapsed+float(foe.stats.interval)
 					_structure_hit(panel,foe)
-			elif not foe.has("profile") and OrcPerformance.orc(foe) and float(foe.next)-elapsed<=OrcPerformance.wind_time(foe) and not foe.has("actor_attack"):
+			elif not foe.has("profile") and (OrcPerformance.orc(foe) or EnemyMelee.uses_weapon(foe)) and float(foe.next)-elapsed<=(OrcPerformance.wind_time(foe) if foe.family!="bone" else .24) and not foe.has("actor_attack"):
 				_swing_cue(foe,elapsed,float(foe.next),float(foe.next)+(.34 if foe.family=="champion" else .23))
 	if foe.has("profile") and not locomoting:
 		var old: Vector2=foe.get("tide_velocity",Vector2.ZERO)
@@ -774,8 +807,10 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 
 func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 	var node: Node3D=foe.node
-	node.position=_world(foe.at,float(foe.lift))
-	if not foe.has("gust"): node.rotation.z=0.0
+	var recoil: Dictionary=foe.get("axe_recoil",{})
+	var bounce:=EnemyMelee.recoil_pose(recoil,elapsed) if not recoil.is_empty() else Vector4.ZERO
+	node.position=_world(foe.at,float(foe.lift)+bounce.x)
+	if not foe.has("gust"): node.rotation.z=bounce.z
 	var true_orc:=OrcPerformance.orc(foe)
 	if forward.length_squared()>.001:
 		var steer:=14.0
@@ -806,11 +841,11 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 		# Keep the root relatively level: weight and flinch belong to the
 		# torso, while the actual locomotion controls the boot world anchors.
 		lean+=run*-.062+impact*.071
-	node.rotation.x=lerpf(node.rotation.x,lean,1.0-exp(-10.0*dt))
+	node.rotation.x=lean+bounce.y if not recoil.is_empty() else lerpf(node.rotation.x,lean,1.0-exp(-10.0*dt))
 	var grounding := {}
 	# All true orc rigs share these two authored boots; other creatures retain
 	# their own locomotion. Does not enable tidal pace/formation in Normal.
-	if foe.family in ["runner","orc","champion","mage"] and float(foe.lift)<.1:
+	if foe.family in ["runner","orc","champion","mage"] and float(foe.lift)<.1 and recoil.is_empty():
 		grounding=TideLocomotion.apply(foe,g,dt,elapsed)
 		if varied and not grounding.is_empty():
 			run=float(grounding.load)
@@ -829,10 +864,25 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 		spell_wind=smoothstep(0,.74,inverse_lerp(float(foe.hex_order.start),float(foe.hex_end),elapsed))
 	var released:=1.0-smoothstep(0,float(throwers.cfg.recovery),elapsed-float(foe.get("throw_released",-5.0)))
 	var beats:=OrcPerformance.state(foe,dt,elapsed,grounding,node,float(throwers.cfg.recovery)) if true_orc else {}
+	var order: Dictionary=foe.get("actor_attack",{})
+	var attack_pose: Dictionary={}
+	if order.get("armed",false) and not foe.has("throw_order") and not foe.has("hex_order") and recoil.is_empty():
+		attack_pose=EnemyMelee.sample(foe,order,elapsed)
+		# Don't leave today's finished pose in a bone rig or stack an old
+		# gait-driven swing over the new contact curve on an orc rig.
+		if elapsed>=float(order.end): foe.erase("actor_attack")
+		if not attack_pose.is_empty():
+			if true_orc:
+				beats.wind=0.0
+				beats.cut=0.0
+			else:
+				swing=0.0
+				melee_wind=0.0
 	for name in foe.parts:
 		var base: Array=foe.parts[name]
 		if true_orc and (String(name).begins_with("Hand") or name in ["BodyPivot","HeadPivot"]):
 			OrcPerformance.pose(name,base,beats,banner,dt)
+			if not attack_pose.is_empty(): EnemyMelee.apply(name,base,attack_pose,banner)
 			continue
 		var part: Node3D=base[0]
 		var phase_offset: float = 0.0 if name.ends_with("L") else PI
@@ -856,8 +906,13 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 			rot.z-=maxf(0.0,sin(beat))*.19*run*sign
 		elif name.begins_with("Foot"):
 			if not grounding.is_empty(): continue
-			desired.y+=maxf(0.0,sin(pulse))*.21*run
-			desired.z+=cos(pulse)*.27*run
+			if not recoil.is_empty():
+				var back:=1.0 if name.ends_with("R") else -1.0
+				desired.z+=bounce.w*back
+				rot.x-=bounce.y*(.65 if back>0 else .42)
+			else:
+				desired.y+=maxf(0.0,sin(pulse))*.21*run
+				desired.z+=cos(pulse)*.27*run
 		elif name.begins_with("Hand"):
 			rot.x+=-1.42*wind+1.10*released
 			desired.y+=.36*wind
@@ -904,6 +959,7 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 				rot.z-=body_turn*.54+impact*.12
 		part.position=part.position.lerp(desired,1.0-exp(-26.0*dt))
 		part.rotation=rot
+		if not attack_pose.is_empty(): EnemyMelee.apply(name,base,attack_pose,banner)
 
 	if true_orc and foe.has("throw_order") and is_instance_valid(foe.get("rock_prop")) and foe.parts.has("HandL") and foe.parts.has("HandR"):
 		var a: Node3D=foe.parts.HandL[0]
@@ -1064,9 +1120,20 @@ func _turrets(dt: float) -> void:
 			first_shot=true
 		_shot(row,target,false)
 
-func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true) -> void:
+func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_style := &"", axe_part := 0) -> void:
 	if foe.hp<=0 or amount<=0: return
 	foe.hp=maxi(0,int(foe.hp)-amount)
+	var axe_recoil: Dictionary={}
+	if axe_style!=&"" and shove and EnemyMelee.biped(foe) and not foe.has("gust") and float(foe.lift)<.15:
+		var direction:=from.direction_to(foe.at)
+		if direction.is_zero_approx(): direction=Vector2.DOWN.rotated(-float(foe.node.rotation.y))
+		axe_recoil=EnemyMelee.recoil(foe,axe_style,direction,axe_part,elapsed)
+		# Preserve the introductory lane's old interruption and displacement
+		# so even a new defender can clear the first wave from the usual yard.
+		if wave==1 and not g.fort_test and not g.creator:
+			axe_recoil.opening=true
+			axe_recoil.duration=.205
+		foe.erase("walk")
 	if OrcPerformance.orc(foe):
 		var facing:=Vector2.UP.rotated(-float(foe.node.rotation.y))
 		var direction:=from.direction_to(foe.at)
@@ -1090,7 +1157,24 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true) -> void
 			node.set_meta("trial_effect",true)
 			var away := from.direction_to(foe.at)
 			var tween := create_tween().set_parallel(true)
-			if foe.has("profile"):
+			if not axe_recoil.is_empty():
+				var start: Vector3=node.position
+				var projected: Vector2=foe.at
+				var direction: Vector2=axe_recoil.away
+				var radius: float=foe.stats.radius
+				var distance: float=float(axe_recoil.speed)*float(axe_recoil.duration)*.94
+				var edge:=float(g.data.meta.limit)-radius
+				for i in range(1,9):
+					var mark: Vector2=(foe.at+direction*(distance*float(i)/8.0)).clamp(Vector2.ONE*-edge,Vector2.ONE*edge)
+					if g._blocked(projected,mark,0.0,radius): break
+					projected=mark
+				var end:=_world(projected,.04)
+				var h: float=axe_recoil.height
+				var vanish:=float(axe_recoil.duration)+.13
+				tween.tween_method(func(t:float): node.position=start.lerp(end,1.0-pow(1.0-t,1.32))+Vector3.UP*(4.0*t*(1.0-t))*h,0.0,1.0,vanish)
+				tween.tween_property(node,"rotation:x",1.58 if axe_style!=&"overhead" else -1.30,vanish)
+				tween.tween_property(node,"rotation:z",float(axe_recoil.bank)*(.68 if axe_style==&"rising" else .41),vanish)
+			elif foe.has("profile"):
 				var hard:=clampf(amount/95.0,.37,1.45)
 				if away.is_zero_approx(): away=Vector2.DOWN
 				var start: Vector3=node.position
@@ -1105,13 +1189,24 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true) -> void
 			tween.chain().tween_callback(node.queue_free)
 		else: foe.node.queue_free()
 	else:
-		if shove:
+		if not axe_recoil.is_empty():
+			foe.erase("actor_attack")
+			foe.axe_recoil=axe_recoil
+			foe.stun=axe_recoil.duration
+			foe.push=(from.direction_to(foe.at)*3.9) if axe_recoil.get("opening",false) else Vector2.ZERO
+			g.events.append({"kind":"enemyRecoil","id":foe.id,"style":axe_style,"at":foe.at,
+				"duration":axe_recoil.duration,"height":axe_recoil.height})
+		elif shove and not foe.has("axe_recoil"):
 			foe.stun=.205
 			foe.push=from.direction_to(foe.at)*3.9
 		if not foe.has("profile"): g._chips(foe.at,"stone")
 
-func axe(heading: float) -> int:
+func axe(heading: float, style:=&"") -> int:
+	last_axe_impacts.clear()
 	if phase!="wave" or g.air>.55: return 0
+	if style==&"" and "strike_style" in g.hero_motion:
+		style=StringName(g.hero_motion.strike_style)
+	if not EnemyMelee.NAMES.has(style): style=&"side"
 	var from: Vector2=g.position_xz
 	var dir := Vector2.UP.rotated(-heading)
 	var hits := []
@@ -1125,8 +1220,12 @@ func axe(heading: float) -> int:
 	for i in mini(3,hits.size()):
 		var before := int(hits[i].hp)
 		var amount: int=[29,13,9][i]
-		_damage(hits[i],amount,from)
-		g.events.append({"kind":"axeHit","target":hits[i].id,"hp_before":before,"hp":hits[i].hp,"damage":amount})
+		var foe: Dictionary=hits[i]
+		var at: Vector2=foe.at
+		var height: float=float(foe.node.position.y)-g.ground(at)+.83
+		_damage(foe,amount,from,true,style,i)
+		last_axe_impacts.append({"at":at,"family":foe.family,"remaining_hp":foe.hp,"id":foe.id,"height":height})
+		g.events.append({"kind":"axeHit","target":foe.id,"hp_before":before,"hp":foe.hp,"damage":amount,"style":style,"at":at})
 	return mini(3,hits.size())
 
 func tick(dt: float) -> void:

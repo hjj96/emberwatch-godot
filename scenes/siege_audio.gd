@@ -74,7 +74,13 @@ func _cue(ev: Dictionary, wave_open: bool) -> Array:
 		"shoot": return ["torsion",_rigat(ev.source),1]
 		"artilleryLaunch": return ["emberKick" if ev.item=="cannon" else "lever",_rigat(ev.source),3]
 		"artilleryImpact": return ["emberScatter" if ev.item=="cannon" else "stoneSettle",ev.get("at",_rigat(ev.source)),3]
-		"axeHit","localVikingHit": return ["axeContact",g.crew.at if ev.kind=="localVikingHit" else g.position_xz,2]
+		"axeHit":
+			var contact: Vector2=ev.get("at",g.position_xz)
+			match StringName(ev.get("style","")):
+				&"overhead": return ["axeContact",contact,2,.81,1.8]
+				&"rising": return ["axeContact",contact,2,1.13,0.0]
+				_: return ["axeContact",contact,2,.99,0.0]
+		"localVikingHit": return ["axeContact",g.crew.at,2]
 		"runeLaunch","runeTurn": return ["runeArc",ev.at,2]
 		"runeCatch": return ["runeSeat",ev.at,3]
 		"thunderBegin": return ["thunderOn",null,6]
@@ -122,10 +128,13 @@ func _play(cue: Array) -> bool:
 	var node=choice.node
 	var stream: AudioStream=samples[key]
 	node.stream=stream
-	node.volume_db=-5.0 if place==null else -7.5
+	var pitch: float=float(cue[3]) if cue.size()>3 else 1.0
+	var gain: float=float(cue[4]) if cue.size()>4 else 0.0
+	node.pitch_scale=pitch
+	node.volume_db=(-5.0 if place==null else -7.5)+gain
 	if place!=null: node.position=Vector3(place.x,g.ground(place)+.72,place.y)
 	if DisplayServer.get_name()!="headless": node.play()
-	choice.until=g.now+stream.get_length()
+	choice.until=g.now+stream.get_length()/pitch
 	choice.priority=priority
 	last_at[key]=g.now
 	counts[key]=int(counts.get(key,0))+1

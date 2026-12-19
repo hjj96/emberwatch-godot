@@ -26,6 +26,36 @@ var weight_side:=0.0
 var strike_from:=-10.0
 var strike_end:=-10.0
 
+# 3 clicks at the existing average cadence: .38 + .34 + .42 = 3*.38.
+# Style is frozen with attack bearing; damage, cone and distance are not
+# defined here. Axe resource work and Mjolnir keep their old timings.
+const AXE_CHAIN: Array[StringName]=[&"side",&"rising",&"overhead"]
+const AXE_CONTACT := [.085,.110,.154]
+const AXE_PERIOD := [.380,.340,.420]
+const CHAIN_GRACE := .46
+var strike_style: StringName=&"side"
+var chain_next:=0
+var chain_until:=-10.0
+
+func axe_timing(time: float,harvesting: bool) -> Vector2:
+	if harvesting:
+		chain_next=0
+		chain_until=-10.0
+		strike_style=&"harvest"
+		return Vector2(.126,.445)
+	var step:=chain_next if time<=chain_until else 0
+	strike_style=AXE_CHAIN[step]
+	chain_next=posmod(step+1,AXE_CHAIN.size())
+	chain_until=time+float(AXE_PERIOD[step])+CHAIN_GRACE
+	return Vector2(AXE_CONTACT[step],AXE_PERIOD[step])
+
+func cancel_strike() -> void:
+	strike_from=-10.0
+	strike_contact=-10.0
+	strike_end=-10.0
+	chain_next=0
+	chain_until=-10.0
+
 func movement(displacement: Vector2,dt: float,time: float) -> void:
 	if displacement.length() > .43*dt:
 		travel_yaw=atan2(-displacement.x,-displacement.y)
@@ -37,6 +67,10 @@ func swing(bearing: float,time: float,contact: float,recover: float,hammer: bool
 	strike_contact=contact
 	strike_end=recover
 	heavy=hammer
+	if hammer:
+		strike_style=&"hammer"
+		chain_next=0
+		chain_until=-10.0
 
 func facing(aim: float,overhead: bool,locked: bool,stone: bool,stone_yaw: float,time: float,dt: float) -> float:
 	if not primed:
@@ -119,10 +153,11 @@ func weight_pose(step: Dictionary,stride: float,speed: float,flight: float,on_gr
 		"head_pitch":ground_weight*(-drive*.032-push*.099+brake*.112)-land*.132
 	}
 
-## Normalized relative to the existing hit event, so harvest, axe and hammer
-## animate to their actual contact. Keyframes: chest twist/lean, wrist
-## pitch/yaw/roll, mitt offset, front compression, opposite-hand reach.
-const AXE_KEYS := [
+## Windup phase [0,1], shared impact at exactly 1, recovery (1,2].
+## Columns: phase, chest yaw, chest pitch, wrist pitch/yaw/roll, weapon-hand
+## lift/reach, chest sink, offhand reach; optional hand X, offhand lift and
+## chest roll. These are stylized puppet poses, not changes to the hit cone.
+const TOOL_KEYS := [
 	[0.,0.,0.,0.,0.,0.,0.,0.,0.,0.],
 	[.30,-.13,-.11,-.63,.18,-.21,.06,-.12,-.015,.03],
 	[.61,-.35,-.19,-1.45,.42,-.45,.24,-.26,-.070,.14],
@@ -131,17 +166,54 @@ const AXE_KEYS := [
 	[1.56,.14,.08,.42,-.22,.14,-.07,.05,-.060,-.065],
 	[2.,0.,0.,0.,0.,0.,0.,0.,0.,0.]
 ]
+const SIDE_KEYS := [
+	[0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.],
+	[.27,-.16,-.05,-.13,.37,-.34,.08,-.075,-.021,.04,-.146,.035,-.08],
+	[.59,-.41,-.09,-.42,.82,-.63,.19,-.24,-.061,.12,-.25,.04,-.13],
+	[1.,.32,.19,.35,-.62,.24,.14,.43,-.061,-.18,.285,.074,.09],
+	[1.20,.49,.21,.43,-1.02,.37,.11,.29,-.082,-.21,.52,.06,.142],
+	[1.55,.18,.07,.29,-.46,.17,.03,.13,-.034,-.06,.22,.025,.05],
+	[2.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.],
+]
+const RISING_KEYS := [
+	[0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.],
+	[.29,.17,.15,.55,-.24,.14,-.098,.018,-.073,-.06,.13,.06,.09],
+	[.62,.30,.23,.90,-.43,.44,-.21,-.105,-.134,-.16,.19,.07,.17],
+	[1.,-.24,-.085,-.52,.40,-.26,.36,.33,-.029,.11,-.16,.12,-.10],
+	[1.21,-.44,-.17,-1.02,.64,-.39,.54,.27,.005,.135,-.19,.11,-.15],
+	[1.60,-.18,-.064,-.45,.33,-.14,.20,.14,-.019,.05,-.08,.04,-.043],
+	[2.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.],
+]
+const OVERHEAD_KEYS := [
+	[0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.],
+	[.28,-.12,-.14,-.89,.12,-.21,.23,-.063,-.029,.06,-.022,.18,-.02],
+	[.62,-.09,-.20,-1.82,.13,-.31,.50,-.19,-.054,.155,.091,.33,-.054],
+	[.81,-.055,-.193,-1.69,.13,-.26,.49,-.144,-.061,.17,.12,.32,-.06],
+	[1.,.09,.34,.77,-.085,.10,-.04,.46,-.162,-.06,.15,.09,.04],
+	[1.17,.145,.44,1.34,-.16,.15,-.14,.37,-.211,-.17,.18,-.055,.052],
+	[1.54,.08,.16,.68,-.08,.07,-.038,.12,-.089,-.052,.07,.015,.022],
+	[2.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.],
+]
 
 func strike_pose(time: float) -> Dictionary:
 	if strike_from<0 or time<strike_from or time>=strike_end: return {}
 	var u:=clampf((time-strike_from)/maxf(.015,strike_contact-strike_from),0,1)
 	if time>=strike_contact:
 		u=1.0+clampf((time-strike_contact)/maxf(.02,strike_end-strike_contact),0,1)
+	var keys:Array=TOOL_KEYS
+	match strike_style:
+		&"side": keys=SIDE_KEYS
+		&"rising": keys=RISING_KEYS
+		&"overhead": keys=OVERHEAD_KEYS
 	var i:=0
-	while i<AXE_KEYS.size()-2 and u>float(AXE_KEYS[i+1][0]): i+=1
-	var a: Array=AXE_KEYS[i]
-	var b: Array=AXE_KEYS[i+1]
+	while i<keys.size()-2 and u>float(keys[i+1][0]): i+=1
+	var a: Array=keys[i]
+	var b: Array=keys[i+1]
 	var t:=smoothstep(float(a[0]),float(b[0]),u)
+	# Carry speed through the key that matches the real hit. The slow-out
+	# still applies in the backswing and finish; no event before the hit key.
+	if keys!=TOOL_KEYS and float(a[0])<=1.0 and float(b[0])>=1.0:
+		t=lerpf(t,clampf(inverse_lerp(float(a[0]),float(b[0]),u),0,1),.68)
 	var pose:Array[float]=[]
 	for j in range(1,a.size()): pose.append(lerpf(float(a[j]),float(b[j]),t))
 	var mix:=smoothstep(0,.35,u)*(1.0-smoothstep(1.34,2.,u))

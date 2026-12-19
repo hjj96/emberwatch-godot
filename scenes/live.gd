@@ -48,6 +48,7 @@ var now := 0.0
 var yaw := 0.0
 var visual_yaw := 0.0
 var hero_motion = preload("res://scenes/hero_motion.gd").new()
+var melee_fx: Node3D
 var tide_stride := {}
 const TideLocomotion = preload("res://scenes/orc_tide_locomotion.gd")
 var pitch := 0.38
@@ -136,6 +137,10 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal") -> void:
 	siege_audio=preload("res://scenes/siege_audio.gd").new()
 	add_child(siege_audio)
 	siege_audio.setup(self)
+	if DisplayServer.get_name()!="headless":
+		melee_fx=preload("res://scenes/melee_impact_fx.gd").new()
+		add_child(melee_fx)
+		melee_fx.setup()
 	crew=CREW.new()
 	add_child(crew)
 	crew.setup(self,companion)
@@ -451,6 +456,7 @@ func hurt_hero(amount: int, source: String) -> bool:
 		contact_at=-1.0
 		attack_at=-1.0
 		last_attack=-10.0
+		hero_motion.cancel_strike()
 		rune_hammer.thunder_end=-1.0
 		build.hide_selection()
 		events.append({"kind":"heroDown","source":source})
@@ -595,12 +601,15 @@ func _pose(dt: float) -> void:
 					var power:=1.09 if hero_motion.heavy else 1.0
 					part.position.y+=float(strike[5])*power
 					part.position.z+=float(strike[6])*power
+					if strike.size()>9: part.position.x+=float(strike[9])*power
 					part.rotation+=Vector3(float(strike[2]),float(strike[3]),float(strike[4]))*power
 				part.rotation.x+=(-1.38*smoothstep(0,.8,stone_wind))+stone_release*.94-release*1.12-brace*(.42+.07*breath)
 				part.rotation.z+=catch_beat*.30+brace*.21
 			else:
 				part.rotation.x-=brace*.13
-				part.position.z+=float(strike[8]) if active else 0.0
+				if active:
+					part.position.z+=float(strike[8])
+					if strike.size()>10: part.position.y+=float(strike[10])
 		elif key=="BodyPivot":
 			part.rotation.y+=float(weight.chest_yaw)*(1.0-attack_mix*.9)+chest_twist+release*.24-catch_beat*.21
 			part.rotation.y+=.36*stone_wind-.43*stone_release+brace*.19
@@ -613,15 +622,20 @@ func _pose(dt: float) -> void:
 			if active:
 				part.rotation.x+=float(strike[1])
 				part.position.y+=float(strike[7])
+				if strike.size()>11: part.rotation.z+=float(strike[11])
 		else:
 			part.rotation.x+=float(j[14]) if not j.is_empty() else 0.0
 			part.rotation.x+=float(weight.head_pitch)+breath*.017
 			part.rotation.z-=float(weight.chest_roll)*.66
+			# The shoulders carry the swing, but the eyes keep the target.
+			if strike.size()>11: part.rotation.z-=float(strike[11])*.74
 			part.rotation.y+=brace*.08*sin(now*2.5)-chest_twist*.98
 
 func _update_view(dt: float,snap := false) -> void:
 	actor.position = Vector3(position_xz.x,ground(position_xz)+air,position_xz.y)
 	_pose(dt)
+	if is_instance_valid(melee_fx):
+		melee_fx.draw_tick(now,actor.position,hero_motion,cam)
 	rune_hammer.pose()
 	field_stones.pose()
 	if tactical_siege():
@@ -704,8 +718,13 @@ func attack(id: String) -> bool:
 		contact_at=now+float(rune_hammer.cfg.melee.windup)
 		attack_at=now+float(rune_hammer.cfg.melee.period)
 	else:
-		contact_at = now+(.126 if target_id!="" else .085)
-		attack_at = now+(.445 if target_id!="" else .38)
+		var timing:Vector2=hero_motion.axe_timing(now,target_id!="")
+		# The first defense has a tightly paced tutorial. Keep its original
+		# input cadence while still playing the three contact-matched poses.
+		if target_id=="" and siege.phase=="wave" and siege.wave==1 and not fort_test and not creator:
+			timing=Vector2(.085,.38)
+		contact_at=now+float(timing.x)
+		attack_at=now+float(timing.y)
 	var bearing:=yaw
 	if target_id!="":
 		var delta:=Vector2(row.x,row.z)-position_xz
@@ -716,7 +735,16 @@ func attack(id: String) -> bool:
 func _impact() -> void:
 	if rune_hammer.equipped:
 		if rune_hammer.melee(hero_motion.strike_yaw)>0: return
-	elif siege.axe(hero_motion.strike_yaw)>0: return
+	elif siege.axe(hero_motion.strike_yaw)>0:
+		if is_instance_valid(melee_fx):
+			var style:=StringName(hero_motion.get("strike_style"))
+			for i in range(siege.last_axe_impacts.size()):
+				var contact: Dictionary=siege.last_axe_impacts[i]
+				var at_hit: Vector2=contact.at
+				var floor_y:=ground(at_hit)
+				melee_fx.contact(Vector3(at_hit.x,floor_y+float(contact.height),at_hit.y),
+					position_xz.direction_to(at_hit),style,now,floor_y,i==0)
+		return
 	var row: Dictionary = resources.get(target_id,{})
 	if row.is_empty() or row.hp<=0: return
 	var at := Vector2(row.x,row.z)

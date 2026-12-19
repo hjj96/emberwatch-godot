@@ -87,13 +87,13 @@ static func run(root: Node3D,capture: bool) -> void:
 		var from: float=s.elapsed
 		s._wall_begin(foe,panel,facing)
 		var due: float=foe.wall_order.contact
-		var pose_start: float=foe.parts.HandR[0].rotation.x
+		var pose_start: Quaternion=foe.parts.HandR[0].quaternion
 		var visible_wind := 0.0
 		while s.elapsed+1.0/60.0<due:
 			s.elapsed+=1.0/60.0
 			s._wall_resolve(foe)
 			s._pose(foe,facing,0,1.0/60.0)
-			visible_wind=maxf(visible_wind,absf(float(foe.parts.HandR[0].rotation.x)-pose_start))
+			visible_wind=maxf(visible_wind,pose_start.angle_to(foe.parts.HandR[0].quaternion))
 			if panel.hp!=hp: errors.append(family+": damaged the wall before contact")
 		s.elapsed=due+.003
 		s._wall_resolve(foe)

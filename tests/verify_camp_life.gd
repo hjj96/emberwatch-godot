@@ -55,11 +55,16 @@ func test_spruce(g:Node3D,map:String)->void:
 				var p:=Vector2(row.x,row.z)
 				if g._blocked(p,p,0.0,.2,"",false): stand_case=row
 	var mixed_cases:=0
+	var authored_bark:=0
 	for batch in g.batches.values():
 		if not batch.has_meta("spruce_wind_parts"): continue
 		batches+=1
 		rendered_slots+=int(batch.get_meta("spruce_wind_parts"))
 		check(batch.material_override.shader==LIFE.TREE_SHADER,map+" wind shader missing for painted batch")
+		var mesh:Mesh=batch.multimesh.mesh
+		if not batch.multimesh.use_colors and bool(mesh.surface_get_format(0)&Mesh.ARRAY_FORMAT_COLOR):
+			authored_bark+=1
+			check(batch.material_override.get_shader_parameter("vertex_tint")==true,map+" bark lost authored vertex colours without instance tint")
 		if int(batch.get_meta("spruce_wind_parts"))<batch.multimesh.instance_count:
 			mixed_cases+=1
 			if DisplayServer.get_name()!="headless":
@@ -70,7 +75,7 @@ func test_spruce(g:Node3D,map:String)->void:
 						break
 				check(has_static,map+" non-resource objects received spruce deformation")
 	check(standing>=60 and not stand_case.is_empty(),map+" foreground spruce missing wind")
-	if map=="frontier": check(batches>=45 and rendered_slots>650 and mixed_cases>0,map+" coverage or exclusion for distant forest failed")
+	if map=="frontier": check(batches>=45 and rendered_slots>650 and mixed_cases>0 and authored_bark>=25,map+" coverage, exclusions or vertex-only bark fixtures failed")
 	if not stand_case.is_empty():
 		var p:=Vector2(stand_case.x,stand_case.z)
 		var node: Node3D=g.meshes[stand_case.id]
@@ -98,7 +103,7 @@ func test_spruce(g:Node3D,map:String)->void:
 			if graphical:
 				check(batch.multimesh.get_instance_transform(part[1]).is_equal_approx(before) and batch.multimesh.get_instance_custom_data(part[1]).is_equal_approx(custom),map+" restore destroyed geometry or persistent phase")
 			break
-	print("SPRUCES ",map," standing=",standing," batches=",batches," slots=",rendered_slots," mixed=",mixed_cases)
+	print("SPRUCES ",map," standing=",standing," batches=",batches," slots=",rendered_slots," mixed=",mixed_cases," vertex bark=",authored_bark)
 
 func run()->void:
 	var host: Node3D=HOST.instantiate()

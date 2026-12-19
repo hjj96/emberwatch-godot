@@ -5,6 +5,7 @@ const COST := 8
 const REACH := 4.4
 const SPEED := 4.1
 const FOOT := .27
+const AllyPose = preload("res://scenes/ally_performance.gd")
 const NAMES := ["Эйнар", "Торвальд", "Бьёрн"]
 const KEYS := ["wood", "stone", "shard"]
 var g: Node3D
@@ -23,6 +24,7 @@ func in_range() -> bool:
 func hint() -> String:
 	if not in_range() or g.siege.phase!="prep": return ""
 	if team.size()>=CAP: return "Строители: %d/%d"%[team.size(),CAP]
+	if g.creator: return "K · Нанять викинга бесплатно (%d/%d)"%[team.size(),CAP]
 	return "K · Первый строитель бесплатно" if team.is_empty() else "K · Нанять викинга: %d монет (%d/%d)"%[COST,team.size(),CAP]
 
 func hire() -> bool:
@@ -61,6 +63,9 @@ func hire() -> bool:
 	hand.position=Vector3(0,1.10,-.62)
 	hand.hide()
 	var row: Dictionary={"name":NAMES[team.size()],"lane":team.size(),"model":model,"parts":parts,"at":spawn,"home":spawn,"goal":"","route":[],"cargo":{},"due":0.0,"gait":0.0,"look":Vector2.UP,"load":hand,"label":label}
+	var rig:=AllyPose.new()
+	rig.setup(model,parts,53+team.size()*31,g.crew.anim.face)
+	row.anim=rig
 	team.append(row)
 	_pose(row,0.0,.07)
 	g.progress.coins-=price
@@ -183,31 +188,19 @@ func tick(dt: float) -> void:
 		if delta.length_squared()>.000001: worker.look=delta.normalized()
 		_pose(worker,delta.length()/maxf(dt,.001),dt)
 
-func _pose(worker: Dictionary,speed: float,dt: float) -> void:
-	var model: Node3D=worker.model
-	var at: Vector2=worker.at
-	var look: Vector2=worker.look
+func _pose(worker: Dictionary,_speed: float,dt: float) -> void:
+	var model:Node3D=worker.model
+	var at:Vector2=worker.at
+	var look:Vector2=worker.look
 	model.position=Vector3(at.x,g.ground(at),at.y)
-	model.rotation.y=lerp_angle(model.rotation.y,-atan2(look.x,-look.y),1.0-exp(-15.0*dt))
 	model.rotation.z=0.0
-	worker.gait=float(worker.gait)+speed*dt*5.25
-	var run:=clampf(speed/3.5,0,1)
-	var carry: bool=not worker.cargo.is_empty()
-	var label: Label3D=worker.label
-	label.text=worker.name+" · несёт груз" if carry else worker.name
-	for key in worker.parts:
-		var base: Array=worker.parts[key]
-		var part: Node3D=base[0]
-		var pos: Vector3=base[1]
-		var rot: Vector3=base[2]
-		var beat:=float(worker.gait)+(PI if String(key).ends_with("R") else 0.0)
-		if String(key).begins_with("Foot"):
-			pos.y+=maxf(0.0,sin(beat))*.20*run
-			pos.z+=cos(beat)*.28*run
-		elif String(key).begins_with("Hand"):
-			pos.z-=.30 if carry else cos(beat)*.20*run
-			pos.y+=.13 if carry else 0.0
-		elif key=="BodyPivot":
-			pos.y+=absf(sin(float(worker.gait)))*.07*run
-		part.position=part.position.lerp(pos,1.0-exp(-25.0*dt))
-		part.rotation=rot
+	var carry:bool=not worker.cargo.is_empty()
+	var rig:AllyPose=worker.anim
+	rig.update(g,at,look,look if carry else Vector2.ZERO,dt,.18 if carry else .0,carry)
+	var label:Label3D=worker.label
+	var caption:String=worker.name+" · несёт груз" if carry else worker.name
+	if label.text!=caption: label.text=caption
+	if carry and worker.parts.has("HandL") and worker.parts.has("HandR"):
+		var left:Node3D=worker.parts.HandL[0]
+		var right:Node3D=worker.parts.HandR[0]
+		(worker.load as Node3D).global_position=left.global_position.lerp(right.global_position,.5)+model.global_basis*Vector3(0,.085,-.14)

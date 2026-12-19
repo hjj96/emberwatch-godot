@@ -3,11 +3,11 @@ extends Control
 ## Inner band recalls a branch's last piece; the outer band chooses a specific piece.
 const GROUPS := [
 	{"name":"СТЕНЫ","color":"deb583","kits":["fence","wall","edge_wall"]},
-	{"name":"ЯРУСЫ","color":"98c7bd","kits":["frame","deck","stairs"]},
+	{"name":"ЯРУСЫ","color":"98c7bd","kits":["frame","deck","stairs","watchtower"]},
 	{"name":"ОРУДИЯ","color":"e6aa77","kits":["turret","catapult","cannon"]},
 	{"name":"ЛОВУШКИ","color":"b9b0d1","kits":["spikes","gustplate","rollstone","stoneBasket"]},
 ]
-const SHORT := {"fence":"Забор","wall":"Стена","edge_wall":"Стена яруса","frame":"Опора","deck":"Помост","stairs":"Лестница","turret":"Баллиста","catapult":"Катапульта","cannon":"Пушка","spikes":"Шипы","gustplate":"Вихрь","rollstone":"Валун","stoneBasket":"Корзина"}
+const SHORT := {"fence":"Забор","wall":"Стена","edge_wall":"Стена яруса","frame":"Опора","deck":"Помост","stairs":"Лестница","watchtower":"Башня","turret":"Баллиста","catapult":"Катапульта","cannon":"Пушка","spikes":"Шипы","gustplate":"Вихрь","rollstone":"Валун","stoneBasket":"Корзина"}
 const FIRST := -3.0*PI/4.0
 const QUAD := PI/2.0
 const DEAD := 79.0
@@ -25,6 +25,7 @@ const ICONS := {
 	"frame":[[[2,18,2,3,21,3,21,18,17,18,17,7,6,7,6,18]],[[5,12,11,6,14,6,5,16],[13,7,16,7,19,10,19,13]],"b49270","e4c698"],
 	"deck":[[[0,9,14,2,23,7,23,11,9,19,0,13]],[[1,9,5,7,14,12,9,15],[7,6,10,5,18,9,15,11],[12,4,15,2,22,7,19,8]],"9d7657","dfbf94"],
 	"stairs":[[[0,17,5,17,5,12,11,12,11,7,17,7,17,2,23,2,23,7,6,19,0,19]],[[5,12,11,12,11,14,5,15],[11,7,17,7,17,9,11,10],[17,2,22,2,22,4,17,5]],"9f7959","e3bf8a"],
+	"watchtower":[[[3,19,6,6,4,6,4,2,20,2,20,6,18,6,21,19,17,19,15,7,9,7,7,19]],[[5,2,19,2,19,5,5,5],[10,7,13,7,13,9,10,9],[10,11,13,11,13,13,10,13],[10,15,13,15,13,17,10,17]],"a47e55","e6c694"],
 	"turret":[[[1,2,5,3,12,8,19,3,23,2,21,6,15,10,21,15,19,17,12,12,5,17,2,15,9,10,3,6]],[[10,14,11,1,13,1,14,14,16,19,8,19],[1,1,2,1,5,7,3,7],[20,6,22,1,23,1,22,7]],"b89071","d6d3bf"],
 	"catapult":[[[1,13,18,13,21,17,19,19,16,18,7,18,4,20,1,18],[8,13,11,7,14,13]],[[2,2,7,4,10,2,11,4,9,7,18,14,16,16,6,8,3,7]],"b18765","e0c3a2"],
 	"cannon":[[[0,10,18,2,23,8,6,16],[3,15,5,13,9,13,12,16,10,19,5,19],[12,15,19,15,23,18,15,19]],[[14,4,17,3,21,8,18,10],[3,11,7,9,10,13,6,15]],"9caaab","e5cda9"],
@@ -133,6 +134,7 @@ func restriction(id: String) -> String:
 	if id=="": return ""
 	var b:Node3D=game.build
 	if game.creator and game.siege.phase!="prep": return "Строй между испытаниями"
+	if id=="watchtower": return game.watchtower.gate(b.storeys.story)
 	if id=="stoneBasket": return b.basket_reason()
 	if id=="rollstone": return b.boulder_reason()
 	var lvl:=1

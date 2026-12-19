@@ -616,7 +616,7 @@ func verify_siege() -> void:
 		if shots.size()<2 or shots[0].firstVolleyBy!="host" or shots[0].hp_before!=30 or shots[0].hp_after!=0 or shots[1].firstVolleyBy!="":
 			failures.append(id+": live first volley or follow-up automatic fire")
 		if not contacted or broken.is_empty() or pass_before or not cross_after: failures.append(id+": intact wall/crossing after breach")
-		if raid.spawn_index<20 or raid.spawn_index>50 or raid.fire==300: failures.append(id+": queue or damage to actual hearth")
+		if raid.spawn_index!=18 or raid.fire==300: failures.append(id+": queue or damage to actual hearth")
 		print("SIEGE ",id," phase=",raid.phase," spawns=",raid.spawn_index," shots=",shots.size()," broken=",broken.size()," crossing=",cross_after," wall_clipping=",pass_before," fire=",raid.fire)
 		_leave_live()
 		_verify_active_siege(id,failures)
@@ -675,7 +675,7 @@ func _verify_active_siege(id: String, failures: Array) -> void:
 	# A watch assist may leave the first runner below its original 30 HP.
 	if hits.is_empty() or hits[0].damage!=29 or hits[0].hp!=maxi(0,int(hits[0].hp_before)-29):
 		failures.append(id+": live axe contact or host damage")
-	if raid.phase!="prep" or raid.wave!=2 or raid.kills!=50 or raid.fire<=0 or raid.last_clear.wave!=1: failures.append(id+": an actively defended wave should be winnable")
+	if raid.phase!="prep" or raid.wave!=2 or raid.kills!=18 or raid.fire<=0 or raid.last_clear.wave!=1: failures.append(id+": an actively defended wave should be winnable")
 	print("DEFENDED ",id," phase=",raid.phase," axe_hits=",hits.size()," killed=",raid.kills," fire=",raid.fire)
 	_leave_live()
 
@@ -723,7 +723,7 @@ func verify_campaign() -> void:
 			var event_index: int=g.events.size()
 			_live_key(g,KEY_ENTER)
 			var expected: int=raid.opening.queue.size()
-			if expected != {1:50,2:54,3:57}.get(round,60): failures.append(id+": production horde count "+str(round))
+			if expected != {1:18,2:28,3:40,4:52,6:79,9:118,65:132}[round]: failures.append(id+": production horde count "+str(round))
 			var observed := 0
 			for i in 5600:
 				g.tick(.025,Vector2.ZERO)
@@ -772,6 +772,7 @@ func _verify_reinforcement_budget(g: Node3D, failures: Array) -> void:
 	var index: int=g.events.size()
 	var queued: int=raid.opening.queue.size()-sent
 	var refill := mini(4,queued)
+	var open_seats: int=int(raid.opening.cap)-raid.enemies.size()
 	if raid.departure_delay<=0 or peak!=int(raid.opening.cap) or sent>=raid.opening.queue.size() or raid.phase!="wave":
 		failures.append("Frontier: late live budget never applied")
 		return
@@ -782,10 +783,17 @@ func _verify_reinforcement_budget(g: Node3D, failures: Array) -> void:
 		g.tick(.02,Vector2.ZERO)
 		peak=maxi(peak,raid.enemies.size())
 	var fresh: Array=g.events.slice(index)
-	var spawned: int=fresh.filter(func(e): return e.kind=="spawn").size()
-	if spawned!=refill or raid.spawn_index!=sent+refill or peak>int(raid.opening.cap):
+	var arrivals: Array=fresh.filter(func(e): return e.kind=="spawn")
+	var fallen: int=fresh.filter(func(e): return e.kind=="foeDown").size()
+	var spawned:=arrivals.size()
+	if spawned<refill or spawned>mini(queued,open_seats+fallen) or raid.spawn_index!=sent+spawned or peak>int(raid.opening.cap):
 		failures.append("Frontier: cap dropped or duplicated its paused reinforcements")
-	print("LATE_CAP frontier wave=6 peak=",peak," stalled_at=",sent," resumed=",spawned," hold=",raid.departure_delay)
+	for i in spawned:
+		var id_expected: String="w%d-foe-%d"%[raid.wave,sent+i+1]
+		var portal: String=g.data.meta.portals[int(raid.opening.queue[sent+i].portal)].id
+		if arrivals[i].id!=id_expected or arrivals[i].portal!=portal:
+			failures.append("Frontier: resumed queue skipped an ID or changed portal")
+	print("LATE_CAP frontier wave=6 peak=",peak," stalled_at=",sent," resumed=",spawned," real_kills=",fallen," hold=",raid.departure_delay)
 
 func verify_crew() -> void:
 	var failures := []
@@ -1500,7 +1508,7 @@ func verify_creator() -> void:
 		if s.phase!="prep" or c.report.result!="cleared" or not c.report.has("delta"): bad.append(id+": missing repeat-trial comparison")
 		_leave_live()
 		_open_live(id)
-		if session.creator or session.progress.camp_level!=1 or session.siege.opening.queue.size()!=50:
+		if session.creator or session.progress.camp_level!=1 or session.siege.opening.queue.size()!=18:
 			bad.append(id+": Creator leaked into Normal")
 		print("CREATOR ",id," repeatable live 15/16/13 + workshop restore")
 	for item in bad: print("FAIL ",item)
@@ -1825,22 +1833,26 @@ func verify_field_stones() -> void:
 		var stock:=int(g.stock.stone)
 		_live_key(g,KEY_I)
 		if basket.ammo!=2 or int(g.stock.stone)!=stock-1: bad.append(id+": empty basket refill")
-		g.position_xz=Vector2(g.data.meta.workbench.x,g.data.meta.workbench.z)
-		var stock_before: Dictionary=g.stock.duplicate()
-		var kit_before:=int(b.items.stoneBasket)
+		# Normal and Fort Test now construct from a funded blueprint, not legacy F kits.
 		_live_key(g,KEY_F11)
-		_live_key(g,KEY_F)
-		if int(b.items.stoneBasket)!=kit_before+1 or int(g.stock.stone)!=int(stock_before.stone)-1 or int(g.stock.wood)!=int(stock_before.wood)-3:
-			bad.append(id+": basket recipe")
-		var new_basket: String=""
+		var stock_before: Dictionary=g.stock.duplicate()
+		var marker: String=""
 		for x in range(-14,15,2):
 			for z in range(-14,15,2):
 				var at:=Vector2(x,z)
-				if b._placement(b.snap("stoneBasket",at,0))!="": continue
-				new_basket=b.place("stoneBasket",at,0)
-				if not new_basket.is_empty(): break
-			if not new_basket.is_empty(): break
-		if new_basket.is_empty() or int(b.records[new_basket].ammo)!=4: bad.append(id+": new basket starting stock")
+				g.position_xz=at+Vector2.DOWN*2.35
+				if b._blueprint_reason(b.snap("stoneBasket",at,0))!="": continue
+				marker=b.stake_blueprint(b.selected,at,0)
+				if marker!="": break
+			if marker!="": break
+		if marker=="" or g.stock!=stock_before:
+			bad.append(id+": free basket outline")
+		else:
+			var built_before: int=b.records.size()
+			b.contribute_blueprint(marker,g.stock,8)
+			if b.blueprints.has(marker) or b.records.size()!=built_before+1 or int(g.stock.stone)!=int(stock_before.stone)-1 or int(g.stock.wood)!=int(stock_before.wood)-3:
+				bad.append(id+": basket blueprint recipe")
+			elif int(b.records.values()[-1].ammo)!=4: bad.append(id+": new basket starting stock")
 		print("FIELD FORT ",id," sources=",m.sources.size()," basket=",before," -> ",basket.ammo)
 	for failure in bad: print("FAIL ",failure)
 	get_tree().quit(0 if bad.is_empty() else 1)
@@ -2001,7 +2013,11 @@ func verify_hero_rescue() -> void:
 		var raid: Node3D=g.siege
 		_live_key(g,KEY_ENTER)
 		g.updating=false
-		g.tick(.36,Vector2.ZERO)
+		# Normal's first forest packet is scheduled later than the former
+		# portal pop; wait for its real actor, never substitute a fake enemy.
+		for frame in range(120):
+			g.tick(.025,Vector2.ZERO)
+			if not raid.enemies.is_empty(): break
 		if raid.enemies.is_empty():
 			failures.append(id+": live entrance did not spawn")
 			_leave_live()
@@ -2026,10 +2042,17 @@ func verify_hero_rescue() -> void:
 			_leave_live()
 			continue
 		var order: Dictionary=foe.hero_swing
-		raid.elapsed=lerpf(float(order.start),float(order.contact),.72)
-		raid._enemy(foe,.025)
-		if g.hp!=100 or float(foe.node.rotation.x)>-.035:
-			failures.append(id+": windup pose or flash damaged early")
+		# The strike is authored on the separate limbs. Root pitch is not a
+		# presentation signal, especially for a horizontal or rising attack.
+		var wrist: Node3D=foe.parts.HandR[0]
+		var at_start:=wrist.quaternion
+		var wind_motion:=0.0
+		for i in range(1,5):
+			raid.elapsed=lerpf(float(order.start),float(order.contact),float(i)*.18)
+			raid._enemy(foe,.025)
+			wind_motion=maxf(wind_motion,at_start.angle_to(wrist.quaternion))
+		if g.hp!=100 or wind_motion<.25 or not g.last_enemy_contact.is_empty():
+			failures.append(id+": windup lacked readable arm motion or damaged early")
 		var edge: Vector2=g.position_xz
 		g.position_xz=foe.at+Vector2.RIGHT*.72
 		raid.elapsed=float(foe.hero_swing.contact)+.01
@@ -3174,7 +3197,7 @@ func verify_siege_hud() -> void:
 		g.updating=false
 		var raid: Node3D=g.siege
 		var hud: PanelContainer=g.siege_hud
-		if hud.title.text!="Волна 1" or not hud.cue.text.contains("Орда: 50") or g.preview.visible or hud.bar.value!=100.0:
+		if hud.title.text!="Волна 1" or not hud.cue.text.contains("Орда: 18") or g.preview.visible or hud.bar.value!=100.0:
 			failures.append(id+": opening card has wrong content")
 		_live_key(g,KEY_F1)
 		if not g.preview.visible or not g.preview.text.contains("WASD"): failures.append(id+": F1 does not disclose controls")

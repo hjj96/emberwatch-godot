@@ -1,7 +1,7 @@
 extends Node3D
 ## Short effects from the original web version. No allocations of players mid-wave.
 const NAMES := ["waveOpen","waveWind","wallBreak","wallRepair","thunderOn","runeSeat","runeArc","axeContact","woodCut","stoneChip","coinCatch","torsion","lever","stoneSettle","emberKick","emberScatter","socketLatch","siegeBreath","siegeHeld"]
-const GAP := {"waveOpen":.90,"waveWind":1.1,"wallBreak":.33,"wallRepair":.20,"axeContact":.09,"torsion":.12,"emberKick":.20,"emberScatter":.20,"stoneSettle":.18,"coinCatch":.16}
+const GAP := {"waveOpen":.90,"waveWind":1.1,"wallBreak":.33,"wallRepair":.20,"axeContact":.09,"heroContact":.13,"torsion":.12,"emberKick":.20,"emberScatter":.20,"stoneSettle":.18,"coinCatch":.16}
 var g: Node3D
 var samples: Dictionary={}
 var voices: Array[Dictionary]=[]
@@ -74,7 +74,20 @@ func _cue(ev: Dictionary, wave_open: bool) -> Array:
 		"shoot": return ["torsion",_rigat(ev.source),1]
 		"artilleryLaunch": return ["emberKick" if ev.item=="cannon" else "lever",_rigat(ev.source),3]
 		"artilleryImpact": return ["emberScatter" if ev.item=="cannon" else "stoneSettle",ev.get("at",_rigat(ev.source)),3]
-		"axeHit","localVikingHit": return ["axeContact",g.crew.at if ev.kind=="localVikingHit" else g.position_xz,2]
+		"axeHit":
+			var contact: Vector2=ev.get("at",g.position_xz)
+			match StringName(ev.get("style","")):
+				&"overhead": return ["axeContact",contact,2,.81,1.8]
+				&"rising": return ["axeContact",contact,2,1.13,0.0]
+				_: return ["axeContact",contact,2,.99,0.0]
+		"heroContact":
+			var hit: Vector3=ev.at
+			var contact:=Vector2(hit.x,hit.z)
+			match ev.style:
+				&"overhead": return ["heroContact",contact,4,.72,2.1,hit.y]
+				&"rising": return ["heroContact",contact,4,1.03,.4,hit.y]
+				_: return ["heroContact",contact,4,.87,1.0,hit.y]
+		"localVikingHit": return ["axeContact",g.crew.at,2]
 		"runeLaunch","runeTurn": return ["runeArc",ev.at,2]
 		"runeCatch": return ["runeSeat",ev.at,3]
 		"thunderBegin": return ["thunderOn",null,6]
@@ -107,7 +120,9 @@ func _play(cue: Array) -> bool:
 	var key: String=cue[0]
 	var place: Variant=cue[1]
 	var priority: int=cue[2]
-	if not samples.has(key) or g.now-float(last_at.get(key,-50.0))<float(GAP.get(key,.11)): return false
+	# Reuse the stock thud but keep its cooldown distinct from harvesting.
+	var sample_key: String="woodCut" if key=="heroContact" else key
+	if not samples.has(sample_key) or g.now-float(last_at.get(key,-50.0))<float(GAP.get(key,.11)): return false
 	if place!=null and Vector2(place).distance_squared_to(g.position_xz)>38.0*38.0:
 		if not g.crew.local_player or Vector2(place).distance_squared_to(g.crew.at)>38.0*38.0: return false
 	var choice: Dictionary={}
@@ -120,12 +135,17 @@ func _play(cue: Array) -> bool:
 			choice=slot
 	if choice.is_empty(): return false
 	var node=choice.node
-	var stream: AudioStream=samples[key]
+	var stream: AudioStream=samples[sample_key]
 	node.stream=stream
-	node.volume_db=-5.0 if place==null else -7.5
-	if place!=null: node.position=Vector3(place.x,g.ground(place)+.72,place.y)
+	var pitch: float=float(cue[3]) if cue.size()>3 else 1.0
+	var gain: float=float(cue[4]) if cue.size()>4 else 0.0
+	node.pitch_scale=pitch
+	node.volume_db=(-5.0 if place==null else -7.5)+gain
+	if place!=null:
+		var height: float=float(cue[5]) if cue.size()>5 else g.ground(place)+.72
+		node.position=Vector3(place.x,height,place.y)
 	if DisplayServer.get_name()!="headless": node.play()
-	choice.until=g.now+stream.get_length()
+	choice.until=g.now+stream.get_length()/pitch
 	choice.priority=priority
 	last_at[key]=g.now
 	counts[key]=int(counts.get(key,0))+1

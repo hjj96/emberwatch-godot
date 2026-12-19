@@ -6,10 +6,12 @@ import struct,json,math,random
 import numpy as np
 from PIL import Image,ImageDraw
 from scipy.spatial import cKDTree
+from scipy.interpolate import LinearNDInterpolator
 from scipy.ndimage import gaussian_filter
 root=Path(__file__).resolve().parents[1]
 out=root/'assets/meadow'
 out.mkdir(exist_ok=True)
+surfaces={}
 for name in ['compact','frontier']:
     path=next(p for p in (root/'assets').glob(name+'-live.*') if p.suffix in ('.glb','.gltf'))
     x=path.read_bytes()
@@ -21,7 +23,9 @@ for name in ['compact','frontier']:
     def data(k):
         a=g['accessors'][prim['attributes'][k]];b=g['bufferViews'][a['bufferView']];n={'VEC3':3,'SCALAR':1}[a['type']]
         return np.frombuffer(buffers[b['buffer']],dtype='<f4',count=a['count']*n,offset=b.get('byteOffset',0)+a.get('byteOffset',0)).reshape(-1,n)
-    pts=data('POSITION')[:,[0,2]]
+    positions=data('POSITION')
+    pts=positions[:,[0,2]]
+    surfaces[name]=LinearNDInterpolator(pts,positions[:,1])
     road=np.array([prim['extras']['groundRouteDistance'][str(i)] for i in range(len(pts))])
     wet=data('_SUBMERGED')[:,0] if '_SUBMERGED' in prim['attributes'] else 0*road
     grid=json.loads((root/f'data/{name}-live.json').read_text())
@@ -56,31 +60,67 @@ for i in range(310):
 im=np.stack([np.uint8(255*np.clip(tone,0,1)),np.asarray(marks),np.uint8(np.clip(128+noise(24)*81,0,255))],2)
 Image.fromarray(im).save(out/'brush-field.png',optimize=True)
 
-# Bake dry, set-back placements. Short groups grow together at the margin, never down the road or on the build yard.
-for name in ['compact','frontier']:
-    d=json.loads((root/f'data/{name}-live.json').read_text())
-    lim=d['meta']['limit']; field=np.asarray(Image.open(out/f'{name}-coverage.png'))/255
-    h=np.asarray(d['ground']).reshape(2*lim+1,-1)
-    wet_height=np.asarray(d['wet']).reshape(2*lim+1,-1)
-    rng=np.random.default_rng(954 if name=='frontier' else 611);result=[]
-    def eligibility(x,z):
-        if max(abs(x),abs(z))<14 or max(abs(x),abs(z))>lim-1:return False
-        m,road,wet=field[int((z+lim)*512/(2*lim)),int((x+lim)*512/(2*lim))]
-        return m>.40 and road>.32 and wet<.035 and interp(wet_height,x,z)<.06
+# Root the rendered geometry on the actual terrain. Keep the .resbin schema
+# (five little-endian floats) compatible with older PC export tools.
+# These caps keep grass geometry and tile draws within the old meadow.
+budget={"compact":(1568,23),"frontier":(17500,196)}
+for name in ["compact","frontier"]:
+    data=json.loads((root/f"data/{name}-live.json").read_text())
+    lim=data["meta"]["limit"]
+    field=np.asarray(Image.open(out/f"{name}-coverage.png"))/255
+    h=np.asarray(data["ground"]).reshape(2*lim+1,-1)
+    wet_height=np.asarray(data["wet"]).reshape(2*lim+1,-1)
+    portals=[(float(p["x"]),float(p["z"])) for p in data["meta"]["portals"]]
+    rng=np.random.default_rng(954 if name=="frontier" else 611)
+    candidates={}
     def interp(grid,x,z):
         xx=x+lim;zz=z+lim;ix=int(xx);iz=int(zz);a=xx-ix;b=zz-iz
         return (1-b)*((1-a)*grid[iz,ix]+a*grid[iz,ix+1])+b*((1-a)*grid[iz+1,ix]+a*grid[iz+1,ix+1])
-    for z in np.arange(-lim+2,lim-1,2.26):
-        for x in np.arange(-lim+2,lim-1,2.26):
-            cx,cz=np.array([x,z])+rng.uniform(-1.05,1.05,2)
-            if not eligibility(cx,cz):continue
-            fav=.5+.19*math.sin(cx*.20+cz*.09)+.15*math.sin(cz*.48-cx*.17)+.13*math.cos(cx*.06-cz*.14)
-            if rng.random()>.25+.58*fav:continue
-            orient=.43*math.sin(cz*.11)+.34*math.sin(cx*.2)
-            for _ in range(rng.integers(4,9)):
-                xx,zz=np.array([cx,cz])+rng.uniform([-1.15,-.68],[1.15,.68])
-                if eligibility(xx,zz):
-                    scale=rng.uniform(.56,1.04)
-                    result.extend([xx,interp(h,xx,zz),zz,orient+rng.uniform(-1.05,1.05),scale])
-    (out/f'{name}-tufts.resbin').write_bytes(np.array(result,dtype='<f4').tobytes())
-    print(name,len(result)//5,'tufts')
+    def habitat(x,z):
+        edge=max(abs(x),abs(z))
+        if edge<14.95 or edge>lim-1.10: return None
+        m,road,wet=field[int((z+lim)*512/(2*lim)),int((x+lim)*512/(2*lim))]
+        # No roadside thickets, no water tufts, no blocked portal landing.
+        if m<.245 or road<.354 or wet>.03 or interp(wet_height,x,z)>.06: return None
+        if any((x-px)**2+(z-pz)**2<4.2**2 for px,pz in portals): return None
+        return edge,m,road
+    def add(x,z,seed,orientation):
+        land=habitat(x,z)
+        if land is None: return
+        edge,m,road=land
+        # Coherent broad ribbons under staggered crowns, not random single blades.
+        scale=rng.uniform(.78,1.10)*(.86+.14*min(1.0,(road-.30)*3.1))
+        halo=.22*math.exp(-((edge-21)/12)**2)
+        score=rng.random()+seed*.46+m*.18+halo
+        tile=(math.floor(x/16),math.floor(z/16))
+        point=(x,z,orientation,scale,score)
+        candidates.setdefault(tile,[]).append(point)
+    for row,z in enumerate(np.arange(-lim+1.25,lim-1.25,1.28)):
+        for x in np.arange(-lim+1.25,lim-1.25,1.28):
+            cx=x+(row%2)*.61+rng.uniform(-.34,.34)
+            cz=z+rng.uniform(-.32,.32)
+            land=habitat(cx,cz)
+            if land is None: continue
+            edge,m,_=land
+            patch=.49+.19*math.sin(cx*.21+cz*.12)+.15*math.cos(cz*.39-cx*.13)+.14*math.sin(cx*.09-cz*.16)
+            close=1-.33*np.clip((edge-37)/15,0,1)
+            if rng.random()>(.68+.26*patch)*close: continue
+            orient=.43*math.sin(cz*.11)+.34*math.sin(cx*.2)+rng.uniform(-1.25,1.25)
+            add(cx,cz,patch,orient)
+            if patch>.51 and rng.random()<.66*close:
+                add(cx+rng.uniform(-.63,.65),cz+rng.uniform(-.46,.46),patch,orient+rng.uniform(-.32,.32))
+    maximum,batches=budget[name]
+    def relevance(tile):
+        x,z=(np.array(tile)+.5)*16
+        distance=max(abs(x),abs(z))
+        return len(candidates[tile])*(1.0+.45*math.exp(-((distance-23)/17)**2))
+    chosen=sorted(candidates,key=relevance,reverse=True)[:batches]
+    points=sorted((p for group in chosen for p in candidates[group]),key=lambda p:p[4],reverse=True)[:maximum]
+    output=[]
+    visual=surfaces[name](np.array(points)[:,:2])
+    for (x,z,orientation,scale,_),mesh_y in zip(points,visual):
+        ground=interp(h,x,z)
+        foot=ground + float(np.clip(mesh_y-ground,-.20,.20)) if np.isfinite(mesh_y) else ground
+        output.append([x,foot,z,orientation,scale])
+    (out/f"{name}-tufts.resbin").write_bytes(np.array(output,dtype="<f4").tobytes())
+    print(name,len(points),"tufts in",len(set((math.floor(p[0]/16),math.floor(p[1]/16)) for p in points)),"tiles")

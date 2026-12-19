@@ -26,6 +26,243 @@ var weight_side:=0.0
 var strike_from:=-10.0
 var strike_end:=-10.0
 
+# A separate non-fatal animation layer. Root/velocity, target/collision
+# and attack deadlines belong to Live and are never modified here.
+var hit_from:=-100.0
+var hit_length:=.54
+var hit_gain:=0.0
+var hit_direction:=Vector2.ZERO
+var hit_planted:=false
+var hit_feet:Dictionary={}
+var hit_style:StringName=&"side"
+## Transient contact stream read after Live._pose(); no gameplay event.
+var recovery_stamps:Array[Dictionary]=[]
+const REPLANT_KEYS: Array[StringName]=[&"FootL",&"FootR"]
+# Out start/end, return start/end, lift and reach by stance.
+const RECOVERY_FEET: Dictionary={
+	&"side":[Vector4(.014,.264,.51,.84),Vector4(.13,.402,.61,.92),Vector4(.21,.149,1.0,1.0)],
+	&"rising":[Vector4(.070,.34,.51,.79),Vector4(.16,.47,.63,.94),Vector4(.287,.206,.84,.83)],
+	&"overhead":[Vector4(.015,.237,.57,.85),Vector4(.22,.432,.66,.94),Vector4(.188,.115,1.066,.95)]
+}
+
+func receive_hit(direction:Vector2,strength:float,time:float,planted:bool,heavy_hit:=false,style:StringName=&"")->void:
+	var power:=clampf(strength,0.0,1.0)
+	# If simultaneous hazards overlap, keep the strongest readable direction.
+	if time-hit_from<.038 and power+.06<hit_gain: return
+	hit_from=time
+	hit_style=style if RECOVERY_FEET.has(style) else &"overhead" if heavy_hit else &"side"
+	hit_length=lerpf(.49,.58,power)
+	match hit_style:
+		&"rising": hit_length+=.058
+		&"overhead": hit_length+=.137
+	hit_gain=power
+	hit_direction=direction.normalized() if direction.is_finite() and direction.length_squared()>.0025 else Vector2.DOWN.rotated(-visual)
+	hit_planted=planted
+	hit_feet.clear()
+
+func clear_hit()->void:
+	hit_from=-100.0
+	hit_gain=0.0
+	hit_feet.clear()
+
+## Impact recoil, compression, arm guard, and follow-through. The shoulders
+## travel away from the contact, then return past centre before recovering.
+const RECEIVE_KEYS := [
+	[0.00, 0.00,0.00,0.00,0.00],
+	[0.09, 0.84,0.60,0.50,0.74],
+	[0.21, 1.00,0.89,0.78,1.00],
+	[0.36, 0.69,1.00,0.97,0.65],
+	[0.50, 0.27,0.54,0.81,0.30],
+	[0.63,-0.16,0.15,0.42,0.03],
+	[0.78,-0.08,0.04,0.19,0.00],
+	[1.00, 0.00,0.00,0.00,0.00],
+]
+
+func _window(t:float,start:float,full:float,hold:float,end:float)->float:
+	return smoothstep(start,full,t)*(1.0-smoothstep(hold,end,t))
+
+func received_pose(time:float,heading:float)->Dictionary:
+	recovery_stamps.clear()
+	var t:=(time-hit_from)/hit_length
+	if t>=1.0:
+		if not hit_feet.is_empty(): hit_feet.clear()
+		return {}
+	if t<0.0 or hit_gain<=0.0: return {}
+	var i:=0
+	while i<RECEIVE_KEYS.size()-2 and t>float(RECEIVE_KEYS[i+1][0]): i+=1
+	var a:Array=RECEIVE_KEYS[i]
+	var b:Array=RECEIVE_KEYS[i+1]
+	var u:=smoothstep(float(a[0]),float(b[0]),t)
+	var amplitude:=lerpf(.58,1.0,hit_gain)
+	# The Scene under Hero_host already turns the rig through Pi.
+	var direction:Vector2=-hit_direction.rotated(heading)
+	# Side ward/brush, rising pop/nod, heavy crouch/push-up. The recovery
+	# tasks replace the previous single oscillation for all three strikes.
+	var ward:=0.0
+	var brush:=0.0
+	var chin:=0.0
+	var reset:=0.0
+	var knee:=0.0
+	var push_up:=0.0
+	match hit_style:
+		&"side":
+			ward=_window(t,.065,.22,.35,.54)*amplitude
+			brush=_window(t,.42,.55,.65,.866)*amplitude
+		&"rising":
+			chin=_window(t,.023,.18,.28,.46)*amplitude
+			reset=_window(t,.41,.545,.61,.83)*amplitude
+		&"overhead":
+			knee=_window(t,.068,.34,.50,.72)*amplitude
+			push_up=_window(t,.53,.694,.76,.93)*amplitude
+	return {"t":t,"axis":direction,"amplitude":amplitude,"recoil":lerpf(float(a[1]),float(b[1]),u)*amplitude,
+		"compress":lerpf(float(a[2]),float(b[2]),u)*amplitude,"guard":lerpf(float(a[3]),float(b[3]),u)*amplitude,
+		"snap":lerpf(float(a[4]),float(b[4]),u)*amplitude,"ward":ward,"brush":brush,"chin":chin,
+		"reset":reset,"knee":knee,"push_up":push_up,"planted":hit_planted}
+
+func _landing_point(game:Node3D,foot:Node3D,rest:Vector3,from:Vector3,wish:Vector2)->Vector3:
+	var root_xz:=Vector2(from.x,from.z)
+	# A boot can replant on the open shoulder, but not visually cross a
+	# tree, collider or wall even when the hero was hit at the very edge.
+	var move:=wish
+	for attempt in 4:
+		if not game._blocked(root_xz,root_xz+move*.5,0.0,.085) and not game._blocked(root_xz,root_xz+move,0.0,.085): break
+		move*=.48 if attempt<2 else 0.0
+	var at:=root_xz+move
+	var sole:=rest.y*foot.get_parent_node_3d().global_basis.get_scale().y
+	return Vector3(at.x,game.ground(at)+sole,at.y)
+
+## Two staggered catch steps, planted in world space, laid OVER the gait.
+## Fade out the overlay on live movement/reorientation instead of locking
+## the player into the reaction. A deck uses in-place ankle rolls so neither
+## shoe steps onto a nonexistent upper-storey contact.
+func brace_feet(game:Node3D,parts:Dictionary,speed:float,flying:bool,grounded:bool,beat:Dictionary)->void:
+	var t:=float(beat.t)
+	var power:=float(beat.amplitude)
+	if flying:
+		for i in 2:
+			var row:Array=parts.get(["FootL","FootR"][i],[])
+			if row.is_empty(): continue
+			var foot:Node3D=row[0]
+			var arch:=float(beat.snap)*(.15 if i==0 else .24)
+			var sideways:=float(beat.axis.x)*float(beat.recoil)
+			foot.position+=Vector3(sideways*.10,arch,float(beat.axis.y)*(.24 if i==0 else .12)*float(beat.recoil))
+			foot.rotation.x-=arch*1.9
+		return
+	if not grounded or not hit_planted or speed>2.65: return
+	if game.floor_id!="":
+		var fore:=0 if float(beat.axis.x)>=0.0 else 1
+		var footing:=1.0-smoothstep(.22,2.4,speed)
+		for i in 2:
+			var row:Array=parts.get(["FootL","FootR"][i],[])
+			if row.is_empty(): continue
+			var foot:Node3D=row[0]
+			var low:=.025 if i==fore else .16
+			var high:=.49 if i==fore else .64
+			var beat_u:=smoothstep(low,high,t)
+			var raised:=sin(beat_u*PI)*power*footing
+			foot.position.y+=raised*.075
+			foot.rotation.x+=sin(beat_u*TAU)*power*.23*footing
+		return
+	if hit_feet.is_empty():
+		# Don't grab a fresh anchor after the live gait has already moved out.
+		if t>.20: return
+		var axis:Vector2=beat.axis
+		var forefoot:=1 if axis.x<-.09 else 0
+		if absf(axis.x)<=.09 and game.tide_stride.has("walk"):
+			var gait:Dictionary=game.tide_stride.walk
+			forefoot=int(gait.swing) if int(gait.swing)>=0 else int(gait.next)
+		var anchors:Array[Array]=[]
+		var lateral:=Vector2(-hit_direction.y,hit_direction.x)
+		if lateral.dot(Vector2.LEFT.rotated(-visual))<0.0: lateral=-lateral
+		for i in 2:
+			var row:Array=parts.get(["FootL","FootR"][i],[])
+			if row.is_empty(): return
+			var foot:Node3D=row[0]
+			var start:Vector3=foot.global_position
+			var tune:Vector4=RECOVERY_FEET[hit_style][2]
+			var direction:=hit_direction*(lerpf(.27,.44,hit_gain)*tune.z if i==forefoot else lerpf(.12,.22,hit_gain)*tune.w)
+			direction+=lateral*(.076 if i==0 else -.076)*power
+			anchors.append([start,_landing_point(game,foot,row[1],start,direction)])
+		hit_feet={"pins":anchors,"tip":forefoot,"root":game.position_xz,"yaw":visual,"stamp_mask":0,"phase":t}
+	var root_error:float=(hit_feet.root as Vector2).distance_to(game.position_xz)
+	var turn_error:=absf(angle_difference(float(hit_feet.yaw),visual))
+	var mix:=1.0-maxf(smoothstep(.22,2.4,speed),maxf(smoothstep(.14,.43,root_error),smoothstep(.37,1.02,turn_error)))
+	var previous_t:=float(hit_feet.phase)
+	hit_feet.phase=t
+	if mix<=0.0: return
+	var timing:Array=RECOVERY_FEET[hit_style]
+	var tune:Vector4=timing[2]
+	for i in 2:
+		var row:Array=parts[REPLANT_KEYS[i]]
+		var foot:Node3D=row[0]
+		var first:bool=i==int(hit_feet.tip)
+		var phases:Vector4=timing[0] if first else timing[1]
+		var ease:=smoothstep(phases.x,phases.y,t)
+		var back:=smoothstep(phases.z,phases.w,t)
+		var anchors:Array=hit_feet.pins[i]
+		var anchor:Vector3=(anchors[0] as Vector3).lerp(anchors[1],ease)
+		var hump:=sin(ease*PI)*power*(tune.x if first else tune.y)
+		var home_hop:=sin(back*PI)*power*(.128 if first else .097)
+		anchor.y+=hump
+		anchor=anchor.lerp(foot.global_position,back)
+		anchor.y+=home_hop
+		foot.global_position=foot.global_position.lerp(anchor,mix)
+		var peel:=sin(ease*TAU)*(.31 if first else .22)+sin(back*TAU)*.15
+		foot.rotation.x+=peel*mix*power
+		if mix<.94 or speed>.38: continue
+		_record_replant(game,foot,row[1],anchors,phases,previous_t,t,i,first,power)
+
+func _record_replant(game:Node3D,foot:Node3D,rest:Vector3,anchors:Array,phases:Vector4,previous_t:float,t:float,i:int,first:bool,power:float)->void:
+	var phase:StringName=&""
+	var flag:=0
+	if previous_t<phases.w and t>=phases.w:
+		phase=&"return"
+		flag=1<<(i+2)
+	elif previous_t<phases.y and t>=phases.y and t<phases.z:
+		phase=&"brace"
+		flag=1<<i
+	if flag==0 or (int(hit_feet.stamp_mask)&flag)!=0: return
+	var delta:Vector3=anchors[1]-anchors[0]
+	if Vector2(delta.x,delta.z).length_squared()<.059*.059: return
+	var q:=foot.global_position
+	var level:float=game.ground(Vector2(q.x,q.z))
+	var sole:=rest.y*foot.get_parent_node_3d().global_basis.get_scale().y
+	if absf(q.y-(level+sole))>.021: return
+	hit_feet.stamp_mask=int(hit_feet.stamp_mask)|flag
+	var force:=power*(1.0 if first and hit_style==&"overhead" else .70 if first else .55)
+	if phase==&"return": force*=.51
+	recovery_stamps.append({"at":Vector3(q.x,level+.02,q.z),"foot":REPLANT_KEYS[i],"phase":phase,"style":hit_style,"strength":force})
+
+# 3 clicks at the existing average cadence: .38 + .34 + .42 = 3*.38.
+# Style is frozen with attack bearing; damage, cone and distance are not
+# defined here. Axe resource work and Mjolnir keep their old timings.
+const AXE_CHAIN: Array[StringName]=[&"side",&"rising",&"overhead"]
+const AXE_CONTACT := [.085,.110,.154]
+const AXE_PERIOD := [.380,.340,.420]
+const CHAIN_GRACE := .46
+var strike_style: StringName=&"side"
+var chain_next:=0
+var chain_until:=-10.0
+
+func axe_timing(time: float,harvesting: bool) -> Vector2:
+	if harvesting:
+		chain_next=0
+		chain_until=-10.0
+		strike_style=&"harvest"
+		return Vector2(.126,.445)
+	var step:=chain_next if time<=chain_until else 0
+	strike_style=AXE_CHAIN[step]
+	chain_next=posmod(step+1,AXE_CHAIN.size())
+	chain_until=time+float(AXE_PERIOD[step])+CHAIN_GRACE
+	return Vector2(AXE_CONTACT[step],AXE_PERIOD[step])
+
+func cancel_strike() -> void:
+	strike_from=-10.0
+	strike_contact=-10.0
+	strike_end=-10.0
+	chain_next=0
+	chain_until=-10.0
+
 func movement(displacement: Vector2,dt: float,time: float) -> void:
 	if displacement.length() > .43*dt:
 		travel_yaw=atan2(-displacement.x,-displacement.y)
@@ -37,6 +274,10 @@ func swing(bearing: float,time: float,contact: float,recover: float,hammer: bool
 	strike_contact=contact
 	strike_end=recover
 	heavy=hammer
+	if hammer:
+		strike_style=&"hammer"
+		chain_next=0
+		chain_until=-10.0
 
 func facing(aim: float,overhead: bool,locked: bool,stone: bool,stone_yaw: float,time: float,dt: float) -> float:
 	if not primed:
@@ -119,10 +360,11 @@ func weight_pose(step: Dictionary,stride: float,speed: float,flight: float,on_gr
 		"head_pitch":ground_weight*(-drive*.032-push*.099+brake*.112)-land*.132
 	}
 
-## Normalized relative to the existing hit event, so harvest, axe and hammer
-## animate to their actual contact. Keyframes: chest twist/lean, wrist
-## pitch/yaw/roll, mitt offset, front compression, opposite-hand reach.
-const AXE_KEYS := [
+## Windup phase [0,1], shared impact at exactly 1, recovery (1,2].
+## Columns: phase, chest yaw, chest pitch, wrist pitch/yaw/roll, weapon-hand
+## lift/reach, chest sink, offhand reach; optional hand X, offhand lift and
+## chest roll. These are stylized puppet poses, not changes to the hit cone.
+const TOOL_KEYS := [
 	[0.,0.,0.,0.,0.,0.,0.,0.,0.,0.],
 	[.30,-.13,-.11,-.63,.18,-.21,.06,-.12,-.015,.03],
 	[.61,-.35,-.19,-1.45,.42,-.45,.24,-.26,-.070,.14],
@@ -131,17 +373,54 @@ const AXE_KEYS := [
 	[1.56,.14,.08,.42,-.22,.14,-.07,.05,-.060,-.065],
 	[2.,0.,0.,0.,0.,0.,0.,0.,0.,0.]
 ]
+const SIDE_KEYS := [
+	[0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.],
+	[.27,-.16,-.05,-.13,.37,-.34,.08,-.075,-.021,.04,-.146,.035,-.08],
+	[.59,-.41,-.09,-.42,.82,-.63,.19,-.24,-.061,.12,-.25,.04,-.13],
+	[1.,.32,.19,.35,-.62,.24,.14,.43,-.061,-.18,.285,.074,.09],
+	[1.20,.49,.21,.43,-1.02,.37,.11,.29,-.082,-.21,.52,.06,.142],
+	[1.55,.18,.07,.29,-.46,.17,.03,.13,-.034,-.06,.22,.025,.05],
+	[2.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.],
+]
+const RISING_KEYS := [
+	[0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.],
+	[.29,.17,.15,.55,-.24,.14,-.098,.018,-.073,-.06,.13,.06,.09],
+	[.62,.30,.23,.90,-.43,.44,-.21,-.105,-.134,-.16,.19,.07,.17],
+	[1.,-.24,-.085,-.52,.40,-.26,.36,.33,-.029,.11,-.16,.12,-.10],
+	[1.21,-.44,-.17,-1.02,.64,-.39,.54,.27,.005,.135,-.19,.11,-.15],
+	[1.60,-.18,-.064,-.45,.33,-.14,.20,.14,-.019,.05,-.08,.04,-.043],
+	[2.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.],
+]
+const OVERHEAD_KEYS := [
+	[0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.],
+	[.28,-.12,-.14,-.89,.12,-.21,.23,-.063,-.029,.06,-.022,.18,-.02],
+	[.62,-.09,-.20,-1.82,.13,-.31,.50,-.19,-.054,.155,.091,.33,-.054],
+	[.81,-.055,-.193,-1.69,.13,-.26,.49,-.144,-.061,.17,.12,.32,-.06],
+	[1.,.09,.34,.77,-.085,.10,-.04,.46,-.162,-.06,.15,.09,.04],
+	[1.17,.145,.44,1.34,-.16,.15,-.14,.37,-.211,-.17,.18,-.055,.052],
+	[1.54,.08,.16,.68,-.08,.07,-.038,.12,-.089,-.052,.07,.015,.022],
+	[2.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.],
+]
 
 func strike_pose(time: float) -> Dictionary:
 	if strike_from<0 or time<strike_from or time>=strike_end: return {}
 	var u:=clampf((time-strike_from)/maxf(.015,strike_contact-strike_from),0,1)
 	if time>=strike_contact:
 		u=1.0+clampf((time-strike_contact)/maxf(.02,strike_end-strike_contact),0,1)
+	var keys:Array=TOOL_KEYS
+	match strike_style:
+		&"side": keys=SIDE_KEYS
+		&"rising": keys=RISING_KEYS
+		&"overhead": keys=OVERHEAD_KEYS
 	var i:=0
-	while i<AXE_KEYS.size()-2 and u>float(AXE_KEYS[i+1][0]): i+=1
-	var a: Array=AXE_KEYS[i]
-	var b: Array=AXE_KEYS[i+1]
+	while i<keys.size()-2 and u>float(keys[i+1][0]): i+=1
+	var a: Array=keys[i]
+	var b: Array=keys[i+1]
 	var t:=smoothstep(float(a[0]),float(b[0]),u)
+	# Carry speed through the key that matches the real hit. The slow-out
+	# still applies in the backswing and finish; no event before the hit key.
+	if keys!=TOOL_KEYS and float(a[0])<=1.0 and float(b[0])>=1.0:
+		t=lerpf(t,clampf(inverse_lerp(float(a[0]),float(b[0]),u),0,1),.68)
 	var pose:Array[float]=[]
 	for j in range(1,a.size()): pose.append(lerpf(float(a[j]),float(b[j]),t))
 	var mix:=smoothstep(0,.35,u)*(1.0-smoothstep(1.34,2.,u))

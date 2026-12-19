@@ -12,7 +12,6 @@ var prop: Node3D
 func setup(live: Node3D) -> void:
 	g=live
 	cfg=g.build.field_data
-	if g.creator: return
 	var mode: String="fort" if g.fort_test else "normal"
 	for record in cfg.maps[g.map_id][mode]:
 		var row: Dictionary=record.duplicate()
@@ -37,7 +36,7 @@ func _xyz(at: Vector2, height: float) -> Vector3:
 	return Vector3(at.x,g.ground(at)+height,at.y)
 
 func near() -> Dictionary:
-	if g.creator or g.air>.57 or not windup.is_empty(): return {}
+	if g.air>.57 or not windup.is_empty(): return {}
 	var player: Vector2=g.position_xz
 	var best:=INF
 	var found: Dictionary={}
@@ -49,21 +48,21 @@ func near() -> Dictionary:
 		if not g.siege.projectile_clear(_xyz(player,g.air+.62),_xyz(point,.30),""): continue
 		found=row
 		best=distance
-	if g.fort_test:
-		for row in g.build.nearby(player):
-			if row.type!="stoneBasket" or row.hp<=0: continue
-			var point:=Vector2(row.x,row.z)
-			var distance:=point.distance_to(player)
-			if distance>float(cfg.pickup)+.30 or distance>=best: continue
-			if not g.siege.projectile_clear(_xyz(player,g.air+.62),_xyz(point,.62),row.id): continue
-			found=row
-			best=distance
+	for row in g.build.nearby(player):
+		if row.type!="stoneBasket" or row.hp<=0: continue
+		var point:=Vector2(row.x,row.z)
+		var distance:=point.distance_to(player)
+		if distance>float(cfg.pickup)+.30 or distance>=best: continue
+		if not g.siege.projectile_clear(_xyz(player,g.air+.62),_xyz(point,.62),row.id): continue
+		found=row
+		best=distance
 	return found
 
 func hint(row: Dictionary) -> String:
 	if row.is_empty(): return ""
 	if row.get("type","")=="stoneBasket":
-		if int(row.ammo)<=0: return "Корзина пуста · I пополнить за 1 камень между волнами"
+		if int(row.ammo)<=0:
+			return "Корзина пуста · I пополнить между волнами" if g.creator else "Корзина пуста · I пополнить за 1 камень между волнами"
 		return "N · Взять камень из корзины (%d осталось)"%int(row.ammo)
 	return "N · Поднять метательный камень"
 
@@ -93,10 +92,10 @@ func take() -> bool:
 
 func refill() -> bool:
 	var row:=near()
-	if row.get("type","")!="stoneBasket" or row.ammo>0 or g.siege.phase!="prep" or g.stock.stone<1:
-		g._say("Нужна пустая корзина и 1 камень в сундуке между волнами")
+	if row.get("type","")!="stoneBasket" or row.ammo>0 or g.siege.phase!="prep" or (not g.creator and g.stock.stone<1):
+		g._say("Нужна пустая корзина между волнами" if g.creator else "Нужна пустая корзина и 1 камень в сундуке между волнами")
 		return false
-	g.stock.stone-=1
+	if not g.creator: g.stock.stone-=1
 	row.ammo=2
 	g.build.draw_basket(row)
 	g.events.append({"kind":"fieldBasketRefill","id":row.id,"count":2})

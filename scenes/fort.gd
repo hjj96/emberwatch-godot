@@ -1825,22 +1825,26 @@ func verify_field_stones() -> void:
 		var stock:=int(g.stock.stone)
 		_live_key(g,KEY_I)
 		if basket.ammo!=2 or int(g.stock.stone)!=stock-1: bad.append(id+": empty basket refill")
-		g.position_xz=Vector2(g.data.meta.workbench.x,g.data.meta.workbench.z)
-		var stock_before: Dictionary=g.stock.duplicate()
-		var kit_before:=int(b.items.stoneBasket)
+		# Normal and Fort Test now construct from a funded blueprint, not legacy F kits.
 		_live_key(g,KEY_F11)
-		_live_key(g,KEY_F)
-		if int(b.items.stoneBasket)!=kit_before+1 or int(g.stock.stone)!=int(stock_before.stone)-1 or int(g.stock.wood)!=int(stock_before.wood)-3:
-			bad.append(id+": basket recipe")
-		var new_basket: String=""
+		var stock_before: Dictionary=g.stock.duplicate()
+		var marker: String=""
 		for x in range(-14,15,2):
 			for z in range(-14,15,2):
 				var at:=Vector2(x,z)
-				if b._placement(b.snap("stoneBasket",at,0))!="": continue
-				new_basket=b.place("stoneBasket",at,0)
-				if not new_basket.is_empty(): break
-			if not new_basket.is_empty(): break
-		if new_basket.is_empty() or int(b.records[new_basket].ammo)!=4: bad.append(id+": new basket starting stock")
+				g.position_xz=at+Vector2.DOWN*2.35
+				if b._blueprint_reason(b.snap("stoneBasket",at,0))!="": continue
+				marker=b.stake_blueprint(b.selected,at,0)
+				if marker!="": break
+			if marker!="": break
+		if marker=="" or g.stock!=stock_before:
+			bad.append(id+": free basket outline")
+		else:
+			var built_before: int=b.records.size()
+			b.contribute_blueprint(marker,g.stock,8)
+			if b.blueprints.has(marker) or b.records.size()!=built_before+1 or int(g.stock.stone)!=int(stock_before.stone)-1 or int(g.stock.wood)!=int(stock_before.wood)-3:
+				bad.append(id+": basket blueprint recipe")
+			elif int(b.records.values()[-1].ammo)!=4: bad.append(id+": new basket starting stock")
 		print("FIELD FORT ",id," sources=",m.sources.size()," basket=",before," -> ",basket.ammo)
 	for failure in bad: print("FAIL ",failure)
 	get_tree().quit(0 if bad.is_empty() else 1)

@@ -90,6 +90,7 @@ func _restore_fort(data: Dictionary) -> void:
 		row.node=model
 		b.records[row.id]=row
 		if b.mounts.RIGS.has(row.type): b.upgrades.set_visual(row)
+		if row.type=="stoneBasket": b.draw_basket(row)
 	b.sequence=data.sequence
 	b.last_grid=""
 	g.floor_id=""
@@ -170,6 +171,10 @@ func start() -> void:
 	before.bag=g.bag.duplicate()
 	before.hero_hp=clampi(g.hp,1,g.HERO_MAX_HP)
 	before.stones=g.field_stones.carried
+	before.field_stock={}
+	for source in g.field_stones.sources:
+		before.field_stock[source.id]=[source.ready,source.used]
+	g.garrison.muster()
 	var hammer: Node3D=g.rune_hammer
 	before.hammer={"equipped":hammer.equipped,"made":hammer.made,"rune":hammer.rune,"charge":hammer.charge}
 	_clear_actions()
@@ -223,7 +228,13 @@ func finish(result: String) -> void:
 	g.stock=before.stock
 	g.bag=before.bag
 	g.hp=before.hero_hp
+	g.garrison.dismiss()
 	g.field_stones.carried=before.stones
+	for source in g.field_stones.sources:
+		var snapshot: Array=before.field_stock[source.id]
+		source.ready=bool(snapshot[0])
+		source.used=int(snapshot[1])
+		source.mesh.visible=source.ready
 	var hammer: Node3D=g.rune_hammer
 	hammer.made=before.hammer.made
 	hammer.equipped=before.hammer.equipped

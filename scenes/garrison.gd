@@ -8,7 +8,11 @@ var normal:=true
 
 func setup(live: Node3D) -> void:
 	g=live
-	if g.creator: return
+	# Let builders edit an empty yard. Their trial gets the same living watch.
+	if not g.creator: muster()
+
+func muster() -> void:
+	if not guards.is_empty(): return
 	normal=not is_instance_valid(g.fort_test)
 	var models: Node3D=load("res://assets/garrison-v430.glb").instantiate()
 	add_child(models)
@@ -35,6 +39,13 @@ func setup(live: Node3D) -> void:
 			"scan":0.0,"watch":0.0,"target":{},"swing":{},"next":0.0,"wait":0.0,"duty":"patrol"}
 		guards.append(row)
 		_pose(row,0.0,1.0)
+	models.free()
+
+func dismiss() -> void:
+	for guard in guards:
+		guard.node.hide()
+		guard.node.queue_free()
+	guards.clear()
 
 func _point(row: Dictionary) -> Vector2:
 	return Vector2(row.x,row.z)

@@ -23,6 +23,7 @@ func in_range() -> bool:
 func hint() -> String:
 	if not in_range() or g.siege.phase!="prep": return ""
 	if team.size()>=CAP: return "Строители: %d/%d"%[team.size(),CAP]
+	if g.creator: return "K · Нанять викинга бесплатно (%d/%d)"%[team.size(),CAP]
 	return "K · Первый строитель бесплатно" if team.is_empty() else "K · Нанять викинга: %d монет (%d/%d)"%[COST,team.size(),CAP]
 
 func hire() -> bool:

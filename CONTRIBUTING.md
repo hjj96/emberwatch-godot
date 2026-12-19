@@ -40,6 +40,7 @@ git status -sb
 
 | Область | Команда |
 | --- | --- |
+| Режимы игры (обе карты, через кнопки меню) | `godot --headless --path . --script res://tests/verify_mode_parity.gd -- --verify-mode-parity` |
 | Строительство | `godot --headless --path . -- --verify-build` |
 | Движение героя | `godot --headless --path . --script res://tests/verify_hero_motion.gd` |
 | Осада | `godot --headless --path . -- --verify-orc-tide` |

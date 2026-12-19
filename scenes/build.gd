@@ -221,7 +221,7 @@ func _point_gap(p: Vector2,a: Vector2,b: Vector2) -> float:
 	if a==b: return p.distance_to(a)
 	return p.distance_to(Geometry2D.get_closest_point_to_segment(p,a,b))
 
-func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := false, ignore_reach := false) -> String:
+func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := false, ignore_reach := false, own_plan := "") -> String:
 	var type := str(row.type)
 	var restoring: bool=game.creator and game.creator.restoring_layout
 	if game.creator:
@@ -236,7 +236,7 @@ func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := fa
 		if game.progress.camp_level<int(traps[type].camp): return "Нужен костёр уровня %d (P)"%int(traps[type].camp)
 		if game.siege.phase!="prep": return "Ловушки ставятся между волнами"
 	if type=="stoneBasket":
-		var restriction := basket_reason()
+		var restriction := basket_reason(own_plan)
 		if restriction!="": return restriction
 	if type=="rollstone":
 		var restriction := boulder_reason()
@@ -315,12 +315,13 @@ func draw_basket(row: Dictionary) -> void:
 		var slot: Node3D=row.node.find_child("BasketSlot%d*"%i,true,false)
 		if slot: slot.visible=i<int(row.ammo)
 
-func basket_reason() -> String:
-	if not game.fort_test: return "Корзины доступны в Тесте форта"
+func basket_reason(own_plan := "") -> String:
 	if game.siege.phase!="prep": return "Корзины ставят между волнами"
 	var count:=0
 	for row in records.values():
 		if row.type=="stoneBasket" and row.hp>0: count+=1
+	for id in blueprints:
+		if id!=own_plan and blueprints[id].type=="stoneBasket": count+=1
 	if count>=int(field_data.maxBaskets): return "Не больше четырёх корзин на форт"
 	return ""
 
@@ -630,7 +631,7 @@ func blueprint_bill_label(cost: Dictionary) -> String:
 
 func _blueprint_reason(row: Dictionary, own_id := "", finishing := false) -> String:
 	if own_id=="" and blueprints.size()>=BLUEPRINT_CAP: return "Сначала закончи другие чертежи (предел 24)"
-	var reason := _placement(row,"",false,false,finishing)
+	var reason := _placement(row,"",false,false,finishing,own_id)
 	if reason!="": return reason
 	var mounted := _draft_is_mounted(row)
 	var level := _draft_level(row)

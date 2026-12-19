@@ -124,7 +124,7 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal") -> void:
 	canvas.add_child(storm_meter)
 	storm_meter.hide()
 	if ui:
-		_create_ui()
+		_create_ui(mode)
 		updating = true
 	build = BUILD.new()
 	add_child(build)
@@ -167,7 +167,7 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal") -> void:
 	_update_view(0.0,true)
 	if ui: _update_hud()
 
-func _create_ui() -> void:
+func _create_ui(mode: String) -> void:
 	siege_hud=preload("res://scenes/siege_hud.gd").new()
 	canvas.add_child(siege_hud)
 	siege_hud.setup()
@@ -201,7 +201,9 @@ func _create_ui() -> void:
 	siege_reward.add_theme_color_override("font_color",Color("#ffd596"))
 	siege_reward.add_theme_font_size_override("font_size",17)
 	preview.reparent(rows,false)
-	preview.text = "WASD ходьба · Shift бег · Space прыжок\nЛКМ атака · E внести / сложить · Esc меню\nK найм у костра · Delete отменить чертёж\n1–5 снаряжение · 6–9 форт · V этаж\nF6–F9 орудия и ловушки · M монтаж\nF2 второй игрок · F5 звук\nТест: O ворота · Backspace повторить\nВикинг 2: стрелки и точка / стик и A\nВнести ресурс, починить, зарядить: / или X"
+	preview.text = "WASD ходьба · Shift бег · Space прыжок\nЛКМ атака · E внести / сложить · Esc меню\nK найм у костра · Delete отменить чертёж\n1–5 снаряжение · 6–9 форт · V этаж\nF6–F9 орудия и ловушки · M монтаж\nF11 корзина · N взять камень · Y бросить · I пополнить\nF2 второй игрок · F5 звук\nВикинг 2: стрелки и точка / стик и A\nВнести ресурс, починить, зарядить: / или X"
+	if mode=="creator": preview.text+="\nTab испытание · Enter начать · Backspace закончить"
+	elif mode in ["fort_test","orc_tide"]: preview.text+="\nO ворота · Backspace повторить тест"
 	preview.add_theme_color_override("font_color",Color("#b9b3c0"))
 	preview.add_theme_font_size_override("font_size",15)
 	preview.hide()
@@ -831,7 +833,7 @@ func _update_hud() -> void:
 	var ally: String=crew.label()
 	if crew.local_player and crew.hp>0: ally="Викинг 2  %d/%d"%[crew.hp,crew.MAX_HP]+build.crew_service_hint()
 	readout.text="Сундук  %d дерева · %d камня\nСумка  %d / %d · Камни %d/2\nЗдоровье  %d/%d · Монеты %d\n%s"%[stock.wood,stock.stone,bag.wood,bag.stone,field_stones.carried,hp,HERO_MAX_HP,int(progress.coins),ally]
-	if creator: readout.text="Ресурсы ∞ · Костёр III\n"+creator.label()+"\n"+ally
+	if creator: readout.text="Ресурсы ∞ · Костёр III · Камни %d/2\n"%field_stones.carried+creator.label()+"\n"+ally
 	if not hired_builders.team.is_empty(): readout.text+="\nСтроители  %d/%d"%[hired_builders.team.size(),hired_builders.CAP]
 	if is_instance_valid(storm_status) and storm_status.is_inside_tree():
 		var hammer: Node3D=rune_hammer
@@ -960,11 +962,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F8: build.choose("spikes")
 			KEY_F9: build.choose("gustplate")
 			KEY_F10: build.choose("rollstone")
-			KEY_F11:
-				if fort_test: build.choose("stoneBasket")
+			KEY_F11: build.choose("stoneBasket")
 			KEY_N: field_stones.take()
-			KEY_I:
-				if fort_test: field_stones.refill()
+			KEY_I: field_stones.refill()
 			KEY_Y:
 				if not field_stones.begin(build.aim_point()):
 					_say("Сначала подними камень (N)" if field_stones.carried<=0 else "Для броска встань на землю и прицелься")

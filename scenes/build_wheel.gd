@@ -4,10 +4,10 @@ extends Control
 const GROUPS := [
 	{"name":"СТЕНЫ","color":"deb583","kits":["fence","wall","edge_wall"]},
 	{"name":"ЯРУСЫ","color":"98c7bd","kits":["frame","deck","stairs","watchtower"]},
-	{"name":"ОРУДИЯ","color":"e6aa77","kits":["turret","catapult","cannon","salute"]},
+	{"name":"ОРУДИЯ","color":"e6aa77","kits":["turret","catapult","cannon"]},
 	{"name":"ЛОВУШКИ","color":"b9b0d1","kits":["spikes","gustplate","rollstone","stoneBasket"]},
 ]
-const SHORT := {"fence":"Забор","wall":"Стена","edge_wall":"Стена яруса","frame":"Опора","deck":"Помост","stairs":"Лестница","watchtower":"Башня","turret":"Баллиста","catapult":"Катапульта","cannon":"Пушка","spikes":"Шипы","gustplate":"Вихрь","rollstone":"Валун","salute":"Салют","stoneBasket":"Корзина"}
+const SHORT := {"fence":"Забор","wall":"Стена","edge_wall":"Стена яруса","frame":"Опора","deck":"Помост","stairs":"Лестница","watchtower":"Башня","turret":"Баллиста","catapult":"Катапульта","cannon":"Пушка","spikes":"Шипы","gustplate":"Вихрь","rollstone":"Валун","stoneBasket":"Корзина"}
 const FIRST := -3.0*PI/4.0
 const QUAD := PI/2.0
 const DEAD := 79.0
@@ -19,7 +19,6 @@ const DIM := Color("#adbbb4")
 # Hand-cut silhouette, raised faces and seams in a 24 x 20 miniature.
 # Timber, iron and stone are colour-coded; these are not flat line icons.
 const ICONS := {
-	"salute":[[[1,15,20,15,23,12,22,17,19,19,2,19],[4,14,1,6,6,5,10,14],[9,14,8,2,13,1,14,14],[13,13,17,4,22,5,18,14]],[[1,6,6,5,7,7,2,8],[8,2,13,1,14,4,9,5],[17,4,22,5,21,8,16,7]],"9b6560","f0c271"],
 	"fence":[[[1,17,1,7,4,2,7,7,7,17],[8,17,8,6,11,0,14,6,14,17],[15,17,15,7,18,2,21,7,21,17]],[[0,11,22,10,22,13,0,14]],"bf9464","dbb986"],
 	"wall":[[[0,18,0,8,5,8,5,3,10,3,10,7,15,7,15,3,20,3,20,7,23,7,23,18]],[[1,13,8,13,8,17,1,17],[9,9,16,9,16,12,9,12],[17,13,22,13,22,17,17,17]],"a6ac9c","d3d4bd"],
 	"edge_wall":[[[1,16,1,7,16,1,22,4,22,14,7,19]],[[1,7,16,1,22,4,7,10],[9,11,15,9,15,15,9,17]],"9b9e8d","d7d1b3"],

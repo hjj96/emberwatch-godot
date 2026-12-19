@@ -40,14 +40,33 @@ var mood:=0.0
 var blink_start:=-10.0
 var blink_at:=1.0
 var blink_seq:=0
+var head_pitch:=0.0
+var head_roll:=0.0
+var push_off:=0.0
+var stop_settle:=0.0
+var beat_age:=0.0
+var gesture:=&""
+var gesture_at:=0.0
+var acting_since:=-10.0
+var gesture_seq:=0
+var gesture_mix:=0.0
+var glance:=1.0
+var ready_mix:=0.0
+var carry_mix:=0.0
+var tool_heavy:=false
+var arms_pos:Array[Vector3]=[Vector3.ZERO,Vector3.ZERO]
+var arms_rot:Array[Vector3]=[Vector3.ZERO,Vector3.ZERO]
+var last_duty:=&""
 
-func setup(actor:Node3D,parts:Dictionary,seed:int,source:Dictionary={})->void:
+func setup(actor:Node3D,parts:Dictionary,seed:int,source:Dictionary={},heavy:=false)->void:
 	model=actor
 	joints=parts
 	seed_phase=float(posmod(seed*29,119))/119.0
 	rest_side=-1.0 if seed%2 else 1.0
 	next=posmod(seed,2)
 	blink_at=.85+2.55*seed_phase
+	gesture_at=1.3+seed_phase*2.7
+	tool_heavy=heavy
 	for id in FEATURES:
 		var n:Node3D=model.find_child(String(id)+"*",true,false)
 		if not n: continue
@@ -62,6 +81,8 @@ func invalidate()->void:
 	loaded_speed=0.0
 	arm=0.0
 	dip=0.0
+	push_off=0.0
+	stop_settle=0.0
 
 func _xyz(v:Vector2)->Vector3:
 	return Vector3(v.x,0.0,v.y)
@@ -137,7 +158,10 @@ func _legs(game:Node3D,motion:Vector2,real_speed:float,aim:Vector2,dt:float)->vo
 			swing=-1
 			last_footfall=goal
 			footfalls+=1
-			if not settle: dip=maxf(dip,lerpf(.046,.10,load))
+			if not settle:
+				dip=maxf(dip,lerpf(.082,.122,load))
+				push_off=.13
+				beat_age=0.0
 	if swing<0:
 		var need:=_neutral(next)-pins[next]
 		var err:=Vector2(need.x,need.z)
@@ -156,57 +180,98 @@ func _legs(game:Node3D,motion:Vector2,real_speed:float,aim:Vector2,dt:float)->vo
 		var rest:Vector3=row[2]
 		shoe.rotation=rest+Vector3(-model.rotation.x,angle_difference(model.rotation.y,plant_yaws[i]),-model.rotation.z)
 
+func _act(dt:float,speed:float,busy:float,carry:bool,alive:bool,duty:StringName)->void:
+	var can_act:=alive and speed<.20 and busy<.25 and not carry
+	var special:=duty==&"scan" or duty==&"grip"
+	if can_act and ((special and duty!=last_duty) or (not special and clock>=gesture_at)):
+		gesture_seq+=1
+		gesture=duty if special else (&"grip" if posmod(gesture_seq+roundi(seed_phase*13.0),3)==0 else &"scan")
+		glance=rest_side*(-1.0 if gesture_seq%2==0 else 1.0)
+		gesture_mix=0.0
+		beat_age=0.0 if special and speed<.025 else beat_age
+		gesture_at=clock+4.0+fposmod(seed_phase*4.1+float(gesture_seq)*1.79,3.8)
+		# Separate animation clock from footfall and from the next random idle beat.
+		acting_since=clock
+	if not can_act and clock>=gesture_at: gesture_at=clock+1.15+1.75*seed_phase
+	var age:=clock-acting_since
+	var length:=1.21 if gesture==&"grip" else 1.48
+	var weight:=smoothstep(0.0,.22,age)*(1.0-smoothstep(length-.31,length,age)) if can_act else 0.0
+	gesture_mix=lerpf(gesture_mix,weight,1.0-exp(-dt*(18.0 if can_act else 23.0)))
+	last_duty=duty
+
 func _body(aim:Vector2,dt:float,real_speed:float,busy:float,carry:bool,alive:bool)->void:
-	var breath:=sin(clock*3.2+seed_phase*TAU)*(1.0-load)*(1.0-busy)
 	var idle:=(1.0-load)*(1.0-busy*.8)
+	var breath:=sin(clock*2.15+seed_phase*TAU)*idle
 	var pace_axis:=velocity.normalized() if velocity.length_squared()>.075 else aim
 	var separation:Vector3=(joints.FootL[0] as Node3D).global_position-(joints.FootR[0] as Node3D).global_position if joints.has(&"FootL") and joints.has(&"FootR") else Vector3.ZERO
 	var counter:=clampf(Vector2(separation.x,separation.z).dot(pace_axis)/.72,-1.0,1.0)*load
-	arm=lerpf(arm,counter,1.0-exp(-dt*(13.0 if carry else 22.0)))
+	arm=lerpf(arm,counter,1.0-exp(-dt*12.0))
 	var support:=rest_side*.45 if swing<0 else (1.0 if swing==1 else -1.0)*(1.0-smoothstep(.72,1.0,phase))
-	support_shift=lerpf(support_shift,support*(.4+.6*load),1.0-exp(-19.0*dt))
-	var sprint:=smoothstep(3.0,5.75,real_speed)
-	for key in [&"HandR",&"HandL",&"BodyPivot",&"HeadPivot"]:
+	support_shift=lerpf(support_shift,support*(.4+.6*load),1.0-exp(-14.0*dt))
+	ready_mix=lerpf(ready_mix,busy,1.0-exp(-dt*11.0))
+	carry_mix=lerpf(carry_mix,float(carry),1.0-exp(-dt*11.0))
+	var sprint:=smoothstep(2.0,4.7,real_speed)
+	var contact:=sin(PI*smoothstep(.075,.35,beat_age))*push_off*load
+	var age:=clock-acting_since
+	var grip:=gesture_mix if gesture==&"grip" else 0.0
+	var scan:=gesture_mix if gesture==&"scan" else 0.0
+	var squeeze:=grip*smoothstep(.28,.50,age)*(1.0-smoothstep(.76,1.08,age))
+	var shoulder:=arm*lerpf(.21,.32,sprint)+carve*.17+look_yaw*.18*scan
+	var body_pitch:=load*lerpf(.094,.24,sprint)+launch*.285-brake*.252-stop_settle*.08+dip*.65
+	var body_roll:=-carve*.24-support_shift*.17+grip*rest_side*.07
+	for i in 2:
+		var key:=&"HandL" if i==0 else &"HandR"
 		var row:Array=joints.get(key,[])
 		if row.is_empty(): continue
 		var joint:Node3D=row[0]
-		var p:Vector3=row[1]
-		var r:Vector3=row[2]
-		if alive:
-			if key==&"HandL" or key==&"HandR":
-				var side:=1.0 if key==&"HandL" else -1.0
-				var weight:=arm*side*(1.0-busy*.88)
-				p.z-=weight*lerpf(.18,.29,sprint)
-				p.y+=absf(weight)*.069+breath*.017
-				r.x+=weight*.39+brake*side*.17
-				r.z+=side*(.041+.045*load)+rest_side*.073*idle
-				if carry:
-					p.z+=.34+weight*.096
-					p.x-=side*.18
-					p.y+=.13+dip*.50
-					r.x-=.40
-			elif key==&"BodyPivot":
-				p.x+=support_shift*.117+idle*rest_side*.034
-				p.y+=breath*.017-dip-brake*.065-launch*.056
-				p.z+=launch*.078-brake*.083
-				r.x+=load*lerpf(.073,.25,sprint)+launch*.319-brake*.312
-				r.y+=arm*.113
-				r.z+=-carve*.17-support_shift*.093
-			else:
-				r.x+=-.038*load-launch*.081+brake*.14+(.09 if carry else 0.0)
-				r.z+=carve*.095+support_shift*.028+idle*rest_side*.033
-				r.y+=look_yaw*.56-arm*.075
-		joint.position=p
-		joint.rotation=r
+		var side:=1.0 if i==0 else -1.0
+		var lead:=i==1
+		# The weapon arm has a shorter, heavier wind-through. The free hand
+		# follows the stride with a larger wrist flick and independent reach.
+		var gait:=arm*side*(1.0-ready_mix*.78)*(1.0-carry_mix*.85)
+		var base_z:=gait*(.19 if lead else .32)*(1.0+.42*sprint)
+		var base_y:=maxf(0.0,gait)*(.15 if lead else .28)+breath*.033+contact*.29
+		var adjust_p:=Vector3(.16*grip,.21*grip+.04*squeeze,.20*grip) if lead else Vector3(-.51*squeeze,.22*squeeze,.53*squeeze)
+		var adjust_r:=Vector3(-.54*grip+.19*squeeze,.26*grip,-.41*grip) if lead else Vector3(.38*squeeze,.38*squeeze,.52*squeeze)
+		var hand_target:=Vector3(-side*support_shift*.046+carve*.10,base_y+ready_mix*.15+.12*carry_mix,base_z+.31*carry_mix+.09*brake + ready_mix*(.25 if lead else .17))
+		hand_target+=Vector3(-side*.16*carry_mix,.06*scan if not lead else -.02*scan,.089*scan if lead else .032*scan)
+		hand_target+=adjust_p
+		var speed_mul:=.83 if tool_heavy and lead else 1.0
+		var rot_target:=Vector3(gait*(.58 if lead else 1.0)+brake*side*.29-.35*carry_mix+ready_mix*(.30 if lead else -.18),gait*(.29 if lead else .56)+.24*carve,side*(.04+gait*.25)-ready_mix*side*.21+shoulder*.19)+adjust_r
+		arms_pos[i]=arms_pos[i].lerp(hand_target,1.0-exp(-dt*(10.0 if lead else 18.0)*speed_mul))
+		arms_rot[i]=arms_rot[i].lerp(rot_target,1.0-exp(-dt*(8.0 if lead else 15.0)*speed_mul))
+		joint.position=(row[1] as Vector3)+(arms_pos[i] if alive else Vector3.ZERO)
+		joint.rotation=(row[2] as Vector3)+(arms_rot[i] if alive else Vector3.ZERO)
+	if joints.has(&"BodyPivot"):
+		var row:Array=joints.BodyPivot
+		var torso:Node3D=row[0]
+		var lateral:=support_shift*.14+idle*rest_side*.047
+		var height:=breath*.025-dip+contact-brake*.059-launch*.042-stop_settle*.043
+		torso.position=(row[1] as Vector3)+(Vector3(lateral,height,launch*.078-brake*.083) if alive else Vector3.ZERO)
+		torso.rotation=(row[2] as Vector3)+(Vector3(body_pitch,shoulder,body_roll) if alive else Vector3.ZERO)
+	if joints.has(&"HeadPivot"):
+		var row:Array=joints.HeadPivot
+		var head:Node3D=row[0]
+		# Head is a child of the torso. Subtract the torso sway: eyes lead the
+		# target instead of mechanically following the feet and shoulders.
+		var neck:=Vector3(head_pitch-body_pitch*.77,look_yaw-shoulder*.85,head_roll-body_roll*.72)
+		head.position=(row[1] as Vector3)+(Vector3(-support_shift*.027,dip*.39-contact*.32,-launch*.019+grip*.035) if alive else Vector3.ZERO)
+		head.rotation=(row[2] as Vector3)+(neck if alive else Vector3.ZERO)
 
 func _face(dt:float,target:Vector2,busy:float,carry:bool,alive:bool)->void:
-	var period:=4.36+1.5*seed_phase
-	var cycle:=fposmod(clock+seed_phase*period,period)
-	var idle_glance:=smoothstep(.42,.75,cycle)*(1.0-smoothstep(1.12,1.49,cycle))*rest_side
-	var turn:=clampf(target.x*1.04,-.73,.73) if target.length_squared()>.03 else idle_glance*.49
-	look_yaw=lerpf(look_yaw,turn,1.0-exp(-13.0*dt))
-	gaze=gaze.lerp(Vector2(turn*.70,-.24 if carry else .08*idle_glance),1.0-exp(-22.0*dt))
-	mood=lerpf(mood,busy,1.0-exp(-12.0*dt))
+	var scan:=gesture_mix if gesture==&"scan" else 0.0
+	var grip:=gesture_mix if gesture==&"grip" else 0.0
+	var observed:=atan2(target.x,maxf(.32,target.y))
+	# World-to-local target has forward +Y; a positive local yaw turns to
+	# the right of forward with this rig's -Z nose axis.
+	var turn:=clampf(observed,-.88,.88) if target.length_squared()>.03 else 0.0
+	var look_target:=clampf(turn+glance*scan*.75+carve*.14,-.96,.96)
+	var head_target_pitch:=(.36*grip+.11*ready_mix+.20*carry_mix)-scan*.19
+	head_pitch=lerpf(head_pitch,head_target_pitch,1.0-exp(-12.0*dt))
+	head_roll=lerpf(head_roll,-.19*scan*glance+.13*grip*rest_side,1.0-exp(-10.0*dt))
+	look_yaw=lerpf(look_yaw,look_target,1.0-exp(-dt*(18.0 if scan>.2 else 13.0)))
+	gaze=gaze.lerp(Vector2(clampf((look_target-look_yaw)*.65+look_target*.59,-.60,.60),-.28 if carry else -.48*grip+.24*scan),1.0-exp(-25.0*dt))
+	mood=lerpf(mood,maxf(busy,.32*grip+.22*scan),1.0-exp(-12.0*dt))
 	if clock>=blink_at:
 		blink_start=clock
 		blink_seq+=1
@@ -235,7 +300,7 @@ func _face(dt:float,target:Vector2,busy:float,carry:bool,alive:bool)->void:
 			joint.position=p
 			joint.rotation=r
 
-func update(game:Node3D,at:Vector2,look:Vector2,interest:Vector2,dt:float,busy:=0.0,carry:=false,alive:=true)->void:
+func update(game:Node3D,at:Vector2,look:Vector2,interest:Vector2,dt:float,busy:=0.0,carry:=false,alive:=true,duty:=&"")->void:
 	clock+=maxf(0.0,dt)
 	var yaw_before:=model.rotation.y
 	if look.length_squared()>.002:
@@ -254,7 +319,9 @@ func update(game:Node3D,at:Vector2,look:Vector2,interest:Vector2,dt:float,busy:=
 	loaded_speed=lerpf(loaded_speed,speed,1.0-exp(-13.5*dt))
 	load=lerpf(load,smoothstep(.16,2.52,speed),mix)
 	carve=lerpf(carve,clampf(angle_difference(yaw_before,model.rotation.y)/maxf(dt,.001)*.086,-1.0,1.0)*load,1.0-exp(-13.1*dt))
-	dip*=exp(-dt*20.0)
+	dip*=exp(-dt*16.0)
+	beat_age+=dt
+	stop_settle=maxf(stop_settle*exp(-dt*9.5),brake*float(speed<.22))
 	if joints.has(&"FootL") and joints.has(&"FootR"):
 		if not valid or pins.is_empty(): _replant(game)
 		if alive:
@@ -266,5 +333,6 @@ func update(game:Node3D,at:Vector2,look:Vector2,interest:Vector2,dt:float,busy:=
 				(row[0] as Node3D).rotation=row[2]
 			invalidate()
 	var desired:=interest if interest.length_squared()>.03 else velocity.normalized() if speed>.65 else Vector2.ZERO
+	_act(dt,speed,busy,carry,alive,duty)
 	_face(dt,-desired.rotated(model.rotation.y),busy,carry,alive)
 	_body(aim,dt,speed,busy,carry,alive)

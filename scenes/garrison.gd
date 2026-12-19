@@ -6,9 +6,15 @@ const AllyPose = preload("res://scenes/ally_performance.gd")
 var g: Node3D
 var guards: Array=[]
 var normal:=true
+var baked_guard_count:=0
 
 func setup(live: Node3D) -> void:
 	g=live
+	# Web parity scenery contains still photos of the roster as actual
+	# meshes. The live roster replaces them; keep preview exports intact.
+	for node in g.terrain.find_children("Camp watch*","Node3D",true,false):
+		node.hide()
+		baked_guard_count+=1
 	if g.creator: return
 	normal=not is_instance_valid(g.fort_test)
 	var models: Node3D=load("res://assets/garrison-v430.glb").instantiate()
@@ -33,11 +39,14 @@ func setup(live: Node3D) -> void:
 		var at:=_clear_spawn(steps[0],_point(def.post))
 		var row: Dictionary={"id":def.id,"name":def.name,"weapon":def.weapon,"node":art,"parts":parts,"at":at,
 			"post":_point(def.post),"route":steps,"index":1,"look":at.direction_to(steps[1]),"stride":float(guards.size())*.9,
-			"scan":0.0,"watch":0.0,"target":{},"swing":{},"next":0.0,"wait":0.0,"duty":"patrol"}
+			"scan":0.0,"watch":0.0,"target":{},"swing":{},"next":0.0,"wait":0.0,"duty":"patrol",
+			"lap":0,"slot":guards.size(),"patrol_speed":0.0,"curve":Vector2.INF,
+			"sight":Vector2.ZERO,"watch_kind":&"scan","watch_start":0.0,"watch_heading":Vector2.ZERO}
 		var rig:=AllyPose.new()
-		rig.setup(art,parts,11+guards.size()*23)
+		rig.setup(art,parts,11+guards.size()*23,{},row.weapon=="hammer")
 		row.anim=rig
 		guards.append(row)
+		_curve(row,at)
 		_pose(row,0.0,0.0)
 
 func _point(row: Dictionary) -> Vector2:
@@ -130,6 +139,83 @@ func _move(row: Dictionary,goal: Vector2,speed: float,dt: float) -> float:
 		return step/maxf(dt,.001)
 	return 0.0
 
+func _curve(row:Dictionary,at:Vector2)->void:
+	var to:Vector2=row.route[int(row.index)]
+	var base:=to-at
+	row.curve=Vector2.INF
+	if base.length_squared()<1.25*1.25: return
+	var side:=1.0 if (int(row.index)+int(row.slot)+int(row.lap))%2==0 else -1.0
+	var bow:=side*(.43+.11*float(posmod(int(row.lap)+int(row.slot),4)))
+	var point:=at.lerp(to,.54)+base.normalized().orthogonal()*bow
+	# Bookend two visible segments with a curved knee in open ground; only
+	# probe the detour once per leg, leaving the collision-safe old fallback.
+	if point.distance_squared_to(row.post)<LEASH*LEASH and _clear(at,point) and _clear(point,to):
+		row.curve=point
+
+func _next_post(row:Dictionary,at:Vector2,now:float,allow_pause:bool)->void:
+	var stop:=int(row.index)
+	var next:int=(stop+1)%row.route.size()
+	if next==0: row.lap+=1
+	row.index=next
+	_curve(row,at)
+	# Not a looping march: some corners are continuous, some are checks.
+	# Phase offset is along the route, not a global idle timer.
+	var character:=int(row.slot)
+	var kind:=posmod(stop+character*2+int(row.lap),4)
+	if allow_pause and kind!=2:
+		row.watch_kind=&"grip" if kind==3 else &"scan"
+		row.watch_start=now
+		var duration:=1.23 if kind==3 else 1.49
+		row.watch=now+duration-float(g.siege.phase=="wave")*.36
+		row.watch_heading=row.look
+		row.patrol_speed=0.0
+
+func _patrol(row:Dictionary,at:Vector2,now:float,dt:float)->float:
+	var goal:Vector2=row.route[int(row.index)]
+	if now<float(row.watch):
+		var wave:=smoothstep(.75,1.30,now-float(row.watch_start))
+		var onward:=at.direction_to(goal)
+		var heading:Vector2=row.watch_heading
+		row.look=heading.lerp(onward,wave*.86).normalized()
+		if (row.look as Vector2).is_zero_approx(): row.look=heading
+		row.sight=Vector2.ZERO  # Animator does a discrete head-only scan or grip.
+		row.duty=row.watch_kind
+		return 0.0
+	if at.distance_squared_to(goal)<.23*.23:
+		_next_post(row,at,now,true)
+		if now<float(row.watch):
+			row.duty=row.watch_kind
+			row.sight=Vector2.ZERO
+			return 0.0
+		goal=row.route[int(row.index)]
+	var waypoint:Vector2=row.curve
+	if waypoint.is_finite() and at.distance_squared_to(waypoint)<.24*.24:
+		row.curve=Vector2.INF
+		waypoint=Vector2.INF
+	var target:=waypoint if waypoint.is_finite() else goal
+	var gap:=at.distance_to(goal)
+	var gait:=lerpf(1.38,1.77,float(posmod(int(row.slot)*7+int(row.index)+int(row.lap),7))/6.0)
+	var desired:=lerpf(.72,gait,smoothstep(.22,.96,gap))
+	row.patrol_speed=move_toward(float(row.patrol_speed),desired,dt*(3.25 if desired>float(row.patrol_speed) else 5.2))
+	var speed:=_move(row,target,float(row.patrol_speed),dt)
+	if speed==0.0:
+		row.wait+=dt
+		if float(row.wait)>.47:
+			if waypoint.is_finite(): row.curve=Vector2.INF
+			else: _next_post(row,at,now,false)
+			row.wait=0.0
+	else: row.wait=0.0
+	var following:Vector2=row.route[(int(row.index)+1)%row.route.size()]
+	var facing:Vector2=row.look
+	# The eyes find the opening first; the legs don't suddenly snap towards
+	# this aim and all actual displacement still uses collision + separation.
+	var destination:=goal if waypoint.is_finite() else following
+	var next_dir:=at.direction_to(destination)
+	var peek:=1.0-smoothstep(.30,1.34,at.distance_to(target))
+	row.sight=facing.lerp(next_dir,peek*.90).normalized()
+	row.duty="patrol"
+	return speed
+
 func tick(dt: float) -> void:
 	var active: bool=g.siege.phase=="wave"
 	var reserved: Dictionary={}
@@ -160,6 +246,8 @@ func tick(dt: float) -> void:
 		var melee:=1.93 if heavy else 1.75
 		if not target.is_empty() and at.distance_to(target.at)<=melee-.16 and _hit_clear(at,target.at):
 			row.look=at.direction_to(target.at)
+			row.watch=0.0
+			row.patrol_speed=0.0
 			row.duty="hold"
 			if now>=float(row.next):
 				row.swing={"start":now,"contact":now+(.28 if heavy else .19),"end":now+(.68 if heavy else .49),"landed":false}
@@ -170,24 +258,16 @@ func tick(dt: float) -> void:
 		var goal:=Vector2.INF if target.is_empty() else _approach(row,target)
 		var chasing:=goal!=Vector2.INF
 		if not chasing:
-			goal=row.route[int(row.index)]
-			if at.distance_squared_to(goal)<.19*.19:
-				row.index=(int(row.index)+1)%row.route.size()
-				row.watch=now+(.7 if normal else .4)
-				goal=row.route[int(row.index)]
-			if now<float(row.watch):
-				row.look=at.normalized().rotated(sin(now*3.2)*.24)
-				row.duty="watch"
-				_pose(row,0,dt)
-				continue
-		var moved:=_move(row,goal,2.45 if chasing else 1.52,dt)
-		if moved==0.0:
-			row.wait+=dt
-			if not chasing and float(row.wait)>.47:
-				row.index=(int(row.index)+1)%row.route.size()
-				row.wait=0.0
-		else: row.wait=0.0
-		row.duty="intercept" if chasing else "patrol"
+			var patrol_speed:=_patrol(row,at,now,dt)
+			_pose(row,patrol_speed,dt)
+			continue
+		# Threat reactions interrupt a patrol/dialogue without touching the
+		# attack contact made by the existing windup.
+		row.watch=0.0
+		row.patrol_speed=0.0
+		row.wait=0.0
+		row.duty="intercept"
+		var moved:=_move(row,goal,2.45,dt)
 		_pose(row,moved,dt)
 
 func _pose(row: Dictionary,_speed: float,dt: float) -> void:
@@ -200,11 +280,11 @@ func _pose(row: Dictionary,_speed: float,dt: float) -> void:
 		rig.invalidate()
 		return
 	var target:Dictionary=row.target
-	var sight:=at.direction_to(target.at) if not target.is_empty() else Vector2.ZERO
-	var facing:Vector2=at.normalized() if row.duty=="watch" else row.look
+	var sight:Vector2=at.direction_to(target.at) if not target.is_empty() else row.sight
+	var facing:Vector2=row.look
 	var swing:Dictionary=row.swing
 	var effort:=1.0 if not swing.is_empty() else .72 if not target.is_empty() else .0
-	rig.update(g,at,facing,sight,dt,effort)
+	rig.update(g,at,facing,sight,dt,effort,false,true,StringName(row.duty))
 	if swing.is_empty(): return
 	var length:=float(swing.end)-float(swing.start)
 	var strength:=sin(PI*clampf((float(g.now)-float(swing.start))/length,0,1))

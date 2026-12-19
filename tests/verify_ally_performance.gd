@@ -103,6 +103,62 @@ func guard_pair(g:Node3D,map:String)->void:
 	if absf(pupil.position.x-neutral_pupil.x)<.027 or absf(brow.rotation.z-neutral_brow.z)<.06:
 		fail(map+" pupils or brows ignore a real target")
 
+func acting(g:Node3D,map:String)->void:
+	if g.garrison.baked_guard_count!=3:
+		fail(map+" static copies overlay live Vikings")
+	for node in g.terrain.find_children("Camp watch*","Node3D",true,false):
+		if node.visible: fail(map+" still-image Viking visible")
+	var guards:Array=g.garrison.guards
+	var starts:Array[Vector2]=[]
+	for unit in guards:
+		starts.append(unit.at)
+	var max_bow:float=0.0
+	var max_head:float=0.0
+	var scan_at:float=0.0
+	var grip_at:float=0.0
+	var reach_min:float=INF
+	var free_elbow_range:float=0.0
+	var tool_wrist_range:float=0.0
+	var stance_range:float=0.0
+	var ready:=false
+	var scan_ground:=false
+	var grip_ground:=false
+	var pose_dt:=1.0/60.0
+	for k in 430:
+		g.now+=pose_dt
+		g.garrison.tick(pose_dt)
+		for i in guards.size():
+			var unit:Dictionary=guards[i]
+			var root_pos:Vector2=unit.at
+			var rig=unit.anim
+			var head:Node3D=unit.parts.HeadPivot[0]
+			var torso:Node3D=unit.parts.BodyPivot[0]
+			var left:Node3D=unit.parts.HandL[0]
+			var right:Node3D=unit.parts.HandR[0]
+			if int(unit.index)==1:
+				var lane:Vector2=starts[i].direction_to(unit.route[1])
+				max_bow=maxf(max_bow,absf((root_pos-starts[i]).cross(lane)))
+			if rig.load>.28 and k<120:
+				stance_range=maxf(stance_range,absf(torso.position.y-float(unit.parts.BodyPivot[1].y)))
+				free_elbow_range=maxf(free_elbow_range,absf(left.rotation.x-float(unit.parts.HandL[2].x)))
+				tool_wrist_range=maxf(tool_wrist_range,absf(right.rotation.x-float(unit.parts.HandR[2].x)))
+				ready=true
+			if unit.duty==&"scan" and rig.gesture_mix>.76:
+				if scan_at==0.0: scan_at=g.now
+				max_head=maxf(max_head,absf(head.rotation.y-float(unit.parts.HeadPivot[2].y)))
+				scan_ground=scan_ground or rig.swing<0
+			if unit.duty==&"grip" and rig.gesture_mix>.76:
+				if grip_at==0.0: grip_at=g.now
+				reach_min=minf(reach_min,left.position.x-float(unit.parts.HandL[1].x))
+				grip_ground=grip_ground or rig.swing<0
+	if max_bow<.35 or not ready or free_elbow_range<.17 or tool_wrist_range<.095 or stance_range<.045:
+		fail(map+" no readable lateral patrol or arm/torso mechanics")
+	if max_head<.38 or reach_min>-.28 or not scan_ground or not grip_ground or absf(scan_at-grip_at)<.12:
+		fail(map+" missing separate, grounded, staggered scout/grip beats")
+	print("ALLY ACTING ",map," baked hidden=",g.garrison.baked_guard_count," lateral=",max_bow,
+		" head yaw=",max_head," grip reach=",reach_min," torso travel=",stance_range,
+		" free/tool wrist=",free_elbow_range,"/",tool_wrist_range," scan/grip time=",scan_at,"/",grip_at)
+
 func recruit(g:Node3D,map:String)->void:
 	g.position_xz=g.hired_builders.camp
 	g.siege.phase="prep"
@@ -130,35 +186,39 @@ func gallery(f:Node3D)->void:
 	var g:=enter_normal(f,"frontier")
 	g.canvas.hide()
 	var folder:=OS.get_environment("ALLIES_CAPTURE_DIR")
-	var at:=Vector2(-4.4,-24.0)
-	g.position_xz=at+Vector2(5.4,8.0)
 	var rows:Array=g.garrison.guards
-	rows[0].at=at+Vector2(-.43,-.66)
-	rows[1].at=at+Vector2(1.43,.68)
-	rows[2].node.hide()
-	for i in 78:
+	var shot:=OS.get_environment("ALLIES_SHOT")
+	var which:=1 if shot=="grip" else 0
+	var glimpse:Dictionary=rows[which]
+	var stage:Vector2=(glimpse.at as Vector2).lerp(glimpse.route[1],.58)
+	var along:Vector2=(glimpse.at as Vector2).direction_to(glimpse.route[1])
+	var wide:=shot=="wide"
+	var anchor:=Vector2(-1.5,-1.7) if wide else stage
+	var yaw_offset:=Vector2(.83,1.0) if wide else along.rotated(-.39)
+	var p:=Vector3(anchor.x, g.ground(anchor)+(1.16 if wide else 1.02), anchor.y)
+	var camera:=p+Vector3(yaw_offset.x,0.0,yaw_offset.y)*(12.0 if wide else 3.65)+Vector3.UP*(13.5 if wide else .87)
+	var captured:=0
+	var begin:=0 if wide else 28
+	var end:=91 if wide else 146
+	for i in end:
 		var dt:=1.0/30.0
 		g.now+=dt
-		for j in 2:
-			var actor:Dictionary=rows[j]
-			var direction:=Vector2.RIGHT if i<32 else Vector2.DOWN
-			var speed:=1.52 if j==0 else 1.26
-			if i<4 or i>=50: speed=0.0
-			actor.at+=direction*speed*dt
-			actor.look=direction if speed>.001 else actor.look
-			actor.duty="patrol"
-			actor.stride+=speed*dt*6.0
-			g.garrison._pose(actor,speed,dt)
+		g.garrison.tick(dt)
 		g._update_view(dt)
-		var center:Vector2=(rows[0].at as Vector2).lerp(rows[1].at,.41)
-		var p:=Vector3(center.x,g.ground(center)+1.08,center.y)
-		g.cam.position=p+Vector3(-.25,1.30,-4.40)
-		g.cam.look_at(p)
+		if i<begin: continue
+		var point:=p
+		if not wide:
+			var at:Vector2=glimpse.at
+			var close:Vector2=stage.lerp(at,.63)
+			point=Vector3(close.x,g.ground(close)+.94,close.y)
+		g.cam.position=camera+(point-p)*.71
+		g.cam.look_at(point)
 		await RenderingServer.frame_post_draw
 		var img:=root.get_texture().get_image()
-		if img.save_jpg(folder.path_join("%03d.jpg"%i),.93)!=OK:
+		if img.save_jpg(folder.path_join("%03d.jpg"%captured),.92)!=OK:
 			quit(3)
 			return
+		captured+=1
 	quit(0)
 
 func run()->void:
@@ -170,6 +230,8 @@ func run()->void:
 		return
 	for map in ["compact","frontier"]:
 		var g:=enter_normal(f,map)
+		acting(g,map)
+		g=enter_normal(f,map)
 		guard_pair(g,map)
 		recruit(g,map)
 		f.menu._select_map(map)

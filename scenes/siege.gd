@@ -6,6 +6,7 @@ const TideArt = preload("res://scenes/orc_tide_art.gd")
 const TideLocomotion = preload("res://scenes/orc_tide_locomotion.gd")
 const OrcPerformance = preload("res://scenes/orc_performance.gd")
 const EnemyMelee = preload("res://scenes/enemy_melee.gd")
+const WoodlandMotion = preload("res://scenes/woodland_motion.gd")
 var tide_fx: Node3D
 const REFERENCE := "res://data/normal-campaign.json"
 const LIMIT := 18.0
@@ -899,6 +900,8 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 	node.position=_world(foe.at,float(foe.lift)+bounce.x)
 	if not foe.has("gust"): node.rotation.z=bounce.z
 	var true_orc:=OrcPerformance.orc(foe)
+	var passage: WoodlandMotion=foe.get("woodland")
+	if is_instance_valid(passage): passage.unapply_position()
 	if forward.length_squared()>.001:
 		var steer:=14.0
 		if true_orc:
@@ -1048,6 +1051,19 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 		part.position=part.position.lerp(desired,1.0-exp(-26.0*dt))
 		part.rotation=rot
 		if not attack_pose.is_empty(): EnemyMelee.apply(name,base,attack_pose,banner)
+
+	if true_orc:
+		var at: Vector2=foe.at
+		var near: bool=at.distance_squared_to(g.position_xz)<WoodlandMotion.FAR
+		var normal_stride: bool=(near and recoil.is_empty() and float(foe.lift)<.025 and float(foe.stun)<=0.0 and
+			not foe.has("gust") and not foe.has("throw_order") and not foe.has("hex_order") and not foe.has("wall_order") and
+			not foe.has("hero_swing") and not foe.has("actor_attack") and attack_pose.is_empty() and swing<.04 and melee_wind<.04 and
+			float(beats.get("impact",0.0))<.035 and released<.02 and float(beats.get("cast",0.0))<.02)
+		if not is_instance_valid(passage) and normal_stride and dist>.0001 and g.woodland.near(at):
+			passage=WoodlandMotion.new()
+			passage.setup(node,foe.parts,int(foe.march_id),not banner and not foe.get("carries_bow",false))
+			foe.woodland=passage
+		if is_instance_valid(passage): passage.apply(g,at,dt,elapsed,normal_stride)
 
 	if true_orc and foe.has("throw_order") and is_instance_valid(foe.get("rock_prop")) and foe.parts.has("HandL") and foe.parts.has("HandR"):
 		var a: Node3D=foe.parts.HandL[0]

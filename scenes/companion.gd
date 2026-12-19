@@ -4,6 +4,8 @@ const COVER_RANGE := 2.28
 const WINDUP := .16
 const AllyPose = preload("res://scenes/ally_performance.gd")
 var anim:=AllyPose.new()
+const WoodlandMotion = preload("res://scenes/woodland_motion.gd")
+var woodland_walk:=WoodlandMotion.new()
 const FINISH := .42
 const RESET := 1.55
 const PER_FOE := 2.75
@@ -68,6 +70,7 @@ func setup(live: Node3D, guest: Node3D) -> void:
 		var joint: Node3D=model.find_child(key+"*",true,false)
 		if joint: parts[key]=[joint,joint.position,joint.rotation]
 	anim.setup(model,parts,19)
+	woodland_walk.setup(model,parts,-2)
 	if DisplayServer.get_name()!="headless":
 		marker=Label3D.new()
 		marker.text="◇"
@@ -598,7 +601,9 @@ func _pose(speed: float, dt: float) -> void:
 	var ready:bool=age<FINISH or mode in ["cover","holding","rescue"]
 	var interest:=look if ready or local_player and speed>.2 else at.direction_to(g.position_xz) if speed<.6 and mode=="follow" else Vector2.ZERO
 	anim.update(g,at,look,interest,dt,maxf(guard,1.0 if age<FINISH else .49 if ready else .0),false,hp>0)
-	if hp<=0: return
+	if hp<=0:
+		woodland_walk.cancel(at,g.now)
+		return
 	if parts.has("HandR"):
 		var hand:Node3D=parts.HandR[0]
 		hand.rotation.x+=.87*wind-1.10*cut+guard*(.38+.09*breath)
@@ -614,6 +619,9 @@ func _pose(speed: float, dt: float) -> void:
 	if parts.has("HeadPivot"):
 		var head:Node3D=parts.HeadPivot[0]
 		head.rotation.x-=guard*.09
+
+	woodland_walk.apply(g,at,dt,g.now,not ready and g.now-hurt_at>.26 and guard<.04 and
+		at.distance_squared_to(g.position_xz)<WoodlandMotion.FAR)
 
 func label() -> String:
 	if hp<=0: return "Напарник упал · Подойди, чтобы поднять"

@@ -70,6 +70,7 @@ func _can_open() -> bool:
 
 func _open(device := -1) -> void:
 	if not _can_open(): return
+	game.cancel_melee_input()
 	opened=true
 	pad=device
 	branch=-1
@@ -102,6 +103,7 @@ func close_wheel(commit := false, restore_cursor := true) -> void:
 	history[branch]=piece
 	pad_blueprint=on_pad
 	game.build.choose(choice)
+	game.build.preview()
 	# Intentionally no placement here. Existing snap, payment, history and co-op path owns it.
 
 func selected_piece() -> String:
@@ -157,13 +159,10 @@ func _input(event: InputEvent) -> void:
 
 func handle(event: InputEvent) -> bool:
 	if not is_inside_tree() or not is_instance_valid(game) or not game.updating: return false
-	if event is InputEventKey and event.physical_keycode==KEY_F and (not event.pressed or not (event.ctrl_pressed or event.meta_pressed or event.alt_pressed)):
+	if event is InputEventKey and event.physical_keycode==KEY_E and (not event.pressed or not (event.ctrl_pressed or event.meta_pressed or event.alt_pressed)):
 		if event.echo: return opened
 		if event.pressed:
 			if not opened: _open()
-		elif opened and pad<0:
-			close_wheel(_can_open())
-			return true
 		return opened
 	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
 		return handle_pad(event,Input.get_connected_joypads())
@@ -174,8 +173,15 @@ func handle(event: InputEvent) -> bool:
 	if event is InputEventMouseButton:
 		if event.pressed:
 			if event.button_index==MOUSE_BUTTON_RIGHT: close_wheel()
-			elif event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN] and branch>=0:
-				_select_pair(branch,piece+(1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1))
+			elif event.button_index==MOUSE_BUTTON_LEFT:
+				if branch<0: _select_pair(0,history[0])
+				close_wheel(_can_open())
+			elif event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+				var down: bool=event.button_index==MOUSE_BUTTON_WHEEL_DOWN
+				if branch<0: _select_pair(0,history[0])
+				if down and piece+1==GROUPS[branch].kits.size(): _select_pair(branch+1,0)
+				elif not down and piece==0: _select_pair(branch-1,-1)
+				else: _select_pair(branch,piece+(1 if down else -1))
 		return true
 	if event is InputEventKey:
 		# Keyboard/P2 retains its own arrows, action and service keys.
@@ -320,8 +326,8 @@ func _draw() -> void:
 		# A joiner's mark, not a cursor or a weapon reticle.
 		draw_polyline(PackedVector2Array([Vector2(-14,-18),Vector2(0,-32),Vector2(14,-18),Vector2(0,-4),Vector2(-14,-18)]),GOLD,2.0,true)
 		draw_line(Vector2(-6,-18),Vector2(6,-18),GOLD,1.5,true)
-		_text("Что строим?",Vector2(0,23),162,20,GOLD)
-		_text("ВЫБЕРИ ВЕТКУ",Vector2(0,44),160,11,DIM)
+		_text("Что строим?" if pad>=0 else SHORT[GROUPS[0].kits[history[0]]],Vector2(0,23),162,20,GOLD)
+		_text("ВЫБЕРИ ВЕТКУ" if pad>=0 else "ЛКМ ВЫБРАТЬ",Vector2(0,44),160,11,DIM)
 	_plate_line(-278,105)
 	_text("ЧЕРТЕЖИ ФОРТА",Vector2(0,-273),260,19,GOLD)
 	if not visible_pointer and not cursor.is_zero_approx():
@@ -335,7 +341,7 @@ func _draw() -> void:
 		elif game.creator: tip="Без затрат · Мгновенная постройка"
 		else: tip=game.build.blueprint_bill_label(game.build.blueprint_bill(chosen)).capitalize()
 	_text(tip,Vector2(0,277),510,18,GOLD)
-	_text("LB выбрать  ·  RB поставить  ·  B отмена" if pad>=0 else "Отпусти F для выбора  ·  ЛКМ поставить  ·  Esc отмена",Vector2(0,302),535,15,Color("#eaeadf"))
+	_text("LB выбрать  ·  RB поставить  ·  B отмена" if pad>=0 else "Колесо мыши  ·  ЛКМ выбрать  ·  ПКМ отмена",Vector2(0,302),535,15,Color("#eaeadf"))
 
 func _plate_line(y: float, gap: float) -> void:
 	for signum in [-1,1]:

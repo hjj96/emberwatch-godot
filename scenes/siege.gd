@@ -65,6 +65,8 @@ var rifts: Node3D
 func setup(live: Node3D) -> void:
 	g=live
 	db=JSON.parse_string(FileAccess.get_file_as_string(REFERENCE))
+	# db belongs to this session. Native and script motion read the same speed.
+	for stats: Dictionary in db.stats.values(): stats.speed*=.5
 	campaign=db.maps[g.map_id]
 	opening=_wave_plan(wave)
 	heavy=preload("res://scenes/heavy_rigs.gd").new()
@@ -391,6 +393,12 @@ func _spawn(entry: Dictionary) -> void:
 				foe.flag=flag.get_child(flag.get_child_count()-1)
 			if rank%9==0:
 				tide_fx.pulse(_world(spawn,.08),Color("#8aeaf4"),.8,rank==0)
+	foe.body_radius=maxf(.44,float(stats.radius)+.045)
+	foe.march_axis=spawn.direction_to(goal)
+	foe.probe_at=elapsed+.013*(spawn_index%17)
+	var slot:=int(entry.get("raid_slot",rank%5))
+	var variation:=fposmod((spawn_index+1)*.61803398875,1.0)-.5
+	foe.march_lane=clampf((2-slot)*1.48+variation*1.35,-3.6,3.6)
 	if horde_kernel and family in ["runner","orc","champion","bone","brute"] and not foe.thrower and not foe.has("profile"):
 		var gait: RefCounted=ClassDB.instantiate("EmberGait")
 		var tag:=OrcPerformance.role(foe)
@@ -567,7 +575,7 @@ func _bat(foe: Dictionary, dt: float) -> void:
 		return
 	var from: Vector2=foe.at
 	var gap := from.length()
-	var direction := from.direction_to(Vector2.ZERO)
+	var direction := from.direction_to(_lane_target(foe,Vector2.ZERO))
 	if foe.stun>0:
 		foe.stun-=dt
 		foe.at=from+foe.push*dt
@@ -775,7 +783,7 @@ func _march(foe: Dictionary, forward: Vector2) -> Vector2:
 					var sign_side := -signf(side) if absf(side)>.055 else (-1.0 if foe.march_id<peer[0] else 1.0)
 					sway+=influence*sign_side
 					if ahead>=-.05: pressure=maxf(pressure,influence)
-	# Compress rather than hard-block. A rear rank can slip by, even at a breach.
+	# Anticipate contacts here. The position solver enforces the final clearance.
 	if foe.has("raid"):
 		return _raid_march(foe,forward,left,sway,pressure)
 	if not foe.get("tide",false):
@@ -822,6 +830,57 @@ func _tide_bypass(foe: Dictionary, forward: Vector2) -> void:
 				foe.point=0
 				return
 
+# Probe staggered across actors, so a packed front doesn't replan all at once.
+func _clear_span(start: Vector2, dest: Vector2, radius: float) -> bool:
+	var steps:=maxi(1,ceili(start.distance_to(dest)/.42))
+	for i in range(1,steps+1):
+		if _static_at(start.lerp(dest,float(i)/steps),radius): return false
+	return true
+
+func _guide(foe: Dictionary) -> void:
+	if foe.family=="flyer" or foe.has("forest_edge") or foe.stun>0: return
+	if elapsed<float(foe.probe_at): return
+	foe.probe_at=elapsed+.24
+	var at: Vector2=foe.at
+	var goal: Vector2=foe.goal
+	var radius:=float(foe.stats.radius)+.03
+	var path: PackedVector2Array=foe.route
+	var on_path: bool=foe.point<path.size()
+	if at.distance_squared_to(goal)<9.0 and not on_path: return
+	var target:=_lane_target(foe,goal,true)
+	var end:=at.move_toward(target,4.2)
+	if _clear_span(at,end,radius):
+		if on_path and _clear_span(at,at.move_toward(goal,4.2),radius):
+			foe.route=PackedVector2Array()
+			foe.point=0
+		return
+	if not on_path and elapsed>=foe.replan and raid_path_budget>0:
+		raid_path_budget-=1
+		path=_route(at,goal)
+		foe.route=path
+		foe.point=0
+		foe.replan=elapsed+.7
+	# A push can carry an actor past a waypoint. Never turn around for it
+	# if a later point is reachable without cutting the corner.
+	for i in range(mini(foe.point+5,path.size()-1),foe.point,-1):
+		if at.distance_squared_to(path[i])<=18.0 and _clear_span(at,path[i],radius):
+			foe.point=i
+			break
+
+# A fixed offset from the spawn-to-target line, not a random heading each tick.
+# Existing A* and forest waypoints own narrow passages. Regain the lane on exit.
+func _lane_target(foe: Dictionary, goal: Vector2, probe:=false) -> Vector2:
+	var at: Vector2=foe.at
+	if (not probe and foe.point<foe.route.size()) or at.distance_squared_to(goal)<16.0 or foe.stuck>.08: return goal
+	var axis: Vector2=foe.march_axis
+	var along: float=(goal-at).dot(axis)
+	if along<=4.0: return goal
+	var lateral:=Vector2(-axis.y,axis.x)
+	var spread: float=foe.march_lane*smoothstep(4.0,12.0,along)
+	var offset: float=(goal-at).dot(lateral)+spread
+	var seek:=at+axis*4.5+lateral*clampf(offset,-2.8,2.8)
+	return seek
+
 func _enemy(foe: Dictionary, dt: float) -> void:
 	if foe.has("gust") and foe.has("axe_recoil"):
 		foe.erase("axe_recoil")
@@ -857,7 +916,7 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 	if foe.point<route.size():
 		while foe.point<route.size() and at.distance_to(route[foe.point])<.56: foe.point+=1
 		if foe.point<route.size(): seek=route[foe.point]
-	var forward := at.direction_to(seek)
+	var forward := at.direction_to(_lane_target(foe,seek))
 	if foe.stun>0:
 		_interrupt_orc(foe)
 		if foe.has("throw_order"): throwers.abort(foe,"displaced")
@@ -909,7 +968,7 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 	else:
 		var panel := _near_panel(foe,forward)
 		if panel.is_empty():
-			var following_path: bool=foe.route.size()>0 and (not foe.has("raid") or foe.point<foe.route.size())
+			var following_path: bool=foe.point<foe.route.size()
 			var slow := 1.0-(.17 if following_path else 0.0)
 			if float(foe.get("slow_until",0))>elapsed: slow*=.44
 			var step := _march(foe,forward)
@@ -1477,8 +1536,12 @@ func tick(dt: float) -> void:
 		horde_kernel.obstacles(g.build.records,g.position_xz,not g.crew.local_player and g.build.storeys.slots.is_empty())
 	for foe in enemies:
 		if foe.hp<=0 or fire<=0: continue
+		_guide(foe)
 		if horde_kernel and foe.has("native_gait"):
+			var target: Vector2=foe.goal
+			foe.goal=_lane_target(foe,target)
 			var step: Vector3=horde_kernel.advance(foe,dt,raid_leads)
+			foe.goal=target
 			if step.z>=0:
 				_pose(foe,Vector2(step.x,step.y),step.z,dt)
 				continue

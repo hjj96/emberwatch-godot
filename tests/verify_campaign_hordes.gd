@@ -81,7 +81,7 @@ func _run() -> void:
 		var approached:={}
 		var burst:=0
 		var previous:=0
-		for frame in range(2600):
+		for frame in range(5200): # Half-speed travel on the same maps.
 			g.tick(.025,Vector2.ZERO)
 			burst=maxi(burst,raid.spawn_index-previous)
 			previous=raid.spawn_index
@@ -124,7 +124,7 @@ func _run() -> void:
 		var by_front: Dictionary={}
 		var forest_entries := {}
 		var first_contact := {}
-		for frame in range(2600):
+		for frame in range(5200): # Half-speed travel on the same maps.
 			var begin:=Time.get_ticks_usec()
 			g.tick(.025,Vector2.ZERO)
 			var active: Array=raid.enemies
@@ -140,7 +140,12 @@ func _run() -> void:
 				if launched[foe.id].distance_squared_to(foe.at)>16.0: travel[foe.id]=true
 				if foe.at.length_squared()<121.0:
 					by_front[foe.id]=foe.raid.portal
-			if frame>2050 or raid.phase!="wave": break
+			if frame%40==0 and frame>2050:
+				for event in g.events:
+					if event.kind=="hearthHit" and by_front.has(event.source):
+						first_contact[by_front[event.source]]=true
+				if first_contact.size()==4: break
+			if frame>4100 or raid.phase!="wave": break
 		for e in g.events:
 			if e.kind=="spawn" and e.forest: forest_entries[e.id]=true
 			if e.kind=="hearthHit" and by_front.has(e.source):

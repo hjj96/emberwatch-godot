@@ -113,7 +113,7 @@ func hint() -> String:
 	var r:=_close_by()
 	if r.is_empty(): return ""
 	var staffed:=scouts.has(r.id)
-	var title:="%s · E %s"%[name_for(tier(r)),"спуститься" if r.id==g.floor_id else "подняться"]
+	var title:="%s · F %s"%[name_for(tier(r)),"спуститься" if r.id==g.floor_id else "подняться"]
 	if staffed: return title+" · Дозорный наблюдает"
 	return title+(" · K нанять (%s)"%("бесплатно" if g.creator else "%d монеты"%SCOUT_PRICE) if g.siege.phase=="prep" else " · Найм между волнами")
 

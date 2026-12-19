@@ -51,7 +51,7 @@ func _run() -> void:
 		var initial: int=g.stock.wood
 		g.position_xz=Vector2(row.x,row.z)+Vector2.DOWN*1.85
 		g.bag.wood=1
-		key(g,KEY_E)
+		key(g,KEY_F)
 		check(g.bag.wood==0,map_id+": host interaction did not apply own bag")
 		g.position_xz=Vector2(0,4)
 		var started:=false

@@ -683,6 +683,8 @@ func _verify_active_siege(id: String, failures: Array) -> void:
 			g._update_view(.016,true)
 			g.updating=true
 			g._unhandled_input(action)
+			action.pressed=false
+			g._input(action)
 			g.updating=false
 		g.tick(.02,Vector2.ZERO)
 		if raid.phase!="wave": break
@@ -915,6 +917,8 @@ func _rune_tap(g: Node3D) -> void:
 	action.pressed=true
 	g.updating=true
 	g._unhandled_input(action)
+	action.pressed=false
+	g._input(action)
 	g.updating=false
 
 func verify_rune() -> void:
@@ -956,10 +960,11 @@ func verify_rune() -> void:
 		g.yaw=0.0
 		_live_key(g,KEY_ENTER)
 		raid.spawn_index=raid.opening.queue.size()
-		var out: Dictionary=_rune_fixture(g,Vector2(0,-8.25))
-		var inbound: Dictionary=_rune_fixture(g,Vector2(1.45,-8.3))
-		var arc_one := _rune_fixture(g,Vector2(-1.0,-8.25))
-		var arc_two := _rune_fixture(g,Vector2(-1.95,-8.25))
+		# The 0.95 m lightning spacing fits orcs, not overlapping champions.
+		var out: Dictionary=_rune_fixture(g,Vector2(0,-8.25),"orc")
+		var inbound: Dictionary=_rune_fixture(g,Vector2(1.45,-8.3),"orc")
+		var arc_one := _rune_fixture(g,Vector2(-1.0,-8.25),"orc")
+		var arc_two := _rune_fixture(g,Vector2(-1.95,-8.25),"orc")
 		var node_count: int=r.carried.find_children("*","MeshInstance3D",true,false).size()
 		_live_key(g,KEY_C)
 		_live_key(g,KEY_C)
@@ -2358,13 +2363,15 @@ func verify_crowd_front() -> void:
 			raid.enemies.back().goal=Vector2(-1 if i<3 else 1,0)
 		var peak_span:=0.0
 		var crossed_intact:=false
-		for j in 35:
+		for j in 70: # Same approach distance at half speed.
 			raid.elapsed+=.02
 			raid._sample_crowd()
 			var half: Array=raid.enemies.slice(0,3).map(func(e): return e.at.x)
 			peak_span=maxf(peak_span,float(half.max())-float(half.min()))
 			for foe in raid.enemies:
 				raid._enemy(foe,.02)
+			g.contacts.solve(g)
+			for foe in raid.enemies:
 				if absf(foe.at.x)<1.9 and foe.at.y>-7.8: crossed_intact=true
 		var contacts:= {}
 		for event in g.events:

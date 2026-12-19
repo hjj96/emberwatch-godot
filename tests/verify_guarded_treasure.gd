@@ -29,6 +29,8 @@ func swing(g:Node3D,yaw:float) -> void:
 	click.button_index=MOUSE_BUTTON_LEFT
 	click.pressed=true
 	g._unhandled_input(click)
+	click.pressed=false
+	g._input(click)
 	step(g,.46)
 
 func grab(name:String) -> void:
@@ -118,8 +120,8 @@ func _run() -> void:
 			var coins:int=g.progress.coins
 			var bag:Dictionary=g.bag.duplicate()
 			check(system.hint(approach).contains("Стражи:"),id+" actual locked hint")
-			key(g,KEY_E)
-			check(not site.claimed and g.bag==bag and g.progress.coins==coins,id+" E locked")
+			key(g,KEY_F)
+			check(not site.claimed and g.bag==bag and g.progress.coins==coins,id+" F locked")
 			for foe:Dictionary in site.guards:
 				var pos:Vector2=foe.home
 				check(not g._blocked(pos,pos,0.0,.30,"",false),id+" guards have noncolliding posts "+String(foe.id))
@@ -168,15 +170,15 @@ func _run() -> void:
 			g.position_xz=approach
 			g.message_until=-1
 			look(g,site,Vector2(site.at).direction_to(approach))
-			check(system.hint(approach).begins_with("E"),id+" live prompt unlocks")
+			check(system.hint(approach).begins_with("F"),id+" live prompt unlocks")
 			if id in ["pine-cairn","watchfort"]: await grab(id+"-02-unsealed")
-			key(g,KEY_E,true)
-			check(not site.claimed,id+" shift-E doesn't take loot")
-			key(g,KEY_E)
+			key(g,KEY_F,true)
+			check(not site.claimed,id+" shift-F doesn't take loot")
+			key(g,KEY_F)
 			check(site.claimed and g.progress.coins==coins+int(site.reward.coins),id+" claim pays correct coins")
 			for r in ["wood","stone","shard"]: check(g.bag[r]==int(bag[r])+int(site.reward.get(r,0)),id+" reward to bag "+r)
 			check(g.stock==initial_stock,id+" separate from shared stock")
-			key(g,KEY_E)
+			key(g,KEY_F)
 			check(g.progress.coins==coins+int(site.reward.coins) and g.events.filter(func(x):return x.kind=="treasure_claim" and x.id==id).size()==1,id+" anti-duplicate")
 			check(g.siege.phase=="prep" and g.siege.enemies.is_empty() and g.siege.kills==0,id+" isolate from siege")
 			if id in ["pine-cairn","watchfort"] and captures!="":
@@ -194,7 +196,7 @@ func _run() -> void:
 		var chest:Dictionary=g.data.meta.chest
 		g.position_xz=Vector2(chest.x,chest.z)
 		var wood:int=g.stock.wood
-		key(g,KEY_E)
+		key(g,KEY_F)
 		check(g.bag.wood==0 and g.stock.wood>=wood,map_id+" usual deposit still works")
 		print("TREASURE ",map_id," checks=",pass_count," errors=",failures.size())
 		fort._leave_live()

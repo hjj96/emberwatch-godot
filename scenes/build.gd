@@ -178,6 +178,7 @@ func hide_selection() -> void:
 	if is_instance_valid(ghost): ghost.hide()
 
 func choose(key: String) -> void:
+	game.cancel_melee_input()
 	selected=key if (SPECS.has(key) or storeys.KITS.has(key)) else ""
 	if selected=="": hide_selection()
 	last_grid=""
@@ -752,7 +753,7 @@ func stake_blueprint(type: String, p: Vector2, turns: int) -> String:
 	blueprints[id]=row
 	_update_blueprint(row)
 	game.events.append({"kind":"blueprint","id":id,"type":type})
-	game._say("Чертёж: "+_draft_label(row)+" · Подойди и добавь материалы (E)")
+	game._say("Чертёж: "+_draft_label(row)+" · Подойди и добавь материалы (F)")
 	last_grid=""
 	return id
 
@@ -832,7 +833,7 @@ func blueprint_hint(at: Vector2) -> String:
 	if row.is_empty(): return ""
 	var rest := blueprint_bill_label(blueprint_remaining(row.id))
 	if rest=="": return "%s · %s"%[_draft_label(row),row.get("blocked","Готово")]
-	return "E · Добавить: %s · Нужно: %s · Del отменить"%[_draft_label(row),rest]
+	return "F · Добавить: %s · Нужно: %s · Del отменить"%[_draft_label(row),rest]
 
 func blueprint_action(at: Vector2, inventory: Dictionary) -> bool:
 	var row := _nearest_blueprint(at)

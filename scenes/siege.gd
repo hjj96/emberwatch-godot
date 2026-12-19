@@ -24,6 +24,8 @@ var opening: Dictionary
 var wave := 1
 var departure_delay := 0.0
 var active_portals := {}
+var perimeter_sources := {}
+var damage_remainders := {}
 var last_clear := {}
 const REWARD_READOUT_SECONDS := 8.0
 var latest_breach := {}
@@ -111,6 +113,18 @@ func _wave_plan(number: int) -> Dictionary:
 		slot=origin-1+posmod(number-origin,int(db.cycle.length))
 	return HordeDirector.plan(campaign.waves[slot],number)
 
+# Integer units of 1/400 HP per target. An in-flight spell keeps its
+# original damage scale after its caster has left the enemy list.
+func incoming_damage(source: String, victim: String, amount: int) -> int:
+	if not perimeter_sources.has(source) or amount<=0: return amount
+	var units:=int(damage_remainders.get(victim,0))+amount*HordeDirector.baseline(wave)
+	damage_remainders[victim]=units%HordeDirector.TOTAL
+	return units/HordeDirector.TOTAL
+
+func front_label() -> String:
+	if is_instance_valid(g.raid_forest): return "Со всех сторон"
+	return _portal_name(int(opening.queue[0].portal)) if not opening.queue.is_empty() else "—"
+
 func _portal_name(index: int) -> String:
 	match String(g.data.meta.portals[index].id):
 		"north": return "Север"
@@ -135,6 +149,8 @@ func begin() -> bool:
 	spawn_index=0
 	kills=0
 	active_portals.clear()
+	perimeter_sources.clear()
+	damage_remainders.clear()
 	rifts.reset()
 	latest_breach.clear()
 	flank_order.clear()
@@ -157,7 +173,7 @@ func begin() -> bool:
 	_open_portal(portal)
 	rifts.tick()
 	g.events.append({"kind":"waveOpen","wave":wave})
-	g._say("Осада с четырёх сторон" if g.tactical_siege() else "Волна %d · %s"%[wave,_portal_name(portal)])
+	g._say("Осада с четырёх сторон" if g.tactical_siege() else "Волна %d · %s"%[wave,front_label()])
 	return true
 
 func _open_portal(index: int) -> void:
@@ -294,13 +310,14 @@ func _spawn(entry: Dictionary) -> void:
 		for tries in range(8):
 			if not _static_at(spawn,.47): break
 			spawn-=to_center*.42
-		goal=to_center*2.9+across*(spread*.94+float(entry.raid_hook))
-		# Scouts still leave different slots in the forest; they regroup into
-		# an obvious north approach before their first fight at the fort.
-		if wave==1: goal=to_center*3.1+across*spread*.30
 		if is_instance_valid(g.raid_forest):
 			forest=g.raid_forest.departure(entry)
-			if not forest.is_empty(): spawn=forest.start
+			if not forest.is_empty():
+				spawn=forest.start
+				to_center=spawn.normalized()
+				across=Vector2(-to_center.y,to_center.x)
+		goal=to_center*2.9+across*(spread*.94+float(entry.raid_hook))
+		if wave==1: goal=to_center*3.1+across*spread*.30
 	if entry.has("tide_lane"):
 		to_center=Tide.DIRECTIONS[portal]
 		across=Vector2(-to_center.y,to_center.x)
@@ -382,9 +399,13 @@ func _spawn(entry: Dictionary) -> void:
 			foe.native_gait=gait
 	enemies.append(foe)
 	_open_portal(portal)
-	rifts.first_arrival(portal,elapsed)
+	var gate:=int(entry.get("gate",portal))
+	if entry.has("gate") and is_instance_valid(g.raid_forest):
+		perimeter_sources[foe.id]=true
+		if gate%4!=portal: gate=portal
+	rifts.first_arrival(gate,elapsed,spawn)
 	g.events.append({"kind":"spawn","portal":p.id,"id":foe.id,"type":foe.type,"family":family,"hp":foe.hp,"wave":wave,"at":spawn,
-		"packet":entry.get("raid_pack",-1),"formation":entry.get("raid_style",""),"time":elapsed,
+		"gate":gate,"packet":entry.get("raid_pack",-1),"formation":entry.get("raid_style",""),"time":elapsed,
 		"forest":not forest.is_empty()})
 	if not forest.is_empty() and int(entry.raid_slot)==0:
 		g.events.append({"kind":"forestPacket","route":p.id,"start":spawn,"exit":forest.leave,
@@ -426,7 +447,8 @@ func _collapse_model(row: Dictionary) -> void:
 	fall.chain().tween_callback(model.hide)
 
 func _structure_hit(row: Dictionary, foe: Dictionary, spell := 0) -> void:
-	row.hp=maxi(0,int(row.hp)-(spell if spell>0 else int(foe.stats.damage)))
+	var raw:=spell if spell>0 else int(foe.stats.damage)
+	row.hp=maxi(0,int(row.hp)-incoming_damage(foe.id,"building:"+str(row.id),raw))
 	g.events.append({"kind":"raidHit","target":row.id,"source":foe.id,"hp":row.hp})
 	if spell<=0 and g.crew: g.crew.note_wall_contact(row,foe)
 	if row.hp==0:
@@ -561,7 +583,7 @@ func _bat(foe: Dictionary, dt: float) -> void:
 			foe.lift=.42
 			if gap<2.1 and not foe.get("hit_on_dive",false):
 				foe.hit_on_dive=true
-				fire=maxi(0,fire-int(foe.stats.damage))
+				fire=maxi(0,fire-incoming_damage(foe.id,"hearth",int(foe.stats.damage)))
 				g.events.append({"kind":"hearthHit","source":foe.id,"hp":fire,"flyer":true})
 		elif stage<1.38:
 			foe.lift=lerpf(.42,2.45,(stage-.80)/.58)
@@ -881,7 +903,7 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 		if elapsed>=foe.next:
 			foe.strike=elapsed
 			foe.next=elapsed+float(foe.stats.interval)
-			fire=maxi(0,fire-int(foe.stats.damage))
+			fire=maxi(0,fire-incoming_damage(foe.id,"hearth",int(foe.stats.damage)))
 			_swing_cue(foe,elapsed-.11,elapsed,elapsed+.25)
 			g.events.append({"kind":"hearthHit","source":foe.id,"hp":fire})
 	else:
@@ -1445,7 +1467,7 @@ func tick(dt: float) -> void:
 		remaining_burst-=1
 		var flank: Dictionary=opening.get("flank",{})
 		if not flank.is_empty() and spawn_index==int(flank.warnAfter) and not active_portals.has(int(flank.index)):
-			warning="Следующий натиск: "+_portal_name(int(flank.index))
+			warning="Атака со всех сторон" if is_instance_valid(g.raid_forest) else "Следующий натиск: "+_portal_name(int(flank.index))
 			warning_until=elapsed+3.8
 			flank_order={"portal":int(flank.index),"time":g.now,"wave":wave}
 			g.events.append({"kind":"flankWarning","portal":String(g.data.meta.portals[int(flank.index)].id),"wave":wave})
@@ -1529,9 +1551,9 @@ func prep_breach() -> Dictionary:
 func label() -> String:
 	match phase:
 		"prep":
-			var first := _portal_name(int(opening.queue[0].portal))
-			return "Костёр %d  ·  Волна %d: первый удар — %s   ·   Enter — начать"%[fire,wave,first]
+			var first := front_label()
+			return "Костёр %d  ·  Волна %d: %s   ·   Enter — начать"%[fire,wave,first]
 		"wave":
-			var tip := warning if elapsed<warning_until else "Q — первый залп" if not first_shot and first_rig!="" else _portal_name(int(opening.queue[0].portal))
+			var tip := warning if elapsed<warning_until else "Q — первый залп" if not first_shot and first_rig!="" else front_label()
 			return "Костёр %d  ·  Волна %d: %d / %d  ·  %s"%[fire,wave,kills,opening.queue.size(),tip]
 		_: return "Костёр погас на волне %d  ·  Esc — меню"%wave

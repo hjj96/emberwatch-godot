@@ -1,105 +1,76 @@
 extends RefCounted
-## Finite numbered campaigns: scouts, flanks, then a four-way siege.
-## The source plan is read-only so the same reference may be reused by survival.
-const COUNTS := [18,28,40,52,66,79,94,106,118,128,132]
-const CAPS := [18,28,38,47,56,64,71,77,82,84]
+## Normal campaign only. The four compass fronts are still used by the crew
+## and sound. Each front now has five separate mouths, each with its own packs.
+const BASE_COUNTS := [18,28,40,52,66,79,94,106,118,128,132]
+const SIDES := [Vector2.UP,Vector2.LEFT,Vector2.RIGHT,Vector2.DOWN]
+const OFFSETS := [0.0,-.8,.4,-.4,.8]
+const GATES := 20
+const PER_GATE := 20
+const PACK := 5
+const TOTAL := GATES * PER_GATE
 const PALETTES := ["Moss","Crest","Slate","Ash","RedAsh","CreamCrest"]
 const PATTERNS := ["crest","rush","hook","crest","column","hook"]
 
-static func total(wave: int) -> int:
-	return COUNTS[clampi(wave-1,0,COUNTS.size()-1)]
-
-static func budget(wave: int) -> int:
-	return CAPS[clampi(wave-1,0,CAPS.size()-1)]
+static func baseline(wave: int) -> int:
+	return BASE_COUNTS[clampi(wave-1,0,BASE_COUNTS.size()-1)]
 
 static func plan(reference: Dictionary,wave: int) -> Dictionary:
-	var authored: Array=reference.queue
-	var target:=total(wave)
-	var routes := _routes(reference,wave)
-	var source:=_roster(authored,wave,target)
+	var source:=_roster(reference.queue,wave,TOTAL)
 	var queue: Array=[]
 	var sizes := {}
 	var ranks := [0,0,0,0]
 	var regular_index:=0
 	var special_index:=0
-	var time:=.35
-	var batch:=0
-	while queue.size()<target:
-		var route: int=routes[0] if batch==1 else routes[posmod(batch-1 if batch>1 else 0,routes.size())]
-		var style: String=PATTERNS[posmod(batch+wave-1,PATTERNS.size())]
-		var cluster_size:=5+posmod(batch*5+wave*3+route,4)
-		var slot_count:=mini(target-queue.size(),(4 if batch<2 else 5) if wave==1 else cluster_size)
-		var tiles:=4 if style=="column" else mini(5,slot_count)
-		var primary:=route==int(routes[0])
-		for i in range(slot_count):
-			var row_idx:=floori(float(i)/tiles)
-			var col:=i%tiles
-			var flank: float=(-1.0 if (batch+wave)%2==0 else 1.0)
-			var lane: float=(col-(tiles-1.0)*.5)*(1.08 if style=="column" else 1.54)
-			lane+=row_idx*.36+sin(float(batch*13+i*5))*.14
-			var phase:=float(i)*.068+float(row_idx)*.12+.043*(.5+.5*cos(batch+i*1.4)) if i>0 else 0.0
-			var use_special: bool=special_index<source.special.size() and (i==2 or i==slot_count-1 or regular_index>=source.light.size())
+	var specialist_slots:={}
+	# Evenly space the roles in time without mapping every Nth actor to
+	# the same gate when the number of specialists divides 400.
+	for i in source.special.size():
+		var rank:=floori((i+.5)*PER_GATE/source.special.size())
+		specialist_slots[rank*GATES+posmod(wave+i*7,GATES)]=true
+	# All gates send one enemy per round. Interleave sides, then pause
+	# between squads. The dispatcher still limits catch-up after a stall.
+	for round_index in PER_GATE:
+		var slot:=round_index%PACK
+		var group:=floori(float(round_index)/PACK)
+		for gate in GATES:
+			var route:=gate%SIDES.size()
+			var batch:=group*GATES+gate
+			var style: String=PATTERNS[posmod(batch+wave-1,PATTERNS.size())]
+			var flank:= -1.0 if (batch+wave)%2==0 else 1.0
+			var lane:float=(slot-2)*(1.08 if style=="column" else 1.54)+sin(float(batch*13+slot*5))*.14
+			var time:=.35+round_index*.67+group*1.35+gate*.030
+			# Spread specialists through the wave instead of exhausting them
+			# on one side. Keep the authored roster and its deterministic order.
+			var use_special:=specialist_slots.has(queue.size())
 			var role: Dictionary
 			if use_special:
 				role=source.special[special_index]
 				special_index+=1
-			elif regular_index<source.light.size():
+			else:
 				role=source.light[regular_index]
 				regular_index+=1
-			else:
-				role=source.special[special_index]
-				special_index+=1
 			var entry: Dictionary=role.duplicate()
-			entry.merge({"portal":route,"rank":ranks[route],"startAt":snappedf(time+phase,.001),
-				"march":true,"raid_pack":batch,"raid_lane":lane,"raid_style":style,"raid_slot":i,
-				"raid_depth":row_idx*.89+(absf(lane)*.12 if style=="crest" else .13),
-				"raid_hook":flank*(3.25 if style=="hook" else 1.17 if style=="column" else -.45),
-				"raid_pace":(1.11 if style=="rush" else .91 if style=="column" else 1.0)+.025*sin(batch+i*3.17)})
+			entry.merge({"portal":route,"gate":gate,"rank":ranks[route],"startAt":snappedf(time,.001),
+				"march":true,"raid_pack":batch,"raid_lane":lane,"raid_style":style,"raid_slot":slot,
+				"raid_depth":absf(lane)*.12,"raid_hook":flank*(3.25 if style=="hook" else 1.17 if style=="column" else -.45),
+				"raid_pace":(1.11 if style=="rush" else .91 if style=="column" else 1.0)+.025*sin(batch+slot*3.17)})
 			if entry.type=="runner" and not entry.get("mage",false) and not entry.get("thrower",false) and not entry.get("bone",false):
-				entry.hp=(30 if batch==0 else 24+posmod(i+batch,3)) if wave==1 else 28+mini(6,floori(wave/2.0))+posmod(batch*7+i*3+wave,7)-3
+				entry.hp=(30 if group==0 else 24+posmod(slot+batch,3)) if wave==1 else 28+mini(6,floori(wave/2.0))+posmod(batch*7+slot*3+wave,7)-3
 			if entry.type=="runner" and not entry.get("thrower",false):
-				entry.palette=PALETTES[posmod(i*3+batch+floori(i*.7),PALETTES.size())]
+				entry.palette=PALETTES[posmod(slot*3+batch+floori(slot*.7),PALETTES.size())]
 			ranks[route]+=1
 			queue.append(entry)
-		sizes[batch]=slot_count
-		time+=([1.13,1.42,1.82,1.22,1.57][posmod(batch+wave,5)]) if primary else ([1.04,1.32,1.75,1.18][posmod(batch+wave,4)])
-		if batch%3==2: time+=.32
-		if wave==1: time+=3.05
-		elif wave==2: time+=.34
-		batch+=1
-	queue.sort_custom(func(a,b): return float(a.startAt)<float(b.startAt))
-	var warning := {}
-	var authored_flank: int=reference.get("flank",{}).get("index",routes.back())
-	if authored_flank==queue.front().portal: authored_flank=int(routes.back())
-	for i in range(1,queue.size()):
-		if queue[i].portal==authored_flank:
-			warning={"index":authored_flank,"warnAfter":maxi(1,i-3)}
-			break
-	var plan: Dictionary=reference.duplicate(true)
-	plan.queue=queue
-	plan.routes=routes
-	plan.cap=budget(wave)
-	plan.fronts=ranks
-	plan.packets=sizes
-	plan.maxBurst=3 if wave<=2 else 4
-	if warning.is_empty(): plan.erase("flank")
-	else: plan.flank=warning
-	return plan
-
-static func _routes(reference: Dictionary,wave: int) -> Array:
-	var main: int=reference.queue[0].portal
-	var routes: Array=[main]
-	if wave==1: return routes
-	var wanted:=2 if wave<=2 else 3 if wave<7 else 4
-	for raw_portal in reference.routes:
-		var portal := int(raw_portal)
-		if not routes.has(portal): routes.append(portal)
-		if routes.size()>=wanted: break
-	for i in range(4):
-		var next:=posmod(wave*3+i,4)
-		if routes.size()>=wanted: break
-		if not routes.has(next): routes.append(next)
-	return routes
+			sizes[batch]=PACK
+	var result: Dictionary=reference.duplicate(true)
+	result.queue=queue
+	result.routes=[0,1,2,3]
+	result.cap=TOTAL
+	result.fronts=ranks
+	result.packets=sizes
+	result.maxBurst=4
+	result.erase("flank")
+	if wave>1: result.flank={"index":1,"warnAfter":1}
+	return result
 
 static func _role(row: Dictionary) -> String:
 	for role in ["mage","thrower","bone"]:

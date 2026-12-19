@@ -33,6 +33,7 @@ func _run() -> void:
 		print("FOREST ROUTES ",map," pockets=",pockets," cuttable firs=",woodland.trees.size())
 		for number in range(1,75):
 			var plan: Dictionary=raid._wave_plan(number)
+			var gates := {}
 			var packets := {}
 			var styles := {}
 			var routes := {}
@@ -43,8 +44,10 @@ func _run() -> void:
 				var id: int=row.raid_pack
 				styles[row.raid_style]=true
 				routes[row.portal]=true
-				if packets.has(id) and packets[id]!=row.portal: warnings.append(map+": packet split across portals")
-				packets[id]=row.portal
+				if packets.has(id) and packets[id]!=row.gate: warnings.append(map+": packet split across gates")
+				packets[id]=row.gate
+				gates[row.gate]=gates.get(row.gate,0)+1
+				if row.gate<0 or row.gate>=20 or row.portal!=row.gate%4: warnings.append(map+": invalid gate")
 				if row.startAt<last or row.portal<0 or row.portal>3: warnings.append(map+": unordered or invalid arrival")
 				last=row.startAt
 				for role in ["bone","thrower","mage","shard"]:
@@ -53,8 +56,9 @@ func _run() -> void:
 			var flank: Dictionary=plan.get("flank",{})
 			if number>1 and (flank.is_empty() or int(plan.queue[flank.warnAfter-1].portal)==int(flank.index)):
 				warnings.append(map+": flank warning does not precede first arrival")
-			var expected_fronts:=1 if number==1 else 2 if number==2 else 3 if number<7 else 4
-			if plan.queue.size()!=Director.total(number) or plan.cap!=Director.budget(number) or plan.cap>84 or routes.size()!=expected_fronts or styles.size()<3 or packets.size()<(3 if number<3 else 5):
+			if gates.size()!=20 or gates.values().any(func(n): return n!=20) or plan.fronts!=[100,100,100,100]:
+				warnings.append(map+": wrong perimeter allocation on wave "+str(number))
+			if plan.queue.size()!=400 or plan.cap!=400 or routes.size()!=4 or styles.size()<3 or packets.size()!=80:
 				warnings.append(map+": size/cap/packets/role mix not scaled on wave "+str(number))
 			if number>=7 and (not specials.has("mage") or not specials.has("thrower") or not specials.has("bone") or not specials.has("flyer") or not specials.has("brute") or not specials.has("shard")):
 				warnings.append(map+": late group lost specialist or shard")
@@ -63,27 +67,53 @@ func _run() -> void:
 				print("GROUP PLAN ",map," wave ",number," total=",plan.queue.size()," liveCap=",plan.cap,
 					" groups=",packets.size()," fronts=",plan.fronts," forms=",styles.keys()," time=",last," roster=",specials.keys())
 		if data_before!=JSON.stringify(raid.campaign.waves): warnings.append(map+": authored wave mutation")
+		var starts:={}
+		for i in woodland.gates.size():
+			var site:Dictionary=woodland.gates[i]
+			if site.is_empty() or not woodland._link(site.start,site.leave,woodland.WIDTH):
+				warnings.append(map+": blocked perimeter gate "+str(i))
+				continue
+			var axis:Vector2=Director.SIDES[i%4]
+			if axis.dot(site.start)<float(g.data.meta.limit)-8.0: warnings.append(map+": gate too far inland")
+			starts[site.start]=true
+		if starts.size()!=20: warnings.append(map+": perimeter gates are not distinct")
 		raid.begin()
-		for frame in range(1850):
+		var approached:={}
+		var burst:=0
+		var previous:=0
+		for frame in range(2600):
 			g.tick(.025,Vector2.ZERO)
-			if raid.phase!="wave": break
+			burst=maxi(burst,raid.spawn_index-previous)
+			previous=raid.spawn_index
+			if frame%10==0:
+				for foe in raid.enemies:
+					if foe.at.length_squared()<100.0: approached[foe.raid.gate]=true
+			if raid.phase!="wave" or (approached.size()==20 and raid.fire<300 and raid.spawn_index==400): break
 		var early: Array=g.events.filter(func(e): return e.kind=="spawn")
-		var crossed: Array=g.events.filter(func(e): return e.kind=="forestExit")
 		var reached: Array=g.events.filter(func(e): return e.kind=="hearthHit")
-		var side := {}
-		for hit in early: side[hit.portal]=true
-		if early.size()!=18 or side.size()!=1 or not early.all(func(e): return e.forest) or crossed.size()!=18 or reached.is_empty():
-			warnings.append(map+": introduction must really come from one forest in small groups, then reach the fort")
-		print("FIRST RAID ",map," total=",early.size()," forestExits=",crossed.size()," fronts=",side.keys()," hearthContacts=",reached.size())
+		var entrances := {}
+		for event in early:
+			entrances[event.at]=entrances.get(event.at,0)+1
+			if not starts.has(event.at) or event.at!=woodland.gates[event.gate].start:
+				warnings.append(map+": dispatched to wrong position")
+		if early.size()!=400 or entrances.size()!=20 or entrances.values().any(func(n): return n!=20) or burst>4:
+			warnings.append(map+": failed 20 x 20 dispatch")
+		if approached.size()!=20 or reached.is_empty() or raid.fire!=300-int(reached.size()*6*18/400):
+			warnings.append(map+": missing approach or incorrect accumulated hearth damage")
+		if not early.is_empty() and raid.phase=="wave": _check_damage(g,early.front().id, map)
+		print("FIRST RAID ",map," total=",early.size()," gates=",entrances.size()," approaches=",approached.size()," hits=",reached.size()," fire=",raid.fire)
 		game._open_live(map)
 		g=game.session
 		g.updating=false
 		raid=g.siege
 		raid.wave=10
 		raid.begin()
+		# A late raid uses its own former population and starts with no carry.
+		if not raid.damage_remainders.is_empty() or Director.baseline(raid.wave)!=128:
+			warnings.append(map+": late-wave scale or remainder reset")
 		var launched := {}
-		var previous := 0
-		var burst := 0
+		previous=0
+		burst=0
 		var peak := 0
 		var seen := {}
 		var travel := {}
@@ -94,7 +124,7 @@ func _run() -> void:
 		var by_front: Dictionary={}
 		var forest_entries := {}
 		var first_contact := {}
-		for frame in range(2300):
+		for frame in range(2600):
 			var begin:=Time.get_ticks_usec()
 			g.tick(.025,Vector2.ZERO)
 			var active: Array=raid.enemies
@@ -110,22 +140,53 @@ func _run() -> void:
 				if launched[foe.id].distance_squared_to(foe.at)>16.0: travel[foe.id]=true
 				if foe.at.length_squared()<121.0:
 					by_front[foe.id]=foe.raid.portal
-			if peak>=int(raid.opening.cap) and frame>1580 or raid.phase!="wave": break
+			if frame>2050 or raid.phase!="wave": break
 		for e in g.events:
 			if e.kind=="spawn" and e.forest: forest_entries[e.id]=true
 			if e.kind=="hearthHit" and by_front.has(e.source):
 				first_contact[by_front[e.source]]=true
 		times.sort()
+		if not launched.is_empty():
+			var total:=0
+			var source: String=launched.keys()[0]
+			for i in 400: total+=raid.incoming_damage(source,"probe",6)
+			if total!=768: warnings.append(map+": wave 10 damage scale")
 		var p95:=0 if times.is_empty() else times[floori(.95*(times.size()-1))]
 		print("GROUP LIVE ",map," peak=",peak," tickSpawnMax=",burst," realRoutes=",seen.size(),
 			" moved4m=",travel.size()," forest=",forest_entries.size()," hearthFrom=",first_contact.size(),
 			" sampled=",times.size()," p95TickUs=",p95," queued=",raid.opening.queue.size()-raid.spawn_index)
-		if peak>raid.opening.cap or peak<54 or burst>4 or seen.size()!=4 or travel.size()<45 or forest_entries.size()!=launched.size() or first_contact.size()!=4:
+		if peak>raid.opening.cap or peak<350 or launched.size()!=400 or burst>4 or seen.size()!=4 or travel.size()<350 or forest_entries.size()!=launched.size() or first_contact.size()!=4:
 			warnings.append(map+": live arrival cap or four-front behavior not verified")
 		game._leave_live()
 		await process_frame
 	for warning in warnings: print("FAIL ",warning)
 	quit(0 if warnings.is_empty() else 1)
+
+func _check_damage(g: Node3D, source: String, map: String) -> void:
+	var raid: Node3D=g.siege
+	# 400 ordinary contacts should add up to the former 18 at six HP each.
+	var total:=0
+	for i in 400: total+=raid.incoming_damage(source,"probe",6)
+	if total!=108 or raid.incoming_damage("chest-guard","probe",6)!=6:
+		warnings.append(map+": first wave damage budget or unrelated damage changed")
+	g.crew.set_local(true)
+	g.hp=100
+	g.crew.hp=100
+	g.recover_at=0.0
+	g.crew.recover_at=0.0
+	raid.damage_remainders.clear()
+	var wall:Dictionary={"id":"test-panel","type":"fence","hp":100,"x":0.0,"z":-9.0}
+	for i in 3:
+		g.hurt_hero(6,source)
+		g.crew.hurt(6,source)
+		raid._structure_hit(wall,{"id":source},6)
+	if g.hp!=100 or g.crew.hp!=100 or wall.hp!=100:
+		warnings.append(map+": fractional damage crossed targets or rounded up")
+	g.hurt_hero(6,source)
+	g.crew.hurt(6,source)
+	raid._structure_hit(wall,{"id":source},6)
+	if g.hp!=99 or g.crew.hp!=99 or wall.hp!=99:
+		warnings.append(map+": lost fractional damage on heroes or projectiles")
 
 func _capture(game: Node3D) -> void:
 	var args:=OS.get_cmdline_user_args()

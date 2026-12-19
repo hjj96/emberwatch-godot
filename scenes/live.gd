@@ -509,6 +509,8 @@ func hero_melee_reachable(at: Vector2, reach: float) -> bool:
 
 func hurt_hero(amount: int, source: String, impact_from := Vector2.INF, impact_style := &"", local_guard := false) -> bool:
 	if amount<=0 or hp<=0 or now<recover_at or creator or (siege.phase!="wave" and not (local_guard and siege.phase=="prep")): return false
+	amount=siege.incoming_damage(source,"host",amount)
+	if amount==0: return true
 	var before:=hp
 	hp=maxi(0,hp-amount)
 	show_damage(&"Viking/host",Vector3(position_xz.x,ground(position_xz)+air+1.79,position_xz.y),before-hp,

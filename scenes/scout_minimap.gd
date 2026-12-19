@@ -76,8 +76,12 @@ func _draw() -> void:
 		var aim:=MAP_RECT.position+MAP_RECT.size*float(i)*.25
 		draw_line(Vector2(aim.x,MAP_RECT.position.y),Vector2(aim.x,MAP_RECT.end.y),Color("#8c89612e"))
 		draw_line(Vector2(MAP_RECT.position.x,aim.y),Vector2(MAP_RECT.end.x,aim.y),Color("#8c89612e"))
-	for p:Dictionary in g.data.meta.portals:
-		draw_circle(to_map(Vector2(p.x,p.z)),3.0,Color("#a2978798"),false,1.15,true)
+	if is_instance_valid(g.raid_forest):
+		for site in g.raid_forest.gates:
+			if not site.is_empty(): draw_circle(to_map(site.start),2.3,Color("#e2b37dc0"),false,1.1,true)
+	else:
+		for p:Dictionary in g.data.meta.portals:
+			draw_circle(to_map(Vector2(p.x,p.z)),3.0,Color("#a2978798"),false,1.15,true)
 	_diamond(to_map(Vector2.ZERO),4.5,Color("#e9b470"))
 	for r:Dictionary in g.build.records.values():
 		if r.type!="watchtower" or r.hp<=0: continue

@@ -16,11 +16,15 @@ var observed_packets := {}
 func setup(live_raid: Node3D, live: Node3D) -> void:
 	raid=live_raid
 	g=live
-	for p in g.data.meta.portals:
+	var perimeter:=is_instance_valid(g.raid_forest)
+	var count:int=g.raid_forest.gates.size() if perimeter else g.data.meta.portals.size()
+	for i in count:
+		var p:Dictionary=g.data.meta.portals[i%4]
 		var tint:=Color.from_string(str(p.get("color","")),Color("#a77ee9")).lerp(Color("#9c68d5"),.24)
 		var base:=Node3D.new()
-		base.name="RaidRift_"+str(p.id)
+		base.name="RaidRift_"+str(p.id)+"_"+str(i)
 		var at:=Vector2(p.x,p.z)
+		if perimeter: at=g.raid_forest.gates[i].get("start",at)
 		base.position=Vector3(at.x,g.ground(at)+.05,at.y)
 		base.rotation.y=atan2(-at.x,-at.y)
 		add_child(base)
@@ -70,7 +74,13 @@ func reset() -> void:
 		slot.base.hide()
 		slot.phase="idle"
 
-func first_arrival(index: int, elapsed: float) -> void:
+func _gate(entry: Dictionary) -> int:
+	var gate:=int(entry.get("gate",entry.portal))
+	return gate if gate%4==int(entry.portal) else int(entry.portal)
+
+func first_arrival(index: int, elapsed: float, spawn: Vector2) -> void:
+	if is_instance_valid(g.raid_forest):
+		slots[index].base.position=Vector3(spawn.x,g.ground(spawn)+.05,spawn.y)
 	if not arrived.has(index): arrived[index]=elapsed
 
 func _smooth(value: float) -> float:
@@ -88,7 +98,7 @@ func _observe_departures() -> void:
 		var packet:=int(entry.get("raid_pack",-1))
 		if packet<0 or observed_packets.has(packet): continue
 		observed_packets[packet]=true
-		var portal := int(entry.portal)
+		var portal := _gate(entry)
 		if arrived.has(portal) and raid.elapsed-float(arrived[portal])>=WAKE:
 			reinforcement_times[portal]=raid.elapsed
 
@@ -103,7 +113,7 @@ func tick() -> void:
 		var next: Dictionary=raid.opening.queue[raid.spawn_index]
 		var due:=float(next.startAt)+float(raid.departure_delay)
 		var left: float=due-raid.elapsed
-		var index:=int(next.portal)
+		var index:=_gate(next)
 		if left>=-.00001 and left<=LEAD and not arrived.has(index):
 			charge_index=index
 			var span:=maxf(.12,minf(LEAD,due))
@@ -116,7 +126,7 @@ func tick() -> void:
 		var phase: String="surge" if crest else "open" if opened else "charge" if charge_index==i else "idle"
 		slot.phase=phase
 		if phase=="idle":
-			slot.base.hide()
+			if slot.base.visible: slot.base.hide()
 			continue
 		var reinforcement_age: float=raid.elapsed-float(reinforcement_times.get(i,-100.0))
 		var reinforcement:=opened and reinforcement_age<REINFORCEMENT_WAKE

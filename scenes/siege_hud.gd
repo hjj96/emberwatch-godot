@@ -81,7 +81,7 @@ func update_state(g: Node3D) -> void:
 	bar.value=fire_ratio*100.0
 	fill.bg_color=tint
 	var tactical: bool=g.tactical_siege()
-	var first: String=raid._portal_name(int(raid.opening.queue[0].portal)) if total else "—"
+	var first: String=raid.front_label()
 	var cue_color:=MUTED
 	match phase:
 		"prep":

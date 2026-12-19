@@ -101,7 +101,7 @@ func _normal(game:Node3D,g:Node3D,map:String)->void:
 	for i in 675:
 		g.tick(.025,Vector2.ZERO)
 		if r.spawn_index>=r.opening.queue.size() or r.phase!="wave": break
-	_expect(r.spawn_index==18 and r.enemies.size()>0,map+" normal first wave population altered")
+	_expect(r.spawn_index==400 and r.enemies.size()==400,map+" normal first wave population altered")
 	# Resolve actual wave actors through the same authoritative damage API.
 	# Hold one living foe to prove the sun doesn't rise with a survivor.
 	var survivors:Array=r.enemies.duplicate()
@@ -145,7 +145,7 @@ func _normal(game:Node3D,g:Node3D,map:String)->void:
 	d.tick(600)
 	_key(g,KEY_ENTER)
 	_expect(_events(g,"spawn")==final_spawns and _events(g,"waveOpen")==2,map+" defeat allows nocturnal restart/duplicate attack")
-	print("NIGHT CYCLE ",map," 18 in first assault, event order=",night_event,"/",first_spawn,
+	print("NIGHT CYCLE ",map," 400 in first assault, event order=",night_event,"/",first_spawn,
 		", dawn/wave #2/terminal verified, sun-moon shader=",is_instance_valid(d.sky)," captures=",capture)
 
 func _layout(g:Node3D,map:String)->void:

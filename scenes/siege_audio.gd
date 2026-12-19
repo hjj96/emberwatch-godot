@@ -18,6 +18,7 @@ func setup(live: Node3D) -> void:
 	for key in NAMES:
 		var stream:=load("res://assets/siege_audio/%s.wav"%key) as AudioStream
 		if stream: samples[key]=stream
+	samples.merge(preload("res://scenes/contact_foley.gd").bank())
 	for index in 8:
 		var node: Node
 		if index<2:
@@ -74,12 +75,17 @@ func _cue(ev: Dictionary, wave_open: bool) -> Array:
 		"shoot": return ["torsion",_rigat(ev.source),1]
 		"artilleryLaunch": return ["emberKick" if ev.item=="cannon" else "lever",_rigat(ev.source),3]
 		"artilleryImpact": return ["emberScatter" if ev.item=="cannon" else "stoneSettle",ev.get("at",_rigat(ev.source)),3]
-		"axeHit":
+		"axeHit","guardAxeContact":
+			# One audible answer for a three-target sweep (never for a windup,
+			# miss, or zero-damage event). The other targets still get art.
+			if not ev.get("primary",true) or ev.get("hp_before",1)<=ev.get("hp",0): return []
+			var surface:StringName=ev.get("surface",&"body")
+			var sound:String="meleeBone" if surface==&"bone" else "meleeMetal" if surface==&"metal" else "meleeBody"
 			var contact: Vector2=ev.get("at",g.position_xz)
 			match StringName(ev.get("style","")):
-				&"overhead": return ["axeContact",contact,2,.81,1.8]
-				&"rising": return ["axeContact",contact,2,1.13,0.0]
-				_: return ["axeContact",contact,2,.99,0.0]
+				&"overhead": return [sound,contact,3,.81,1.8]
+				&"rising": return [sound,contact,3,1.13,0.0]
+				_: return [sound,contact,3,.99,0.0]
 		"heroContact":
 			var hit: Vector3=ev.at
 			var contact:=Vector2(hit.x,hit.z)
@@ -91,7 +97,7 @@ func _cue(ev: Dictionary, wave_open: bool) -> Array:
 		"runeLaunch","runeTurn": return ["runeArc",ev.at,2]
 		"runeCatch": return ["runeSeat",ev.at,3]
 		"thunderBegin": return ["thunderOn",null,6]
-		"harvest":
+		"harvest","harvestContact":
 			var row: Dictionary=g.resources.get(ev.target,{})
 			if not row.is_empty(): return ["woodCut" if row.type=="tree" else "stoneChip",Vector2(row.x,row.z),2]
 		"coinPickup": return ["coinCatch",g.position_xz,2]
@@ -120,8 +126,8 @@ func _play(cue: Array) -> bool:
 	var key: String=cue[0]
 	var place: Variant=cue[1]
 	var priority: int=cue[2]
-	# Reuse the stock thud but keep its cooldown distinct from harvesting.
-	var sample_key: String="woodCut" if key=="heroContact" else key
+	# Hero equipment rings briefly on accepted incoming melee; it is not a log.
+	var sample_key: String="meleeMetal" if key=="heroContact" else key
 	if not samples.has(sample_key) or g.now-float(last_at.get(key,-50.0))<float(GAP.get(key,.11)): return false
 	if place!=null and Vector2(place).distance_squared_to(g.position_xz)>38.0*38.0:
 		if not g.crew.local_player or Vector2(place).distance_squared_to(g.crew.at)>38.0*38.0: return false

@@ -812,6 +812,8 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 			foe.stun=0.0
 			foe.push=Vector2.ZERO
 			foe.erase("axe_recoil")
+			if not impulse.get("opening",false):
+				g.axe_landing(foe.at,impulse.away,impulse.style,clampf(float(impulse.height)*1.8+.31,.27,.87))
 			foe.erase("walk")
 			g.events.append({"kind":"enemyRecoilLand","id":foe.id,"style":impulse.style,"at":foe.at})
 	elif foe.has("wall_order"):
@@ -1284,6 +1286,9 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 				var end:=_world(projected,.04)
 				var h: float=axe_recoil.height
 				var vanish:=float(axe_recoil.duration)+.13
+				# The body is already removed from the combat list, so land from
+				# the animation endpoint, never from a delayed gameplay damage event.
+				tween.tween_callback(g.axe_landing.bind(projected,direction,axe_style,.96)).set_delay(vanish)
 				tween.tween_method(func(t:float): node.position=start.lerp(end,1.0-pow(1.0-t,1.32))+Vector3.UP*(4.0*t*(1.0-t))*h,0.0,1.0,vanish)
 				tween.tween_property(node,"rotation:x",1.58 if axe_style!=&"overhead" else -1.30,vanish)
 				tween.tween_property(node,"rotation:z",float(axe_recoil.bank)*(.68 if axe_style==&"rising" else .41),vanish)
@@ -1312,7 +1317,7 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 		elif shove and not foe.has("axe_recoil"):
 			foe.stun=.205
 			foe.push=from.direction_to(foe.at)*3.9
-		if not foe.has("profile") and not foe.has("raid"): g._chips(foe.at,"stone")
+		if axe_style==&"" and not foe.has("profile") and not foe.has("raid"): g._chips(foe.at,"stone")
 
 func axe(heading: float, style:=&"") -> int:
 	last_axe_impacts.clear()
@@ -1336,9 +1341,13 @@ func axe(heading: float, style:=&"") -> int:
 		var foe: Dictionary=hits[i]
 		var at: Vector2=foe.at
 		var height: float=float(foe.node.position.y)-g.ground(at)+.83
+		# A metal accent is a *weapon interruption*, not invented armour on
+		# every champion. Skeletal targets always sound dry and hollow.
+		var wind:Dictionary=foe.get("actor_attack",{})
+		var surface:=&"bone" if foe.family=="bone" else &"metal" if wind.get("armed",false) and elapsed<float(wind.contact) else &"body"
 		_damage(foe,amount,from,true,style,i)
-		last_axe_impacts.append({"at":at,"family":foe.family,"remaining_hp":foe.hp,"id":foe.id,"height":height,"actual_damage":before-int(foe.hp)})
-		g.events.append({"kind":"axeHit","target":foe.id,"hp_before":before,"hp":foe.hp,"damage":amount,"style":style,"at":at})
+		last_axe_impacts.append({"at":at,"family":foe.family,"remaining_hp":foe.hp,"id":foe.id,"height":height,"actual_damage":before-int(foe.hp),"surface":surface})
+		g.events.append({"kind":"axeHit","target":foe.id,"hp_before":before,"hp":foe.hp,"damage":amount,"style":style,"at":at,"surface":surface,"primary":i==0})
 	return mini(3,hits.size())
 
 func tick(dt: float) -> void:

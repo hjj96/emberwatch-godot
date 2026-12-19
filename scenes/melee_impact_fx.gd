@@ -44,11 +44,11 @@ func clear_impact() -> void:
 	renderer.hide()
 	visible_last=false
 
-func contact(at: Vector3, direction: Vector2, style: StringName, time: float, ground_y: float, primary: bool) -> void:
+func contact(at: Vector3, direction: Vector2, style: StringName, time: float, ground_y: float, primary: bool, surface:=&"metal") -> void:
 	if style not in STYLES: return
 	if hits.size()>=MAX_HITS: hits.pop_front()
 	hits.append({"at":at,"toward":direction.normalized() if direction.length_squared()>.01 else Vector2.UP,
-		"style":style,"time":time,"ground":ground_y,"primary":primary})
+		"style":style,"time":time,"ground":ground_y,"primary":primary,"surface":surface})
 
 func enemy_contact(impact: Dictionary) -> void:
 	if incoming.size()>=MAX_INCOMING: incoming.pop_front()
@@ -72,7 +72,7 @@ func draw_tick(time: float, at: Vector3, motion: RefCounted, camera: Camera3D) -
 	var kind: Variant=motion.get("strike_style")
 	var style:=StringName(kind) if kind!=null else &""
 	var cross: float=motion.strike_contact
-	var age:=time-cross
+	var age:float=(motion.strike_visual_time(time) if motion.has_method("strike_visual_time") else time)-cross
 	var trail: bool=style in STYLES and motion.strike_from>=0 and age>=-.06 and age<=.19
 	if not trail and hits.is_empty() and incoming.is_empty() and dust.is_empty():
 		if visible_last:
@@ -139,13 +139,19 @@ func _sparks(hit: Dictionary, age: float, camera: Camera3D) -> void:
 	var span:=0.41 if style==&"overhead" else .32
 	var t:=clampf(age/span,0.0,1.0)
 	var alpha:=1.0-smoothstep(.15,1.0,t)
-	var saw:=7 if hit.primary else 4
-	if style==&"overhead" and hit.primary: saw=11
+	var kind:StringName=hit.surface
+	var metal:=kind==&"metal"
+	var bone:=kind==&"bone"
+	var ink:=INK if metal else Color("#97764f") if bone else Color("#a56548")
+	var edge:=GOLD if metal else Color("#e8d09a") if bone else Color("#e8ac77")
+	var core:=CORE if metal else Color("#ffedc8") if bone else Color("#ffd7a3")
+	var saw:=(8 if metal else 5) if hit.primary else 3
+	if style==&"overhead" and hit.primary: saw+=2
 	if t<1.0:
 		for i in range(saw):
 			var phase:=float(i)*2.39996
 			var sideways:=cos(phase)*lerpf(1.6,4.6,float((i*3)%11)/10.0)
-			var forward:=1.55+sin(phase)*2.9
+			var forward:=2.05+sin(phase)*1.82
 			var rise:=lerpf(.40,3.8,float((i*5)%11)/10.0)
 			if style==&"rising": rise+=2.35
 			if style==&"overhead": forward+=1.25; rise+=.56
@@ -155,16 +161,16 @@ func _sparks(hit: Dictionary, age: float, camera: Camera3D) -> void:
 			var view:=point.direction_to(camera.global_position)
 			var wing:=speed_dir.cross(view).normalized()
 			if wing.length_squared()<.01: wing=camera.global_basis.x
-			var length:=lerpf(.27,.088,t)*strength*(1.25 if i%3==0 else .96)
+			var length:=lerpf(.28 if metal else .155 if bone else .125,.055,t)*strength*(1.25 if i%3==0 else .96)
 			var width:=lerpf(.054,.014,t)*strength
-			var hot:=Color(CORE if i%3!=1 else GOLD,alpha)
+			var hot:=Color(core if i%3!=1 else edge,alpha)
 			_quad(point-speed_dir*length,point+wing*width,point+speed_dir*length*.68,point-wing*width,
-				Color(INK,0),hot,Color(GOLD,alpha*.20),hot)
+				Color(ink,0),hot,Color(edge,alpha*.20),hot)
 		if age<.10 and hit.primary:
 			var spread:=.46*(1.0-smoothstep(.01,.105,age))
 			var up:=camera.global_basis.y*spread
 			var right:=camera.global_basis.x*spread
-			_quad(origin-up,origin+right,origin+up,origin-right,Color(GOLD,0),Color(GOLD,.61*alpha),Color(CORE,.72*alpha),Color(GOLD,.38*alpha))
+			_quad(origin-up,origin+right,origin+up,origin-right,Color(edge,0),Color(edge,.61*alpha),Color(core,.72*alpha),Color(edge,.38*alpha))
 	if style==&"overhead" and hit.primary and float(hit.ground)>origin.y-2.0:
 		var wave_f:=clampf(age/.42,0.0,1.0)
 		var wave_alpha:=smoothstep(0.0,.07,age)*(1.0-smoothstep(.10,.42,age))*.59

@@ -71,6 +71,7 @@ var prompt := Label.new()
 var preview := Label.new()
 var siege_reward := Label.new()
 var shortcuts_open := false
+var build_wheel: Control
 var hud_panel: PanelContainer
 var siege_hud: PanelContainer
 var storm_status := Label.new()
@@ -162,6 +163,10 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal") -> void:
 	garrison=preload("res://scenes/garrison.gd").new()
 	add_child(garrison)
 	garrison.setup(self)
+	if ui:
+		build_wheel=preload("res://scenes/build_wheel.gd").new()
+		canvas.add_child(build_wheel)
+		build_wheel.setup(self)
 	if creator: creator.init_storage()
 	if is_instance_valid(crosshair): crosshair.visible=not tactical_siege()
 	_update_view(0.0,true)
@@ -206,7 +211,8 @@ func _create_ui() -> void:
 	preview.add_theme_font_size_override("font_size",15)
 	preview.hide()
 	var help_key:=Label.new()
-	help_key.text="F1 · Управление"
+	help_key.text="F · Удерживай: чертежи    /    F1 · Управление"
+	preview.text+="\nКольцо: держи F · мышь или Tab, 1–4 · ЛКМ поставить\nОдин игрок: LB + правый стик · RB поставить"
 	help_key.add_theme_color_override("font_color",Color("#b9b3c0"))
 	help_key.add_theme_font_size_override("font_size",13)
 	rows.add_child(help_key)
@@ -323,7 +329,9 @@ func _notification(what: int) -> void:
 func _set_play_focus(focused: bool) -> void:
 	if play_focused==focused: return
 	play_focused=focused
-	if not focused: pace=Vector2.ZERO
+	if not focused:
+		pace=Vector2.ZERO
+		if is_instance_valid(build_wheel): build_wheel.close_wheel(false,false)
 	if is_instance_valid(crew): crew.set_local_focus(focused)
 	if is_instance_valid(siege_audio): siege_audio.set_focused(focused)
 
@@ -333,10 +341,12 @@ func _physics_process(dt: float) -> void:
 		float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
 	crew.sample_local_input()
-	if tactical_siege(): _tactical_aim()
+	var picking_plan:bool=is_instance_valid(build_wheel) and build_wheel.opened
+	if picking_plan: keys=Vector2.ZERO
+	elif tactical_siege(): _tactical_aim()
 	tick(dt,keys if tactical_siege() else keys.rotated(-yaw),Input.is_physical_key_pressed(KEY_SHIFT))
 	_update_view(dt)
-	build.preview()
+	if not picking_plan: build.preview()
 	_update_hud()
 
 func tick(dt: float, input: Vector2, run := false) -> void:
@@ -1011,12 +1021,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
-				if creator and siege.phase=="prep" and build.selected!="":
-					var snapshot: Dictionary=creator.snapshot()
-					var seq: int=build.sequence
-					build.confirm()
-					if build.sequence!=seq: creator.record(snapshot)
-				elif not build.confirm():
+				if not confirm_build_selection():
 					if tactical_siege(): _tactical_aim()
 					attack(pick())
 			MOUSE_BUTTON_WHEEL_UP:
@@ -1033,3 +1038,13 @@ func _unhandled_input(event: InputEvent) -> void:
 func _creator_action(action: Callable) -> void:
 	var snapshot: Dictionary=creator.snapshot() if creator and siege.phase=="prep" else {}
 	if action.call() and not snapshot.is_empty(): creator.record(snapshot)
+
+func confirm_build_selection() -> bool:
+	if build.selected=="": return false
+	if creator and siege.phase=="prep":
+		var snapshot: Dictionary=creator.snapshot()
+		var seq: int=build.sequence
+		build.confirm()
+		if build.sequence!=seq: creator.record(snapshot)
+		return true
+	return build.confirm()

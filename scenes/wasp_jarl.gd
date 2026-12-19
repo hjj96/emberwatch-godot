@@ -1,6 +1,8 @@
 extends Node3D
 ## An enchanted hive lobs a swarm which disrupts at most three ranged enemies.
 ## It deals zero HP damage. All visuals are pooled independently of simulation.
+const PIVOT:=Vector3(0,1.12,.10)
+const NEST:=Vector3(0,1.96,-.63)
 const KIND:="waspJarl"
 const COST:={"wood":9,"stone":3,"shard":2}
 const BASE:="catapult"
@@ -44,10 +46,16 @@ func _new_fx()->int:
 	return pools.size()-1
 func _point(e:Dictionary)->Vector3:
 	var p:Vector2=e.at
-	return Vector3(p.x,g.ground(p)+1.2+e.lift,p.y)
+	if e.parts.has("HandR") and is_instance_valid(e.parts.HandR[0]):
+		var hand:Vector3=e.parts.HandR[0].global_position
+		if Vector2(hand.x,hand.z).distance_squared_to(p)<2.25:
+			var side:Vector2=p.direction_to(Vector2(hand.x,hand.z))
+			if side.length_squared()<.2: side=Vector2.LEFT.rotated(-e.node.rotation.y)
+			var ground:float=g.ground(p)+e.lift
+			return Vector3(p.x+side.x*.61,clampf(hand.y+.27,ground+.91,ground+1.65),p.y+side.y*.61)
+	return Vector3(p.x+.34,g.ground(p)+1.0+e.lift,p.y)
 func _release(row:Dictionary,foes:Array)->void:
-	var at:=Vector2(row.x,row.z)
-	var origin:=Vector3(at.x,g.ground(at)+1.93,at.y)
+	var origin:Vector3=row.node.to_global(NEST)
 	row.wasp_ready=g.siege.elapsed+COOLDOWN
 	for e:Dictionary in foes:
 		e.wasp_safe=g.siege.elapsed+4.0
@@ -55,7 +63,6 @@ func _release(row:Dictionary,foes:Array)->void:
 	if pool>=0:
 		pools[pool].load_crown(row.node.get_node("Loaded").mesh)
 		pools[pool].show()
-	row.node.get_node("Loaded").hide()
 	live_shots.append({"row":row,"targets":foes,"age":0.0,"landed":false,"origin":origin,"pool":pool})
 	g.events.append({"kind":"waspCast","rig":row.id,"targets":foes.size()})
 func _interrupt(s:Dictionary)->void:
@@ -85,7 +92,10 @@ func tick(dt:float)->void:
 		for row:Dictionary in b.records.values():
 			if row.type==KIND:
 				row.erase("wasp_ready")
-				if is_instance_valid(row.node): row.node.get_node("Loaded").show()
+				if is_instance_valid(row.node):
+					row.node.get_node("Horns").transform=Transform3D.IDENTITY
+					row.node.get_node("Loaded").transform=Transform3D.IDENTITY
+					row.node.get_node("Loaded").show()
 	if phase!="wave": return
 	probe-=dt
 	if probe<=0:
@@ -93,7 +103,10 @@ func tick(dt:float)->void:
 		for row:Dictionary in b.records.values():
 			if row.type!=KIND or row.hp<=0 or not is_instance_valid(row.node): continue
 			var ready:bool=sg.elapsed>=float(row.get("wasp_ready",-1.0))
-			row.node.get_node("Loaded").visible=ready
+			if ready:
+				row.node.get_node("Horns").transform=Transform3D.IDENTITY
+				row.node.get_node("Loaded").transform=Transform3D.IDENTITY
+				row.node.get_node("Loaded").show()
 			if not ready or live_shots.size()>=SWARM_CAP: continue
 			var chosen:=targets(row)
 			if not chosen.is_empty(): _release(row,chosen)
@@ -104,7 +117,13 @@ func tick(dt:float)->void:
 		s.age+=dt
 		if not cancel:
 			var lever:Node3D=row.node.get_node("Horns")
-			lever.rotation.x=.23*sin(minf(1,s.age/.45)*PI)
+			var t:float=s.age
+			var turn:float=-.115*smoothstep(0,.110,t)+.86*smoothstep(.110,.235,t)-.67*smoothstep(.235,.52,t)+.10*smoothstep(.52,.73,t)-.175*smoothstep(.73,1.0,t)
+			var rot:=Basis(Vector3.RIGHT,turn)
+			lever.transform=Transform3D(rot,PIVOT-rot*PIVOT)
+			var nest:Node3D=row.node.get_node("Loaded")
+			nest.transform=lever.transform if t<.125 else Transform3D.IDENTITY
+			nest.visible=t<.125
 			if s.age>=.48 and not s.landed:
 				s.landed=true
 				_interrupt(s)

@@ -16,6 +16,7 @@ const BOLT_DAMAGE := 36
 const VOLLEY_WINDOW := 2.65
 const SERVICE_RANGE := 3.5
 const BOLT_LIFT := 1.49
+const OrcHitActing := preload("res://scenes/orc_hit_acting.gd")
 const MOTION_PARTS := ["FootL","FootR","HandL","HandR","BodyPivot","HeadPivot"]
 var g: Node3D
 var db: Dictionary
@@ -755,6 +756,11 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 		foe.erase("axe_recoil")
 		foe.erase("walk")
 	if traps.flight(foe,dt):
+		# The landing hold owns root rotation and skips _pose. Keep a
+		# recent contact/flash on its own clock instead of freezing it.
+		if not foe.has("gust") and foe.has("hurt_acting"):
+			var landing:OrcHitActing=foe.hurt_acting
+			if landing.active: landing.sample(elapsed)
 		interrupt_hex(foe)
 		_interrupt_orc(foe)
 		foe.erase("bat_hunt")
@@ -903,6 +909,8 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 	node.position=_world(foe.at,float(foe.lift)+bounce.x)
 	if not foe.has("gust"): node.rotation.z=bounce.z
 	var true_orc:=OrcPerformance.orc(foe)
+	var hurt: OrcHitActing=foe.get("hurt_acting")
+	if hurt and hurt.active: hurt.unapply()
 	var passage: WoodlandMotion=foe.get("woodland")
 	if is_instance_valid(passage): passage.unapply_position()
 	if forward.length_squared()>.001:
@@ -1067,6 +1075,8 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 			passage.setup(node,foe.parts,int(foe.march_id),not banner and not foe.get("carries_bow",false))
 			foe.woodland=passage
 		if is_instance_valid(passage): passage.apply(g,at,dt,elapsed,normal_stride)
+
+	if hurt and hurt.active: hurt.sample(elapsed)
 
 	if true_orc and foe.has("throw_order") and is_instance_valid(foe.get("rock_prop")) and foe.parts.has("HandL") and foe.parts.has("HandR"):
 		var a: Node3D=foe.parts.HandL[0]
@@ -1251,6 +1261,18 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 		var facing:=Vector2.UP.rotated(-float(foe.node.rotation.y))
 		var direction:=from.direction_to(foe.at)
 		foe.impact_cue=Vector3(elapsed,clampf(amount/46.0,.22,1.0)*(1.0 if shove else .7),clampf(direction.dot(Vector2(-facing.y,facing.x)),-1.0,1.0))
+		# Tactical view can be high above a nearby target. Never cull
+		# visible orcs just because the camera is high; let only nearby
+		# ones spend up to two warm rim passes.
+		var close:bool=g.position_xz.distance_squared_to(foe.at)<400.0
+		if close or g.cam.is_position_in_frustum(foe.node.global_position):
+			var acting:OrcHitActing=foe.get("hurt_acting")
+			if not acting:
+				acting=OrcHitActing.new()
+				acting.bind(foe)
+				foe.hurt_acting=acting
+			acting.begin(elapsed,float(foe.impact_cue.y),float(foe.impact_cue.z),axe_style==&"overhead" or number_kind==DamageType.HEAVY,close)
+			acting.sample(elapsed)
 	if foe.has("profile"):
 		foe.flinch_at=elapsed
 	if (foe.has("profile") or foe.has("raid")) and is_instance_valid(tide_fx) and (g.cam.global_position-foe.node.global_position).length_squared()<1200.0:
@@ -1270,6 +1292,13 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 			node.set_meta("trial_effect",true)
 			var away := from.direction_to(foe.at)
 			var tween := create_tween().set_parallel(true)
+			# Dead enemies leave the physics list immediately. Keep sampling
+			# arms, eyelids and planted boot through the SAME fall tween;
+			# never extend its lifetime, collision, rewards or kill timing.
+			var falling:OrcHitActing=foe.get("hurt_acting")
+			if falling and falling.active:
+				var span:float=float(axe_recoil.duration)+.13 if not axe_recoil.is_empty() else .44 if foe.has("profile") else .24
+				tween.tween_method(falling.sample,elapsed,elapsed+span,span)
 			if not axe_recoil.is_empty():
 				var start: Vector3=node.position
 				var projected: Vector2=foe.at

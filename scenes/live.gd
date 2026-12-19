@@ -780,6 +780,7 @@ func _shake(id: String) -> void:
 
 func _fell(row: Dictionary, animate := true) -> void:
 	var id := str(row.id)
+	if animate and row.type=="tree" and is_instance_valid(raid_forest): raid_forest.fell_tree(id)
 	if meshes.has(id):
 		var model: Node3D = meshes[id]
 		if animate and row.type=="tree" and DisplayServer.get_name()!="headless":

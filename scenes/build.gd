@@ -221,6 +221,27 @@ func _point_gap(p: Vector2,a: Vector2,b: Vector2) -> float:
 	if a==b: return p.distance_to(a)
 	return p.distance_to(Geometry2D.get_closest_point_to_segment(p,a,b))
 
+func harvest_obstruction(a: Vector2,b: Vector2,radius: float) -> String:
+	# The 5m solid buckets keep a dense forest out of the preview hot loop.
+	# Every live resource has a matching solid ID, stumps do not block plans.
+	var lo:=_tile(Vector2(minf(a.x,b.x),minf(a.y,b.y))-Vector2.ONE*(radius+1.02))
+	var hi:=_tile(Vector2(maxf(a.x,b.x),maxf(a.y,b.y))+Vector2.ONE*(radius+1.02))
+	var checked:Dictionary={}
+	for y in range(lo.y,hi.y+1):
+		for x in range(lo.x,hi.x+1):
+			for solid: Array in game.buckets.get(Vector2i(x,y),[]):
+				if solid[6]==null: continue
+				var id: String=solid[6]
+				if checked.has(id): continue
+				checked[id]=true
+				var resource:Dictionary=game.resources.get(id,{})
+				if resource.is_empty() or resource.hp<=0: continue
+				var tree: bool=resource.type=="tree"
+				if _point_gap(_point(resource),a,b)>=radius+(.78 if tree else .95): continue
+				if resource.get("clearing",false): return "Сруби ель, чтобы расчистить место"
+				return "Сначала убери дерево или камень"
+	return ""
+
 func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := false, ignore_reach := false) -> String:
 	var type := str(row.type)
 	var restoring: bool=game.creator and game.creator.restoring_layout
@@ -274,9 +295,8 @@ func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := fa
 		else:
 			var o := shape(other)
 			if _gap_line(a,b,Vector2(o[0],o[1]),Vector2(o[2],o[3]))<radius+float(o[4])+.14: return "Мешает другая постройка"
-	for r in game.resources.values():
-		if r.hp>0 and _point_gap(_point(r),a,b)<radius+(.78 if r.type=="tree" else .95):
-			return "Сначала убери дерево или камень"
+	var obstruction:=harvest_obstruction(a,b,radius)
+	if obstruction!="": return obstruction
 	if not restoring and _point_gap(game.position_xz,a,b)<radius+.48: return "Отойди от места постройки"
 	var partner: Node3D = game.companion
 	if not restoring and is_instance_valid(partner) and _point_gap(game.crew.at if for_crew else Vector2(partner.position.x,partner.position.z),a,b)<radius+.48:

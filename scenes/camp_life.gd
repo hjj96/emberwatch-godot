@@ -156,7 +156,10 @@ static func sway_batched(node: MultiMeshInstance3D,parts: Array,live: Node3D,cac
 	if parts.is_empty(): return
 	var multimesh: MultiMesh=node.multimesh
 	if multimesh.mesh.get_surface_count()!=1: return
-	var wind:=_wind_material(multimesh.mesh.surface_get_material(0),multimesh.use_colors,true,cache)
+	# COLOR is the imported vertex colour even when native instances
+	# don't supply a second tint. Frontier bark uses just COLOR_0.
+	var painted:bool=multimesh.use_colors or bool(multimesh.mesh.surface_get_format(0)&Mesh.ARRAY_FORMAT_COLOR)
+	var wind:=_wind_material(multimesh.mesh.surface_get_material(0),painted,true,cache)
 	if not wind: return
 	# Ensure non-resource decor is static even on renderers whose initial
 	# custom value is undefined. Restore/fell touch transforms, never by ID here.

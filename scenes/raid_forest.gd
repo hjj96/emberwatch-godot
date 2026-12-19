@@ -11,9 +11,27 @@ const LOW_WATER:=.44
 const MAX_POCKETS:=13
 const TREE_REST:=120.0
 const ORE_REST:=175.0
+const BUILD_EDGE:=26.5
+const FOREST_MIN:=14.85
+# Overlapping lobes create crowns of different ages and irregular outer edges,
+# not a belt of single silhouette trees around a square.
+const WOODLANDS: Array = [
+	[Vector2(-16,-13),Vector2(9.2,8.5),-.40,22],
+	[Vector2(-24,-21),Vector2(11.9,10.2),.34,17],
+	[Vector2(11,-19),Vector2(9.8,10.1),-.27,20],
+	[Vector2(23,-22),Vector2(10.2,9.3),.40,13],
+	[Vector2(-17,15),Vector2(12.1,8.8),.54,20],
+	[Vector2(-24,24),Vector2(10.0,9.3),-.14,12],
+	[Vector2(7,22),Vector2(10.5,8.6),-.55,17],
+	[Vector2(18,26),Vector2(8.7,10.3),.37,13],
+]
 var game: Node3D
 var groves: Array[Dictionary]=[]
 var trees: Array[String]=[]
+var clearing: Array[String]=[]
+var growth_reserves: Array[Vector3]=[]
+var fall_mesh: Mesh
+var fall_count:=0
 var outcrops: Array[String]=[]
 var renewable: Dictionary={}
 var depleted_at: Dictionary={}
@@ -21,6 +39,19 @@ var next_refresh:=0.0
 
 func setup(live: Node3D) -> void:
 	game=live
+	var plan:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/live-build.json"))
+	for entry: Array in plan.maps[game.map_id].finds:
+		# The authored early caches include walking room for their optional
+		# encounter; the forest never writes into those encounter footprints.
+		growth_reserves.append(Vector3(entry[0],entry[1],7.35 if Vector2(entry[0],entry[1]).length_squared()<750 else 3.65))
+	for row: Dictionary in plan.landmarks:
+		growth_reserves.append(Vector3(row.x,row.z,float(row.radius)+2.0))
+	for meta in ["chest","workbench"]:
+		var at: Dictionary=game.data.meta[meta]
+		growth_reserves.append(Vector3(at.x,at.z,4.35))
+	for kind in ["ruin","tower"]:
+		var row: Dictionary=plan[kind]
+		growth_reserves.append(Vector3(row.x,row.z,float(row.get("radius",2.5))+1.8))
 	for i in live.data.meta.portals.size():
 		var p: Dictionary=live.data.meta.portals[i]
 		var at:=Vector2(p.x,p.z)
@@ -74,7 +105,11 @@ func _pockets(center: Vector2, outward: Vector2, right: Vector2, index: int) -> 
 
 func _reserved(point: Vector2, group: Dictionary) -> bool:
 	var center:Vector2=group.center
-	if point.distance_squared_to(center)<4.0*4.0: return true
+	var radius_squared:=point.distance_squared_to(center)
+	if radius_squared<4.0*4.0: return true
+	# All approach polylines, including width margins, are inside this
+	# radius. Live blueprint previews needn't rescan distant portal paths.
+	if radius_squared>17.0*17.0: return false
 	for pocket in group.pockets:
 		var from:Vector2=pocket.start
 		for node in pocket.path:
@@ -122,13 +157,18 @@ func _register_resource(id: String, kind: String, at: Vector2, hp: int, radius: 
 	game.data.slots[id]=slot
 	renewable[id]=TREE_REST if kind=="tree" else ORE_REST
 
-func _plant(id: String, at: Vector2, y: float, index: int, rng: RandomNumberGenerator) -> Transform3D:
-	var scale:=rng.randf_range(.66,1.075)
+func _plant(id: String, at: Vector2, y: float, index: int, rng: RandomNumberGenerator, for_clearing := false) -> Transform3D:
+	var scale:=rng.randf_range(.70,1.18) if for_clearing else rng.randf_range(.66,1.075)
 	var turn:=rng.randf_range(-PI,PI)
 	var spot:=Vector3(at.x,y,at.y)
 	var tf:=Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(scale,scale*rng.randf_range(.93,1.12),scale)),spot)
-	var root_transform:=Transform3D(Basis(Vector3.UP,turn).scaled(Vector3.ONE*scale),spot+Vector3.UP*.13)
+	var stump_size:=Vector3(scale,scale*(.29 if for_clearing else 1.0),scale)
+	var root_transform:=Transform3D(Basis(Vector3.UP,turn).scaled(stump_size),spot+Vector3.UP*(.038 if for_clearing else .13))
 	_register_resource(id,"tree",at,2,.36*scale,index,STEMS,_flat(root_transform))
+	if for_clearing:
+		renewable.erase(id)
+		clearing.append(id)
+		game.resources[id].clearing=true
 	trees.append(id)
 	return tf
 
@@ -155,6 +195,83 @@ func _supply_spot(rng: RandomNumberGenerator, section: int, reach: float, tries:
 		if access>=2: return at
 	return Vector2.INF
 
+
+func _edge_reserved(at: Vector2) -> bool:
+	if _in_approach(at): return true
+	for island in growth_reserves:
+		if at.distance_squared_to(Vector2(island.x,island.y))<island.z*island.z: return true
+	return false
+
+func _woodline_score(at: Vector2, lobe: Array) -> float:
+	var local:Vector2=(at-(lobe[0] as Vector2)).rotated(-float(lobe[2]))
+	return (local/(lobe[1] as Vector2)).length_squared()
+
+func extension_allowed(at: Vector2) -> bool:
+	if at.length_squared()>BUILD_EDGE*BUILD_EDGE or _edge_reserved(at): return false
+	# All inner lobes reach the original 14m courtyard. Don't open isolated
+	# outposts further out or intrude on approaches/chests/caches.
+	for index in [0,2,4,6]:
+		if _woodline_score(at,WOODLANDS[index])<1.38: return true
+	return false
+
+func _fill_woodline(strikes: Array[Transform3D], wind_parts: Array, transforms: Array) -> void:
+	for bank in WOODLANDS.size():
+		var lobe:Array=WOODLANDS[bank]
+		var rng:=RandomNumberGenerator.new()
+		rng.seed=12131+bank*8137+int(game.data.meta.limit)*191
+		var canopy:=0
+		for i in 235:
+			if canopy>=int(lobe[3]): break
+			var spin:=rng.randf_range(-PI,PI)
+			var radius:=sqrt(rng.randf())*(.94+.14*sin(spin*3.0+bank))
+			var scatter:=Vector2.from_angle(spin)*(lobe[1] as Vector2)*radius
+			var at:Vector2=lobe[0]+scatter.rotated(float(lobe[2]))
+			# The inner lobes have denser shade just beyond camp. Keep the
+			# outer lobes open enough near the edges to blend into the map.
+			if bank%2==0 and canopy<ceili(float(lobe[3])*.72) and at.length_squared()>BUILD_EDGE*BUILD_EDGE: continue
+			if at.length_squared()<FOREST_MIN*FOREST_MIN or _edge_reserved(at) or not _clear(at,1.39): continue
+			if game._surface(at,game.data.wet)>.065: continue
+			var y:float=game.ground(at)
+			if absf(float(game.ground(at+Vector2(.86,.43)))-y)>.59: continue
+			# Players can loop around groves, rather than catch
+			# an unbroken wall of closely spaced colliders.
+			var approaches:=0
+			for turn in [Vector2.UP,Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT]:
+				if _clear(at+turn*1.72,.60): approaches+=1
+			if approaches<2: continue
+			var index:=strikes.size()
+			var id:="forest-clearing-%d-%02d"%[bank,canopy]
+			# Inner pines stay felled. Patches well beyond the largest player
+			# courtyard remain renewable, like the outer portal woods.
+			var stay_clear:=at.length_squared()<=BUILD_EDGE*BUILD_EDGE
+			_woodline_plant(id,at,y,index,rng,stay_clear,strikes,wind_parts,transforms)
+			canopy+=1
+	# Clumps of younger spruce fill the uneven inner shoulders. More
+	# open spaces remain on approach axes and in front of camp services.
+	var shoulders: Array[Vector2]=[Vector2(-12,-12),Vector2(11,-12),Vector2(-12,11),Vector2(15,9)]
+	for section in shoulders.size():
+		var rng:=RandomNumberGenerator.new()
+		rng.seed=401053+section*5903+int(game.data.meta.limit)*67
+		var spruces:=0
+		for i in 145:
+			if spruces>=7: break
+			var angle:=rng.randf_range(-PI,PI)
+			var radius:=sqrt(rng.randf())*6.4
+			var at:=shoulders[section]+Vector2.from_angle(angle)*radius
+			if at.length_squared()<FOREST_MIN*FOREST_MIN or not extension_allowed(at) or not _clear(at,1.16): continue
+			if game._surface(at,game.data.wet)>.065: continue
+			var y:float=game.ground(at)
+			if absf(float(game.ground(at+Vector2(.86,.43)))-y)>.57: continue
+			var id:="forest-shoulder-%d-%02d"%[section,spruces]
+			_woodline_plant(id,at,y,strikes.size(),rng,true,strikes,wind_parts,transforms)
+			spruces+=1
+
+func _woodline_plant(id: String,at: Vector2,y: float,index: int,rng: RandomNumberGenerator,stays: bool,
+		strikes: Array[Transform3D],wind_parts: Array,transforms: Array) -> void:
+	var tf:=_plant(id,at,y,index,rng,stays)
+	strikes.append(tf)
+	wind_parts.append([index,at])
+	transforms.append_array(_flat(tf))
 
 func _fill_groves() -> void:
 	var spruce:=_art_tree()
@@ -198,7 +315,9 @@ func _fill_groves() -> void:
 			strikes.append(tf)
 			wind_parts.append([index,at])
 			transforms.append_array(_flat(tf))
+	_fill_woodline(strikes,wind_parts,transforms)
 	if strikes.is_empty(): return
+	fall_mesh=spruce
 	var forest:=_batch(spruce,strikes.size(),STEMS,true)
 	var cylinder:=CylinderMesh.new()
 	cylinder.radial_segments=7
@@ -257,7 +376,32 @@ func _fill_outcrops() -> void:
 	for i in poses.size(): node.multimesh.set_instance_transform(i,poses[i])
 	game.batch_matrices[ROCKS]=matrices
 
+func fell_tree(id: String) -> void:
+	if DisplayServer.get_name()=="headless" or fall_count>=5 or not is_instance_valid(fall_mesh): return
+	var parts:Array=game.data.slots.get(id,{}).get("parts",[])
+	if parts.is_empty() or parts[0][0]!=STEMS: return
+	var node:=MeshInstance3D.new()
+	node.mesh=fall_mesh
+	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+	var rest:Transform3D=game._matrix(game.batch_matrices[STEMS],int(parts[0][1])*16)
+	node.transform=rest
+	var point:=Vector2(rest.origin.x,rest.origin.z)
+	var away:Vector2=(point-game.position_xz).normalized()
+	if away.is_zero_approx(): away=point.normalized()
+	var axis:=Vector3(away.y,0,-away.x)
+	fall_count+=1
+	var fall:=create_tween()
+	fall.tween_method(func(t:float): node.basis=rest.basis.rotated(axis,t),0.0,1.47,.54).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	fall.tween_property(node,"scale",Vector3.ZERO,.14).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	fall.tween_callback(func():
+		fall_count-=1
+		node.queue_free())
+
 func depleted(id: String) -> void:
+	var row:Dictionary=game.resources.get(id,{})
+	if row.get("clearing",false):
+		game.events.append({"kind":"forestCleared","id":id,"at":Vector2(row.x,row.z)})
 	if not renewable.has(id): return
 	depleted_at[id]=float(game.now)+float(renewable[id])
 

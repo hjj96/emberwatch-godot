@@ -97,8 +97,9 @@ var siege_audio: Node3D
 const CampLife = preload("res://scenes/camp_life.gd")
 var camp_life: Node3D
 var raid_forest: Node3D
+var day_cycle: Node
 
-func open(id: String, camera: Camera3D, ui := true, mode := "normal") -> void:
+func open(id: String, camera: Camera3D, ui := true, mode := "normal", sun: DirectionalLight3D=null, light: Environment=null) -> void:
 	map_id = id
 	cam = camera
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/%s-live.json" % id))
@@ -202,6 +203,10 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal") -> void:
 	map_life.name="MapLife"
 	add_child(map_life)
 	map_life.setup(self)
+	if mode=="normal":
+		day_cycle=preload("res://scenes/day_cycle.gd").new()
+		add_child(day_cycle)
+		day_cycle.setup(self,sun,light,ui)
 	if is_instance_valid(crosshair): crosshair.visible=not tactical_siege()
 	_update_view(0.0,true)
 	if ui: _update_hud()
@@ -465,6 +470,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 		stride_vector = stride_vector.lerp(travel.normalized(),1.0-exp(-26.0*dt))
 	for i in steps:
 		if is_instance_valid(guarded_treasure): guarded_treasure.tick(slice)
+		if is_instance_valid(day_cycle): day_cycle.tick(slice)
 		siege.tick(slice)
 		crew.tick(slice)
 		rune_hammer.tick(slice)
@@ -1008,9 +1014,16 @@ func _say(what: String) -> void:
 
 func _update_hud() -> void:
 	siege.refresh_breach_marker()
-	if is_instance_valid(siege_hud): siege_hud.update_state(self)
-	siege_reward.text=siege.reward_readout()
-	var show_reward:=siege_reward.text!=""
+	if is_instance_valid(siege_hud):
+		siege_hud.update_state(self)
+		if is_instance_valid(day_cycle): day_cycle.prep_hud(siege_hud)
+	var reward_text:String=siege.reward_readout()
+	var show_reward:=reward_text!=""
+	# The hidden wrapped label otherwise measures at zero available width
+	# on dawn's first frame and can stretch the entire sidebar.
+	if show_reward and not siege_reward.visible:
+		siege_reward.size.x=maxf(readout.size.x,310.0)
+	siege_reward.text=reward_text
 	if siege_reward.visible!=show_reward or preview.visible!=shortcuts_open:
 		siege_reward.visible=show_reward
 		preview.visible=shortcuts_open
@@ -1126,7 +1139,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif fort_test: restart_fort.emit(event.ctrl_pressed)
 			KEY_O:
 				if fort_test and not fort_test.gate(): _say("Подойди к воротам")
-			KEY_ENTER: siege.begin()
+			KEY_ENTER:
+				if is_instance_valid(day_cycle): day_cycle.request_raid()
+				else: siege.begin()
 			KEY_Q:
 				if siege.phase=="wave" and not siege.first_shot and siege.first_rig!="" and not siege.manual():
 					_say("Залп: подойди к баллисте и дождись цели")

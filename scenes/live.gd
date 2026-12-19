@@ -86,6 +86,8 @@ var field_stones: Node3D
 var garrison: Node3D
 var hired_builders: Node3D
 var siege_audio: Node3D
+const CampLife = preload("res://scenes/camp_life.gd")
+var camp_life: Node3D
 
 func open(id: String, camera: Camera3D, ui := true, mode := "normal") -> void:
 	map_id = id
@@ -133,6 +135,9 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal") -> void:
 	siege=SIEGE.new()
 	add_child(siege)
 	siege.setup(self)
+	camp_life=CampLife.new()
+	add_child(camp_life)
+	camp_life.setup(self)
 	siege_audio=preload("res://scenes/siege_audio.gd").new()
 	add_child(siege_audio)
 	siege_audio.setup(self)
@@ -247,6 +252,9 @@ var batch_matrices := {}
 
 func _restore_batches() -> void:
 	preload("res://scenes/map_palette.gd").restore_world(terrain)
+	var wind_cache: Dictionary={}
+	var wind_slots:=CampLife.forest_slots(resources,data.slots)
+	CampLife.sway_standing(meshes,resources,wind_cache)
 	var markers := {}
 	for node in terrain.find_children("NativeBatch_*","MeshInstance3D",true,false):
 		markers[String(node.name)] = node
@@ -256,6 +264,7 @@ func _restore_batches() -> void:
 		var batch := MultiMesh.new()
 		batch.transform_format = MultiMesh.TRANSFORM_3D
 		batch.use_colors = row.colors != null
+		batch.use_custom_data = wind_slots.has(row.key)
 		batch.mesh = marker.mesh
 		var arr: Array = row.matrices
 		batch_matrices[row.key]=arr
@@ -270,6 +279,7 @@ func _restore_batches() -> void:
 		inst.transform = marker.transform
 		marker.get_parent().add_child(inst)
 		marker.hide()
+		if wind_slots.has(row.key): CampLife.sway_batched(inst,wind_slots[row.key],self,wind_cache)
 		batches[row.key] = inst
 
 func _matrix(a: Array,i: int) -> Transform3D:

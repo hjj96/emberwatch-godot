@@ -1,0 +1,158 @@
+extends SceneTree
+# godot --headless --path . --script res://tests/verify_camp_life.gd
+# With a native graphical driver, -- --capture-camp [--frontier] records frames.
+const HOST := preload("res://scenes/fort.tscn")
+const LIFE := preload("res://scenes/camp_life.gd")
+var failures: Array[String]=[]
+
+func _initialize()->void:
+	run.call_deferred()
+
+func check(ok:bool,reason:String)->void:
+	if not ok:
+		failures.append(reason)
+		printerr(reason)
+
+func test_fire(g:Node3D,map:String)->void:
+	var life: Node3D=g.camp_life
+	check(is_instance_valid(life.old_fire) and not life.old_fire.visible,map+" baked block still visible")
+	check(is_instance_valid(life.fire) and life.fire.visible and life.fire.mesh.get_surface_count()==1,map+" no flame mesh")
+	if not is_instance_valid(life.fire) or not is_instance_valid(life.glow): return
+	check(life.fire.mesh.surface_get_array_len(0)==402,map+" wrong flame/spark budget")
+	check(life.get_child_count()==2 and not life.glow.shadow_enabled and life.glow.omni_range<4.0,map+" unbounded light or geometry")
+	check(life.old_fire.get_parent_node_3d().visible,map+" existing logs/bed hidden")
+	life.set_process(false)
+	var min_light:float=life.glow.light_energy
+	var max_light:float=min_light
+	var source_fire:int=g.siege.fire
+	for i in 12:
+		life._process(.053)
+		min_light=minf(min_light,life.glow.light_energy)
+		max_light=maxf(max_light,life.glow.light_energy)
+	check(max_light-min_light>.078 and is_equal_approx(float(life.ember_material.get_shader_parameter("fire_clock")),float(life.clock)) and g.siege.fire==source_fire,map+" missing flicker or visual changed camp HP")
+	g.siege.fire=0
+	for i in 45: life._process(1.0/60)
+	check(not life.fire.visible and not life.glow.visible,map+" empty hearth still burns")
+	g.siege.fire=source_fire
+	for i in 45: life._process(1.0/60)
+	check(life.fire.visible and life.glow.visible,map+" hearth didn't recover")
+
+func test_spruce(g:Node3D,map:String)->void:
+	var standing:=0
+	var batches:=0
+	var rendered_slots:=0
+	var stand_case:Dictionary={}
+	for id in g.resources:
+		var row: Dictionary=g.resources[id]
+		var node:Node3D=g.meshes.get(id)
+		if row.type!="tree" or not is_instance_valid(node): continue
+		var active:=false
+		for tree in node.find_children("*","MeshInstance3D",true,false):
+			if tree.has_meta("spruce_wind"): active=true
+		if active:
+			standing+=1
+			if stand_case.is_empty():
+				var p:=Vector2(row.x,row.z)
+				if g._blocked(p,p,0.0,.2,"",false): stand_case=row
+	var mixed_cases:=0
+	for batch in g.batches.values():
+		if not batch.has_meta("spruce_wind_parts"): continue
+		batches+=1
+		rendered_slots+=int(batch.get_meta("spruce_wind_parts"))
+		check(batch.material_override.shader==LIFE.TREE_SHADER,map+" wind shader missing for painted batch")
+		if int(batch.get_meta("spruce_wind_parts"))<batch.multimesh.instance_count:
+			mixed_cases+=1
+			if DisplayServer.get_name()!="headless":
+				var has_static:=false
+				for i in batch.multimesh.instance_count:
+					if batch.multimesh.get_instance_custom_data(i).a<.2:
+						has_static=true
+						break
+				check(has_static,map+" non-resource objects received spruce deformation")
+	check(standing>=60 and not stand_case.is_empty(),map+" foreground spruce missing wind")
+	if map=="frontier": check(batches>=45 and rendered_slots>650 and mixed_cases>0,map+" coverage or exclusion for distant forest failed")
+	if not stand_case.is_empty():
+		var p:=Vector2(stand_case.x,stand_case.z)
+		var node: Node3D=g.meshes[stand_case.id]
+		var old:=node.global_transform
+		var hp:int=stand_case.hp
+		stand_case.hp=0
+		g._fell(stand_case,false)
+		check(not node.visible and not g._blocked(p,p,0.0,.2,"",false) and old.is_equal_approx(node.global_transform),map+" shader moved the local trunk or broke harvest collision")
+		stand_case.hp=hp
+		g._restore_resource(stand_case.id)
+		check(node.visible and g._blocked(p,p,0.0,.2,"",false),map+" harvested standing tree couldn't regain its visual/solid")
+	if map=="frontier":
+		for row in g.resources.values():
+			var slot: Dictionary=g.data.slots.get(row.id,{})
+			if row.type!="tree" or slot.get("parts",[]).is_empty(): continue
+			var part:Array=slot.parts[0]
+			var batch: MultiMeshInstance3D=g.batches[part[0]]
+			var before:=batch.multimesh.get_instance_transform(part[1])
+			var custom:=batch.multimesh.get_instance_custom_data(part[1])
+			var graphical:=DisplayServer.get_name()!="headless"
+			if graphical: check(custom.a>.93,map+" batched foliage doesn't receive wind")
+			g._fell(row,false)
+			if graphical: check(batch.multimesh.get_instance_transform(part[1]).basis.get_scale().is_zero_approx(),map+" removed batched spruce rendered")
+			g._restore_resource(row.id)
+			if graphical:
+				check(batch.multimesh.get_instance_transform(part[1]).is_equal_approx(before) and batch.multimesh.get_instance_custom_data(part[1]).is_equal_approx(custom),map+" restore destroyed geometry or persistent phase")
+			break
+	print("SPRUCES ",map," standing=",standing," batches=",batches," slots=",rendered_slots," mixed=",mixed_cases)
+
+func run()->void:
+	var host: Node3D=HOST.instantiate()
+	root.add_child(host)
+	await process_frame
+	if "--capture-camp" in OS.get_cmdline_user_args():
+		await capture(host)
+		return
+	for map in ["compact","frontier"]:
+		host._open_live(map,"normal",true)
+		var g: Node3D=host.session
+		g.updating=false
+		await process_frame
+		test_fire(g,map)
+		test_spruce(g,map)
+		print("CAMP ",map," valid=",failures.is_empty())
+	quit(0 if failures.is_empty() else 1)
+
+func capture(host:Node3D)->void:
+	var map: String="frontier" if "--frontier" in OS.get_cmdline_user_args() else "compact"
+	host._open_live(map,"normal",true)
+	var g: Node3D=host.session
+	g.updating=false
+	g.canvas.hide()
+	var life: Node3D=g.camp_life
+	life.set_process(false)
+	var camera: Camera3D=g.cam
+	await process_frame
+	var out:=OS.get_environment("EMBERWATCH_CAPTURE_DIR")
+	if out.is_empty(): quit(1); return
+	print("CAMP capture ready ",map)
+	var wind: Array[ShaderMaterial]=[]
+	for part in g.terrain.find_children("*","GeometryInstance3D",true,false):
+		var mat: ShaderMaterial=part.material_override as ShaderMaterial
+		if mat and mat.shader==LIFE.TREE_SHADER and mat not in wind: wind.append(mat)
+	var frames:=maxi(2,int(OS.get_environment("EMBERWATCH_CAMP_FRAMES")))
+	var forest: Dictionary=g.resources.get("tree-0",{})
+	var p:=Vector2(forest.get("x",-2.7),forest.get("z",13.0))
+	var ground:float=g.ground(p)
+	for shot in 2:
+		if shot==0:
+			camera.position=Vector3(3.12,2.4,4.1)
+			camera.look_at(Vector3(-.2,.95,.16))
+			camera.fov=52.0
+		else:
+			camera.position=Vector3(p.x+2.6,ground+1.93,p.y-6.2)
+			camera.look_at(Vector3(p.x,ground+2.58,p.y))
+			camera.fov=49.0
+		for i in frames:
+			life._process(1.0/18.0)
+			for mat in wind: mat.set_shader_parameter("wind_clock",float(i)/18.0)
+			await process_frame
+			await RenderingServer.frame_post_draw
+			var image:=root.get_texture().get_image()
+			var frame: int=shot*frames+i
+			image.save_png(out.path_join("camp-%03d.png"%frame))
+	quit()

@@ -72,6 +72,9 @@ func hit_test(g:Node3D,map:String)->void:
 		if not Type.FACE.has_char(ch.unicode_at(0)): fail(map+" missing carved glyph "+ch)
 	if g.siege_hud.title.get_theme_font("font")!=Type.FACE or not g.siege_hud.title.uppercase:
 		fail(map+" headline not using the carved face")
+	for ch in "0123456789":
+		if not Type.NUMERALS.has_char(ch.unicode_at(0)): fail(map+" missing combat digit "+ch)
+	if Type.FACE==Type.NUMERALS: fail(map+" HUD and combat accidentally share outlines")
 	var light:=unit(g,focus+Vector2(0,-1.7),54,11)
 	if g.siege.axe(PI,&"side")!=0 or not dm.by_target.is_empty():
 		fail(map+" back-swing/miss printed damage")
@@ -98,6 +101,25 @@ func hit_test(g:Node3D,map:String)->void:
 	dm.draw_at(g.now+.10,g.cam)
 	if heavy and (not heavy.mark.visible or heavy.mark.no_depth_test or absf(heavy.mark.modulate.g-Type.AMBER.g)>.02):
 		fail(map+" heavy unreadable or ignores scene depth")
+	if heavy:
+		if heavy.mark.font!=Type.NUMERALS or heavy.mark.outline_size<Type.INK_WIDTH or heavy.mark.outline_modulate.a<.98:
+			fail(map+" missing bold comic numerals or solid ink contour")
+		if heavy.mark.global_position.y-heavy.anchor.y<Type.CROWN_CLEARANCE:
+			fail(map+" contact value still overlaps the head")
+		# Looking straight down must not project world-UP lift to zero.
+		var camera:Camera3D=g.cam
+		var saved:=camera.global_transform
+		var projection:=camera.projection
+		camera.projection=Camera3D.PROJECTION_ORTHOGONAL
+		camera.global_position=heavy.anchor+Vector3.UP*18.0
+		camera.look_at(heavy.anchor,Vector3.FORWARD)
+		var before:=camera.unproject_position(heavy.anchor)
+		dm.draw_at(g.now+.10,camera)
+		var after:=camera.unproject_position(heavy.mark.global_position)
+		if before.y-after.y<Type._size(heavy.mode)*.67:
+			fail(map+" tactical camera lost the screen-space gap")
+		camera.projection=projection
+		camera.global_transform=saved
 	if same.y!=1: fail(map+" one heavy should lease one effect slot")
 	g.hp=5
 	g.recover_at=g.now+.1

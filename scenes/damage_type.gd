@@ -2,6 +2,9 @@ extends Node3D
 ## Values are accepted HP deltas; the bounded pool owns presentation only.
 ## Labels live in 3D and leave depth testing on, including overhead mode.
 const FACE: Font = preload("res://assets/ember-hewn.ttf")
+const NUMERALS: Font = preload("res://assets/ember-pop.ttf")
+const CROWN_CLEARANCE := .66
+const INK_WIDTH := 10
 const LIMIT := 24
 const EMBERS := 6
 const FONT_SIZE := 68
@@ -11,10 +14,10 @@ const HEAVY := &"heavy"
 const SUPPORT := &"support"
 const INCOMING := &"incoming"
 const CRUSH := &"crush"
-const IVORY := Color("#fff1da")
-const AMBER := Color("#ffc567")
+const IVORY := Color("#fff3d5")
+const AMBER := Color("#ffcc68")
 const DROP := Color("#efa79a")
-const GRIT := Color("#261913")
+const GRIT := Color("#2b1721")
 
 class Slug:
 	var mark: Label3D
@@ -45,18 +48,18 @@ var ordinal := 0
 func setup() -> void:
 	for i in LIMIT:
 		var s:=Slug.new()
-		s.mark=_glyph(FONT_SIZE,8)
+		s.mark=_glyph(NUMERALS,FONT_SIZE,INK_WIDTH)
 		slugs.append(s)
 	for i in EMBERS:
 		var c:=Chisel.new()
-		c.mark=_glyph(54,4)
+		c.mark=_glyph(FACE,54,4)
 		c.mark.text="✦"
 		chips.append(c)
 
-func _glyph(size: int, stroke: int) -> Label3D:
+func _glyph(face:Font, size: int, stroke: int) -> Label3D:
 	var word:=Label3D.new()
 	word.name="CarvedGlyph"
-	word.font=FACE
+	word.font=face
 	word.font_size=size
 	word.outline_size=stroke
 	word.billboard=BaseMaterial3D.BILLBOARD_ENABLED
@@ -173,27 +176,35 @@ func push(target: StringName, p: Vector3, dealt: int, mode: StringName, now: flo
 	return true
 
 static func _size(mode: StringName) -> float:
-	return 37.0 if _heavy(mode) else 29.0 if mode!=SUPPORT else 23.0
+	return 43.0 if _heavy(mode) else 34.0 if mode!=SUPPORT else 24.0
 
 static func _rise(s:Slug,now:float)->float:
 	var phase:=clampf((now-s.first)/maxf(.1,s.until-s.first),0,1)
 	return .08+.72*(1.0-pow(1.0-phase,1.52))
 
+# Start well above the hit, even when the tactical camera looks straight down.
+# Move in world space (never in front of geometry), compensating only when
+# projection would put the digits back on top of the victim's silhouette.
+func _seat(s:Slug,camera:Camera3D)->Vector3:
+	var up:=camera.global_basis.y
+	var min_gap:=_world_pixel(camera,s.anchor)*_size(s.mode)*.70
+	return s.anchor+Vector3.UP*CROWN_CLEARANCE+up*maxf(0.0,min_gap-up.y*CROWN_CLEARANCE)
+
 func _place(s:Slug,now:float,camera:Camera3D)->void:
 	# Bounded emission-only parking. Project each neighboring claim at
 	# most once, then reserve one of five positions beside the strike.
 	# In the absence of another number, p stays directly above its target.
-	var screen:=camera.unproject_position(s.anchor+Vector3.UP*.25)
+	var screen:=camera.unproject_position(_seat(s,camera)+Vector3.UP*_rise(s,now+.12))
 	var right:=camera.global_basis.x
 	var unit:=_world_pixel(camera,s.anchor)
 	var stride:=_size(s.mode)*.92
-	var half:=_size(s.mode)*.31*str(s.amount).length()
+	var half:=_size(s.mode)*.31*str(s.amount).length()+3.0
 	var mask:=0
 	var stack:=0
 	var side:=1.0 if s.ordinal%2==0 else -1.0
 	for other in slugs:
 		if other==s or other.until<=now or other.anchor.distance_squared_to(s.anchor)>3.24: continue
-		var place:=other.anchor+Vector3.UP*(_rise(other,now+.12)+other.tier)+right*other.splay
+		var place:=_seat(other,camera)+Vector3.UP*(_rise(other,now+.12)+other.tier)+right*other.splay
 		var offset:=camera.unproject_position(place)-screen
 		var their_size:=_size(other.mode)
 		if absf(offset.y)>(their_size+_size(s.mode))*.39: continue
@@ -230,25 +241,26 @@ func draw_at(now: float,camera: Camera3D) -> void:
 		var age:=maxf(0.0,now-s.first)
 		var total:=maxf(.1,s.until-s.first)
 		var u:=clampf(age/total,0.0,1.0)
-		var draw_p:=s.anchor+Vector3.UP*(_rise(s,now)+s.tier)+right*s.splay*(.96+.12*u)
+		var draw_p:=_seat(s,camera)+Vector3.UP*(_rise(s,now)+s.tier)+right*s.splay*(.96+.12*u)
 		if camera.is_position_behind(draw_p):
 			s.mark.hide()
 			continue
-		var entry:=smoothstep(.0,.14,age)
-		var accent:=.24 if _heavy(s.mode) else .11
-		var impact:=sin(PI*smoothstep(.017,.19,age))*accent
+		# A decisive stamp at contact; return to one readable size, then drift.
+		var entry:=smoothstep(.0,.067,age)
+		var accent:=.23 if _heavy(s.mode) else .14
+		var impact:=accent*entry*(1.0-smoothstep(.075,.205,age))
 		var merge:=.075*(1.0-smoothstep(.0,.12,now-s.last)) if s.last>s.first else 0.0
-		var oomph:=lerpf(.75,1.0,entry)+impact+merge
+		var oomph:=lerpf(.82,1.0,entry)+impact+merge
 		var pixels:=_size(s.mode)
 		# Pixel planning doesn't disable depth: trees and walls still mask
 		# the lettering. The same text reads in the tactical camera.
 		s.mark.pixel_size=clampf(_world_pixel(camera,draw_p)*pixels/float(FONT_SIZE)*oomph,.0024,.049)
 		s.mark.global_position=draw_p
 		var ink:=_color(s.mode)
-		var alpha:=smoothstep(0,.053,age)*(1.0-smoothstep(.58,1.0,u))
+		var alpha:=smoothstep(0,.032,age)*(1.0-smoothstep(.58,1.0,u))
 		var density:=.84 if s.mode==SUPPORT else 1.0
 		s.mark.modulate=Color(ink,alpha*density)
-		s.mark.outline_modulate=Color(GRIT,alpha*(.89 if s.mode==SUPPORT else .97))
+		s.mark.outline_modulate=Color(GRIT,alpha*density)
 		s.mark.visible=alpha>.025
 	for c in chips:
 		if c.index<0: continue

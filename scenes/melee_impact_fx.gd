@@ -3,12 +3,18 @@ extends Node3D
 ## gameplay clock changes, screen flashes, or per-particle nodes.
 const STYLES := [&"side",&"rising",&"overhead"]
 const MAX_HITS := 9
+const MAX_INCOMING := 3
+const INCOMING_LIFE := .31
+const INCOMING_COPPER := Color("#ce6240")
+const INCOMING_EMBER := Color("#f89553")
+const INCOMING_CREAM := Color("#ffe4ab")
 const INK := Color("#d4843b")
 const GOLD := Color("#ffc967")
 const CORE := Color("#fff5d5")
 var geometry := ImmediateMesh.new()
 var paint := StandardMaterial3D.new()
 var hits: Array[Dictionary]=[]
+var incoming: Array[Dictionary]=[]
 var renderer: MeshInstance3D
 var visible_last := false
 
@@ -26,6 +32,7 @@ func setup() -> void:
 
 func clear_impact() -> void:
 	hits.clear()
+	incoming.clear()
 	if not renderer: return
 	geometry.clear_surfaces()
 	renderer.hide()
@@ -37,18 +44,24 @@ func contact(at: Vector3, direction: Vector2, style: StringName, time: float, gr
 	hits.append({"at":at,"toward":direction.normalized() if direction.length_squared()>.01 else Vector2.UP,
 		"style":style,"time":time,"ground":ground_y,"primary":primary})
 
+func enemy_contact(impact: Dictionary) -> void:
+	if incoming.size()>=MAX_INCOMING: incoming.pop_front()
+	incoming.append(impact)
+
 func draw_tick(time: float, at: Vector3, motion: RefCounted, camera: Camera3D) -> void:
 	if not renderer: return
 	for i in range(hits.size()-1,-1,-1):
 		var hit: Dictionary=hits[i]
 		var cutoff:=.413 if hit.style==&"overhead" and hit.primary and float(hit.ground)>(hit.at as Vector3).y-2.0 else .30 if hit.style!=&"overhead" else .39
 		if time-float(hit.time)>=cutoff: hits.remove_at(i)
+	for i in range(incoming.size()-1,-1,-1):
+		if time-float(incoming[i].timestamp)>=INCOMING_LIFE: incoming.remove_at(i)
 	var kind: Variant=motion.get("strike_style")
 	var style:=StringName(kind) if kind!=null else &""
 	var cross: float=motion.strike_contact
 	var age:=time-cross
 	var trail: bool=style in STYLES and motion.strike_from>=0 and age>=-.06 and age<=.19
-	if not trail and hits.is_empty():
+	if not trail and hits.is_empty() and incoming.is_empty():
 		if visible_last:
 			geometry.clear_surfaces()
 			renderer.hide()
@@ -61,6 +74,9 @@ func draw_tick(time: float, at: Vector3, motion: RefCounted, camera: Camera3D) -
 		var life:=time-float(hit.time)
 		if life<0.0 or life>=.46: continue
 		_sparks(hit,life,camera)
+	for impact in incoming:
+		var life:=time-float(impact.timestamp)
+		if life>=0.0: _enemy_sparks(impact,life,camera)
 	geometry.surface_end()
 	renderer.show()
 	visible_last=true
@@ -143,6 +159,46 @@ func _sparks(hit: Dictionary, age: float, camera: Camera3D) -> void:
 			var x:=Vector3(cos(a),0,sin(a))
 			var y:=Vector3(cos(b),0,sin(b))
 			_quad(center+x*(rad-.18),center+x*rad,center+y*rad,center+y*(rad-.18),Color(INK,0),Color(GOLD,wave_alpha),Color(GOLD,wave_alpha),Color(INK,0))
+
+# The incoming contact is a close body accent, not the hero's wide golden
+# swing effects. Both share the same depth-tested mesh and draw submission.
+func _enemy_sparks(impact: Dictionary, age: float, camera: Camera3D) -> void:
+	var at: Vector3=impact.at
+	var tow: Vector2=impact.away
+	var direction:=Vector3(tow.x,0,tow.y)
+	var cross:=Vector3(-tow.y,0,tow.x)
+	var profile: StringName=impact.style
+	var heavy:=profile==&"overhead"
+	var upper:=profile==&"rising"
+	var strength: float=impact.strength
+	var t:=clampf(age/INCOMING_LIFE,0.0,1.0)
+	var alpha:=1.0-smoothstep(.12,1.0,t)
+	var count:=8 if heavy else 6
+	for i in count:
+		var u:=float(i)*2.39996323
+		var forward:=.93+sin(u)*.54
+		var spread:=sin(u+1.03)*(3.32 if profile==&"side" else 2.45)
+		var rise: float=(1.03+.77*cos(u))+(1.95 if upper else -.52 if heavy else .15)
+		var speed:=direction*forward+cross*spread+Vector3.UP*rise
+		speed*=lerpf(.72,1.14,strength)
+		var point:=at+speed*(age+.037)-Vector3.UP*age*age*3.2
+		var along: Vector3=(speed-Vector3.UP*age*6.4).normalized()
+		var wing:=along.cross(point.direction_to(camera.global_position)).normalized()
+		if wing.length_squared()<.01: wing=camera.global_basis.x
+		var length:=lerpf(.24,.065,t)*lerpf(.80,1.15,strength)
+		var side:=wing*lerpf(.058,.018,t)
+		var hot:=INCOMING_CREAM if i%3==0 else INCOMING_EMBER
+		_quad(point-along*length,point+side,point+along*length*.29,point-side,
+			Color(INCOMING_COPPER,0),Color(hot,alpha),Color(INCOMING_EMBER,alpha*.52),Color(hot,alpha))
+	if age>=.091: return
+	var flash:=1.0-smoothstep(.015,.091,age)
+	# A finite, asymmetric glint at the armor plane, smaller than the face.
+	var edge:=cross*.23*flash
+	var stem:=Vector3.UP*(.27 if heavy else .18)*flash
+	var drift:=direction*.12*flash
+	_quad(at-stem*.7,at+edge-drift,at+stem,at-edge*.77+drift,
+		Color(INCOMING_COPPER,0),Color(INCOMING_EMBER,.69*flash),
+		Color(INCOMING_CREAM,.82*flash),Color(INCOMING_COPPER,.24*flash))
 
 func _vert(at: Vector3,color: Color) -> void:
 	geometry.surface_set_color(color)

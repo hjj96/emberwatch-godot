@@ -2026,10 +2026,17 @@ func verify_hero_rescue() -> void:
 			_leave_live()
 			continue
 		var order: Dictionary=foe.hero_swing
-		raid.elapsed=lerpf(float(order.start),float(order.contact),.72)
-		raid._enemy(foe,.025)
-		if g.hp!=100 or float(foe.node.rotation.x)>-.035:
-			failures.append(id+": windup pose or flash damaged early")
+		# The strike is authored on the separate limbs. Root pitch is not a
+		# presentation signal, especially for a horizontal or rising attack.
+		var wrist: Node3D=foe.parts.HandR[0]
+		var at_start:=wrist.quaternion
+		var wind_motion:=0.0
+		for i in range(1,5):
+			raid.elapsed=lerpf(float(order.start),float(order.contact),float(i)*.18)
+			raid._enemy(foe,.025)
+			wind_motion=maxf(wind_motion,at_start.angle_to(wrist.quaternion))
+		if g.hp!=100 or wind_motion<.25 or not g.last_enemy_contact.is_empty():
+			failures.append(id+": windup lacked readable arm motion or damaged early")
 		var edge: Vector2=g.position_xz
 		g.position_xz=foe.at+Vector2.RIGHT*.72
 		raid.elapsed=float(foe.hero_swing.contact)+.01

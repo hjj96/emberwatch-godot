@@ -566,7 +566,7 @@ func _hero_attack(foe: Dictionary) -> bool:
 				if order.seat==g.crew.seat_revision and g.crew.melee_reachable(at,reach):
 					struck=g.crew.hurt(int(foe.stats.damage),String(foe.id))
 			elif g.hero_melee_reachable(at,reach):
-				struck=g.hurt_hero(int(foe.stats.damage),String(foe.id))
+				struck=g.hurt_hero(int(foe.stats.damage),String(foe.id),at,order.get("style",&"body"))
 		if not struck:
 			g.events.append({"kind":"enemySwingMiss","source":foe.id,"guest":guest})
 		if order.has("style"):

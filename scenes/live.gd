@@ -49,6 +49,7 @@ var yaw := 0.0
 var visual_yaw := 0.0
 var hero_motion = preload("res://scenes/hero_motion.gd").new()
 var melee_fx: Node3D
+var last_enemy_contact: Dictionary={}
 var tide_stride := {}
 const TideLocomotion = preload("res://scenes/orc_tide_locomotion.gd")
 var pitch := 0.38
@@ -442,12 +443,13 @@ func hero_melee_reachable(at: Vector2, reach: float) -> bool:
 	if absf(y-ground(at))>.85: return false
 	return siege.projectile_clear(Vector3(at.x,ground(at)+.58,at.y),Vector3(position_xz.x,y+.56,position_xz.y),"",floor_id)
 
-func hurt_hero(amount: int, source: String) -> bool:
+func hurt_hero(amount: int, source: String, impact_from := Vector2.INF, impact_style := &"") -> bool:
 	if amount<=0 or hp<=0 or now<recover_at or creator or siege.phase!="wave": return false
 	hp=maxi(0,hp-amount)
 	hit_at=now
 	field_stones.windup.clear()
 	events.append({"kind":"heroHit","source":source,"hp":hp})
+	if impact_from.is_finite(): _enemy_contact(impact_from,impact_style,amount,source)
 	if hp==0:
 		down_at=now
 		rescue_since=-1.0
@@ -462,6 +464,24 @@ func hurt_hero(amount: int, source: String) -> bool:
 		events.append({"kind":"heroDown","source":source})
 		_say("Ты упал! Напарник может поднять тебя")
 	return true
+
+# Called only by an accepted, line-tested blow, after HP is committed.
+# Projectile, dive, poison and generic scripted damage keep their own cues.
+func _enemy_contact(from: Vector2, style: StringName, damage: int, source: String) -> void:
+	var away:=from.direction_to(position_xz)
+	if away.is_zero_approx(): away=Vector2.DOWN.rotated(-visual_yaw)
+	var high:=1.26 if style==&"overhead" else .85 if style==&"rising" else 1.04
+	var edge:=position_xz-away*.31
+	var at:=Vector3(edge.x,ground(position_xz)+air+high,edge.y)
+	var planted:=floor_id!="" or (air<.04 and absf(lift_velocity)<.10)
+	var strength:=.46+.47*smoothstep(4.0,21.0,float(damage))
+	if style==&"overhead": strength=maxf(.80,strength)
+	last_enemy_contact={"kind":"heroContact","source":source,"at":at,"away":away,"timestamp":now,
+		"style":style,"damage":damage,"planted":planted,"strength":strength,"fatal":hp==0}
+	events.append(last_enemy_contact)
+	if is_instance_valid(melee_fx): melee_fx.enemy_contact(last_enemy_contact)
+	if hp>0 and hero_motion.has_method("receive_hit"):
+		hero_motion.call("receive_hit",away,strength,now,planted,style==&"overhead")
 
 func _update_rescue() -> void:
 	if hp>0 or not siege.phase in ["wave","prep"]: return
@@ -508,8 +528,11 @@ func _pose(dt: float) -> void:
 	visual_yaw=hero_motion.facing(yaw,overhead,hp<=0,stone,field_stones.heading() if stone else yaw,now,dt)
 	actor.rotation.y=visual_yaw
 	down_pose=lerpf(down_pose,1.0 if hp<=0 else 0.0,1.0-exp(-11.0*dt))
-	var flinch:=1.0-smoothstep(0.0,.22,now-hit_at)
-	actor.rotation.z=down_pose*1.38+flinch*(1.0-down_pose)*.19
+	if hp<=0: hero_motion.clear_hit()
+	var hurt:Dictionary=hero_motion.received_pose(now,visual_yaw)
+	# Hazards without directional melee contact keep the legacy small cue.
+	var fallback:=.19*(1.0-smoothstep(0.0,.22,now-hit_at)) if hurt.is_empty() and hp>0 else 0.0
+	actor.rotation.z=down_pose*1.38+fallback*(1.0-down_pose)
 	var local_travel := stride_vector.rotated(visual_yaw)
 	var amount := smoothstep(0,2.5,stride_speed)
 	var support := .585-.05*clampf((stride_speed-4.9)/4.3,0,1)
@@ -561,6 +584,9 @@ func _pose(dt: float) -> void:
 				part.position+=Vector3((1.0 if i==0 else -1.0)*.055*flight,lerpf(float(j[k]),.012*flight,approach),lerpf(float(j[k+1])*float(jump_pose.reach),(.18 if lead else -.045)*flight,approach))
 			part.rotation = row[2]
 			part.rotation.x += sin(u*TAU)*sin(u*PI)*.28*amount*(1.0-flight)+ (lerpf(float(j[3 if i==int(jump_pose.lead) else 6]),.035*flight,float(jump_pose.approach)) if not j.is_empty() else 0.0)
+	if not hurt.is_empty():
+		hero_motion.brace_feet(self,motion_keys,stride_speed,in_flight,planted or floor_id!="",hurt)
+
 	# Footfall, stride and actual displacement drive all upper-body beats.
 	# Poses blend over the live input; no extra waiting or altered sprint/jump.
 	var weight:Dictionary=hero_motion.weight_pose(tide_stride.get("walk",{}),stride,stride_speed,flight,not in_flight and hp>0,touchdown,now,dt,1.0 if rune_hammer.equipped else .44)
@@ -630,6 +656,36 @@ func _pose(dt: float) -> void:
 			# The shoulders carry the swing, but the eyes keep the target.
 			if strike.size()>11: part.rotation.z-=float(strike[11])*.74
 			part.rotation.y+=brace*.08*sin(now*2.5)-chest_twist*.98
+
+		if not hurt.is_empty():
+			var axis:Vector2=hurt.axis
+			var recoil:=float(hurt.recoil)
+			var sink:=float(hurt.compress)
+			var guard:=float(hurt.guard)
+			var snap:=float(hurt.snap)
+			var shake:=float(hurt.shake)
+			var strength:=1.0-attack_mix*.53
+			if key=="HandR" or key=="HandL":
+				var armed:bool=key=="HandR"
+				var side:= -1.0 if armed else 1.0
+				var close_side:=.5-.50*axis.x*side
+				# The close hand instinctively shields the face; the far
+				# hand counterbalances. The axe stays in its own grip.
+				var brace_lift:=lerpf(.20,.41,close_side)*guard*(.70 if armed else 1.0)
+				var reach:float=-axis.y*guard*lerpf(.14,.32,close_side)+axis.y*snap*.15
+				part.position+=Vector3((axis.x*recoil*.18+side*snap*.16),brace_lift+snap*.10,reach)*strength
+				part.rotation.x+=(-guard*(.48 if armed else .78)+recoil*.21+shake*.084)*strength
+				part.rotation.y+=axis.x*(guard*.30+snap*.13)*strength
+				part.rotation.z+=(-side*guard*.37+side*snap*.32)*strength
+			elif key=="BodyPivot":
+				part.position+=Vector3(axis.x*(recoil*.275+guard*.054),-sink*.175,axis.y*(recoil*.24+guard*.047))
+				part.rotation.x+=axis.y*(recoil*.46+guard*.12)+sink*.10
+				part.rotation.y+=axis.x*(snap*.39+guard*.14)+shake*.040
+				part.rotation.z-=axis.x*(recoil*.52+guard*.12)
+			else:
+				part.rotation.x+=axis.y*snap*.20-sink*.068
+				part.rotation.y+=-axis.x*(snap*.25+guard*.13)+shake*.187
+				part.rotation.z+=axis.x*snap*.26+shake*.095
 
 func _update_view(dt: float,snap := false) -> void:
 	actor.position = Vector3(position_xz.x,ground(position_xz)+air,position_xz.y)

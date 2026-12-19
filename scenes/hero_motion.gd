@@ -26,6 +26,154 @@ var weight_side:=0.0
 var strike_from:=-10.0
 var strike_end:=-10.0
 
+# A separate non-fatal animation layer. Root/velocity, target/collision
+# and attack deadlines belong to Live and are never modified here.
+var hit_from:=-100.0
+var hit_length:=.54
+var hit_gain:=0.0
+var hit_direction:=Vector2.ZERO
+var hit_planted:=false
+var hit_feet:Dictionary={}
+
+func receive_hit(direction:Vector2,strength:float,time:float,planted:bool,heavy_hit:=false)->void:
+	var power:=clampf(strength,0.0,1.0)
+	# If simultaneous hazards overlap, keep the strongest readable direction.
+	if time-hit_from<.038 and power+.06<hit_gain: return
+	hit_from=time
+	hit_length=lerpf(.49,.59,power)+(.075 if heavy_hit else 0.0)
+	hit_gain=power
+	hit_direction=direction.normalized() if direction.is_finite() and direction.length_squared()>.0025 else Vector2.DOWN.rotated(-visual)
+	hit_planted=planted
+	hit_feet.clear()
+
+func clear_hit()->void:
+	hit_from=-100.0
+	hit_gain=0.0
+	hit_feet.clear()
+
+## Impact recoil, compression, arm guard, and follow-through. The shoulders
+## travel away from the contact, then return past centre before recovering.
+const RECEIVE_KEYS := [
+	[0.00, 0.00,0.00,0.00,0.00],
+	[0.09, 0.84,0.60,0.50,0.74],
+	[0.21, 1.00,0.89,0.78,1.00],
+	[0.36, 0.69,1.00,0.97,0.65],
+	[0.50, 0.27,0.54,0.81,0.30],
+	[0.63,-0.16,0.15,0.42,0.03],
+	[0.78,-0.08,0.04,0.19,0.00],
+	[1.00, 0.00,0.00,0.00,0.00],
+]
+
+func received_pose(time:float,heading:float)->Dictionary:
+	var t:=(time-hit_from)/hit_length
+	if t>=1.0:
+		if not hit_feet.is_empty(): hit_feet.clear()
+		return {}
+	if t<0.0 or hit_gain<=0.0: return {}
+	var i:=0
+	while i<RECEIVE_KEYS.size()-2 and t>float(RECEIVE_KEYS[i+1][0]): i+=1
+	var a:Array=RECEIVE_KEYS[i]
+	var b:Array=RECEIVE_KEYS[i+1]
+	var u:=smoothstep(float(a[0]),float(b[0]),t)
+	var amplitude:=lerpf(.58,1.0,hit_gain)
+	# The Scene under Hero_host already turns the rig through Pi.
+	var direction:Vector2=-hit_direction.rotated(heading)
+	var shake_window:=smoothstep(.50,.59,t)*(1.0-smoothstep(.72,.96,t))
+	var shake:=sin(inverse_lerp(.50,1.0,t)*TAU*1.52)*shake_window*amplitude
+	return {"t":t,"axis":direction,"amplitude":amplitude,"recoil":lerpf(float(a[1]),float(b[1]),u)*amplitude,
+		"compress":lerpf(float(a[2]),float(b[2]),u)*amplitude,"guard":lerpf(float(a[3]),float(b[3]),u)*amplitude,
+		"snap":lerpf(float(a[4]),float(b[4]),u)*amplitude,"shake":shake}
+
+func _landing_point(game:Node3D,foot:Node3D,rest:Vector3,from:Vector3,wish:Vector2)->Vector3:
+	var root_xz:=Vector2(from.x,from.z)
+	# A boot can replant on the open shoulder, but not visually cross a
+	# tree, collider or wall even when the hero was hit at the very edge.
+	var move:=wish
+	for attempt in 4:
+		if not game._blocked(root_xz,root_xz+move*.5,0.0,.085) and not game._blocked(root_xz,root_xz+move,0.0,.085): break
+		move*=.48 if attempt<2 else 0.0
+	var at:=root_xz+move
+	var sole:=rest.y*foot.get_parent_node_3d().global_basis.get_scale().y
+	return Vector3(at.x,game.ground(at)+sole,at.y)
+
+## Two staggered catch steps, planted in world space, laid OVER the gait.
+## Fade out the overlay on live movement/reorientation instead of locking
+## the player into the reaction. A deck uses in-place ankle rolls so neither
+## shoe steps onto a nonexistent upper-storey contact.
+func brace_feet(game:Node3D,parts:Dictionary,speed:float,flying:bool,grounded:bool,beat:Dictionary)->void:
+	var t:=float(beat.t)
+	var power:=float(beat.amplitude)
+	if flying:
+		for i in 2:
+			var row:Array=parts.get(["FootL","FootR"][i],[])
+			if row.is_empty(): continue
+			var foot:Node3D=row[0]
+			var arch:=float(beat.snap)*(.15 if i==0 else .24)
+			var sideways:=float(beat.axis.x)*float(beat.recoil)
+			foot.position+=Vector3(sideways*.10,arch,float(beat.axis.y)*(.24 if i==0 else .12)*float(beat.recoil))
+			foot.rotation.x-=arch*1.9
+		return
+	if not grounded or not hit_planted or speed>2.65: return
+	if game.floor_id!="":
+		var fore:=0 if float(beat.axis.x)>=0.0 else 1
+		var footing:=1.0-smoothstep(.22,2.4,speed)
+		for i in 2:
+			var row:Array=parts.get(["FootL","FootR"][i],[])
+			if row.is_empty(): continue
+			var foot:Node3D=row[0]
+			var low:=.025 if i==fore else .16
+			var high:=.49 if i==fore else .64
+			var beat_u:=smoothstep(low,high,t)
+			var raised:=sin(beat_u*PI)*power*footing
+			foot.position.y+=raised*.075
+			foot.rotation.x+=sin(beat_u*TAU)*power*.23*footing
+		return
+	if hit_feet.is_empty():
+		# Don't grab a fresh anchor after the live gait has already moved out.
+		if t>.20: return
+		var axis:Vector2=beat.axis
+		var forefoot:=1 if axis.x<-.09 else 0
+		if absf(axis.x)<=.09 and game.tide_stride.has("walk"):
+			var gait:Dictionary=game.tide_stride.walk
+			forefoot=int(gait.swing) if int(gait.swing)>=0 else int(gait.next)
+		var anchors:Array[Array]=[]
+		var lateral:=Vector2(-hit_direction.y,hit_direction.x)
+		if lateral.dot(Vector2.LEFT.rotated(-visual))<0.0: lateral=-lateral
+		for i in 2:
+			var row:Array=parts.get(["FootL","FootR"][i],[])
+			if row.is_empty(): return
+			var foot:Node3D=row[0]
+			var start:Vector3=foot.global_position
+			var direction:=hit_direction*(lerpf(.27,.44,hit_gain) if i==forefoot else lerpf(.12,.22,hit_gain))
+			direction+=lateral*(.076 if i==0 else -.076)*power
+			anchors.append([start,_landing_point(game,foot,row[1],start,direction)])
+		hit_feet={"pins":anchors,"tip":forefoot,"root":game.position_xz,"yaw":visual}
+	var root_error:float=(hit_feet.root as Vector2).distance_to(game.position_xz)
+	var turn_error:=absf(angle_difference(float(hit_feet.yaw),visual))
+	var mix:=1.0-maxf(smoothstep(.22,2.4,speed),maxf(smoothstep(.14,.43,root_error),smoothstep(.37,1.02,turn_error)))
+	if mix<=0.0: return
+	for i in 2:
+		var row:Array=parts[["FootL","FootR"][i]]
+		var foot:Node3D=row[0]
+		var first:bool=i==int(hit_feet.tip)
+		var out0:=.018 if first else .145
+		var out1:=.288 if first else .445
+		var back0:=.49 if first else .61
+		var back1:=.86 if first else .985
+		var ease:=smoothstep(out0,out1,t)
+		var back:=smoothstep(back0,back1,t)
+		var anchors:Array=hit_feet.pins[i]
+		var anchor:Vector3=(anchors[0] as Vector3).lerp(anchors[1],ease)
+		var hump:=sin(ease*PI)*power*(.23 if first else .147)
+		var home_hop:=sin(back*PI)*power*(.128 if first else .097)
+		anchor.y+=hump
+		anchor=anchor.lerp(foot.global_position,back)
+		anchor.y+=home_hop
+		foot.global_position=foot.global_position.lerp(anchor,mix)
+		# Articulated ankle peels up from behind and presses down at contact.
+		var peel:=sin(ease*TAU)*(.31 if first else .22)+sin(back*TAU)*.15
+		foot.rotation.x+=peel*mix*power
+
 # 3 clicks at the existing average cadence: .38 + .34 + .42 = 3*.38.
 # Style is frozen with attack bearing; damage, cone and distance are not
 # defined here. Axe resource work and Mjolnir keep their old timings.

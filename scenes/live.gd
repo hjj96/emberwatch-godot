@@ -147,10 +147,10 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal") -> void:
 		creator=preload("res://scenes/creator.gd").new()
 		add_child(creator)
 		creator.setup(self)
-	elif mode=="fort_test":
+	elif mode in ["fort_test","orc_tide"]:
 		fort_test=preload("res://scenes/fort_test.gd").new()
 		add_child(fort_test)
-		fort_test.setup(self)
+		fort_test.setup(self,mode=="orc_tide")
 	field_stones=preload("res://scenes/field_stones.gd").new()
 	add_child(field_stones)
 	field_stones.setup(self)
@@ -481,7 +481,7 @@ func _pose(dt: float) -> void:
 	var active := age<(.42 if rune_hammer.equipped else .303)
 	visual_yaw = lerp_angle(visual_yaw,yaw+(0.0 if active else aim_turn),1.0-exp(-22.0*dt))
 	if not field_stones.windup.is_empty(): visual_yaw=lerp_angle(visual_yaw,field_stones.heading(),1.0-exp(-26.0*dt))
-	actor.rotation.y = PI+visual_yaw
+	actor.rotation.y = visual_yaw if fort_test and fort_test.orc_tide else PI+visual_yaw
 	down_pose=lerpf(down_pose,1.0 if hp<=0 else 0.0,1.0-exp(-11.0*dt))
 	var flinch:=1.0-smoothstep(0.0,.22,now-hit_at)
 	actor.rotation.z=down_pose*1.38+flinch*(1.0-down_pose)*.19

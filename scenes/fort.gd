@@ -33,7 +33,9 @@ func _ready() -> void:
 	_index_cast(catalog)
 	_create_lighting()
 	_create_ui()
-	if OS.get_cmdline_user_args().has("--verify-siege-hud"):
+	if OS.get_cmdline_user_args().has("--verify-orc-tide") or OS.get_cmdline_user_args().has("--capture-orc-tide"):
+		preload("res://tests/orc_tide.gd").run.call_deferred(self,OS.get_cmdline_user_args().has("--capture-orc-tide"))
+	elif OS.get_cmdline_user_args().has("--verify-siege-hud"):
 		verify_siege_hud()
 	elif OS.get_cmdline_user_args().has("--verify-title-menu"):
 		verify_title_menu.call_deferred()
@@ -200,7 +202,7 @@ func _open_live(id: String, mode := "normal", staged := false) -> void:
 	session.open(id,cam,true,mode)
 	menu.hide()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	if mode=="fort_test":
+	if mode in ["fort_test","orc_tide"]:
 		session.fort_test.staged=staged
 		if not staged: _start_fort_entry.call_deferred(session)
 
@@ -212,7 +214,7 @@ func _restart_fort(staged: bool, requester: Node3D, id: String) -> void:
 	# Two input events from a departing session must not reopen it or reset
 	# the newly loaded scenario. Esc between request and dispatch wins.
 	if not is_instance_valid(requester) or requester!=session or not requester.fort_test: return
-	_open_live(id,"fort_test",staged)
+	_open_live(id,"orc_tide" if requester.fort_test.orc_tide else "fort_test",staged)
 
 func _leave_live() -> void:
 	_close_live()

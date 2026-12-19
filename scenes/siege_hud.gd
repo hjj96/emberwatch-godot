@@ -81,7 +81,7 @@ func update_state(g: Node3D) -> void:
 	var cue_color:=MUTED
 	match phase:
 		"prep":
-			title.text="Creator" if g.creator else "Тест форта" if g.fort_test else "Волна %d"%raid.wave
+			title.text="Creator" if g.creator else ("Орда орков" if g.fort_test.orc_tide else "Тест форта") if g.fort_test else "Волна %d"%raid.wave
 			if g.creator:
 				cue.text="Свободная стройка  ·  Enter — испытание"
 			elif g.fort_test:
@@ -89,7 +89,7 @@ func update_state(g: Node3D) -> void:
 			else:
 				cue.text="Орда: %d  ·  %s  ·  Enter — начать"%[total,first]
 		"wave":
-			var mode_name: String="Испытание" if g.creator else "Тест форта" if g.fort_test else "Волна %d"%raid.wave
+			var mode_name: String="Испытание" if g.creator else ("Орда орков" if g.fort_test.orc_tide else "Тест форта") if g.fort_test else "Волна %d"%raid.wave
 			title.text="%s   ·   %d/%d"%[mode_name,raid.kills,total]
 			if raid.warning!="" and raid.elapsed<raid.warning_until:
 				cue.text=raid.warning

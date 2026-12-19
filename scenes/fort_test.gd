@@ -7,8 +7,11 @@ var staged := false
 var gates: Array = []
 var snares: Array = []
 
-func setup(game: Node3D) -> void:
+var orc_tide := false
+
+func setup(game: Node3D, tide := false) -> void:
 	g=game
+	orc_tide=tide
 	scenario=JSON.parse_string(FileAccess.get_file_as_string("res://data/fort-test.json")).maps[g.map_id]
 	g.stock=scenario.stock.duplicate()
 	g.progress.coins=int(scenario.coins)
@@ -30,6 +33,15 @@ func setup(game: Node3D) -> void:
 	var s: Node3D=g.siege
 	s.wave=6
 	s.fire=int(scenario.fire)
+	if orc_tide:
+		scenario.opening=preload("res://scenes/orc_tide.gd").opening()
+		# Meet the approaching army on the northern road. The fort is still
+		# defended behind the player and its complete loadout remains usable.
+		g.position_xz=Vector2(0,-46 if g.map_id=="frontier" else -17.5)
+		g.crew.at=g.position_xz+Vector2(-1.7,.8)
+		g.yaw=0.0
+		g.pitch=.32
+		g.distance=10.4
 	s.opening=scenario.opening
 	var source: Node3D=load("res://assets/%s-fort.glb"%g.map_id).instantiate()
 	add_child(source)
@@ -154,6 +166,10 @@ func end(result: String) -> void:
 
 func label() -> String:
 	var s: Node3D=g.siege
+	if orc_tide:
+		if s.phase=="prep": return "Орда · 100 орков · Enter — открыть северный портал"
+		if s.phase=="wave": return "Орда · Север · Отбито %d / 100 · H гроза · C бросок молота"%s.kills
+		return "%s · Отбито %d / 100 · Backspace — повторить"%["Форт устоял" if status=="victory" else "Костёр пал",s.kills]
 	if s.phase=="prep": return "Подготовка форта · Enter — осада (96 врагов)" if staged else "Тест форта · Запуск осады…"
 	if s.phase=="wave": return "Тест форта · Костёр %d · Отбито %d / 96 · O ворота · H гроза · Backspace повторить"%[s.fire,s.kills]
 	return "%s · Костёр %d · Отбито %d / 96 · Backspace повторить / Ctrl+Backspace подготовка"%["Форт устоял" if status=="victory" else "Костёр пал",s.fire,s.kills]

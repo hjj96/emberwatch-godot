@@ -216,6 +216,14 @@ func _spawn(entry: Dictionary) -> void:
 	var spawn := origin+across*spread+to_center*depth
 	if entry.has("x"): spawn=Vector2(entry.x,entry.z)
 	var goal := to_center*1.65+across*spread*.52
+	if entry.has("tide_lane"):
+		spawn=preload("res://scenes/orc_tide.gd").emergence(origin,to_center,across,entry)
+		# Authored scenery can intersect the outer rows. Shift a blocked
+		# entrant forwards before placement instead of spawning inside a tree.
+		for tries in range(10):
+			if not _static_at(spawn,.45): break
+			spawn-=to_center*.52
+		goal=preload("res://scenes/orc_tide.gd").wall_target(to_center,across,entry)
 	var family := String(entry.type)
 	var palettes := ["Moss","Crest","Slate","Ash","RedAsh","CreamCrest"]
 	var model_key: String = "_runner_orc__"+palettes[rank%palettes.size()]
@@ -268,6 +276,7 @@ func _spawn(entry: Dictionary) -> void:
 		"march_id":spawn_index,"stride":float(spawn_index)*.173,"lift":2.5 if family=="flyer" else 0.0,"dive":-9.0,
 		"hex_end":-1.0,"hex_next":0.0,"hex_target":{},
 		"route":PackedVector2Array(),"point":0,"stuck":0.0,"replan":0.0,"stun":0.0,"push":Vector2.ZERO}
+	if entry.has("tide_lane"): foe.tide=true
 	enemies.append(foe)
 	_open_portal(portal)
 	rifts.first_arrival(portal,elapsed)
@@ -533,6 +542,30 @@ func _march(foe: Dictionary, forward: Vector2) -> Vector2:
 	# Compress rather than hard-block. A rear rank can slip by, even at a breach.
 	return (forward+left*clampf(sway,-.82,.82)).normalized()*(1.0-.36*pressure)
 
+# Static posts narrower than a nav cell can intersect an otherwise valid path.
+# Test real capsule clearance, then commit to the clear shoulder briefly. The
+# final movement still goes through _move; this never teleports through scenery.
+func _tide_bypass(foe: Dictionary, forward: Vector2) -> void:
+	var from: Vector2=foe.at
+	var preferred := -1.0 if int(foe.march_id)%2 else 1.0
+	for angle in [.55,.92,1.35,1.75,2.18]:
+		for side in [preferred,-preferred]:
+			var way := forward.rotated(float(angle)*float(side))
+			var prev := from
+			var clear := true
+			for i in range(1,8):
+				var here := from+way*float(i)*.22
+				if g._blocked(prev,here,0,float(foe.stats.radius)):
+					clear=false
+					break
+				prev=here
+			if clear:
+				foe.bypass_heading=way
+				foe.bypass_until=elapsed+.53
+				foe.route=PackedVector2Array()
+				foe.point=0
+				return
+
 func _enemy(foe: Dictionary, dt: float) -> void:
 	if traps.flight(foe,dt):
 		interrupt_hex(foe)
@@ -544,6 +577,13 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 		_bat(foe,dt)
 		return
 	var at: Vector2=foe.at
+	if foe.get("tide",false) and (at.dot(foe.goal.normalized())<4.2 or at.distance_squared_to(foe.goal)<2.56):
+		# Once the rank has reached its individual breach it can converge on
+		# the hearth normally. Never pin a unit to a dead wall or lateral slot.
+		foe.erase("tide")
+		foe.goal=Vector2.ZERO
+		foe.route=PackedVector2Array()
+		foe.point=0
 	var route: PackedVector2Array=foe.route
 	var seek: Vector2=foe.goal
 	if foe.point<route.size():
@@ -577,6 +617,7 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 			var slow := 1.0-(.17 if foe.route.size()>0 else 0.0)
 			if float(foe.get("slow_until",0))>elapsed: slow*=.44
 			var step := _march(foe,forward)
+			if elapsed<float(foe.get("bypass_until",-1.0)): step=foe.bypass_heading
 			_move(foe,at+step*float(foe.stats.speed)*slow*dt)
 			var moved: Vector2=foe.at-at
 			if moved.length_squared()>.00001: forward=moved.normalized()
@@ -586,6 +627,8 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 					foe.route=_route(at,foe.goal)
 					foe.point=0
 					foe.replan=elapsed+1.4
+					if g.fort_test and g.fort_test.orc_tide and foe.stuck>.45:
+						_tide_bypass(foe,forward)
 			else:
 				foe.stuck=maxf(0.0,foe.stuck-dt*1.5)
 		else:

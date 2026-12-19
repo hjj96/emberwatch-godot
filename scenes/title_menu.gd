@@ -56,7 +56,7 @@ func setup() -> void:
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	panel.offset_left=-327
 	panel.offset_right=327
-	panel.offset_top=-204
+	panel.offset_top=-231
 	panel.offset_bottom=-24
 	var stack:=VBoxContainer.new()
 	stack.add_theme_constant_override("separation",10)
@@ -102,6 +102,11 @@ func setup() -> void:
 		map_buttons[id]=button
 	map_hint=_label("",14,MUTED)
 	stack.add_child(map_hint)
+	var tide:=_button("Орда · 100 орков",true,17)
+	tide.name="OrcTide"
+	tide.tooltip_text="Один портал, десять шеренг, готовый боевой форт"
+	tide.pressed.connect(func(): launch_requested.emit(selected_map,"orc_tide"))
+	stack.add_child(tide)
 	for mode in MODES:
 		for id in MAPS:
 			var route:=Button.new()

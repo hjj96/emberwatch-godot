@@ -92,6 +92,7 @@ func tick() -> void:
 		face.set_shader_parameter("aperture",1.0 if opened else aperture)
 		face.set_shader_parameter("surge",power)
 		face.set_shader_parameter("clock_sec",raid.elapsed)
+		slot.base.scale.x=3.0 if g.fort_test and g.fort_test.orc_tide else 1.0
 		slot.base.show()
 		slot.sweep.visible=crest
 		if crest:

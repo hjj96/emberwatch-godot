@@ -55,9 +55,11 @@ func _refresh_index() -> void:
 				_nearby[tile].append(row)
 	_indexed_size=records.size()
 
+const NO_NEIGHBORS := []
+
 func nearby(at: Vector2) -> Array:
 	_refresh_index()
-	return _nearby.get(_tile(at),[])
+	return _nearby.get(_tile(at),NO_NEIGHBORS)
 
 func along(from: Vector2,to: Vector2) -> Array:
 	_refresh_index()
@@ -483,7 +485,7 @@ func _create_model(row: Dictionary) -> Node3D:
 	return node
 
 func blocking(from: Vector2,to: Vector2,height: float,pad: float,escape: bool) -> bool:
-	if storeys.blocking(from,to,game.ground(from)+height,pad,1.39 if escape else .06): return true
+	if not storeys.slots.is_empty() and storeys.blocking(from,to,game.ground(from)+height,pad,1.39 if escape else .06): return true
 	# Dynamic colliders never exceed this radius in live character calls.
 	var local: Array=nearby(to) if .58+pad<=QUERY_PAD else records.values()
 	for row in local:

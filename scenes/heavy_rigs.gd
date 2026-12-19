@@ -40,6 +40,14 @@ func closest_target(row: Dictionary) -> Dictionary:
 		var gap := point.distance_to(from)
 		if gap<float(profile.min) or gap>float(profile.range): continue
 		points.append(point)
+	var area: bool=row.type=="catapult"
+	var radius_squared:=pow(float(branch.radius)*.76,2) if area else 0.0
+	if battle.horde_kernel:
+		var ranked: PackedVector2Array=battle.horde_kernel.ranked_aims(PackedVector2Array(points),from,profile.min,radius_squared,area)
+		for aim in ranked:
+			var shot := plan(row,aim)
+			if battle.projectile_clear(shot.src,shot.dst,row.id,row.get("mount",""),profile.arc): return shot
+		return {}
 	var best: Dictionary={}
 	var score := -INF
 	for point in points:
@@ -49,7 +57,7 @@ func closest_target(row: Dictionary) -> Dictionary:
 			var count := 0
 			aim=Vector2.ZERO
 			for candidate in points:
-				if candidate.distance_squared_to(point)>pow(float(branch.radius)*.76,2): continue
+				if candidate.distance_squared_to(point)>radius_squared: continue
 				count+=1
 				aim+=candidate
 			if count<2: continue

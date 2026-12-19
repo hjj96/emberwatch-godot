@@ -13,10 +13,16 @@ func fail(reason: String) -> void:
 	issues.append(reason)
 	printerr(reason)
 
+func has_stationary_combat_feet(g:Node3D,gait:Dictionary)->bool:
+	return int(gait.get("swing",-1))<0 and g.stride_speed<2.4 and g.floor_id=="" and g.air<=.003 and (
+		g.hero_motion.strike_style in [&"side",&"rising",&"overhead"] and
+		g.now>=g.hero_motion.strike_from and g.now<g.hero_motion.strike_end)
+
 func tick(g:Node3D,n:int,input:Vector2)->void:
 	for i in n:
 		var old_support:Dictionary={}
 		var gait:Dictionary=g.tide_stride.get("walk",{})
+		var prior_combat_feet:=has_stationary_combat_feet(g,gait)
 		if not gait.is_empty():
 			for slot in 2:
 				if slot!=gait.swing and float(gait.u)>0.0:
@@ -32,7 +38,12 @@ func tick(g:Node3D,n:int,input:Vector2)->void:
 				max_reach=maxf(max_reach,Vector2(hip.x-foot.global_position.x,hip.z-foot.global_position.z).length())
 				if old_support.has(slot) and slot!=gait.swing and float(gait.u)>0.0:
 					support_ticks+=1
-					max_slip=maxf(max_slip,foot.global_position.distance_to(old_support[slot]))
+					var shift:Vector3=foot.global_position-(old_support[slot] as Vector3)
+					# Combat can peel a stationary boot off the floor, but
+					# its ground-plane anchor must still not slide. Walking
+					# and all non-combat frames keep the full 3D assertion.
+					if prior_combat_feet or has_stationary_combat_feet(g,gait): shift.y=0.0
+					max_slip=maxf(max_slip,shift.length())
 
 func check_heading(g:Node3D,expected:Vector2,label:String)->void:
 	var head:Node3D=g.motion_keys.HeadPivot[0]

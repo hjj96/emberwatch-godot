@@ -120,6 +120,7 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal", sun: Direc
 		var part: Node3D = actor.find_child(key,true,false)
 		if part:
 			motion_keys[key] = [part, part.position, part.rotation]
+	hero_motion.bind_face(actor)
 	woodland_walk.setup(actor,motion_keys,-1)
 	for node in terrain.find_children("Gather_*", "Node3D", true, false):
 		meshes[String(node.name).trim_prefix("Gather_")] = node
@@ -610,6 +611,12 @@ func _pose(dt: float) -> void:
 	var support := .585-.05*clampf((stride_speed-4.9)/4.3,0,1)
 	var length := _step_length()
 	var in_flight:=floor_id=="" and (air>.003 or absf(lift_velocity)>.05)
+	var support_acting:Dictionary=hero_motion.support_pose(action,in_flight,stride_speed)
+	var weight_shift:Vector4=support_acting.get("drive",Vector4.ZERO)
+	# If the player trades blows, the incoming reaction takes precedence
+	# in the supporting action, but the committed strike still contacts.
+	var clarity:=1.0-.70*float(hurt.get("guard",0.0))
+	weight_shift*=clarity
 	var takeoff:Dictionary=tide_stride.get("walk",{})
 	var jump_lead:=stride
 	if in_flight and not hero_motion.airborne and not takeoff.is_empty():
@@ -656,6 +663,20 @@ func _pose(dt: float) -> void:
 				part.position+=Vector3((1.0 if i==0 else -1.0)*.055*flight,lerpf(float(j[k]),.012*flight,approach),lerpf(float(j[k+1])*float(jump_pose.reach),(.18 if lead else -.045)*flight,approach))
 			part.rotation = row[2]
 			part.rotation.x += sin(u*TAU)*sin(u*PI)*.28*amount*(1.0-flight)+ (lerpf(float(j[3 if i==int(jump_pose.lead) else 6]),.035*flight,float(jump_pose.approach)) if not j.is_empty() else 0.0)
+	# A live walking/settling gait owns its world anchors, including the
+	# moment after input release while the moving foot is still in flight.
+	if not support_acting.is_empty() and int(tide_stride.get("walk",{}).get("swing",-1))<0:
+		for i in 2:
+			var row:Array=motion_keys.get("FootL" if i==0 else "FootR",[])
+			if row.is_empty(): continue
+			var foot:Node3D=row[0]
+			var flex:Vector3=(support_acting.lead if i==0 else support_acting.trail)
+			flex*=clarity*(.57 if floor_id!="" else 1.0)
+			# Keep the boot's world-space plant; only toe turn/roll and a
+			# short peel off the ground. The free gait owns fast movement.
+			foot.position.y+=flex.x
+			foot.rotation.x+=flex.y
+			foot.rotation.y+=flex.z
 	if not hurt.is_empty():
 		hero_motion.brace_feet(self,motion_keys,stride_speed,in_flight,planted or floor_id!="",hurt)
 
@@ -708,13 +729,18 @@ func _pose(dt: float) -> void:
 				if active:
 					part.position.z+=float(strike[8])
 					if strike.size()>10: part.position.y+=float(strike[10])
+				part.position.x+=weight_shift.y*.55
+				part.position.y+=absf(weight_shift.y)*.19
+				part.rotation.x-=weight_shift.y*1.12
+				part.rotation.z+=weight_shift.y*.92
 		elif key=="BodyPivot":
 			part.rotation.y+=float(weight.chest_yaw)*(1.0-attack_mix*.9)+chest_twist+release*.24-catch_beat*.21
 			part.rotation.y+=.36*stone_wind-.43*stone_release+brace*.19
 			part.rotation.x+=float(j[7]) if not j.is_empty() else 0.0
 			part.rotation.x+=float(weight.chest_pitch)*(1.0-attack_mix*.75)+brace*(.13+.036*breath)
 			part.rotation.z+=float(weight.chest_roll)*(1.0-attack_mix*.75)
-			part.position.x+=float(weight.chest_shift)
+			part.position.x+=float(weight.chest_shift)+weight_shift.x*(1.0-drive*.63)
+			part.rotation.z-=weight_shift.x*.78
 			part.position.y+=float(weight.chest_y)+breath*.016
 			part.position.z+=float(weight.chest_reach)
 			if active:
@@ -723,7 +749,8 @@ func _pose(dt: float) -> void:
 				if strike.size()>11: part.rotation.z+=float(strike[11])
 		else:
 			part.rotation.x+=float(j[14]) if not j.is_empty() else 0.0
-			part.rotation.x+=float(weight.head_pitch)+breath*.017
+			part.rotation.x+=float(weight.head_pitch)+breath*.017+weight_shift.z
+			part.position.x+=weight_shift.x*.51
 			part.rotation.z-=float(weight.chest_roll)*.66
 			# The shoulders carry the swing, but the eyes keep the target.
 			if strike.size()>11: part.rotation.z-=float(strike[11])*.74
@@ -790,7 +817,12 @@ func _pose(dt: float) -> void:
 				part.rotation.z+=brush*(.115 if axis.x>=0 else -.115)
 				part.position.y+=chin*.087-knee*.060
 				part.position.z+=chin*.037
+				# Eyeline catches up after the shoulder/guard, not at impact.
+				var settle:float=smoothstep(.47,.64,hurt.t)*(1.0-smoothstep(.69,.93,hurt.t))*float(hurt.amplitude)
+				part.rotation.y-=axis.x*.125*settle
+				part.rotation.z-=axis.x*.105*settle
 
+	hero_motion.combat_face(hurt,weight_shift,hp>0)
 	woodland_walk.apply(self,position_xz,dt,now,hp>0 and not in_flight and floor_id=="" and
 		not active and not stone and (not is_instance_valid(watchtower) or watchtower.climb.is_empty()) and stone_release<.015 and release<.015 and catch_beat<.015 and hurt.is_empty() and fallback<.01)
 

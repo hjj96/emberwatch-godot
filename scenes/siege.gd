@@ -1,6 +1,7 @@
 extends Node3D
 ## Live Normal siege. Authored routes seed the native horde director.
 const HordeDirector = preload("res://scenes/horde_director.gd")
+const Tide = preload("res://scenes/orc_tide.gd")
 const TideArt = preload("res://scenes/orc_tide_art.gd")
 const TideLocomotion = preload("res://scenes/orc_tide_locomotion.gd")
 var tide_fx: Node3D
@@ -128,7 +129,7 @@ func begin() -> bool:
 	_open_portal(portal)
 	rifts.tick()
 	g.events.append({"kind":"waveOpen","wave":wave})
-	g._say("Волна %d · %s"%( [wave,_portal_name(portal)] ))
+	g._say("Осада с четырёх сторон" if g.tactical_siege() else "Волна %d · %s"%[wave,_portal_name(portal)])
 	return true
 
 func _open_portal(index: int) -> void:
@@ -225,13 +226,15 @@ func _spawn(entry: Dictionary) -> void:
 	if entry.has("x"): spawn=Vector2(entry.x,entry.z)
 	var goal := to_center*1.65+across*spread*.52
 	if entry.has("tide_lane"):
-		spawn=preload("res://scenes/orc_tide.gd").emergence(origin,to_center,across,entry)
+		to_center=Tide.DIRECTIONS[portal]
+		across=Vector2(-to_center.y,to_center.x)
+		spawn=Tide.emergence(entry)
 		# Authored scenery can intersect the outer rows. Shift a blocked
 		# entrant forwards before placement instead of spawning inside a tree.
 		for tries in range(10):
 			if not _static_at(spawn,.45): break
 			spawn-=to_center*.52
-		goal=preload("res://scenes/orc_tide.gd").wall_target(to_center,across,entry)
+		goal=Tide.wall_target(entry)
 	var family := String(entry.type)
 	var palettes := ["Moss","Crest","Slate","Ash","RedAsh","CreamCrest"]
 	var model_key: String = "_runner_orc__"+palettes[rank%palettes.size()]
@@ -303,7 +306,7 @@ func _spawn(entry: Dictionary) -> void:
 	enemies.append(foe)
 	_open_portal(portal)
 	rifts.first_arrival(portal,elapsed)
-	g.events.append({"kind":"spawn","portal":p.id,"id":foe.id,"type":foe.type,"family":family,"hp":foe.hp,"wave":wave})
+	g.events.append({"kind":"spawn","portal":p.id,"id":foe.id,"type":foe.type,"family":family,"hp":foe.hp,"wave":wave,"at":spawn})
 
 func _near_panel(foe: Dictionary, toward: Vector2) -> Dictionary:
 	var at: Vector2=foe.at
@@ -545,9 +548,8 @@ func _sample_crowd() -> void:
 		# Web raid-pack: local links of five with a leader, not five parallel scripts.
 		# Never follow an incapacitated raider or one already fighting a target.
 		if foe.get("tide",false) and foe.stun<=0.0 and not foe.has("hero_swing") and not foe.has("gust") and not foe.has("hex_order") and not foe.has("throw_order") and foe.point>=foe.route.size():
-			var rank: int=foe.profile.rank
-			var pack:=floori(rank/5.0)
-			var score:=absi(rank%5-2)+(.0 if foe.family=="orc" else 2.5)
+			var pack: int=foe.profile.tide_pack
+			var score:=float(foe.profile.tide_slot)+(.0 if foe.family=="orc" else 2.5)
 			if not tide_leads.has(pack) or score<float(tide_leads[pack][0]):
 				tide_leads[pack]=[score,foe]
 
@@ -576,10 +578,9 @@ func _march(foe: Dictionary, forward: Vector2) -> Vector2:
 		return (forward+left*clampf(sway,-.82,.82)).normalized()*(1.0-.36*pressure)
 	var slot_force := 0.0
 	var rhythm := 1.0
-	var rank: int=foe.profile.rank
 	# Near obstacles/attacks, break formation. Each actor keeps its own path.
 	if at.length()>8.9 and foe.point>=foe.route.size():
-		var pair: Array=tide_leads.get(floori(rank/5.0),[])
+		var pair: Array=tide_leads.get(foe.profile.tide_pack,[])
 		if not pair.is_empty() and not is_same(pair[1],foe):
 			var lead: Dictionary=pair[1]
 			var relative: Vector2=at-lead.at
@@ -629,7 +630,7 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 		return
 	var at: Vector2=foe.at
 	var locomoting:=false
-	if foe.get("tide",false) and (at.dot(foe.goal.normalized())<4.2 or at.distance_squared_to(foe.goal)<2.56):
+	if foe.get("tide",false) and (at.dot(Tide.DIRECTIONS[int(foe.profile.portal)])<(Tide.ENTRANCES[int(foe.profile.portal)] as Vector2).length()*.73 or at.distance_squared_to(foe.goal)<2.56):
 		# Once the rank has reached its individual breach it can converge on
 		# the hearth normally. Never pin a unit to a dead wall or lateral slot.
 		foe.erase("tide")

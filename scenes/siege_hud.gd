@@ -77,6 +77,7 @@ func update_state(g: Node3D) -> void:
 	fire_text.add_theme_color_override("font_color",tint)
 	bar.value=fire_ratio*100.0
 	fill.bg_color=tint
+	var tactical: bool=g.tactical_siege()
 	var first: String=raid._portal_name(int(raid.opening.queue[0].portal)) if total else "—"
 	var cue_color:=MUTED
 	match phase:
@@ -91,7 +92,11 @@ func update_state(g: Node3D) -> void:
 		"wave":
 			var mode_name: String="Испытание" if g.creator else ("Орда орков" if g.fort_test.orc_tide else "Тест форта") if g.fort_test else "Волна %d"%raid.wave
 			title.text="%s   ·   %d/%d"%[mode_name,raid.kills,total]
-			if raid.warning!="" and raid.elapsed<raid.warning_until:
+			if tactical:
+				var count: Array=g.fort_test.fronts
+				cue.text="С %d   ·   З %d   ·   В %d   ·   Ю %d"%[count[0],count[1],count[2],count[3]]
+				cue_color=ALERT if danger else AMBER
+			elif raid.warning!="" and raid.elapsed<raid.warning_until:
 				cue.text=raid.warning
 				cue_color=ALERT
 			elif not raid.first_shot and raid.first_rig!="":

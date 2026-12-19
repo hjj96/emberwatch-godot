@@ -180,6 +180,7 @@ func _create_ui() -> void:
 
 func _close_live() -> void:
 	if is_instance_valid(session):
+		cam.projection=Camera3D.PROJECTION_PERSPECTIVE
 		if session.creator: session.creator.auto_save()
 		remove_child(session)
 		session.queue_free()
@@ -201,7 +202,7 @@ func _open_live(id: String, mode := "normal", staged := false) -> void:
 	session.restart_fort.connect(_restart_fort.bind(session,id),CONNECT_DEFERRED)
 	session.open(id,cam,true,mode)
 	menu.hide()
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if mode=="orc_tide" else Input.MOUSE_MODE_CAPTURED
 	if mode in ["fort_test","orc_tide"]:
 		session.fort_test.staged=staged
 		if not staged: _start_fort_entry.call_deferred(session)

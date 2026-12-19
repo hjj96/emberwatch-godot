@@ -46,7 +46,7 @@ static func apply(foe: Dictionary,game: Node3D,dt: float,clock: float) -> Dictio
 	var load:=clampf(smoothed.length()/(6.1 if hero else 3.15),0.0,1.0)
 	var tempo: float=foe.get("profile",{}).get("tempo",.52)
 	var span:=lerpf(.69,.86,load)*lerpf(1.055,.94,tempo)
-	if hero: span=lerpf(.56,1.23,smoothstep(.35,8.2,smoothed.length()))
+	if hero: span=lerpf(.46,.94,smoothstep(.35,8.2,smoothed.length()))
 	if foe.family=="champion": span*=1.17
 	if strike_slip: span=.48
 	var swing: int=walk.swing
@@ -56,7 +56,31 @@ static func apply(foe: Dictionary,game: Node3D,dt: float,clock: float) -> Dictio
 		# Distance controls swing through normal acceleration; a short final
 		# settle plants an airborne foot even when the actor abruptly stops.
 		var delta:=maxf(0,movement.dot(walk.dir))
-		var settle := speed<STOP_SPEED or strike_slip or velocity.dot(walk.dir)<-.15
+		var settle := speed<STOP_SPEED or strike_slip or (not hero and velocity.dot(walk.dir)<-.15)
+		if hero and not settle:
+			# Predict the footfall from where the body will be at touchdown,
+			# not from the position at toe-off. A turn must still advance a
+			# step across the arc, even when it is orthogonal to its first frame.
+			var row: Array=parts[FEET[swing]]
+			var foot: Node3D=row[0]
+			var neutral: Vector3=foot.get_parent_node_3d().to_global(row[1])
+			var dir:=velocity.normalized()
+			var remaining:=1.0-float(walk.u)
+			var target:=neutral+_vector(dir)*float(walk.span)*(.47+remaining)
+			walk.target=_floor(game,target,float(walk.sole[swing]))
+			delta=movement.length()
+			if walk.get("settling",false):
+				walk.from=foot.global_position
+				walk.u=0.0
+				walk.settling=false
+			var other: Array=parts[FEET[1-swing]]
+			var support: Node3D=other[0]
+			var hip: Vector3=support.get_parent_node_3d().to_global(other[1])
+			var held: Vector3=walk.stamp[1-swing]
+			var reach:=Vector2(hip.x-held.x,hip.z-held.z).length()
+			# Finish this swing earlier on a hard cut, releasing the held boot
+			# instead of stretching it far behind the body.
+			if reach>span*.57: delta*=1.0+2.8*clampf((reach/span-.57)*3.2,0.0,1.0)
 		if settle and not walk.get("settling",false):
 			var row: Array=parts[FEET[swing]]
 			var foot: Node3D=row[0]
@@ -95,7 +119,7 @@ static func apply(foe: Dictionary,game: Node3D,dt: float,clock: float) -> Dictio
 		var go: bool=speed>STOP_SPEED and (err.dot(direction)>span*.31 or walk.starting)
 		var recover:=err.length()>(span*.50 if speed<STOP_SPEED else span*.65)
 		if go or recover:
-			var target:=neutral+_vector(direction)*span*(.57 if speed>STOP_SPEED else .0)
+			var target:=neutral+_vector(direction)*span*((1.47 if hero else .57) if speed>STOP_SPEED else .0)
 			target=_floor(game,target,float(walk.sole[i]))
 			walk.swing=i
 			walk.from=anchor

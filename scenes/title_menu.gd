@@ -104,7 +104,7 @@ func setup() -> void:
 	stack.add_child(map_hint)
 	var tide:=_button("Орда · 100 орков",true,17)
 	tide.name="OrcTide"
-	tide.tooltip_text="Один портал, десять шеренг, готовый боевой форт"
+	tide.tooltip_text="Четыре фронта, боевой гарнизон и тактическая камера сверху"
 	tide.pressed.connect(func(): launch_requested.emit(selected_map,"orc_tide"))
 	stack.add_child(tide)
 	for mode in MODES:

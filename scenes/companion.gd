@@ -284,7 +284,7 @@ func _follow() -> Vector2:
 func _claim(foe: Dictionary) -> bool:
 	if g.contact_at<0 or absf(g.now-g.last_attack)>.40: return false
 	var delta: Vector2=foe.at-g.position_xz
-	return delta.length_squared()<3.35*3.35 and delta.normalized().dot(Vector2.UP.rotated(-g.yaw))>.68
+	return delta.length_squared()<3.35*3.35 and delta.normalized().dot(Vector2.UP.rotated(-g.hero_motion.strike_yaw))>.68
 
 func _opportunity() -> Dictionary:
 	var choice := {}

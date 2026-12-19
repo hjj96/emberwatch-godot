@@ -26,6 +26,7 @@ var down_pose := 0.0
 var map_id := ""
 var data: Dictionary
 var cam: Camera3D
+var crosshair: Label
 var actor: Node3D
 var companion: Node3D
 var terrain: Node3D
@@ -46,6 +47,7 @@ var jump_buffer := 0.0
 var now := 0.0
 var yaw := 0.0
 var visual_yaw := 0.0
+var hero_motion = preload("res://scenes/hero_motion.gd").new()
 var tide_stride := {}
 const TideLocomotion = preload("res://scenes/orc_tide_locomotion.gd")
 var pitch := 0.38
@@ -161,6 +163,7 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal") -> void:
 	add_child(garrison)
 	garrison.setup(self)
 	if creator: creator.init_storage()
+	if is_instance_valid(crosshair): crosshair.visible=not tactical_siege()
 	_update_view(0.0,true)
 	if ui: _update_hud()
 
@@ -220,12 +223,12 @@ func _create_ui() -> void:
 		storm_meter.add_theme_stylebox_override(item[0],gauge)
 	storm_meter.reparent(rows,false)
 	storm_meter.hide()
-	var cross := Label.new()
-	cross.text = "·"
-	cross.add_theme_font_size_override("font_size",36)
-	cross.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	canvas.add_child(cross)
+	crosshair=Label.new()
+	crosshair.text="·"
+	crosshair.add_theme_font_size_override("font_size",36)
+	crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	crosshair.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	canvas.add_child(crosshair)
 	prompt.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	prompt.offset_top = -76
 	prompt.offset_bottom = -18
@@ -330,7 +333,8 @@ func _physics_process(dt: float) -> void:
 		float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
 	crew.sample_local_input()
-	tick(dt,keys.rotated(-yaw),Input.is_physical_key_pressed(KEY_SHIFT))
+	if tactical_siege(): _tactical_aim()
+	tick(dt,keys if tactical_siege() else keys.rotated(-yaw),Input.is_physical_key_pressed(KEY_SHIFT))
 	_update_view(dt)
 	build.preview()
 	_update_hud()
@@ -395,6 +399,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 		contact_at = -1
 		_impact()
 	var travel := position_xz-old
+	hero_motion.movement(travel,dt,now)
 	stride_speed = lerpf(stride_speed,travel.length()/maxf(dt,.001),1.0-exp(-22.0*dt))
 	if travel.length()>.00025:
 		if air<=.02 or floor_id!="":
@@ -478,13 +483,12 @@ func _step_length() -> float:
 	return .88+1.71*clampf(stride_speed/8.5,0,1)
 
 func _pose(dt: float) -> void:
-	var local := stride_vector.rotated(yaw)
-	var aim_turn := clampf(-atan2(-local.x,maxf(0.0,-local.y)+.20),-.70,.70)*clampf(stride_speed/3.5,0,1)
 	var age := now-last_attack
 	var active := age<(.42 if rune_hammer.equipped else .303)
-	visual_yaw = lerp_angle(visual_yaw,yaw+(0.0 if active else aim_turn),1.0-exp(-22.0*dt))
-	if not field_stones.windup.is_empty(): visual_yaw=lerp_angle(visual_yaw,field_stones.heading(),1.0-exp(-26.0*dt))
-	actor.rotation.y = visual_yaw if fort_test and fort_test.orc_tide else PI+visual_yaw
+	var overhead: bool=fort_test!=null and fort_test.orc_tide
+	var stone: bool=not field_stones.windup.is_empty()
+	visual_yaw=hero_motion.facing(yaw,overhead,hp<=0,stone,field_stones.heading() if stone else yaw,now,dt)
+	actor.rotation.y=visual_yaw
 	down_pose=lerpf(down_pose,1.0 if hp<=0 else 0.0,1.0-exp(-11.0*dt))
 	var flinch:=1.0-smoothstep(0.0,.22,now-hit_at)
 	actor.rotation.z=down_pose*1.38+flinch*(1.0-down_pose)*.19
@@ -492,17 +496,25 @@ func _pose(dt: float) -> void:
 	var amount := smoothstep(0,2.5,stride_speed)
 	var support := .585-.05*clampf((stride_speed-4.9)/4.3,0,1)
 	var length := _step_length()
-	var flight := clampf(air/.45,0,1) if floor_id=="" else 0.0
+	var in_flight:=floor_id=="" and (air>.003 or absf(lift_velocity)>.05)
+	var jump_pose: Dictionary=hero_motion.jump_pose(in_flight,lift_velocity,air,stride_speed,stride,now)
+	var flight:=float(jump_pose.get("strength",0.0))
+	var j: Array=jump_pose.get("v",[])
+	var jump_arms:=0.08 if active or stone else 1.0
+	var weight_support:=0.0
+	var bounce:=0.0
 	var planted:=false
 	# Shared ground-contact animation, without changing input or hero physics.
 	# Jumps, downed poses and elevated supports retain their authored poses.
-	if floor_id=="" and air<.06 and hp>0 and dt>0.0:
+	if floor_id=="" and not in_flight and hp>0 and dt>0.0:
 		if tide_stride.is_empty():
 			tide_stride={"hero":true,"family":"viking","node":actor,"parts":motion_keys,
 				"at":position_xz,"stun":0.0,"profile":{"tempo":.54},"march_id":0}
 		tide_stride.at=position_xz
 		var grounding:=TideLocomotion.apply(tide_stride,self,dt,now)
 		planted=not grounding.is_empty()
+		weight_support=float(grounding.get("support",0.0))
+		bounce=absf(float(grounding.get("roll",0.0)))
 		var stamp: Vector3=grounding.get("contact",Vector3.INF)
 		if stamp.is_finite() and stride_speed>2.0 and is_instance_valid(siege.tide_fx):
 			stamp.y=ground(Vector2(stamp.x,stamp.z))+.045
@@ -522,14 +534,19 @@ func _pose(dt: float) -> void:
 			var base: Vector3 = row[1]
 			var fit := maxf(.2,part.get_parent().global_transform.basis.get_scale().y)
 			part.position = base + Vector3(-local_travel.x*step,h,-local_travel.y*step)*(amount*(1.0-flight)/fit)
-			part.position.y += (flight*(.20 if i==0 else .30)) / fit
+			if not j.is_empty():
+				var k:=1 if i==int(jump_pose.lead) else 4
+				var lead: bool=i==int(jump_pose.lead)
+				var approach:=float(jump_pose.approach)*(1.0 if lead else .32)
+				part.position+=Vector3((1.0 if i==0 else -1.0)*.055*flight,lerpf(float(j[k]),.012*flight,approach),lerpf(float(j[k+1])*float(jump_pose.reach),(.18 if lead else -.045)*flight,approach))
 			part.rotation = row[2]
-			part.rotation.x += sin(u*TAU)*sin(u*PI)*.28*amount*(1.0-flight)+flight*(.33 if lift_velocity>0 else -.24)
+			part.rotation.x += sin(u*TAU)*sin(u*PI)*.28*amount*(1.0-flight)+ (lerpf(float(j[3 if i==int(jump_pose.lead) else 6]),.035*flight,float(jump_pose.approach)) if not j.is_empty() else 0.0)
 	for key in ["HandR","HandL","BodyPivot","HeadPivot"]:
 		var row: Array = motion_keys.get(key,[])
 		if row.is_empty(): continue
 		var part: Node3D = row[0]
 		part.rotation = row[2]
+		part.position = row[1]
 		var walk := sin(stride*TAU)*amount*(1.0-flight)
 		var brace: float=fort_test.tide_alert*(1.0-amount)*(1.0-flight)*(0.0 if active or hp<=0 else 1.0) if fort_test and fort_test.orc_tide else 0.0
 		var breath:=sin(now*4.4)
@@ -539,29 +556,53 @@ func _pose(dt: float) -> void:
 		var stone_release := 1.0-smoothstep(0,.25,now-float(field_stones.released_at))
 		var release := 1.0-smoothstep(.03,.31,now-float(rune_hammer.throw_at))
 		var catch_beat := 1.0-smoothstep(0,.23,now-float(rune_hammer.catch_at))
+		if key in ["HandR","HandL"]:
+			var side:=1.0 if key=="HandL" else -1.0
+			part.position.z+=walk*side*.17
+			part.position.y+=(1.0-absf(walk))*.045*amount*(1.0-flight)
+			if not j.is_empty():
+				var k:=8 if key=="HandL" else 11
+				part.position += Vector3(side*.06*flight,float(j[k]),float(j[k+1]))*jump_arms
+				part.rotation.z += float(j[k+2])*jump_arms
 		if key=="HandR":
-			part.rotation.x += (lerpf(-1.3,1.1,smoothstep(.04,.16,age))*(1-smoothstep(.17,.303,age)) if active else walk*.31)-flight*.38
+			part.rotation.x += (lerpf(-1.3,1.1,smoothstep(.04,.16,age))*(1-smoothstep(.17,.303,age)) if active else walk*.31)
 			part.rotation.x-=release*1.12
 			part.rotation.x+=(-1.38*smoothstep(0,.8,stone_wind))+stone_release*.94
 			part.rotation.z+=catch_beat*.30+brace*.21
 			part.rotation.x-=brace*(.42+.07*breath)
 		elif key=="HandL":
-			part.rotation.x -= walk*.35+flight*.43+brace*.13
+			part.rotation.x -= walk*.35+brace*.13
 		elif key=="BodyPivot":
 			part.rotation.y += (-.46*sin(clampf(age/.303,0,1)*PI) if active else walk*.08)
-			part.rotation.x += flight*(.13 if lift_velocity>0 else -.15)
+			part.rotation.x += float(j[7]) if not j.is_empty() else amount*.055
+			part.rotation.z += hero_motion.bank*.65+weight_support*.045
+			part.position.x += weight_support*.044
+			part.position.y += bounce*.055-(float(j[7])*.04 if not j.is_empty() else 0.0)
 			part.rotation.y+=release*.24-catch_beat*.21
 			part.rotation.y+=.36*stone_wind-.43*stone_release + brace*.19
 			part.rotation.x+=brace*(.13+.036*breath)
 		else:
-			part.rotation.z += walk*.045+brace*.042*breath
+			part.rotation.x += float(j[14]) if not j.is_empty() else 0.0
+			part.rotation.z += walk*.030+brace*.042*breath-hero_motion.bank*.40
 			part.rotation.y += brace*.08*sin(now*2.5)
+			# The shoulders load the axe; eyes stay on the swing bearing.
+			if active: part.rotation.y+=.36*sin(clampf(age/.303,0,1)*PI)
 
 func _update_view(dt: float,snap := false) -> void:
 	actor.position = Vector3(position_xz.x,ground(position_xz)+air,position_xz.y)
 	_pose(dt)
 	rune_hammer.pose()
 	field_stones.pose()
+	if tactical_siege():
+		cam.projection=Camera3D.PROJECTION_ORTHOGONAL
+		var blend:=1.0 if snap else 1.0-exp(-4.2*dt)
+		var follow:=position_xz.limit_length(19.0)*.17
+		var focus:=Vector3(follow.x,0.0,2.0+follow.y)
+		cam.size=lerpf(cam.size,fort_test.overview,blend)
+		var desired:=focus+Vector3(0,48,18)
+		cam.position=cam.position.lerp(desired,blend)
+		cam.look_at(cam.position-Vector3(0,48,18),Vector3.UP)
+		return
 	var spread: Vector2=crew.at-position_xz if crew.local_player else Vector2.ZERO
 	var smoothing:=1.0 if snap else 1.0-exp(-6.0*dt)
 	local_framing=local_framing.lerp((spread*.48).limit_length(5.2),smoothing)
@@ -580,9 +621,26 @@ func _update_view(dt: float,snap := false) -> void:
 	cam.position = wanted if snap else cam.position.lerp(wanted,1-exp(-16.0*dt))
 	cam.look_at(target,Vector3.UP)
 
+func tactical_siege() -> bool:
+	return is_instance_valid(fort_test) and fort_test.orc_tide
+
+func aim_pixel() -> Vector2:
+	return get_viewport().get_mouse_position() if tactical_siege() else get_viewport().get_visible_rect().size*.5
+
+func _tactical_aim(point := Vector2.INF) -> void:
+	var pixel:=aim_pixel() if not point.is_finite() else point
+	var from:=cam.project_ray_origin(pixel)
+	var ray:=cam.project_ray_normal(pixel)
+	var at:=Vector2(from.x,from.z)
+	for i in range(3):
+		var q:=from+ray*((ground(at)-from.y)/ray.y)
+		at=Vector2(q.x,q.z)
+	var delta:=at-position_xz
+	if delta.length_squared()>.12: yaw=-atan2(delta.x,-delta.y)
+
 func pick() -> String:
-	var pointer := cam.project_ray_origin(get_viewport().get_visible_rect().size*.5)
-	var ray := cam.project_ray_normal(get_viewport().get_visible_rect().size*.5)
+	var pointer := cam.project_ray_origin(aim_pixel())
+	var ray := cam.project_ray_normal(aim_pixel())
 	var best := INF
 	var id := ""
 	for row in resources.values():
@@ -617,12 +675,17 @@ func attack(id: String) -> bool:
 	else:
 		contact_at = now+(.126 if target_id!="" else .085)
 		attack_at = now+(.445 if target_id!="" else .38)
+	var bearing:=yaw
+	if target_id!="":
+		var delta:=Vector2(row.x,row.z)-position_xz
+		if delta.length_squared()>.0625: bearing=atan2(-delta.x,-delta.y)
+	hero_motion.swing(bearing,contact_at,rune_hammer.equipped)
 	return true
 
 func _impact() -> void:
 	if rune_hammer.equipped:
-		if rune_hammer.melee(yaw)>0: return
-	elif siege.axe(yaw)>0: return
+		if rune_hammer.melee(hero_motion.strike_yaw)>0: return
+	elif siege.axe(hero_motion.strike_yaw)>0: return
 	var row: Dictionary = resources.get(target_id,{})
 	if row.is_empty() or row.hp<=0: return
 	var at := Vector2(row.x,row.z)
@@ -862,6 +925,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_P: progress.buy_camp()
 			KEY_U: rune_hammer.engrave()
 			KEY_C:
+				if tactical_siege() and DisplayServer.get_name()!="headless": _tactical_aim()
 				if field_stones.windup.is_empty(): rune_hammer.throw_key()
 			KEY_2: build.choose("fence")
 			KEY_3: build.choose("wall")
@@ -931,9 +995,15 @@ func _unhandled_input(event: InputEvent) -> void:
 					var seq: int=build.sequence
 					build.confirm()
 					if build.sequence!=seq: creator.record(snapshot)
-				elif not build.confirm(): attack(pick())
-			MOUSE_BUTTON_WHEEL_UP: distance=maxf(4.5,distance-.65)
-			MOUSE_BUTTON_WHEEL_DOWN: distance=minf(11.0,distance+.65)
+				elif not build.confirm():
+					if tactical_siege(): _tactical_aim()
+					attack(pick())
+			MOUSE_BUTTON_WHEEL_UP:
+				if tactical_siege(): fort_test.overview=maxf(25.0,fort_test.overview-2.8)
+				else: distance=maxf(4.5,distance-.65)
+			MOUSE_BUTTON_WHEEL_DOWN:
+				if tactical_siege(): fort_test.overview=minf(66.0,fort_test.overview+2.8)
+				else: distance=minf(11.0,distance+.65)
 	if event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
 		yaw-=event.relative.x*.003
 		pitch=clampf(pitch+event.relative.y*.0028,.12,1.15)

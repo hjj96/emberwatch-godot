@@ -9,6 +9,9 @@ var snares: Array = []
 
 var orc_tide := false
 var tide_alert := 0.0
+var siege_arena: Node3D
+var overview := 51.0
+var fronts := [0,0,0,0]
 const TideArt = preload("res://scenes/orc_tide_art.gd")
 
 func setup(game: Node3D, tide := false) -> void:
@@ -37,19 +40,28 @@ func setup(game: Node3D, tide := false) -> void:
 	s.fire=int(scenario.fire)
 	if orc_tide:
 		scenario.opening=preload("res://scenes/orc_tide.gd").opening()
-		# Meet the approaching army on the northern road. The fort is still
-		# defended behind the player and its complete loadout remains usable.
-		g.position_xz=Vector2(0,-46 if g.map_id=="frontier" else -17.5)
-		g.crew.at=g.position_xz+Vector2(-1.8,.33)
+		g.position_xz=Vector2(1.0,4.6)
+		g.crew.at=g.position_xz+Vector2(-1.7,-.61)
+		siege_arena=preload("res://scenes/orc_tide_arena.gd").new()
+		g.add_child(siege_arena)
+		siege_arena.setup(g)
+		var points: Array=preload("res://scenes/orc_tide.gd").ORIGINS
+		s.rifts.relocate(points)
 		if DisplayServer.get_name()!="headless" and g.crew.parts.has("BodyPivot"): TideArt.shield(g.crew.parts.BodyPivot[0])
 		g.yaw=0.0
-		g.pitch=.29
-		g.distance=9.4
+		g.pitch=1.22
+		g.distance=31.0
 	s.opening=scenario.opening
 	var source: Node3D=load("res://assets/%s-fort.glb"%g.map_id).instantiate()
 	add_child(source)
 	source.hide()
 	for raw in scenario.pieces: _put(raw,source)
+	if orc_tide:
+		for spec in [["south-watch","turret",3,9,PI,"control",27],["west-watch","turret",-7,1,PI*.5,"power",26],
+			["east-trap","spikes",13,3,0.0,"",0],["west-trap","gustplate",-13,3,0.0,"",0],
+			["south-trap","spikes",-3,15,0.0,"",0],["north-trap","gustplate",3,-11,0.0,"",0]]:
+			_put({"id":"siege-"+spec[0],"type":spec[1],"x":spec[2],"z":spec[3],"yaw":spec[4],
+				"branch":spec[5],"hp":125,"maxHp":125,"ammo":spec[6]},source)
 	source.queue_free()
 	g.build.sequence=1000
 	g._say("Форт готов · O ворота · H гроза · L валун")
@@ -148,9 +160,13 @@ func gate() -> bool:
 func tick() -> void:
 	if orc_tide:
 		var nearest := 30.0
+		fronts=[0,0,0,0]
 		for e in g.siege.enemies:
-			if e.hp>0: nearest=minf(nearest,g.position_xz.distance_to(e.at))
+			if e.hp>0:
+				nearest=minf(nearest,g.position_xz.distance_to(e.at))
+				fronts[int(e.profile.portal)]+=1
 		tide_alert=1.0-smoothstep(3.0,12.0,nearest)
+		if is_instance_valid(siege_arena): siege_arena.tick(g.siege.elapsed,g.siege.active_portals)
 	for row in snares:
 		if row.hp<=0: continue
 		var at:=Vector2(row.x,row.z)
@@ -179,8 +195,8 @@ func end(result: String) -> void:
 func label() -> String:
 	var s: Node3D=g.siege
 	if orc_tide:
-		if s.phase=="prep": return "Орда · 100 орков · Enter — открыть северный портал"
-		if s.phase=="wave": return "Орда · Север · Отбито %d / 100 · H гроза · C бросок молота"%s.kills
+		if s.phase=="prep": return "Круговая осада · Enter — открыть разломы"
+		if s.phase=="wave": return "Отбито %d / 100 · H гроза · C бросок молота"%s.kills
 		return "%s · Отбито %d / 100 · Backspace — повторить"%["Форт устоял" if status=="victory" else "Костёр пал",s.kills]
 	if s.phase=="prep": return "Подготовка форта · Enter — осада (96 врагов)" if staged else "Тест форта · Запуск осады…"
 	if s.phase=="wave": return "Тест форта · Костёр %d · Отбито %d / 96 · O ворота · H гроза · Backspace повторить"%[s.fire,s.kills]

@@ -471,11 +471,21 @@ func nearest_fence() -> String:
 			near=d
 	return id
 
-func aim_point() -> Vector2:
+func aim_point(pixel := Vector2.INF) -> Vector2:
 	var cam: Camera3D = game.cam
-	var center := get_viewport().get_visible_rect().size*.5
+	var center: Vector2=game.aim_pixel() if not pixel.is_finite() else pixel
 	var from := cam.project_ray_origin(center)
 	var ray := cam.project_ray_normal(center)
+	if game.tactical_siege():
+		var result:=Vector2(from.x,from.z)
+		var mount_mode: bool=mounts.enabled and mounts.RIGS.has(selected)
+		var storey_plane: float=storeys.datum+(storeys.story-(0 if mount_mode else 1))*storeys.HEIGHT
+		for i in range(3):
+			var surface: float=game.ground(result)
+			if storeys.KITS.has(selected) or mount_mode: surface=maxf(surface,storey_plane)
+			var world:=from+ray*((surface-from.y)/ray.y)
+			result=Vector2(world.x,world.z)
+		return result
 	var reach := 22.0
 	for i in range(1,90):
 		var length := i*.25

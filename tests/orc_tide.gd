@@ -1,7 +1,12 @@
 extends RefCounted
 
-static func run(root: Node3D, capture: bool) -> void:
-	var issues: Array[String] = []
+const Tide = preload("res://scenes/orc_tide.gd")
+const DIRECTIONS := ["north","west","east","south"]
+
+static func run(root: Node3D,capture: bool) -> void:
+	var issues: Array[String]=[]
+	var clip:=capture and OS.get_cmdline_user_args().has("--siege-overview-clip")
+	var active:=not capture and OS.get_cmdline_user_args().has("--active-siege-smoke")
 	for map in (["frontier"] if capture else ["compact","frontier"]):
 		root.menu._select_map(map)
 		root.menu.find_child("OrcTide",true,false).pressed.emit()
@@ -9,145 +14,128 @@ static func run(root: Node3D, capture: bool) -> void:
 		var s: Node3D=g.siege
 		g.updating=false
 		await root.get_tree().process_frame
-		if s.phase!="wave" or not g.fort_test.orc_tide:
-			issues.append(map+": menu did not launch tide")
+		if s.phase!="wave" or not g.tactical_siege() or root.cam.projection!=Camera3D.PROJECTION_ORTHOGONAL or g.garrison.guards.size()!=4 or g.build.records.size()!=88:
+			issues.append(map+": incomplete test scenario/camera/fort/garrison")
+			root._leave_live()
 			continue
-		var initial := {}
-		var peak := 0
-		var motion_capture := capture and OS.get_cmdline_user_args().has("--clip-shot")
-		var gait_capture:=capture and OS.get_cmdline_user_args().has("--gait-shot")
-		var support_samples:=0
-		var worst_drift:=0.0
-		var swing_samples:=0
-		var old_support: Dictionary={}
-		var subject: Dictionary={}
-		var battle_capture := capture and OS.get_cmdline_user_args().has("--hammer-shot")
-		var hero_capture:=capture and OS.get_cmdline_user_args().has("--gait-hero-shot")
-		var dt:=1.0/30.0 if hero_capture else 1.0/20.0 if motion_capture else .05
-		for step in range(303 if hero_capture else 265 if motion_capture else 196 if capture else 155):
-			if battle_capture or motion_capture:
-				# Use the live gameplay camera and normal player abilities. Never
-				# alter enemy placement, advance spawns, or stage additional bots.
-				g.pitch=.31+.07*smoothstep(99,213,step)
-				g.yaw=-.10+.17*smoothstep(100,190,step)
-				g.distance=9.4+.82*smoothstep(110,226,step)
-				if step==159: root._live_key(g,KEY_H)
-				if step==164: root._live_key(g,KEY_C)
-				if step==197: root._live_key(g,KEY_SPACE)
-				if step==212: root._live_key(g,KEY_C)
-			var input:=Vector2.ZERO
-			if hero_capture:
-				g.pitch=.24+.072*smoothstep(176,264,step)
-				g.yaw=-.22+.22*smoothstep(176,258,step)
-				g.distance=8.35+.64*smoothstep(185,260,step)
-				if step in range(179,205): input=Vector2(-.42,-.33)
-				elif step in range(252,291): input=Vector2(.23,.52)
-				if step==233: root._live_key(g,KEY_H)
-				if step==244: root._live_key(g,KEY_C)
-			if motion_capture and step in range(179,252):
-				input=Vector2(.59,.81).rotated(-g.yaw)
-			g.tick(dt,input,motion_capture and step>=183)
-			for foe in s.enemies:
-				if not initial.has(foe.id): initial[foe.id]=foe.at
+		var point := Vector2(6.6,-5.7)
+		var aim: Vector2=root.cam.unproject_position(Vector3(point.x,g.ground(point),point.y))
+		g._tactical_aim(aim)
+		var measured: Vector2=g.build.aim_point(aim)
+		var aim_dir := Vector2.UP.rotated(-g.yaw)
+		if measured.distance_to(point)>.12 or aim_dir.dot(g.position_xz.direction_to(point))<.998:
+			issues.append(map+": overhead cursor ray/aim failed")
+		var initial_zoom: float=g.fort_test.overview
+		var wheel:=InputEventMouseButton.new()
+		wheel.button_index=MOUSE_BUTTON_WHEEL_UP
+		wheel.pressed=true
+		g.updating=true
+		g._unhandled_input(wheel)
+		g.updating=false
+		if g.fort_test.overview>=initial_zoom:
+			issues.append(map+": wheel did not zoom")
+		g.fort_test.overview=initial_zoom
+		var peaks: Array[int]=[0,0,0,0]
+		var advanced: Array[int]=[0,0,0,0]
+		var peak:=0
+		var sample_still:=["42","96","125","149","182","219"]
+		var total:=305 if clip else 225 if capture else 1100
+		var dt:=1.0/30.0 if clip else .05
+		for step in range(total):
+			var move:=Vector2.ZERO
+			if clip:
+				if step in range(193,225): move=Vector2(.6,-.21)
+				if step in range(245,286): move=Vector2(-.49,-.45)
+				if step==232: root._live_key(g,KEY_H)
+				if step==270:
+					g.yaw=-PI*.5
+					root._live_key(g,KEY_C)
+			if active:
+				# Open the northern gate from inside, move outside under the same
+				# collision rules as the live player, then aim at a real target.
+				if step in range(0,27): move=Vector2(-.43,-1.0)
+				elif step in range(27,58): move=Vector2(0,-1)
+				if step==37: root._live_key(g,KEY_O)
+				if step==64: root._live_key(g,KEY_H)
+				if step in [67,81,105,143,203]:
+					var pick: Dictionary={}
+					var best := 9.0
+					for foe in s.enemies:
+						var distance: float=g.position_xz.distance_to(foe.at)
+						if distance<best and distance>.38:
+							best=distance
+							pick=foe
+					if not pick.is_empty():
+						var destination: Vector2=pick.at
+						g._tactical_aim(root.cam.unproject_position(Vector3(destination.x,g.ground(destination),destination.y)))
+						root._live_key(g,KEY_C)
+				if step in range(144,204): move=Vector2(.23,.71)
+			g.tick(dt,move)
+			if active: g._update_view(dt)
 			peak=maxi(peak,s.enemies.size())
-			if subject.is_empty():
-				for e in s.enemies:
-					if int(e.profile.rank)==6:
-						subject=e
-						break
-			if not subject.is_empty() and subject.hp>0 and subject.has("walk"):
-				var gait: Dictionary=subject.walk
-				var sample: Dictionary={}
-				for slot in range(2):
-					var limb: Node3D=subject.parts["FootL" if slot==0 else "FootR"][0]
-					if int(gait.swing)==slot and float(gait.u)>0.0:
-						if limb.global_position.y>g.ground(Vector2(limb.global_position.x,limb.global_position.z))+float(gait.sole[slot])+.024: swing_samples+=1
-						continue
-					var anchor: Vector3=gait.stamp[slot]
-					sample[slot]=[anchor,limb.global_position,subject.at]
-					if old_support.has(slot) and anchor.is_equal_approx(old_support[slot][0]) and (subject.at as Vector2).distance_squared_to(old_support[slot][2])>.0025:
-						support_samples+=1
-						worst_drift=maxf(worst_drift,limb.global_position.distance_to(old_support[slot][1]))
-				old_support=sample
-			if hero_capture and step>=177 and step<282:
-				g._update_view(dt,step==177)
+			var alive: Array[int]=[0,0,0,0]
+			for enemy in s.enemies:
+				var p: int=enemy.profile.portal
+				alive[p]+=1
+				var inward: Vector2=-Tide.DIRECTIONS[p]
+				if not enemy.has("travel_reported") and (enemy.at-Tide.ORIGINS[p]).dot(inward)>4.4:
+					enemy.travel_reported=true
+					advanced[p]+=1
+			for i in range(4): peaks[i]=maxi(peaks[i],alive[i])
+			if capture and ((clip and step>=176) or (not clip and str(step) in sample_still)):
+				g._update_view(dt,step==176 or not clip)
 				g._update_hud()
 				await RenderingServer.frame_post_draw
 				var img: Image=root.get_viewport().get_texture().get_image()
 				var dir:=OS.get_environment("EMBERWATCH_CAPTURE_DIR")
-				if img==null or img.is_empty() or img.save_jpg(dir.path_join("walk-%04d.jpg"%(step-177)),.94)!=OK: issues.append("invalid hero capture")
-				if step in [210,233,247,261]: img.save_png(dir.path_join("walk-%03d.png"%step))
-				if step%30==27: print("GAIT CLIP ",step-177," active=",s.enemies.size())
-			elif gait_capture and step>=123 and step<176 and not subject.is_empty():
-				g._update_view(dt,step==123)
-				g._update_hud()
-				var at: Vector2=subject.at
-				var focus:=Vector3(at.x-1.6,g.ground(at)+.94,at.y)
-				var camera_offset:=Vector3(5.8,1.97,4.2).lerp(Vector3(5.1,1.88,4.9),float(step-123)/53.0)
-				root.cam.position=focus+camera_offset
-				root.cam.look_at(focus,Vector3.UP)
-				await RenderingServer.frame_post_draw
-				var img: Image=root.get_viewport().get_texture().get_image()
-				var dir:=OS.get_environment("EMBERWATCH_CAPTURE_DIR")
-				if img==null or img.is_empty() or img.save_jpg(dir.path_join("steps-%04d.jpg"%(step-123)),.94)!=OK: issues.append("invalid gait image")
-				if step in [127,145,164]: img.save_png(dir.path_join("steps-%03d.png"%step))
-			elif motion_capture and step>=108 and step<248:
-				g._update_view(dt,step==108)
-				g._update_hud()
-				await RenderingServer.frame_post_draw
-				var img: Image=root.get_viewport().get_texture().get_image()
-				var path:=OS.get_environment("EMBERWATCH_CAPTURE_DIR").path_join("tide-%04d.jpg"%(step-108))
-				if img==null or img.is_empty() or img.save_jpg(path,.92)!=OK: issues.append("no viewport capture: "+path)
-				if step%20==8: print("CLIP frame=",step-108," active=",s.enemies.size()," sim=",s.elapsed)
-			elif capture and not hero_capture and step in ([154,159,165,168,173,180,185,190] if battle_capture else [115,131,149,169,189]):
-				g._update_view(.05,true)
-				g._update_hud()
-				await RenderingServer.frame_post_draw
-				var img: Image=root.get_viewport().get_texture().get_image()
-				var path:=OS.get_environment("EMBERWATCH_CAPTURE_DIR").path_join("%s-tide-%03d.png"%[map,step])
-				if img==null or img.is_empty() or img.save_png(path)!=OK: issues.append("no viewport capture: "+path)
-				else: print("CAPTURE ",path," size=",img.get_size()," active=",s.enemies.size()," sim=",s.elapsed)
-		if support_samples<46 or swing_samples<25 or worst_drift>.002:
-			issues.append(map+": no planted stride or excessive foot sliding")
-		print("PLANTED TIDE ",map," consecutive support samples=",support_samples," airborne swing samples=",swing_samples," drift meters=",worst_drift)
-		var launched := {}
-		var families := {}
+				var err:=FAILED
+				if img and not img.is_empty():
+					err=img.save_jpg(dir.path_join("siege-%04d.jpg"%(step-176)),.94) if clip else img.save_png(dir.path_join("overhead-%03d.png"%step))
+				if err!=OK: issues.append(map+": could not save capture")
+				elif not clip or step%30==26: print("OVERHEAD CAPTURE ",step," active=",alive," time=",snappedf(s.elapsed,.1))
+			if not capture and s.phase=="done": break
+		var spawned: Array[int]=[0,0,0,0]
+		var wall_hits: Array[int]=[0,0,0,0]
+		var positions := {}
+		var stationed := {}
+		var artillery := {}
+		var guards := {}
+		var towers:=0
+		var magic := {}
+		for row in g.build.records.values():
+			if row.type=="turret" or row.type=="cannon" or row.type=="catapult": towers+=1
 		for event in g.events:
 			if event.kind=="spawn":
-				launched[event.id]=true
-				families[event.family]=int(families.get(event.family,0))+1
-		var banners := 0
-		var phases := {}
-		for entry in s.opening.queue:
-			if entry.standard: banners+=1
-			phases[entry.step_phase]=true
-		if banners!=5 or phases.size()!=100: issues.append(map+": missing distinct flagbearers or gait phases")
-		var min_x := INF
-		var max_x := -INF
-		var min_z := INF
-		var max_z := -INF
-		var advanced := 0
-		for foe in s.enemies:
-			if not foe.family in ["orc","champion","mage"] or not is_instance_valid(foe.node):
-				issues.append(map+": non-orc or missing actor "+str(foe.id))
-			min_x=minf(min_x,foe.at.x); max_x=maxf(max_x,foe.at.x)
-			min_z=minf(min_z,foe.at.y); max_z=maxf(max_z,foe.at.y)
-			if foe.at.distance_to(initial[foe.id])>1.0: advanced+=1
-		if launched.size()!=100 or s.spawn_index!=100 or initial.size()!=100 or peak!=100 or (not motion_capture and not hero_capture and (max_x-min_x<9 or max_z-min_z<6 or advanced<75)) or s.fire<=0:
-			issues.append(map+": wave shape, movement or spawn count incorrect")
-		print("ORC TIDE ",map," unique=",launched.size()," peak=",peak," families=",families," frontage=",snappedf(max_x-min_x,.1)," depth=",snappedf(max_z-min_z,.1)," advanced=",advanced," hearth=",s.fire)
-		if not capture:
-			for step in range(650):
-				if s.phase!="wave": break
-				g.tick(.10,Vector2.ZERO)
-			var hits := 0
-			var gunshots := 0
-			for event in g.events:
-				if event.kind=="raidHit": hits+=1
-				if event.kind=="artilleryLaunch": gunshots+=1
-			if hits==0 or gunshots==0 or s.kills<=0 or s.phase!="done":
-				issues.append(map+": no verified artillery, wall conflict or natural outcome")
-			print("TIDE SIEGE ",map," result=",g.fort_test.status," wall hits=",hits," artillery=",gunshots," defeated=",s.kills," at ",snappedf(s.elapsed,.1))
+				var slot:=DIRECTIONS.find(event.portal)
+				if slot<0 or int(spawned[slot])>30 or event.family not in ["orc","champion","mage"]:
+					issues.append(map+": invalid portal or family "+str(event))
+					continue
+				var along: Vector2=Tide.DIRECTIONS[slot]
+				if (event.at as Vector2).dot(along)<14.5: issues.append(map+": spawned inside fort or on wrong side")
+				positions[event.id]=slot
+				spawned[slot]+=1
+			elif event.kind=="raidHit" and positions.has(event.source):
+				wall_hits[int(positions[event.source])]+=1
+			elif event.kind=="shoot" and positions.has(event.target):
+				var sector: int=positions[event.target]
+				artillery[sector]=int(artillery.get(sector,0))+1
+			elif event.kind=="artilleryLaunch":
+				var hit: Vector2=event.get("target",Vector2.ZERO) if event.get("target") is Vector2 else Vector2.ZERO
+				var sector: int=0 if hit.y<-5 else 3 if hit.y>10 else 1 if hit.x<-7 else 2 if hit.x>7 else -1
+				if sector>=0: artillery[sector]=int(artillery.get(sector,0))+1
+			elif event.kind=="garrisonHit":
+				guards[event.guard]=int(guards.get(event.guard,0))+1
+			elif event.kind=="portalOpen": stationed[event.portal]=true
+			elif event.kind in ["thunderBegin","runeLaunch","runeHit","runeCatch"]:
+				magic[event.kind]=int(magic.get(event.kind,0))+1
+		if spawned!=[28,24,24,24] or positions.size()!=100 or stationed.size()!=4 or s.opening.routes.size()!=4 or towers!=8 or peak<72:
+			issues.append(map+": full four fronts or eight-piece arsenal was not verified")
+		if not capture and (advanced.min()<13 or wall_hits.min()<1 or s.phase!="done" or s.kills<55 or artillery.size()<3 or guards.size()<1):
+			issues.append(map+": four fronts did not physically advance/fight/resolve")
+		if active and (not magic.has("thunderBegin") or not magic.has("runeLaunch") or not magic.has("runeCatch")):
+			issues.append(map+": active smoke did not trigger storm and hammer cycle")
+		print("FOUR FRONTS ",map," spawn=",spawned," peak=",peak," by portal=",peaks," advanced=",advanced,
+			" wall hits=",wall_hits," artillery sectors=",artillery," guard hits=",guards," magic=",magic," result=",g.fort_test.status," kills=",s.kills," at ",snappedf(s.elapsed,.1))
 		root._leave_live()
 		await root.get_tree().process_frame
 	for issue in issues: print("FAIL ",issue)

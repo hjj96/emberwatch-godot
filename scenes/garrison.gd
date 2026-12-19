@@ -14,8 +14,13 @@ func setup(live: Node3D) -> void:
 	add_child(models)
 	models.hide()
 	var data: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/garrison-v430.json"))
-	for def in data.normal if normal else data.fort:
-		var template: Node3D=models.find_child("Watch_"+str(def.id),true,false)
+	var roster: Array=data.normal if normal else data.fort
+	if is_instance_valid(g.fort_test) and g.fort_test.orc_tide:
+		roster=roster.duplicate()
+		roster.append({"id":"astrid","name":"Astrid","source":"bruna","weapon":"hammer",
+			"post":{"x":1.0,"z":10.2},"route":[{"x":3.0,"z":10.6},{"x":1.0,"z":10.45},{"x":1.0,"z":13.6},{"x":-1.6,"z":10.7}]})
+	for def in roster:
+		var template: Node3D=models.find_child("Watch_"+str(def.get("source",def.id)),true,false)
 		var art: Node3D=template.duplicate(0)
 		add_child(art)
 		var steps: Array[Vector2]=[]

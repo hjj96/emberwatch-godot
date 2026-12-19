@@ -14,7 +14,7 @@ const DEAD := 79.0
 const SPLIT := 157.0
 const OUTER := 246.0
 const GOLD := Color("#ffe4ac")
-const INK := Color("#302920")
+const INK := Color("#231b24")
 const DIM := Color("#adbbb4")
 # Hand-cut silhouette, raised faces and seams in a 24 x 20 miniature.
 # Timber, iron and stone are colour-coded; these are not flat line icons.
@@ -229,7 +229,10 @@ func _band(inner: float, outer: float, a: float, z: float, fill: Color, rim: Col
 	draw_polyline(border,rim,1.3,true)
 
 func _text(value: String, at: Vector2, width: float, point: int, color: Color) -> void:
-	draw_string(font,at+Vector2(-width*.5,0),value,HORIZONTAL_ALIGNMENT_CENTER,width,point,color)
+	var origin:=at+Vector2(-width*.5,0)
+	# Keep lettering crisp over bright terrain rather than darkening the whole arena.
+	draw_string_outline(font,origin,value,HORIZONTAL_ALIGNMENT_CENTER,width,point,3,Color("#100c16de"))
+	draw_string(font,origin,value,HORIZONTAL_ALIGNMENT_CENTER,width,point,color)
 
 func _shape(path: Array, center: Vector2, zoom: float) -> PackedVector2Array:
 	var pts:=PackedVector2Array()
@@ -261,25 +264,27 @@ func _icon(id: String, center: Vector2, zoom: float, color: Color) -> void:
 func _draw() -> void:
 	if not opened: return
 	var scale_ui:=_scale_factor()
-	draw_rect(Rect2(Vector2.ZERO,size),Color("#171a1773"))
+	draw_rect(Rect2(Vector2.ZERO,size),Color("#15121a2e"))
 	draw_set_transform(_center_point(),0.0,Vector2.ONE*scale_ui)
-	draw_circle(Vector2(0,4),OUTER+8.0,Color("#091311ae"),true,-1.0,true)
-	# Faceted wooden rim with a pale cut edge, like the game's carved props.
-	var rim:=_arc_points(OUTER+8.0,FIRST,FIRST+TAU,32)
-	rim.remove_at(rim.size()-1)
-	draw_colored_polygon(rim,Color("#69513c"))
-	for k in range(32):
-		var angle:=FIRST+k*TAU/32
-		var facet:=PackedVector2Array([Vector2.from_angle(angle)*(OUTER+1),rim[k],rim[(k+1)%32],Vector2.from_angle(angle+TAU/32)*(OUTER+1)])
-		draw_colored_polygon(facet,Color("#a88459") if k%4==0 else (Color("#846647") if k%2==0 else Color("#74583e")))
-	draw_circle(Vector2.ZERO,OUTER+1.0,Color("#332c23"),true,-1.0,true)
+	# Only the narrow cut edge is opaque wood. No disc under the wedges:
+	# the arena is visible through each sector, including the center seams.
+	const BEVEL := 32
+	var rim:=_arc_points(OUTER+4.0,FIRST,FIRST+TAU,BEVEL)
+	for k in range(BEVEL):
+		var angle:=FIRST+k*TAU/BEVEL
+		var next:=angle+TAU/BEVEL
+		var facet:=PackedVector2Array([Vector2.from_angle(angle)*(OUTER-.4),rim[k],rim[k+1],Vector2.from_angle(next)*(OUTER-.4)])
+		draw_colored_polygon(facet,Color("#bd9a68cc") if k%4==0 else (Color("#99774ebf") if k%2==0 else Color("#7d5a40cc")))
+	draw_polyline(rim,Color("#3a2831cc"),1.25,true)
 	for n in range(4):
 		var accent:=Color(GROUPS[n].color)
 		var a:=FIRST+QUAD*n
 		var b:=a+QUAD
 		var dir:=Vector2.from_angle((a+b)*.5)
 		var active:=branch==n
-		_band(92,151,a+.017,b-.017,INK.lerp(accent,.24 if active else .10),accent if active else accent.darkened(.48))
+		var well:=INK.lerp(accent,.27 if active else .08)
+		well.a=.79 if active else .64
+		_band(92,151,a+.017,b-.017,well,accent if active else Color(accent.darkened(.42),.72))
 		_text(GROUPS[n].name,dir*121.0+Vector2(0,4),144,14,accent.lightened(.18) if active else accent)
 		var kits:Array=GROUPS[n].kits
 		for i in range(kits.size()):
@@ -289,11 +294,11 @@ func _draw() -> void:
 			var lit:=active and piece==i
 			var blocked:=restriction(id)!=""
 			var fg:=GOLD if lit else (Color("#9a9f99") if blocked else Color("#d0d6ca"))
-			var cell_fill:=Color("#32332b")
-			if blocked: cell_fill=Color("#2d2f29")
-			if active: cell_fill=cell_fill.lerp(accent,.09)
-			if lit: cell_fill=cell_fill.lerp(accent,.27)
-			_band(156,OUTER,inner_a+.008,inner_b-.008,cell_fill,accent if lit else Color("#6b6654"))
+			var cell_fill:=Color("#211b24")
+			if active: cell_fill=cell_fill.lerp(accent,.10)
+			if lit: cell_fill=cell_fill.lerp(accent,.26)
+			cell_fill.a=.88 if lit else (.68 if active else .60)
+			_band(156,OUTER,inner_a+.008,inner_b-.008,cell_fill,accent if lit else Color("#a181667b"))
 			var point:=Vector2.from_angle((inner_a+inner_b)*.5)*202.0
 			_icon(id,point+Vector2(0,-6),1.65 if lit else 1.48,fg)
 			_text(SHORT[id],point+Vector2(0,26),105,13,fg)
@@ -301,8 +306,8 @@ func _draw() -> void:
 				# Compact locked marker; actual reason (including camp level) is underneath the wheel.
 				var lock:=Vector2.from_angle((inner_a+inner_b)*.5)*236.0
 				draw_line(lock+Vector2(-3,0),lock+Vector2(3,0),Color("#979b8e"),1.8,true)
-	draw_circle(Vector2.ZERO,86,Color("#272a24"),true,-1.0,true)
-	draw_circle(Vector2.ZERO,86,Color("#8a765a"),false,1.0,true)
+	draw_circle(Vector2.ZERO,86,Color("#18131cce"),true,-1.0,true)
+	draw_circle(Vector2.ZERO,86,Color("#9c7a61cc"),false,1.2,true)
 	var chosen:=selected_piece()
 	var active_color:=Color(GROUPS[branch].color) if branch>=0 else GOLD
 	if chosen!="":

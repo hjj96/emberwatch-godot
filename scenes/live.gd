@@ -173,6 +173,10 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal") -> void:
 		canvas.add_child(build_wheel)
 		build_wheel.setup(self)
 	if creator: creator.init_storage()
+	var map_life:=preload("res://scenes/map_life.gd").new()
+	map_life.name="MapLife"
+	add_child(map_life)
+	map_life.setup(self)
 	if is_instance_valid(crosshair): crosshair.visible=not tactical_siege()
 	_update_view(0.0,true)
 	if ui: _update_hud()

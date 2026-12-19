@@ -487,7 +487,6 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 		siege.tick(slice)
 		crew.tick(slice)
 		rune_hammer.tick(slice)
-	build.great.tick(dt)
 	garrison.tick(dt)
 	hired_builders.tick(dt)
 	if is_instance_valid(raid_forest): raid_forest.renew()
@@ -1091,7 +1090,6 @@ func _update_hud() -> void:
 	var treasure_hint: String=guarded_treasure.hint(position_xz) if is_instance_valid(guarded_treasure) else ""
 	var watch_hint: String=watchtower.hint() if is_instance_valid(watchtower) else ""
 	var hire_hint: String=hired_builders.hint()
-	var great_rig:Dictionary=build.great.nearby()
 	var stone: Dictionary=siege.roller.nearby()
 	var pickup: Dictionary=field_stones.near()
 	var repair: String=build.repair_hint()
@@ -1108,8 +1106,6 @@ func _update_hud() -> void:
 		prompt.text=hire_hint+("\n"+camp_tip if camp_tip!="" else "")
 	elif repair.begins_with("J · Закрыть пролом"):
 		prompt.text=repair
-	elif not great_rig.is_empty():
-		prompt.text=build.great.hint(great_rig)
 	elif not stone.is_empty():
 		prompt.text=siege.roller.hint(stone)
 	elif not pickup.is_empty():
@@ -1200,10 +1196,6 @@ func _unhandled_input(event: InputEvent) -> void:
 					_say("Сначала подними камень (N)" if field_stones.carried<=0 else "Для броска встань на землю и прицелься")
 
 			KEY_L:
-				var great_rig:Dictionary=build.great.nearby()
-				if not great_rig.is_empty():
-					build.great.fire(great_rig)
-					return
 				if siege.roller.nearby().is_empty(): _say("Подойди к рычагу валуна")
 				else: siege.roller.pull()
 			KEY_M:

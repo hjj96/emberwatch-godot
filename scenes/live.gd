@@ -38,6 +38,10 @@ var stock := {}
 var bag := {}
 var events: Array = []
 var buckets := {}
+const WoodlandMotion = preload("res://scenes/woodland_motion.gd")
+var woodland:=WoodlandMotion.Grove.new()
+var woodland_walk:=WoodlandMotion.new()
+
 var guarded_treasure: Node3D
 var axes := Vector2.ZERO
 var pace := Vector2.ZERO
@@ -113,6 +117,7 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal") -> void:
 		var part: Node3D = actor.find_child(key,true,false)
 		if part:
 			motion_keys[key] = [part, part.position, part.rotation]
+	woodland_walk.setup(actor,motion_keys,-1)
 	for node in terrain.find_children("Gather_*", "Node3D", true, false):
 		meshes[String(node.name).trim_prefix("Gather_")] = node
 	for row in data.resources:
@@ -315,6 +320,7 @@ func _index_solids() -> void:
 	for s in data.solids: _index_one_solid(s)
 
 func _index_one_solid(s: Array) -> void:
+	woodland.add(s,resources)
 	for x in range(floori((minf(s[0],s[2])-s[4]-.4)/5.0),floori((maxf(s[0],s[2])+s[4]+.4)/5.0)+1):
 		for z in range(floori((minf(s[1],s[3])-s[4]-.4)/5.0),floori((maxf(s[1],s[3])+s[4]+.4)/5.0)+1):
 			var key := Vector2i(x,z)
@@ -762,6 +768,9 @@ func _pose(dt: float) -> void:
 				part.rotation.z+=brush*(.115 if axis.x>=0 else -.115)
 				part.position.y+=chin*.087-knee*.060
 				part.position.z+=chin*.037
+
+	woodland_walk.apply(self,position_xz,dt,now,hp>0 and not in_flight and floor_id=="" and
+		not active and not stone and (not is_instance_valid(watchtower) or watchtower.climb.is_empty()) and stone_release<.015 and release<.015 and catch_beat<.015 and hurt.is_empty() and fallback<.01)
 
 func _melee_recovery_fx() -> void:
 	if last_enemy_contact.is_empty() or now-float(last_enemy_contact.timestamp)>.78: return

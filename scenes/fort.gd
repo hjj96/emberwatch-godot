@@ -120,7 +120,7 @@ func _index_cast(node: Node) -> void:
 		_index_cast(child)
 
 func _create_lighting() -> void:
-	viewport_lighting = WorldEnvironment.new()
+	viewport_lighting = preload("res://scenes/fort_atmosphere.gd").new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("#99a8ad")
@@ -135,6 +135,7 @@ func _create_lighting() -> void:
 	sun.light_energy = 0.94
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 55
+	sun.shadow_opacity = .88
 	add_child(sun)
 	cam = Camera3D.new()
 	cam.fov = 55.0

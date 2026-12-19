@@ -1,5 +1,6 @@
 extends Node3D
 ## Presentation only. One 3D surface and one small unshadowed local light.
+const ATMOSPHERE := preload("res://scenes/fort_atmosphere.gd")
 const FIRE_SHADER := preload("res://scenes/hearth_life.gdshader")
 const TREE_SHADER := preload("res://scenes/spruce_wind.gdshader")
 const EMBERS := 18
@@ -23,9 +24,14 @@ var ember_material: ShaderMaterial
 var clock := 0.0
 var strength := 1.0
 var old_fire: Node3D
+var local_world: Environment
+var last_dark := -1.0
+const FIRE_GOLD := Color("#ffc183")
+const FIRE_AMBER := Color("#ff9d59")
 
 func setup(live: Node3D) -> void:
 	session=live
+	local_world=live.get_world_3d().environment
 	old_fire=live.terrain.find_child("Hearth*living*tongues*",true,false)
 	if not is_instance_valid(old_fire): return
 	global_position=old_fire.global_position
@@ -41,11 +47,8 @@ func setup(live: Node3D) -> void:
 	add_child(fire)
 	glow=OmniLight3D.new()
 	glow.name="EmberBounce"
-	glow.position=Vector3(0,.71,0)
-	glow.light_color=Color("#ffb268")
-	glow.omni_range=3.6
-	glow.omni_attenuation=1.64
-	glow.light_specular=.24
+	glow.position=Vector3(0,.89,0)
+	glow.light_specular=.16
 	glow.shadow_enabled=false
 	add_child(glow)
 	_process(0.0)
@@ -56,12 +59,20 @@ func _process(dt: float) -> void:
 	var hp: float=float(session.siege.fire) if is_instance_valid(session.siege) else 300.0
 	var target:=smoothstep(0.0,185.0,hp)
 	strength=lerpf(strength,target,1.0-exp(-dt*(6.0 if target<strength else 3.4)))
-	var light_beat:=.72+.17*sin(clock*7.7)+.073*sin(clock*17.0+.83)+.044*sin(clock*4.2-1.6)
+	var dark := ATMOSPHERE.night_weight(local_world)
+	var gust := .5+.5*sin(clock*3.1+.4)
+	var light_beat := .90+.13*sin(clock*7.7)+.041*sin(clock*15.0+.83)+.039*sin(clock*4.2-1.6)
+	if not is_equal_approx(dark,last_dark):
+		glow.omni_range=lerpf(3.9,6.1,dark)
+		glow.omni_attenuation=lerpf(1.7,1.77,dark)
+		last_dark=dark
+	glow.position=Vector3(.085*sin(clock*4.7),.89+.065*gust,.069*cos(clock*3.2))
+	glow.light_color=FIRE_AMBER.lerp(FIRE_GOLD,gust)
 	fire.visible=strength>.033
 	glow.visible=fire.visible
 	ember_material.set_shader_parameter("fire_clock",clock)
 	ember_material.set_shader_parameter("vitality",strength)
-	glow.light_energy=light_beat*strength*.88
+	glow.light_energy=light_beat*strength*lerpf(1.10,2.38,dark)
 
 func _flames() -> ArrayMesh:
 	# Baked geometry; packed channels carry GPU phase/seed/kind/height.

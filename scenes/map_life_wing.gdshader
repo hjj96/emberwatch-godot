@@ -7,8 +7,9 @@ uniform vec3 pale : source_color = vec3(.88,.77,.53);
 varying vec4 wing_data;
 
 void vertex() {
-	wing_data = vec4(COLOR.r, COLOR.b, INSTANCE_CUSTOM.y, 1.0);
-	if (COLOR.b > .5) {
+	// UV is intrinsic mesh data; compatibility MultiMesh may modulate COLOR.
+	wing_data = vec4(UV.x, UV.y, INSTANCE_CUSTOM.y, 1.0);
+	if (UV.y > .5) {
 		float offset = INSTANCE_CUSTOM.x * TAU;
 		float t = life_time;
 		float beat = sin(t * mix(25.0,33.0,INSTANCE_CUSTOM.x) + offset);

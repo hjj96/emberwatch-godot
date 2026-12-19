@@ -204,7 +204,7 @@ func _lobe(brush: SurfaceTool, side: float, center: Vector2, rim: PackedVector2A
 		var mid_b:=center.lerp(b,.76)
 		for p in [center,mid_b,mid_a,mid_a,mid_b,b,mid_a,b,a]:
 			var split: float=0.0 if p==center else .67 if p in [mid_a,mid_b] else 1.0
-			brush.set_color(Color(split,0.0,1.0,1.0))
+			brush.set_uv(Vector2(split,1.0))
 			brush.set_normal(Vector3.UP)
 			brush.add_vertex(Vector3(p.x*side,.025*(1.0-split),p.y))
 
@@ -214,7 +214,7 @@ func _diamond(brush: SurfaceTool, mid: Vector3, extent: Vector3) -> void:
 		var a:=ring[i]
 		var b:=ring[(i+1)%ring.size()]
 		for p in [Vector3.UP,a,b,Vector3.DOWN,b,a]:
-			brush.set_color(Color(0.0,0.0,0.0,1.0))
+			brush.set_uv(Vector2.ZERO)
 			brush.set_normal(p)
 			brush.add_vertex(mid+p*extent)
 

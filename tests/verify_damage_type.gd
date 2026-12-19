@@ -61,6 +61,36 @@ func counts(dm:Type,now:float)->Vector2i:
 		if c.index>=0 and now-c.birth<.31: sparks+=1
 	return Vector2i(shown,sparks)
 
+func motion_test(g:Node3D,map:String)->void:
+	var focus:=opening(g)
+	if not focus.is_finite(): fail(map+" motion lane"); return
+	stage(g,focus)
+	var dm:Type=g.damage_type
+	var at:=Vector3(focus.x,g.ground(focus)+1.55,focus.y-1.6)
+	var t:float=g.now
+	if not dm.push(&"sequence",at,8,Type.STRIKE,t,focus,g.cam):
+		fail(map+" ordinary stamp not queued"); return
+	if not dm.push(&"sequence",at,31,Type.HEAVY,t+.07,focus,g.cam):
+		fail(map+" heavy stamp not queued"); return
+	var big:=last(dm,&"sequence")
+	if big.amount!=31 or counts(dm,t+.07).x!=2:
+		fail(map+" heavy contact swallowed by ordinary ticks")
+	var ages:=[.021,.078,.26]
+	var scales:Array[float]=[]
+	var points:Array[Vector2]=[]
+	for age:float in ages:
+		dm.draw_at(t+.07+age,g.cam)
+		scales.append(big.mark.global_basis.y.length())
+		points.append(g.cam.unproject_position(big.mark.global_position))
+	if not (scales[0]<.76 and scales[1]>1.20 and absf(scales[2]-1.0)<.01):
+		fail(map+" heavy stamp needs a visible squash, recoil and settled hold")
+	if points[1].y>=points[0].y:
+		fail(map+" recoil did not move above the hit")
+	dm.draw_at(t+.87,g.cam)
+	if last(dm,&"sequence")!=big:
+		fail(map+" expired ordinary stamp removed newer heavy lookup")
+	dm.clear()
+
 func hit_test(g:Node3D,map:String)->void:
 	var focus:=opening(g)
 	if not focus.is_finite(): fail(map+" test lane"); return
@@ -72,6 +102,9 @@ func hit_test(g:Node3D,map:String)->void:
 		if not Type.FACE.has_char(ch.unicode_at(0)): fail(map+" missing carved glyph "+ch)
 	if g.siege_hud.title.get_theme_font("font")!=Type.FACE or not g.siege_hud.title.uppercase:
 		fail(map+" headline not using the carved face")
+	for ch in "0123456789":
+		if not Type.NUMERALS.has_char(ch.unicode_at(0)): fail(map+" missing combat digit "+ch)
+	if Type.FACE==Type.NUMERALS: fail(map+" HUD and combat accidentally share outlines")
 	var light:=unit(g,focus+Vector2(0,-1.7),54,11)
 	if g.siege.axe(PI,&"side")!=0 or not dm.by_target.is_empty():
 		fail(map+" back-swing/miss printed damage")
@@ -98,6 +131,25 @@ func hit_test(g:Node3D,map:String)->void:
 	dm.draw_at(g.now+.10,g.cam)
 	if heavy and (not heavy.mark.visible or heavy.mark.no_depth_test or absf(heavy.mark.modulate.g-Type.AMBER.g)>.02):
 		fail(map+" heavy unreadable or ignores scene depth")
+	if heavy:
+		if heavy.mark.font!=Type.NUMERALS or heavy.mark.outline_size<Type.INK_WIDTH or heavy.mark.outline_modulate.a<.98:
+			fail(map+" missing bold comic numerals or solid ink contour")
+		if heavy.mark.global_position.y-heavy.anchor.y<Type.CROWN_CLEARANCE:
+			fail(map+" contact value still overlaps the head")
+		# Looking straight down must not project world-UP lift to zero.
+		var camera:Camera3D=g.cam
+		var saved:=camera.global_transform
+		var projection:=camera.projection
+		camera.projection=Camera3D.PROJECTION_ORTHOGONAL
+		camera.global_position=heavy.anchor+Vector3.UP*18.0
+		camera.look_at(heavy.anchor,Vector3.FORWARD)
+		var before:=camera.unproject_position(heavy.anchor)
+		dm.draw_at(g.now+.10,camera)
+		var after:=camera.unproject_position(heavy.mark.global_position)
+		if before.y-after.y<Type._size(heavy.mode)*.67:
+			fail(map+" tactical camera lost the screen-space gap")
+		camera.projection=projection
+		camera.global_transform=saved
 	if same.y!=1: fail(map+" one heavy should lease one effect slot")
 	g.hp=5
 	g.recover_at=g.now+.1
@@ -178,7 +230,8 @@ func tide(fort:Node3D,map:String,capture:bool)->void:
 		" targets=",bins.size()," kills=",g.siege.kills," no alloc live children=",dm.get_child_count()," outcome=",g.fort_test.status)
 
 func render_damage(fort:Node3D)->void:
-	var g:=open_normal(fort,"frontier")
+	var map:="compact" if OS.get_cmdline_user_args().has("--compact") else "frontier"
+	var g:=open_normal(fort,map)
 	var focus:=opening(g)
 	if not focus.is_finite(): quit(2); return
 	stage(g,focus)
@@ -227,6 +280,8 @@ func run()->void:
 			else:
 				var g:=open_normal(fort,map)
 				hit_test(g,map)
+				var fresh:=open_normal(fort,map)
+				motion_test(fresh,map)
 	fort.queue_free()
 	await process_frame
 	quit(0 if problems.is_empty() else 1)

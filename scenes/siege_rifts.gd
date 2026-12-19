@@ -2,12 +2,16 @@ extends Node3D
 ## Presentation of the authoritative spawn queue; never delays or changes arrivals.
 const LEAD := .74
 const WAKE := .92
+const REINFORCEMENT_WAKE := .58
 const CURTAIN := preload("res://scenes/rift_curtain.gdshader")
 var raid: Node3D
 var g: Node3D
 var slots: Array[Dictionary]=[]
 var arrived := {}
 var charge_index := -1
+var observed_spawns := 0
+var reinforcement_times := {}
+var observed_packets := {}
 
 func setup(live_raid: Node3D, live: Node3D) -> void:
 	raid=live_raid
@@ -58,6 +62,9 @@ func relocate(points: Array) -> void:
 
 func reset() -> void:
 	arrived.clear()
+	reinforcement_times.clear()
+	observed_packets.clear()
+	observed_spawns=0
 	charge_index=-1
 	for slot in slots:
 		slot.base.hide()
@@ -70,10 +77,26 @@ func _smooth(value: float) -> float:
 	var t:=clampf(value,0.0,1.0)
 	return t*t*(3.0-2.0*t)
 
+func _observe_departures() -> void:
+	# Presentation listens to actual dispatched entries, not their authored due
+	# time. A reinforcement held at the live cap doesn't pulse prematurely.
+	var queue: Array=raid.opening.queue
+	var reached:=mini(raid.spawn_index,queue.size())
+	while observed_spawns<reached:
+		var entry: Dictionary=queue[observed_spawns]
+		observed_spawns+=1
+		var packet:=int(entry.get("raid_pack",-1))
+		if packet<0 or observed_packets.has(packet): continue
+		observed_packets[packet]=true
+		var portal := int(entry.portal)
+		if arrived.has(portal) and raid.elapsed-float(arrived[portal])>=WAKE:
+			reinforcement_times[portal]=raid.elapsed
+
 func tick() -> void:
 	if raid.phase!="wave":
 		if not arrived.is_empty() or charge_index>=0: reset()
 		return
+	_observe_departures()
 	charge_index=-1
 	var aperture:=0.0
 	if raid.spawn_index<raid.opening.queue.size() and raid.enemies.size()<int(raid.opening.cap):
@@ -95,16 +118,19 @@ func tick() -> void:
 		if phase=="idle":
 			slot.base.hide()
 			continue
-		var power:=1.0-_smooth(age/WAKE) if crest else 0.0
+		var reinforcement_age: float=raid.elapsed-float(reinforcement_times.get(i,-100.0))
+		var reinforcement:=opened and reinforcement_age<REINFORCEMENT_WAKE
+		var aftershock:=1.0-_smooth(reinforcement_age/REINFORCEMENT_WAKE) if reinforcement else 0.0
+		var power:=1.0-_smooth(age/WAKE) if crest else aftershock*.68
 		var face: ShaderMaterial=slot.face
 		face.set_shader_parameter("aperture",1.0 if opened else aperture)
 		face.set_shader_parameter("surge",power)
 		face.set_shader_parameter("clock_sec",raid.elapsed)
 		slot.base.scale.x=1.84 if g.fort_test and g.fort_test.orc_tide else 1.0
 		slot.base.show()
-		slot.sweep.visible=crest
-		if crest:
-			var radius:=1.35+2.55*(1.0-power)
+		slot.sweep.visible=crest or reinforcement
+		if crest or reinforcement:
+			var radius:=1.35+(2.55*(1.0-power) if crest else 1.95*(1.0-aftershock))
 			slot.sweep.scale=Vector3(radius,.25,radius)
 			var color: Color=slot.tint
 			slot.glow.albedo_color=Color(color.r,color.g,color.b,.43*power)

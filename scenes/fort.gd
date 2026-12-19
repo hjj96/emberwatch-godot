@@ -723,7 +723,7 @@ func verify_campaign() -> void:
 			var event_index: int=g.events.size()
 			_live_key(g,KEY_ENTER)
 			var expected: int=raid.opening.queue.size()
-			if expected != {1:50,2:54,3:57}.get(round,60): failures.append(id+": production horde count "+str(round))
+			if expected != {1:50,2:60,3:72,4:82,6:98,9:122,65:132}[round]: failures.append(id+": production horde count "+str(round))
 			var observed := 0
 			for i in 5600:
 				g.tick(.025,Vector2.ZERO)
@@ -772,6 +772,7 @@ func _verify_reinforcement_budget(g: Node3D, failures: Array) -> void:
 	var index: int=g.events.size()
 	var queued: int=raid.opening.queue.size()-sent
 	var refill := mini(4,queued)
+	var open_seats: int=int(raid.opening.cap)-raid.enemies.size()
 	if raid.departure_delay<=0 or peak!=int(raid.opening.cap) or sent>=raid.opening.queue.size() or raid.phase!="wave":
 		failures.append("Frontier: late live budget never applied")
 		return
@@ -782,10 +783,17 @@ func _verify_reinforcement_budget(g: Node3D, failures: Array) -> void:
 		g.tick(.02,Vector2.ZERO)
 		peak=maxi(peak,raid.enemies.size())
 	var fresh: Array=g.events.slice(index)
-	var spawned: int=fresh.filter(func(e): return e.kind=="spawn").size()
-	if spawned!=refill or raid.spawn_index!=sent+refill or peak>int(raid.opening.cap):
+	var arrivals: Array=fresh.filter(func(e): return e.kind=="spawn")
+	var fallen: int=fresh.filter(func(e): return e.kind=="foeDown").size()
+	var spawned:=arrivals.size()
+	if spawned<refill or spawned>mini(queued,open_seats+fallen) or raid.spawn_index!=sent+spawned or peak>int(raid.opening.cap):
 		failures.append("Frontier: cap dropped or duplicated its paused reinforcements")
-	print("LATE_CAP frontier wave=6 peak=",peak," stalled_at=",sent," resumed=",spawned," hold=",raid.departure_delay)
+	for i in spawned:
+		var id_expected: String="w%d-foe-%d"%[raid.wave,sent+i+1]
+		var portal: String=g.data.meta.portals[int(raid.opening.queue[sent+i].portal)].id
+		if arrivals[i].id!=id_expected or arrivals[i].portal!=portal:
+			failures.append("Frontier: resumed queue skipped an ID or changed portal")
+	print("LATE_CAP frontier wave=6 peak=",peak," stalled_at=",sent," resumed=",spawned," real_kills=",fallen," hold=",raid.departure_delay)
 
 func verify_crew() -> void:
 	var failures := []

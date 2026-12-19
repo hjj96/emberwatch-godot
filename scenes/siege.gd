@@ -43,6 +43,8 @@ var nav_ready := false
 const CROWD_CELL := 1.8
 var crowd := {}
 var tide_leads := {}
+var raid_leads := {}
+var raid_path_budget := 3
 var heavy: Node3D
 var traps: Node
 var roller: Node3D
@@ -117,7 +119,7 @@ func begin() -> bool:
 	warning=""
 	warning_until=0.0
 	opening=g.creator.plan() if g.creator else g.fort_test.scenario.opening if g.fort_test else _wave_plan(wave)
-	if g.fort_test and g.fort_test.orc_tide and DisplayServer.get_name()!="headless":
+	if (opening.has("packets") or g.fort_test and g.fort_test.orc_tide) and DisplayServer.get_name()!="headless":
 		tide_fx=preload("res://scenes/orc_tide_fx.gd").new()
 		add_child(tide_fx)
 		tide_fx.setup()
@@ -143,7 +145,14 @@ func _supplies(number: int) -> Dictionary:
 	var n := mini(5,floori(float(number-3)/2.0))
 	return {"wood":7+n,"stone":6+n,"shard":2 if number%3==0 else 1}
 
+func _clear_raid_fx() -> void:
+	if not is_instance_valid(tide_fx): return
+	tide_fx.hide()
+	tide_fx.queue_free()
+	tide_fx=null
+
 func _cleared() -> void:
+	_clear_raid_fx()
 	var reward := _supplies(wave)
 	var before := fire
 	for key in ["wood","stone","shard"]: g.stock[key]+=int(reward[key])
@@ -226,6 +235,13 @@ func _spawn(entry: Dictionary) -> void:
 	var spawn := origin+across*spread+to_center*depth
 	if entry.has("x"): spawn=Vector2(entry.x,entry.z)
 	var goal := to_center*1.65+across*spread*.52
+	if entry.has("raid_pack"):
+		spread=float(entry.raid_lane)
+		spawn=origin+across*spread+to_center*float(entry.raid_depth)
+		for tries in range(8):
+			if not _static_at(spawn,.47): break
+			spawn-=to_center*.42
+		goal=to_center*2.9+across*(spread*.94+float(entry.raid_hook))
 	if entry.has("tide_lane"):
 		to_center=Tide.DIRECTIONS[portal]
 		across=Vector2(-to_center.y,to_center.x)
@@ -288,6 +304,14 @@ func _spawn(entry: Dictionary) -> void:
 		"march_id":spawn_index,"stride":float(spawn_index)*.173,"lift":2.5 if family=="flyer" else 0.0,"dive":-9.0,
 		"hex_end":-1.0,"hex_next":0.0,"hex_target":{},
 		"route":PackedVector2Array(),"point":0,"stuck":0.0,"replan":0.0,"stun":0.0,"push":Vector2.ZERO}
+	if entry.has("raid_pack"):
+		foe.raid=entry
+		foe.raid_link=family!="flyer"
+		foe.raid_axis=to_center
+		foe.stride=fposmod(float(spawn_index)*2.399963,TAU)
+		if family in ["orc","runner"] and not foe.thrower:
+			var scale_step := .9+.18*(.5+.5*sin(float(entry.raid_slot)*1.71+float(entry.raid_pack)))
+			model.scale*=Vector3(scale_step,scale_step,scale_step)
 	if entry.has("tide_lane"):
 		foe.tide=true
 		foe.profile=entry
@@ -307,7 +331,8 @@ func _spawn(entry: Dictionary) -> void:
 	enemies.append(foe)
 	_open_portal(portal)
 	rifts.first_arrival(portal,elapsed)
-	g.events.append({"kind":"spawn","portal":p.id,"id":foe.id,"type":foe.type,"family":family,"hp":foe.hp,"wave":wave,"at":spawn})
+	g.events.append({"kind":"spawn","portal":p.id,"id":foe.id,"type":foe.type,"family":family,"hp":foe.hp,"wave":wave,"at":spawn,
+		"packet":entry.get("raid_pack",-1),"formation":entry.get("raid_style",""),"time":elapsed})
 
 func _near_panel(foe: Dictionary, toward: Vector2) -> Dictionary:
 	var at: Vector2=foe.at
@@ -589,11 +614,17 @@ func _crowd_cell(at: Vector2) -> Vector2i:
 func _sample_crowd() -> void:
 	crowd.clear()
 	tide_leads.clear()
+	raid_leads.clear()
 	for foe in enemies:
 		if foe.hp<=0 or foe.family=="flyer" or float(foe.lift)>.6: continue
 		var cell := _crowd_cell(foe.at)
 		if not crowd.has(cell): crowd[cell]=[]
 		crowd[cell].append([foe.march_id,foe.at,float(foe.stats.radius)])
+		if foe.get("raid_link",false) and _raid_can_follow(foe):
+			var key: int=foe.raid.raid_pack
+			var priority:=absf(float(foe.raid.raid_lane)) + (2.5 if foe.family not in ["runner","orc"] or foe.thrower else 0.0)
+			if not raid_leads.has(key) or priority<float(raid_leads[key][0]):
+				raid_leads[key]=[priority,foe.march_id,foe.at,foe.raid.raid_lane]
 		# Web raid-pack: local links of five with a leader, not five parallel scripts.
 		# Never follow an incapacitated raider or one already fighting a target.
 		if foe.get("tide",false) and foe.stun<=0.0 and not foe.has("hero_swing") and not foe.has("gust") and not foe.has("hex_order") and not foe.has("throw_order") and foe.point>=foe.route.size():
@@ -601,6 +632,27 @@ func _sample_crowd() -> void:
 			var score:=float(foe.profile.tide_slot)+(.0 if foe.family=="orc" else 2.5)
 			if not tide_leads.has(pack) or score<float(tide_leads[pack][0]):
 				tide_leads[pack]=[score,foe]
+
+func _raid_can_follow(foe: Dictionary) -> bool:
+	return float(foe.stun)<=0.0 and foe.point>=foe.route.size() and not foe.has("hero_swing") and not foe.has("gust") and not foe.has("hex_order") and not foe.has("throw_order") and not foe.has("wall_order")
+
+func _raid_march(foe: Dictionary,forward: Vector2,left: Vector2,sway: float,pressure: float) -> Vector2:
+	var raw: Dictionary=foe.raid
+	var at: Vector2=foe.at
+	var formation := 0.0
+	var pace := 1.0
+	if foe.raid_link and at.length_squared()>117.0 and _raid_can_follow(foe):
+		var lead: Array=raid_leads.get(raw.raid_pack,[])
+		if not lead.is_empty() and int(lead[1])!=int(foe.march_id):
+			var offset: Vector2=at-(lead[2] as Vector2)
+			var along:=offset.dot(forward)
+			if offset.length_squared()<46.0 and absf(along)<3.05:
+				var lane_delta:=float(raw.raid_lane)-float(lead[3])
+				formation=clampf((-lane_delta-offset.dot(left))*.16,-.26,.26)
+				pace+=clampf(-along*.066,-.12,.13)
+	var side:=lerpf(float(foe.get("raid_side",0.0)),clampf(sway*.84+formation,-.76,.76),.22)
+	foe.raid_side=side
+	return (forward+left*side).normalized()*pace*(1.0-.33*pressure)
 
 func _march(foe: Dictionary, forward: Vector2) -> Vector2:
 	if forward.is_zero_approx(): return forward
@@ -623,6 +675,8 @@ func _march(foe: Dictionary, forward: Vector2) -> Vector2:
 				sway+=influence*sign_side
 				if ahead>=-.05: pressure=maxf(pressure,influence)
 	# Compress rather than hard-block. A rear rank can slip by, even at a breach.
+	if foe.has("raid"):
+		return _raid_march(foe,forward,left,sway,pressure)
 	if not foe.get("tide",false):
 		return (forward+left*clampf(sway,-.82,.82)).normalized()*(1.0-.36*pressure)
 	var slot_force := 0.0
@@ -679,6 +733,11 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 		return
 	var at: Vector2=foe.at
 	var locomoting:=false
+	if foe.get("raid_link",false) and (at.dot(foe.raid_axis)<1.9 or at.distance_squared_to(foe.goal)<2.25):
+		foe.raid_link=false
+		foe.goal=Vector2.ZERO
+		foe.route=PackedVector2Array()
+		foe.point=0
 	if foe.get("tide",false) and (at.dot(Tide.DIRECTIONS[int(foe.profile.portal)])<(Tide.ENTRANCES[int(foe.profile.portal)] as Vector2).length()*.73 or at.distance_squared_to(foe.goal)<2.56):
 		# Once the rank has reached its individual breach it can converge on
 		# the hearth normally. Never pin a unit to a dead wall or lateral slot.
@@ -736,6 +795,11 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 				var rate := (11.8 if foe.family=="champion" else 15.0) if old.dot(velocity)>=0.0 else 21.0
 				velocity=old.lerp(velocity*surge,1.0-exp(-rate*dt))
 				locomoting=true
+			elif foe.has("raid"):
+				var pace: float=foe.raid.raid_pace if foe.raid_link else 1.0
+				var previous: Vector2=foe.get("tide_velocity",Vector2.ZERO)
+				velocity=previous.lerp(velocity*pace,1.0-exp(-(13.5 if previous.dot(velocity)>=0.0 else 21.0)*dt))
+				locomoting=true
 			_move(foe,at+velocity*dt)
 			if locomoting:
 				# On a wall or tree slide, retain the speed that actually got through.
@@ -745,11 +809,12 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 			if moved.length_squared()>.00001: forward=moved.normalized()
 			if at.distance_squared_to(foe.at)<pow(float(foe.stats.speed)*dt*.42,2):
 				foe.stuck+=dt
-				if foe.stuck>.20 and elapsed>=foe.replan:
+				if foe.stuck>.20 and elapsed>=foe.replan and (not foe.has("raid") or raid_path_budget>0):
+					if foe.has("raid"): raid_path_budget-=1
 					foe.route=_route(at,foe.goal)
 					foe.point=0
 					foe.replan=elapsed+1.4
-					if g.fort_test and g.fort_test.orc_tide and foe.stuck>.45:
+					if (foe.has("raid") or g.fort_test and g.fort_test.orc_tide) and foe.stuck>.45:
 						_tide_bypass(foe,forward)
 			else:
 				foe.stuck=maxf(0.0,foe.stuck-dt*1.5)
@@ -767,7 +832,7 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 					_structure_hit(panel,foe)
 			elif not foe.has("profile") and OrcPerformance.orc(foe) and float(foe.next)-elapsed<=OrcPerformance.wind_time(foe) and not foe.has("actor_attack"):
 				_swing_cue(foe,elapsed,float(foe.next),float(foe.next)+(.34 if foe.family=="champion" else .23))
-	if foe.has("profile") and not locomoting:
+	if (foe.has("profile") or foe.has("raid")) and not locomoting:
 		var old: Vector2=foe.get("tide_velocity",Vector2.ZERO)
 		foe.tide_velocity=old.move_toward(Vector2.ZERO,dt*19.0)
 	_pose(foe,forward,at.distance_to(foe.at),dt)
@@ -812,10 +877,11 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 	# their own locomotion. Does not enable tidal pace/formation in Normal.
 	if foe.family in ["runner","orc","champion","mage"] and float(foe.lift)<.1:
 		grounding=TideLocomotion.apply(foe,g,dt,elapsed)
-		if varied and not grounding.is_empty():
+		if (varied or foe.has("raid")) and not grounding.is_empty():
 			run=float(grounding.load)
 			var stamp: Vector3=grounding.contact
-			if is_instance_valid(tide_fx) and stamp.is_finite() and float(grounding.speed)>.95 and (int(foe.march_id)%4==0 or foe.family=="champion") and g.cam.global_position.distance_squared_to(stamp)<656.0:
+			var stride_fx:=int(foe.march_id)%5==0 if foe.has("raid") else int(foe.march_id)%4==0
+			if is_instance_valid(tide_fx) and stamp.is_finite() and float(grounding.speed)>.95 and (stride_fx or foe.family=="champion") and g.cam.global_position.distance_squared_to(stamp)<656.0:
 				stamp.y=g.ground(Vector2(stamp.x,stamp.z))+.045
 				tide_fx.step(stamp,forward,foe.family=="champion" or foe.thrower)
 	var support: float=grounding.get("support",0.0)
@@ -1073,8 +1139,8 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true) -> void
 		foe.impact_cue=Vector3(elapsed,clampf(amount/46.0,.22,1.0)*(1.0 if shove else .7),clampf(direction.dot(Vector2(-facing.y,facing.x)),-1.0,1.0))
 	if foe.has("profile"):
 		foe.flinch_at=elapsed
-		if is_instance_valid(tide_fx) and (g.cam.global_position-foe.node.global_position).length_squared()<1200.0:
-			tide_fx.pulse(_world(foe.at,1.04),Color("#e9ad67"),.91 if foe.hp<=0 else .59,shove and amount>=95)
+	if (foe.has("profile") or foe.has("raid")) and is_instance_valid(tide_fx) and (g.cam.global_position-foe.node.global_position).length_squared()<1200.0:
+		tide_fx.pulse(_world(foe.at,1.04),Color("#e9ad67"),.91 if foe.hp<=0 else .59,shove and amount>=95)
 	_interrupt_orc(foe)
 	if foe.has("bat_hunt") and not foe.bat_hunt.done:
 		foe.erase("bat_hunt")
@@ -1108,7 +1174,7 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true) -> void
 		if shove:
 			foe.stun=.205
 			foe.push=from.direction_to(foe.at)*3.9
-		if not foe.has("profile"): g._chips(foe.at,"stone")
+		if not foe.has("profile") and not foe.has("raid"): g._chips(foe.at,"stone")
 
 func axe(heading: float) -> int:
 	if phase!="wave" or g.air>.55: return 0
@@ -1134,13 +1200,15 @@ func tick(dt: float) -> void:
 	elapsed+=dt
 	if is_instance_valid(tide_fx): tide_fx.tick(dt)
 	var cap := int(opening.cap)
+	var remaining_burst: int=opening.get("maxBurst",1000)
 	enemies=enemies.filter(func(e): return e.hp>0)
-	while spawn_index<opening.queue.size() and elapsed+.000001>=float(opening.queue[spawn_index].startAt)+departure_delay:
+	while remaining_burst>0 and spawn_index<opening.queue.size() and elapsed+.000001>=float(opening.queue[spawn_index].startAt)+departure_delay:
 		if enemies.size()>=cap:
 			departure_delay+=dt
 			break
 		_spawn(opening.queue[spawn_index])
 		spawn_index+=1
+		remaining_burst-=1
 		var flank: Dictionary=opening.get("flank",{})
 		if not flank.is_empty() and spawn_index==int(flank.warnAfter) and not active_portals.has(int(flank.index)):
 			warning="Следующий натиск: "+_portal_name(int(flank.index))
@@ -1148,6 +1216,7 @@ func tick(dt: float) -> void:
 			flank_order={"portal":int(flank.index),"time":g.now,"wave":wave}
 			g.events.append({"kind":"flankWarning","portal":String(g.data.meta.portals[int(flank.index)].id),"wave":wave})
 	_sample_crowd()
+	raid_path_budget=3
 	for foe in enemies:
 		if foe.hp>0 and fire>0: _enemy(foe,dt)
 	if fire<=0:
@@ -1158,6 +1227,7 @@ func tick(dt: float) -> void:
 			g.creator.finish("defeat")
 			return
 		phase="lose"
+		_clear_raid_fx()
 		rifts.reset()
 		heavy.reset()
 		roller.prepare()

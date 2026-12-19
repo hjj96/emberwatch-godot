@@ -489,6 +489,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 		rune_hammer.tick(slice)
 	build.great.tick(dt)
 	build.hive.tick(dt)
+	build.kettle.tick(dt)
 	garrison.tick(dt)
 	hired_builders.tick(dt)
 	if is_instance_valid(raid_forest): raid_forest.renew()

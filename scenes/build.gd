@@ -2,8 +2,8 @@ extends Node3D
 ## Ground opening for Normal. One validation path is shared by the chalk,
 ## ghost and the click, and failed actions never spend resources.
 
-const NAMES := {"fence":"Забор","wall":"Каменная стена","turret":"Баллиста","catapult":"Катапульта","cannon":"Тяжёлая пушка","spikes":"Шипы","gustplate":"Вихревая плита","gate":"Ворота","parapet":"Парапет","snare":"Колючий ковёр","stoneBasket":"Корзина","watchtower":"Дозорная башня","rollstone":"Валун","salute":"Салют Вальхаллы","waspJarl":"Осиный ярл"}
-const SPECS := {"fence":[100,.15,1.05,2],"wall":[220,.27,1.89,1],"turret":[140,.92,100.0,1],"catapult":[146,1.04,100.0,1],"cannon":[230,1.10,100.0,1],"spikes":[80,.82,0.0,1],"gustplate":[82,.83,0.0,1],"rollstone":[126,.79,1.55,1],"stoneBasket":[72,.63,.58,1],"watchtower":[185,1.23,4.1,1],"salute":[160,1.04,1.87,1],"waspJarl":[154,.89,2.18,1]}
+const NAMES := {"fence":"Забор","wall":"Каменная стена","turret":"Баллиста","catapult":"Катапульта","cannon":"Тяжёлая пушка","spikes":"Шипы","gustplate":"Вихревая плита","gate":"Ворота","parapet":"Парапет","snare":"Колючий ковёр","stoneBasket":"Корзина","watchtower":"Дозорная башня","rollstone":"Валун","salute":"Салют Вальхаллы","waspJarl":"Осиный ярл","thunderKettle":"Громовой котёл"}
+const SPECS := {"fence":[100,.15,1.05,2],"wall":[220,.27,1.89,1],"turret":[140,.92,100.0,1],"catapult":[146,1.04,100.0,1],"cannon":[230,1.10,100.0,1],"spikes":[80,.82,0.0,1],"gustplate":[82,.83,0.0,1],"rollstone":[126,.79,1.55,1],"stoneBasket":[72,.63,.58,1],"watchtower":[185,1.23,4.1,1],"salute":[160,1.04,1.87,1],"waspJarl":[154,.89,2.18,1],"thunderKettle":[210,1.26,2.17,1]}
 const MATERIALS := ["wood","stone","shard"]
 var game: Node3D
 var db: Dictionary
@@ -100,7 +100,9 @@ var field_model: Node3D
 const SALUTE=preload("res://scenes/valhalla_salute.gd")
 var great:Node3D
 const WASP=preload("res://scenes/wasp_jarl.gd")
-const ALTERNATES:={"catapult":"waspJarl","waspJarl":"catapult"}
+const THUNDER=preload("res://scenes/thunder_kettle.gd")
+var kettle:Node3D
+const ALTERNATES:={"cannon":"thunderKettle","thunderKettle":"cannon","catapult":"waspJarl","waspJarl":"catapult"}
 var hive:Node3D
 func variant_tip() -> String:
 	return "Shift+R / Y · Вариант: "+str(NAMES[ALTERNATES[selected]]) if ALTERNATES.has(selected) else ""
@@ -173,6 +175,13 @@ func setup(session: Node3D) -> void:
 	gallery.add_child(hive_model)
 	models[WASP.KIND]=hive_model
 	items[WASP.KIND]=0
+	kettle=THUNDER.new()
+	add_child(kettle)
+	kettle.setup(self,game)
+	var kettle_model:=preload("res://scenes/thunder_kettle_art.gd").new().make()
+	gallery.add_child(kettle_model)
+	models[THUNDER.KIND]=kettle_model
+	items[THUNDER.KIND]=0
 	field_data=JSON.parse_string(FileAccess.get_file_as_string("res://data/field-stones-v430.json"))
 	var field: Node3D=load("res://assets/field-stones-v430.glb").instantiate()
 	add_child(field)
@@ -292,6 +301,9 @@ func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := fa
 		if records.size()>=game.creator.LIMIT: return "Предел: 144 детали"
 	if storeys.KITS.has(type): return storeys.reason(row,needs_kit,ignore_reach)
 	if not SPECS.has(type): return "Неизвестный чертёж"
+	if type==THUNDER.KIND:
+		if game.siege.phase!="prep":return "Только между волнами"
+		if not game.creator and game.progress.camp_level<3:return "Нужен костёр уровня 3 (P)"
 	if type==WASP.KIND:
 		if game.siege.phase!="prep": return "Улей строится между волнами"
 		if not game.creator and game.progress.camp_level<mounts.level(WASP.BASE): return "Нужен костёр уровня %d (P)"%mounts.level(WASP.BASE)
@@ -350,7 +362,7 @@ func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := fa
 	var partner: Node3D = game.companion
 	if not restoring and is_instance_valid(partner) and _point_gap(game.crew.at if for_crew else Vector2(partner.position.x,partner.position.z),a,b)<radius+.48:
 		return "Напарник стоит на месте стройки"
-	var spacing := radius if mounts.RIGS.has(type) or type in [WATCHTOWER.TYPE,SALUTE.KIND,WASP.KIND] else .28
+	var spacing := radius if mounts.RIGS.has(type) or type in [WATCHTOWER.TYPE,SALUTE.KIND,WASP.KIND,THUNDER.KIND] else .28
 	var heights: Array = []
 	for v in [a,b,p,p+Vector2.RIGHT*spacing,p+Vector2.LEFT*spacing,p+Vector2.UP*spacing,p+Vector2.DOWN*spacing]:
 		heights.append(game.ground(v))
@@ -395,6 +407,7 @@ func basket_reason(own_plan := "") -> String:
 	return ""
 
 func price(type: String, story := 0) -> Dictionary:
+	if type==THUNDER.KIND:return THUNDER.COST
 	if type==WASP.KIND: return WASP.COST
 	if type==SALUTE.KIND: return SALUTE.COST
 	if type==WATCHTOWER.TYPE: return WATCHTOWER.cost(storeys.story if story==0 else story)
@@ -423,7 +436,7 @@ func craft(type: String) -> bool:
 		if restriction!="":
 			game._say(restriction)
 			return false
-	var level: int=traps[type].camp if traps.has(type) else mounts.level(WASP.BASE if type==WASP.KIND else type)
+	var level: int=3 if type==THUNDER.KIND else traps[type].camp if traps.has(type) else mounts.level(WASP.BASE if type==WASP.KIND else type)
 	if traps.has(type) and game.siege.phase!="prep":
 		game._say("Ловушки готовятся между волнами")
 		return false
@@ -825,7 +838,7 @@ func _update_blueprint(row: Dictionary) -> void:
 	var tint := Color("#68d0f9").lerp(Color("#b1efbc"),ratio)
 	tint.a=lerpf(.30,.61,ratio)
 	row.paint.albedo_color=tint
-	if row.type in [SALUTE.KIND,WASP.KIND]:
+	if row.type in [SALUTE.KIND,WASP.KIND,THUNDER.KIND]:
 		# The coloured runners arrive before the horn fittings; the rest stays ghosted.
 		for spec in [["Runners",.34],["Horns",.83]]:
 			var piece:MeshInstance3D=row.node.get_node_or_null(spec[0])

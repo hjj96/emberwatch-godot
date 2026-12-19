@@ -2,6 +2,7 @@ extends Node3D
 ## Three local watch actors, not additional multiplayer seats.
 const BODY := .32
 const LEASH := 6.3
+const AllyPose = preload("res://scenes/ally_performance.gd")
 var g: Node3D
 var guards: Array=[]
 var normal:=true
@@ -33,8 +34,11 @@ func setup(live: Node3D) -> void:
 		var row: Dictionary={"id":def.id,"name":def.name,"weapon":def.weapon,"node":art,"parts":parts,"at":at,
 			"post":_point(def.post),"route":steps,"index":1,"look":at.direction_to(steps[1]),"stride":float(guards.size())*.9,
 			"scan":0.0,"watch":0.0,"target":{},"swing":{},"next":0.0,"wait":0.0,"duty":"patrol"}
+		var rig:=AllyPose.new()
+		rig.setup(art,parts,11+guards.size()*23)
+		row.anim=rig
 		guards.append(row)
-		_pose(row,0.0,1.0)
+		_pose(row,0.0,0.0)
 
 func _point(row: Dictionary) -> Vector2:
 	return Vector2(row.x,row.z)
@@ -186,36 +190,27 @@ func tick(dt: float) -> void:
 		row.duty="intercept" if chasing else "patrol"
 		_pose(row,moved,dt)
 
-func _pose(row: Dictionary,speed: float,dt: float) -> void:
-	var model: Node3D=row.node
-	var at: Vector2=row.at
+func _pose(row: Dictionary,_speed: float,dt: float) -> void:
+	var model:Node3D=row.node
+	var at:Vector2=row.at
 	model.position=Vector3(at.x,g.ground(at),at.y)
-	var look: Vector2=row.look
-	if look.length_squared()>.001: model.rotation.y=lerp_angle(model.rotation.y,-atan2(look.x,-look.y),1-exp(-14.0*dt))
 	model.visible=at.distance_squared_to(g.position_xz)<34.0*34.0
-	if not model.visible: return
-	var run:=clampf(speed/2.5,0,1)
-	var strength:=0.0
-	if not row.swing.is_empty():
-		var length:=float(row.swing.end)-float(row.swing.start)
-		var age:=clampf((float(g.now)-float(row.swing.start))/length,0,1)
-		strength=sin(PI*age)
-	for name in row.parts:
-		var base: Array=row.parts[name]
-		var part: Node3D=base[0]
-		var p: Vector3=base[1]
-		var r: Vector3=base[2]
-		var pulse: float=float(row.stride)+(PI if String(name).ends_with("R") else 0.0)
-		if String(name).begins_with("Foot"):
-			p.y+=maxf(0,sin(pulse))*.21*run
-			p.z+=cos(pulse)*.25*run
-		elif String(name).begins_with("Hand"):
-			p.z-=cos(pulse)*.19*run
-			if name=="HandR":
-				p.z+=.48*strength
-				r.x+=strength*1.13
-		elif name=="BodyPivot":
-			r.y-=strength*.46
-			p.y+=absf(sin(pulse))*.067*run
-		part.position=part.position.lerp(p,1.0-exp(-25.0*dt))
-		part.rotation=r
+	var rig:AllyPose=row.anim
+	if not model.visible:
+		rig.invalidate()
+		return
+	var target:Dictionary=row.target
+	var sight:=at.direction_to(target.at) if not target.is_empty() else Vector2.ZERO
+	var facing:Vector2=at.normalized() if row.duty=="watch" else row.look
+	var swing:Dictionary=row.swing
+	var effort:=1.0 if not swing.is_empty() else .72 if not target.is_empty() else .0
+	rig.update(g,at,facing,sight,dt,effort)
+	if swing.is_empty(): return
+	var length:=float(swing.end)-float(swing.start)
+	var strength:=sin(PI*clampf((float(g.now)-float(swing.start))/length,0,1))
+	# Existing windup and contact are unaffected by the performance layer.
+	if row.parts.has("HandR"):
+		var hand:Node3D=row.parts.HandR[0]
+		hand.position.z+=.48*strength
+		hand.rotation.x+=strength*1.13
+	if row.parts.has("BodyPivot"): (row.parts.BodyPivot[0] as Node3D).rotation.y-=strength*.46

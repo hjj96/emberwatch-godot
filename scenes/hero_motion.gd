@@ -119,6 +119,58 @@ func received_pose(time:float,heading:float)->Dictionary:
 		"snap":lerpf(float(a[4]),float(b[4]),u)*amplitude,"ward":ward,"brush":brush,"chin":chin,
 		"reset":reset,"knee":knee,"push_up":push_up,"planted":hit_planted}
 
+# Facial pieces belong to the imported hero, not to the hitbox. EyeL/R
+# include their pupils, so the whole eye squashes as one readable shape.
+const FACE_PARTS := [&"EyeL",&"EyeR",&"BrowL",&"BrowR",&"BeardPivot"]
+var face_parts: Dictionary={}
+var _face_mode:=0
+
+func bind_face(model:Node3D)->void:
+	face_parts.clear()
+	_face_mode=0
+	for key in FACE_PARTS:
+		var part:=model.find_child(String(key),true,false) as Node3D
+		if part: face_parts[key]=[part,part.position,part.rotation,part.scale]
+
+func combat_face(hurt:Dictionary,drive:Vector4,alive:bool)->void:
+	# Return the imported transforms to rest once, not every idle frame.
+	var mode:=2 if not alive else 1 if not hurt.is_empty() or not drive.is_zero_approx() else 0
+	if mode!=1 and mode==_face_mode: return
+	_face_mode=mode
+	var phase:=float(hurt.get("t",1.0))
+	var amplitude:=float(hurt.get("amplitude",0.0))
+	var axis:Vector2=hurt.get("axis",Vector2.ZERO)
+	var power:=float(hurt.get("snap",0.0))
+	var recovery:=_window(phase,.56,.67,.73,.92)*amplitude
+	# Different rhythms keep the charge, pop and heavy brace readable.
+	var blink:=_window(phase,.01,.095,.17,.37)*amplitude
+	match hit_style:
+		&"rising": blink=_window(phase,.018,.12,.17,.31)*amplitude
+		&"overhead": blink=_window(phase,0.0,.085,.29,.62)*amplitude
+	var recoil_damped:=sin(clampf(phase,0.0,1.0)*TAU*1.35)*_window(phase,.08,.23,.49,.93)*amplitude
+	for key in face_parts:
+		var row:Array=face_parts[key]
+		var part:Node3D=row[0]
+		var pos:Vector3=row[1]
+		var rot:Vector3=row[2]
+		var fit:Vector3=row[3]
+		var side:=1.0 if key==&"EyeL" or key==&"BrowL" else -1.0
+		# A glancing hit closes the nearer eye slightly sooner/deeper.
+		var pinch:=clampf(blink*(1.0-axis.x*side*.17),0.0,1.0) if alive else 0.79
+		if key==&"EyeL" or key==&"EyeR":
+			fit.y*=maxf(.14,1.0-.86*pinch-.09*drive.w)
+			pos.y-=.036*pinch
+		elif key==&"BeardPivot":
+			rot.x+=float(alive)*(.165*recoil_damped+.12*axis.y*power-drive.z*.30)
+			rot.z+=float(alive)*(-axis.x*.24*recoil_damped+drive.x*.28)
+			pos.y-=power*.035
+		else:
+			pos.y+=-.064*pinch-.033*drive.w+recovery*.030
+			rot.z+=side*(.29*pinch+.19*drive.w)+axis.x*power*.081
+		part.position=pos
+		part.rotation=rot
+		part.scale=fit
+
 func _landing_point(game:Node3D,foot:Node3D,rest:Vector3,from:Vector3,wish:Vector2)->Vector3:
 	var root_xz:=Vector2(from.x,from.z)
 	# A boot can replant on the open shoulder, but not visually cross a
@@ -402,6 +454,46 @@ const OVERHEAD_KEYS := [
 	[2.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.],
 ]
 
+# A second acting track independent of weapon interpolation: slack in the
+# free palm, head settling later than the shoulders, opposing boot load.
+# Phase, lateral body load, offhand reach, neck pitch, focus,
+# lead lift/pitch/toe-out, trail lift/pitch/toe-out.
+const STRIKE_SUPPORT := {
+	&"side":[[0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.],
+		[.55,-.155,-.23,-.07,.35,.085,-.25,-.16,.0,.08,.17],
+		[1.,.154,.30,.055,.82,.014,.19,.28,.105,-.30,-.24],
+		[1.23,.222,.33,.15,.57,.0,.10,.26,.179,-.36,-.35],
+		[1.55,.085,.125,-.04,.22,.0,-.045,.12,.068,.12,-.14],
+		[2.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.]],
+	&"rising":[[0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.],
+		[.59,.131,-.19,.25,.49,.033,.18,.13,.0,-.09,.19],
+		[1.,-.14,.26,-.27,.85,.179,-.34,-.16,.0,.21,.23],
+		[1.24,-.184,.33,-.40,.56,.207,-.21,-.19,.035,.15,.14],
+		[1.60,-.04,.125,.11,.21,.052,.23,-.085,.0,-.07,.08],
+		[2.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.]],
+	&"overhead":[[0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.],
+		[.62,.028,.36,-.22,.39,.066,-.24,.15,.05,-.28,-.11],
+		[.80,.018,.39,-.27,.54,.145,-.31,.16,.10,-.32,-.15],
+		[1.,-.024,-.24,.15,.94,.0,.065,.22,.018,.08,-.18],
+		[1.20,-.06,-.31,.31,.70,.0,.11,.245,.0,.12,-.20],
+		[1.55,-.027,-.13,-.09,.25,.0,-.05,.095,.0,-.08,-.09],
+		[2.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.]],
+}
+
+func support_pose(action:Dictionary,in_flight:bool,speed:float)->Dictionary:
+	if action.is_empty() or not STRIKE_SUPPORT.has(strike_style): return {}
+	var phase:=float(action.phase)
+	var keys:Array=STRIKE_SUPPORT[strike_style]
+	var i:=0
+	while i<keys.size()-2 and phase>float(keys[i+1][0]): i+=1
+	var a:Array=keys[i]
+	var b:Array=keys[i+1]
+	var t:=smoothstep(float(a[0]),float(b[0]),phase)
+	var foot_mix:=0.0 if in_flight else 1.0-smoothstep(.35,2.4,speed)
+	return {"drive":Vector4(lerpf(a[1],b[1],t),lerpf(a[2],b[2],t),lerpf(a[3],b[3],t),lerpf(a[4],b[4],t)),
+		"lead":Vector3(lerpf(a[5],b[5],t),lerpf(a[6],b[6],t),lerpf(a[7],b[7],t))*foot_mix,
+		"trail":Vector3(lerpf(a[8],b[8],t),lerpf(a[9],b[9],t),lerpf(a[10],b[10],t))*foot_mix}
+
 func strike_pose(time: float) -> Dictionary:
 	if strike_from<0 or time<strike_from or time>=strike_end: return {}
 	var u:=clampf((time-strike_from)/maxf(.015,strike_contact-strike_from),0,1)
@@ -424,7 +516,7 @@ func strike_pose(time: float) -> Dictionary:
 	var pose:Array[float]=[]
 	for j in range(1,a.size()): pose.append(lerpf(float(a[j]),float(b[j]),t))
 	var mix:=smoothstep(0,.35,u)*(1.0-smoothstep(1.34,2.,u))
-	return {"pose":pose,"mix":mix}
+	return {"pose":pose,"mix":mix,"phase":u}
 
 ## Web hero-jump keys: time follows vertical speed, not an unrelated looping clip.
 ## Lead/trailing boots (lift, reach, pitch), chest, free/tool hands (lift, reach,

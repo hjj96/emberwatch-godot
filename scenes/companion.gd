@@ -3,6 +3,7 @@ extends Node3D
 const COVER_RANGE := 2.28
 const WINDUP := .16
 const AllyPose = preload("res://scenes/ally_performance.gd")
+const DamageType = preload("res://scenes/damage_type.gd")
 var anim:=AllyPose.new()
 const WoodlandMotion = preload("res://scenes/woodland_motion.gd")
 var woodland_walk:=WoodlandMotion.new()
@@ -377,7 +378,9 @@ func melee_reachable(from: Vector2, reach: float) -> bool:
 
 func hurt(amount: int, source: String) -> bool:
 	if not local_player or hp<=0 or amount<=0 or g.now<recover_at or g.creator or g.siege.phase!="wave": return false
+	var before:=hp
 	hp=maxi(0,hp-amount)
+	g.show_damage(&"Viking/guest",Vector3(at.x,g.ground(at)+1.76,at.y),before-hp,DamageType.INCOMING)
 	hurt_at=g.now
 	g.events.append({"kind":"crewHit","source":source,"hp":hp})
 	if hp==0:
@@ -493,7 +496,7 @@ func _local_hit() -> void:
 		chosen=foe
 	if chosen.is_empty(): return
 	var before: int=chosen.hp
-	g.siege._damage(chosen,23,at)
+	g.siege._damage(chosen,23,at,true,&"",0,DamageType.STRIKE)
 	g.events.append({"kind":"localVikingHit","target":chosen.id,"amount":before-int(chosen.hp)})
 
 func _local_tick(dt: float) -> void:

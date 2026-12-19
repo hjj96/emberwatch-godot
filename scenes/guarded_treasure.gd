@@ -205,13 +205,15 @@ func player_melee(heading: float, hammer:bool) -> int:
 	candidates.sort_custom(func(a,b): return a.distance<b.distance)
 	for i in mini(3,candidates.size()):
 		var amount:=int([29,13,9][i]) if not hammer else int(g.rune_hammer.cfg.melee.damage if i==0 else g.rune_hammer.cfg.melee.side)
-		_damage(candidates[i].site,candidates[i].foe,amount,from)
+		var heavy:bool=i==0 and (hammer or g.hero_motion.strike_style==&"overhead")
+		_damage(candidates[i].site,candidates[i].foe,amount,from,&"heavy" if heavy else &"strike")
 	return mini(3,candidates.size())
 
-func _damage(site:Dictionary,foe:Dictionary,damage:int,from:Vector2) -> void:
+func _damage(site:Dictionary,foe:Dictionary,damage:int,from:Vector2,kind:=&"strike") -> void:
 	if foe.hp<=0: return
 	var old:int=foe.hp
 	foe.hp=maxi(0,old-damage)
+	g.show_damage(StringName(foe.id),_world(foe.at,1.61),old-int(foe.hp),kind)
 	foe.hit=g.now
 	foe.lunge=false
 	foe.swing=-10.0

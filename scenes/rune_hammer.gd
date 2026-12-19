@@ -188,7 +188,8 @@ func _hit(foe: Dictionary, damage: int, from: Vector2, gain: bool, tag: String) 
 	var before: int=foe.hp
 	if before<=0: return 0
 	var dealt: int=roundi(float(damage)*float(cfg.thunder.damage)) if empowered() and tag!="arc" else damage
-	g.siege._damage(foe,dealt,from)
+	var mark:=&"heavy" if tag=="melee" or (empowered() and tag=="out") else &"support" if tag=="arc" else &"strike"
+	g.siege._damage(foe,dealt,from,true,&"",0,mark)
 	var actual: int=before-int(foe.hp)
 	if rune and gain and not empowered() and g.siege.phase=="wave" and actual>0:
 		charge=mini(int(cfg.thunder.max),charge+mini(int(cfg.thunder.maxPerHit),roundi(float(actual)*float(cfg.thunder.chargeRate))))

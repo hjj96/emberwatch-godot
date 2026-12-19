@@ -7,6 +7,8 @@ signal restart_fort(staged: bool)
 const BUILD = preload("res://scenes/build.gd")
 const SIEGE = preload("res://scenes/siege.gd")
 const CREW = preload("res://scenes/companion.gd")
+const DamageType = preload("res://scenes/damage_type.gd")
+var damage_type:DamageType
 var siege: Node3D
 const PROGRESS = preload("res://scenes/progression.gd")
 const RUNE = preload("res://scenes/rune_hammer.gd")
@@ -149,6 +151,7 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal") -> void:
 	siege=SIEGE.new()
 	add_child(siege)
 	siege.setup(self)
+	if DisplayServer.get_name()!="headless": enable_damage_type()
 	camp_life=CampLife.new()
 	add_child(camp_life)
 	camp_life.setup(self)
@@ -205,6 +208,16 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal") -> void:
 	if is_instance_valid(crosshair): crosshair.visible=not tactical_siege()
 	_update_view(0.0,true)
 	if ui: _update_hud()
+
+func enable_damage_type() -> void:
+	if is_instance_valid(damage_type): return
+	damage_type=DamageType.new()
+	damage_type.name="CarvedDamage"
+	add_child(damage_type)
+	damage_type.setup()
+
+func show_damage(target: StringName, at: Vector3, dealt: int, kind: StringName) -> void:
+	if is_instance_valid(damage_type): damage_type.push(target,at,dealt,kind,now,position_xz,cam)
 
 func _create_ui(mode: String) -> void:
 	siege_hud=preload("res://scenes/siege_hud.gd").new()
@@ -490,7 +503,10 @@ func hero_melee_reachable(at: Vector2, reach: float) -> bool:
 
 func hurt_hero(amount: int, source: String, impact_from := Vector2.INF, impact_style := &"", local_guard := false) -> bool:
 	if amount<=0 or hp<=0 or now<recover_at or creator or (siege.phase!="wave" and not (local_guard and siege.phase=="prep")): return false
+	var before:=hp
 	hp=maxi(0,hp-amount)
+	show_damage(&"Viking/host",Vector3(position_xz.x,ground(position_xz)+air+1.79,position_xz.y),before-hp,
+		DamageType.CRUSH if impact_style==&"overhead" else DamageType.INCOMING)
 	hit_at=now
 	field_stones.windup.clear()
 	events.append({"kind":"heroHit","source":source,"hp":hp})
@@ -807,6 +823,7 @@ func _update_view(dt: float,snap := false) -> void:
 		var desired:=focus+Vector3(0,48,18)
 		cam.position=cam.position.lerp(desired,blend)
 		cam.look_at(cam.position-Vector3(0,48,18),Vector3.UP)
+		if is_instance_valid(damage_type): damage_type.draw_at(now,cam)
 		return
 	var spread: Vector2=crew.at-position_xz if crew.local_player else Vector2.ZERO
 	var smoothing:=1.0 if snap else 1.0-exp(-6.0*dt)
@@ -825,6 +842,7 @@ func _update_view(dt: float,snap := false) -> void:
 			break
 	cam.position = wanted if snap else cam.position.lerp(wanted,1-exp(-16.0*dt))
 	cam.look_at(target,Vector3.UP)
+	if is_instance_valid(damage_type): damage_type.draw_at(now,cam)
 
 func tactical_siege() -> bool:
 	return is_instance_valid(fort_test) and fort_test.orc_tide
@@ -1000,6 +1018,7 @@ func _update_effects(dt: float) -> void:
 	if is_instance_valid(debris): debris.advance(dt)
 
 func clear_effects() -> void:
+	if is_instance_valid(damage_type): damage_type.clear()
 	if is_instance_valid(debris): debris.clear()
 
 func _say(what: String) -> void:

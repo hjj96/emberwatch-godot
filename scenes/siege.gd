@@ -6,6 +6,7 @@ const TideArt = preload("res://scenes/orc_tide_art.gd")
 const TideLocomotion = preload("res://scenes/orc_tide_locomotion.gd")
 const OrcPerformance = preload("res://scenes/orc_performance.gd")
 const EnemyMelee = preload("res://scenes/enemy_melee.gd")
+const DamageType = preload("res://scenes/damage_type.gd")
 const WoodlandMotion = preload("res://scenes/woodland_motion.gd")
 var tide_fx: Node3D
 const REFERENCE := "res://data/normal-campaign.json"
@@ -1170,7 +1171,7 @@ func _shot(row: Dictionary, target: Dictionary, manual: bool) -> void:
 	row.last_shot=elapsed
 	_track_ballista(row,_yaw(to-from),1.0)
 	var cycle: Dictionary=g.build.upgrades.profile("turret",row.get("branch",""))
-	_damage(target,int(cycle.damage),from)
+	_damage(target,int(cycle.damage),from,true,&"",0,DamageType.STRIKE if manual else DamageType.SUPPORT)
 	g.events.append({"kind":"shoot","source":row.id,"target":target.id,"hp_before":hp,
 		"hp_after":target.hp,"branch":row.get("branch",""),"origin_y":_muzzle(row,BOLT_LIFT).y,"firstVolleyBy":"host" if manual else ""})
 	if DisplayServer.get_name()!="headless":
@@ -1224,9 +1225,15 @@ func _turrets(dt: float) -> void:
 			first_shot=true
 		_shot(row,target,false)
 
-func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_style := &"", axe_part := 0) -> void:
+func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_style := &"", axe_part := 0, number_kind := DamageType.SUPPORT) -> void:
 	if foe.hp<=0 or amount<=0: return
-	foe.hp=maxi(0,int(foe.hp)-amount)
+	var before:=int(foe.hp)
+	foe.hp=maxi(0,before-amount)
+	if is_instance_valid(g.damage_type):
+		var lift: float=foe.lift
+		var height:=1.98 if foe.family=="champion" else 1.12 if foe.family=="brute" else .85 if foe.family=="flyer" else 1.63
+		var kind:=number_kind if axe_style==&"" else DamageType.HEAVY if axe_style==&"overhead" and axe_part==0 else DamageType.STRIKE
+		g.show_damage(StringName(foe.id),_world(foe.at,lift+height),before-int(foe.hp),kind)
 	var axe_recoil: Dictionary={}
 	if axe_style!=&"" and shove and EnemyMelee.biped(foe) and not foe.has("gust") and float(foe.lift)<.15:
 		var direction:=from.direction_to(foe.at)
@@ -1328,7 +1335,7 @@ func axe(heading: float, style:=&"") -> int:
 		var at: Vector2=foe.at
 		var height: float=float(foe.node.position.y)-g.ground(at)+.83
 		_damage(foe,amount,from,true,style,i)
-		last_axe_impacts.append({"at":at,"family":foe.family,"remaining_hp":foe.hp,"id":foe.id,"height":height})
+		last_axe_impacts.append({"at":at,"family":foe.family,"remaining_hp":foe.hp,"id":foe.id,"height":height,"actual_damage":before-int(foe.hp)})
 		g.events.append({"kind":"axeHit","target":foe.id,"hp_before":before,"hp":foe.hp,"damage":amount,"style":style,"at":at})
 	return mini(3,hits.size())
 

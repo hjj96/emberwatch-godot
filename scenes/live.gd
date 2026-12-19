@@ -37,6 +37,7 @@ var stock := {}
 var bag := {}
 var events: Array = []
 var buckets := {}
+var guarded_treasure: Node3D
 var axes := Vector2.ZERO
 var pace := Vector2.ZERO
 var position_xz := Vector2.ZERO
@@ -168,6 +169,10 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal") -> void:
 	garrison=preload("res://scenes/garrison.gd").new()
 	add_child(garrison)
 	garrison.setup(self)
+	if not creator and not fort_test:
+		guarded_treasure=preload("res://scenes/guarded_treasure.gd").new()
+		add_child(guarded_treasure)
+		guarded_treasure.setup(self)
 	if ui:
 		build_wheel=preload("res://scenes/build_wheel.gd").new()
 		canvas.add_child(build_wheel)
@@ -426,6 +431,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 			stride = fposmod(stride+travel.length()/_step_length(),1.0)
 		stride_vector = stride_vector.lerp(travel.normalized(),1.0-exp(-26.0*dt))
 	for i in steps:
+		if is_instance_valid(guarded_treasure): guarded_treasure.tick(slice)
 		siege.tick(slice)
 		crew.tick(slice)
 		rune_hammer.tick(slice)
@@ -447,8 +453,8 @@ func hero_melee_reachable(at: Vector2, reach: float) -> bool:
 	if absf(y-ground(at))>.85: return false
 	return siege.projectile_clear(Vector3(at.x,ground(at)+.58,at.y),Vector3(position_xz.x,y+.56,position_xz.y),"",floor_id)
 
-func hurt_hero(amount: int, source: String) -> bool:
-	if amount<=0 or hp<=0 or now<recover_at or creator or siege.phase!="wave": return false
+func hurt_hero(amount: int, source: String, local_guard := false) -> bool:
+	if amount<=0 or hp<=0 or now<recover_at or creator or (siege.phase!="wave" and not (local_guard and siege.phase=="prep")): return false
 	hp=maxi(0,hp-amount)
 	hit_at=now
 	field_stones.windup.clear()
@@ -727,6 +733,7 @@ func _impact() -> void:
 	if rune_hammer.equipped:
 		if rune_hammer.melee(hero_motion.strike_yaw)>0: return
 	elif siege.axe(hero_motion.strike_yaw)>0: return
+	if is_instance_valid(guarded_treasure) and guarded_treasure.player_melee(hero_motion.strike_yaw,rune_hammer.equipped)>0: return
 	var row: Dictionary = resources.get(target_id,{})
 	if row.is_empty() or row.hp<=0: return
 	var at := Vector2(row.x,row.z)
@@ -887,6 +894,7 @@ func _update_hud() -> void:
 		return
 	var id := pick()
 	var blueprint: String=build.blueprint_hint(position_xz)
+	var treasure_hint: String=guarded_treasure.hint(position_xz) if is_instance_valid(guarded_treasure) else ""
 	var hire_hint: String=hired_builders.hint()
 	var stone: Dictionary=siege.roller.nearby()
 	var pickup: Dictionary=field_stones.near()
@@ -895,6 +903,8 @@ func _update_hud() -> void:
 		prompt.text=message
 	elif blueprint!="":
 		prompt.text=blueprint+" · Shift+E из сундука"
+	elif treasure_hint!="":
+		prompt.text=treasure_hint
 	elif hire_hint!="":
 		var camp_tip: String=progress.camp_hint()
 		prompt.text=hire_hint+("\n"+camp_tip if camp_tip!="" else "")
@@ -1024,7 +1034,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_E:
 				if event.shift_pressed:
 					if not build.blueprint_action(position_xz,stock): _say("Подойди к чертежу")
-				elif not build.blueprint_action(position_xz,bag) and not deposit(): _say("Подойди к чертежу или сундуку с ресурсами")
+				elif not build.blueprint_action(position_xz,bag):
+					if is_instance_valid(guarded_treasure) and guarded_treasure.interact(): return
+					if not deposit(): _say("Подойди к чертежу или сундуку с ресурсами")
 			KEY_ESCAPE:
 				if build.selected!="": build.hide_selection()
 				else: return_to_menu.emit()

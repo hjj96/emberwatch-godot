@@ -4,6 +4,7 @@ extends Node3D
 
 signal return_to_menu
 signal restart_fort(staged: bool)
+signal restart_journey
 const BUILD = preload("res://scenes/build.gd")
 const SIEGE = preload("res://scenes/siege.gd")
 const CREW = preload("res://scenes/companion.gd")
@@ -103,6 +104,7 @@ const CampLife = preload("res://scenes/camp_life.gd")
 var camp_life: Node3D
 var raid_forest: Node3D
 var day_cycle: Node
+var journey: Node
 
 func open(id: String, camera: Camera3D, ui := true, mode := "normal", sun: DirectionalLight3D=null, light: Environment=null) -> void:
 	map_id = id
@@ -131,12 +133,17 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal", sun: Direc
 	_restore_batches()
 	preload("res://scenes/meadow.gd").apply(terrain,id)
 	_index_solids()
-	if mode=="normal":
+	if mode in ["normal","journey"]:
 		raid_forest=preload("res://scenes/raid_forest.gd").new()
 		add_child(raid_forest)
 		raid_forest.setup(self)
 	var spawn: Dictionary = data.meta.players.host
 	position_xz = Vector2(spawn.x,spawn.z)
+	if mode=="journey":
+		journey=preload("res://scenes/journey.gd").new()
+		add_child(journey)
+		# Start by the fire in hiring range, with a clear view of the road.
+		position_xz=Vector2(1.6,3.8)
 	random.seed = 430
 	add_child(canvas)
 	canvas.add_child(readout)
@@ -209,10 +216,11 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal", sun: Direc
 	map_life.name="MapLife"
 	add_child(map_life)
 	map_life.setup(self)
-	if mode=="normal":
+	if mode in ["normal","journey"]:
 		day_cycle=preload("res://scenes/day_cycle.gd").new()
 		add_child(day_cycle)
 		day_cycle.setup(self,sun,light,ui)
+	if journey: journey.setup(self,ui)
 	if is_instance_valid(crosshair): crosshair.visible=not tactical_siege()
 	_update_view(0.0,true)
 	if ui: _update_hud()
@@ -262,6 +270,7 @@ func _create_ui(mode: String) -> void:
 	siege_reward.add_theme_font_size_override("font_size",17)
 	preview.reparent(rows,false)
 	preview.text = "WASD ходьба · Shift бег · Space прыжок\nЛКМ атака · F внести / сложить · Esc меню\nK найм у костра · Delete отменить чертёж\n1–5 снаряжение · 6–9 форт · V этаж\nF6–F9 орудия и ловушки · M монтаж\nF11 корзина · N взять камень · Y бросить · I пополнить\nF2 второй игрок · F5 звук\nВикинг 2: стрелки и точка / стик и A\nВнести ресурс, починить, зарядить: / или X"
+	if mode=="journey": preview.text=preview.text.replace("Esc меню","Esc пауза")+"\nP костёр · 5 молот у верстака · T боеприпасы · J ремонт"
 	if mode=="creator": preview.text+="\nTab испытание · Enter начать · Backspace закончить"
 	elif mode in ["fort_test","orc_tide"]: preview.text+="\nO ворота · Backspace повторить тест"
 	preview.add_theme_color_override("font_color",Color("#b9b3c0"))
@@ -402,7 +411,7 @@ func _set_play_focus(focused: bool) -> void:
 	if is_instance_valid(siege_audio): siege_audio.set_focused(focused)
 
 func _physics_process(dt: float) -> void:
-	if not updating or not play_focused: return
+	if not updating or not play_focused or (journey and journey.blocked()): return
 	var keys := Vector2(
 		float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
@@ -411,11 +420,13 @@ func _physics_process(dt: float) -> void:
 	if picking_plan: keys=Vector2.ZERO
 	elif tactical_siege(): _tactical_aim()
 	tick(dt,keys if tactical_siege() else keys.rotated(-yaw),Input.is_physical_key_pressed(KEY_SHIFT))
+	if journey and journey.blocked(): return
 	_update_view(dt)
 	if not picking_plan: build.preview()
 	_update_hud()
 
 func tick(dt: float, input: Vector2, run := false) -> void:
+	if journey and journey.blocked(): return
 	now += dt
 	_update_rescue()
 	if hp<=0:
@@ -502,6 +513,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 	field_stones.tick(dt)
 	progress.tick(dt)
 	_update_effects(dt)
+	if journey: journey.tick(dt)
 	siege_audio.tick(dt)
 	if is_instance_valid(watchtower): watchtower.tick(dt)
 
@@ -1057,6 +1069,12 @@ func _say(what: String) -> void:
 	message_until=now+2.4
 
 func _update_hud() -> void:
+	var context:=_update_controls()
+	if journey: journey.refresh_hud(context)
+
+# Share the selected interaction with the journey so it needn't repeat
+# picking, proximity and repair checks to decide which prompt to display.
+func _update_controls() -> StringName:
 	siege.refresh_breach_marker()
 	if is_instance_valid(siege_hud):
 		siege_hud.update_state(self)
@@ -1090,7 +1108,7 @@ func _update_hud() -> void:
 	storm_meter.value=clampf(float(rune_hammer.thunder_end-now)/maxf(.01,float(rune_hammer.cfg.thunder.seconds))*100.0,0,100) if rune_hammer.empowered() else 100.0*float(rune_hammer.charge)/maxf(1.0,float(rune_hammer.cfg.thunder.max))
 	if hp<=0:
 		prompt.text="Напарник поднимает тебя…" if rescue_since>=0.0 else "Ты сбит с ног · Возврат через %d с"%ceili(maxf(0,10.0-(now-down_at)))
-		return
+		return &"busy"
 	if build.selected!="":
 		var build_near: String=build.blueprint_hint(position_xz)
 		var kind: String = build.selected
@@ -1098,18 +1116,23 @@ func _update_hud() -> void:
 		if build.storeys.KITS.has(kind):
 			var quote: Array=build.storeys.KITS[kind]
 			prompt.text="%s  ·  этаж %d (V)  ·  %d дерева / %d камня  ·  R поворот  ·  %s"%[quote[3],build.storeys.story,quote[1],quote[2],tip]
-			if build_near!="": prompt.text+="\n"+build_near+" · Shift+F из сундука"
+			if build_near!="": prompt.text+="\n"+build_near
 			if now<message_until: prompt.text=message+"   |   "+prompt.text
-			return
+			return &"busy"
+		if journey and siege.wave==1 and kind=="turret" and not build.mounts.enabled and build.records.is_empty() and build.blueprints.is_empty():
+			var action: String=build.last_hint if build.last_hint!="" else "ЛКМ · Поставь чертёж баллисты"
+			prompt.text=action+"   /   ПКМ · Отмена"
+			if now<message_until: prompt.text=message+"\n"+prompt.text
+			return &"busy"
 		var bill: String=build.blueprint_bill_label(build.blueprint_bill(kind))
 		var title:String=watchtower.name_for(build.storeys.story)+" (V высота)" if kind=="watchtower" else build.NAMES[kind]
 		prompt.text="%s  ·  %s  ·  R поворот  ·  %s"%[title,bill,tip]
 		if build.traps.has(kind): prompt.text+="  ·  На землю"
 		if build.mounts.RIGS.has(kind): prompt.text+="  ·  M %s"%("Помост %d"%build.storeys.story if build.mounts.enabled else "Земля")
 		if creator: prompt.text="%s  ·  Комплекты ∞  ·  R поворот  ·  %s"%[title,tip]
-		if build_near!="": prompt.text+="\n"+build_near+" · Shift+F из сундука"
+		if build_near!="": prompt.text+="\n"+build_near
 		if now<message_until: prompt.text=message+("\n" if kind=="watchtower" else "   |   ")+prompt.text
-		return
+		return &"busy"
 	var id := pick()
 	var blueprint: String=build.blueprint_hint(position_xz)
 	var treasure_hint: String=guarded_treasure.hint(position_xz) if is_instance_valid(guarded_treasure) else ""
@@ -1120,13 +1143,14 @@ func _update_hud() -> void:
 	var repair: String=build.repair_hint()
 	if now<message_until:
 		prompt.text=message
+		return &"busy"
 	elif blueprint!="":
-		prompt.text=blueprint+" · Shift+F из сундука"
+		prompt.text=blueprint
 	elif treasure_hint!="":
 		prompt.text=treasure_hint
 	elif watch_hint!="":
 		prompt.text=watch_hint
-	elif hire_hint!="":
+	elif hire_hint!="" and not journey:
 		var camp_tip: String=progress.camp_hint()
 		prompt.text=hire_hint+("\n"+camp_tip if camp_tip!="" else "")
 	elif repair.begins_with("J · Закрыть пролом"):
@@ -1143,20 +1167,23 @@ func _update_hud() -> void:
 		prompt.text = "T  ·  Зарядить: %s (%d с собой)  ·  J починить"%[build.NAMES[service.type],int(build.items.bolts if service.type=="turret" else build.items.slingstones)]
 		var upgrade_hint: String=build.upgrades.label(service)
 		if upgrade_hint!="": prompt.text+="\n"+upgrade_hint
+		return &"service"
 	elif repair!="":
 		prompt.text=repair
 		if build.nearest_fence()!="": prompt.text+="   ·   G — усилить забор"
 	elif build.nearest_fence()!="":
 		prompt.text = "G  ·  Усилить забор камнем"
-	elif progress.camp_hint()!="":
+	elif progress.camp_hint()!="" and not journey:
 		prompt.text=progress.camp_hint()
 	elif not siege.prep_breach().is_empty():
 		prompt.text="Подойди к метке пролома, чтобы восстановить стену (J)"
 	else:
 		prompt.text = ""
+		return &"free"
+	return &"nearby"
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not updating or not play_focused: return
+	if not updating or not play_focused or (journey and journey.blocked()): return
 	if hp<=0 and not event is InputEventMouseMotion:
 		if not (event is InputEventKey and event.physical_keycode in [KEY_ESCAPE,KEY_BACKSPACE,KEY_F2,KEY_F5,KEY_PERIOD,KEY_SLASH]): return
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -1184,7 +1211,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_O:
 				if fort_test and not fort_test.gate(): _say("Подойди к воротам")
 			KEY_ENTER:
-				if is_instance_valid(day_cycle): day_cycle.request_raid()
+				if journey: journey.request_night()
+				elif is_instance_valid(day_cycle): day_cycle.request_raid()
 				else: siege.begin()
 			KEY_Q:
 				if siege.phase=="wave" and not siege.first_shot and siege.first_rig!="" and not siege.manual():
@@ -1262,6 +1290,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					if not deposit(): _say("Подойди к чертежу или сундуку с ресурсами")
 			KEY_ESCAPE:
 				if build.selected!="": build.hide_selection()
+				elif journey: journey.pause_game()
 				else: return_to_menu.emit()
 	if event is InputEventMouseButton and event.pressed:
 		match event.button_index:

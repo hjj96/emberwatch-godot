@@ -550,6 +550,11 @@ func aim_point(pixel := Vector2.INF) -> Vector2:
 	# provide a reachable pointer rather than a ghost at the horizon.
 	if p.distance_to(game.position_xz)<1.8:
 		p=game.position_xz+Vector2(0,-3.2).rotated(-game.yaw)
+	# Keep the preview and placement on the same legal cell near the first marker.
+	if game.journey and selected=="turret" and not mounts.enabled and game.siege.wave==1 and blueprints.is_empty() and records.is_empty():
+		var suggested:Vector2=game.journey.suggested
+		if p.distance_squared_to(suggested)<=2.6*2.6 and _blueprint_reason(snap(selected,suggested,rotation_index))=="":
+			return suggested
 	return p
 
 func confirm() -> bool:
@@ -557,8 +562,17 @@ func confirm() -> bool:
 	if game.creator:
 		place(selected,aim_point(),rotation_index)
 	else:
-		stake_blueprint(selected,aim_point(),rotation_index)
+		var first_ballista:bool=game.journey!=null and selected=="turret" and game.siege.wave==1 and not _has_ballista()
+		if stake_blueprint(selected,aim_point(),rotation_index)!="" and first_ballista:
+			hide_selection()
 	return true
+
+func _has_ballista() -> bool:
+	for row in blueprints.values():
+		if row.type=="turret": return true
+	for row in records.values():
+		if row.type=="turret": return true
+	return false
 
 func _line(mesh: ImmediateMesh,a: Vector2,b: Vector2) -> void:
 	var mounted: bool=mounts.enabled and mounts.RIGS.has(selected)
@@ -753,7 +767,7 @@ func stake_blueprint(type: String, p: Vector2, turns: int) -> String:
 	blueprints[id]=row
 	_update_blueprint(row)
 	game.events.append({"kind":"blueprint","id":id,"type":type})
-	game._say("Чертёж: "+_draft_label(row)+" · Подойди и добавь материалы (F)")
+	game._say(_draft_label(row)+" · "+journey_delivery(id) if game.journey else "Чертёж: "+_draft_label(row)+" · Подойди и добавь материалы (F)")
 	last_grid=""
 	return id
 
@@ -831,16 +845,57 @@ func _nearest_blueprint(at: Vector2) -> Dictionary:
 func blueprint_hint(at: Vector2) -> String:
 	var row := _nearest_blueprint(at)
 	if row.is_empty(): return ""
+	if game.journey: return journey_delivery(row.id)+" · Del отменить"
 	var rest := blueprint_bill_label(blueprint_remaining(row.id))
-	if rest=="": return "%s · %s"%[_draft_label(row),row.get("blocked","Готово")]
-	return "F · Добавить: %s · Нужно: %s · Del отменить"%[_draft_label(row),rest]
+	if rest=="": return "%s · %s · Shift+F из сундука"%[_draft_label(row),row.get("blocked","Готово")]
+	return "F · Добавить: %s · Нужно: %s · Del отменить · Shift+F из сундука"%[_draft_label(row),rest]
+
+# Stock has already been charged for deliveries en route. Only ask the player
+# for resources that are still missing after those deliveries arrive.
+func journey_delivery(id: String) -> String:
+	var row:Dictionary=blueprints.get(id,{})
+	if row.is_empty(): return ""
+	var need:=blueprint_remaining(id)
+	if need.is_empty(): return row.get("blocked","Материалы собраны")
+	var workers:Array=game.hired_builders.team
+	var courier:=""
+	for worker in workers:
+		if worker.goal!=id or worker.cargo.is_empty(): continue
+		courier=worker.name
+		for key in worker.cargo:
+			need[key]=maxi(0,int(need.get(key,0))-int(worker.cargo[key]))
+	var missing:={}
+	var from_stock:=false
+	var from_bag:=false
+	for key in MATERIALS:
+		var n:=int(need.get(key,0))
+		if n<=0: continue
+		var stock:=int(game.stock[key])
+		var bag:=int(game.bag[key])
+		from_stock=from_stock or stock>0
+		from_bag=from_bag or bag>0
+		if n>stock+bag: missing[key]=n-stock-bag
+	if not missing.is_empty():
+		return "Не хватает · "+blueprint_bill_label(missing)
+	var near:bool=game.position_xz.distance_to(_at(row))<=BLUEPRINT_RANGE
+	if from_bag: return "F · Внести из сумки" if near else "Подойди к чертежу с материалами"
+	if courier!="": return courier+" несёт материалы"
+	if from_stock:
+		if game.siege.phase=="prep" and not workers.is_empty():
+			var auto:="Эйнар принесёт материалы" if workers.size()==1 else "Строители принесут материалы"
+			return auto+(" · Shift+F из сундука" if near else "")
+		return "Shift+F из сундука" if near else "Подойди к чертежу · Shift+F из сундука"
+	var coins:=int(need.get("coins",0))
+	if coins>game.progress.coins: return "Не хватает монет · %d"%(coins-game.progress.coins)
+	return "F · Внести монеты" if near else "Подойди к чертежу с монетами"
 
 func blueprint_action(at: Vector2, inventory: Dictionary) -> bool:
 	var row := _nearest_blueprint(at)
 	if row.is_empty(): return false
 	if contribute_blueprint(row.id,inventory)==0 and blueprints.has(row.id):
 		var why: String=row.get("blocked","")
-		game._say(why if why!="" else "Нет подходящих материалов")
+		if game.journey: game._say(journey_delivery(row.id))
+		else: game._say(why if why!="" else "Нет подходящих материалов")
 	return true
 
 func cancel_near_blueprint(at: Vector2) -> bool:

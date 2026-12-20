@@ -55,6 +55,8 @@ func buy_camp() -> bool:
 
 func award(foe: Dictionary) -> void:
 	if foe.get("shard",false): game.bag.shard+=1
+	# In the journey only dawn and exploration pay coins.
+	if game.journey: return
 	var value := 5 if foe.type=="champion" else 1
 	if game.siege.wave<4:
 		coins+=value

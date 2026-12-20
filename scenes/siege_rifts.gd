@@ -16,7 +16,7 @@ var observed_packets := {}
 func setup(live_raid: Node3D, live: Node3D) -> void:
 	raid=live_raid
 	g=live
-	var perimeter:=is_instance_valid(g.raid_forest)
+	var perimeter:bool=is_instance_valid(g.raid_forest) and not g.journey
 	var count:int=g.raid_forest.gates.size() if perimeter else g.data.meta.portals.size()
 	for i in count:
 		var p:Dictionary=g.data.meta.portals[i%4]
@@ -79,7 +79,7 @@ func _gate(entry: Dictionary) -> int:
 	return gate if gate%4==int(entry.portal) else int(entry.portal)
 
 func first_arrival(index: int, elapsed: float, spawn: Vector2) -> void:
-	if is_instance_valid(g.raid_forest):
+	if is_instance_valid(g.raid_forest) and not g.journey:
 		slots[index].base.position=Vector3(spawn.x,g.ground(spawn)+.05,spawn.y)
 	if not arrived.has(index): arrived[index]=elapsed
 

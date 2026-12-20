@@ -205,6 +205,7 @@ func _open_live(id: String, mode := "normal", staged := false) -> void:
 	add_child(session)
 	session.return_to_menu.connect(_leave_live)
 	session.restart_fort.connect(_restart_fort.bind(session,id),CONNECT_DEFERRED)
+	session.restart_journey.connect(_retry_journey.bind(session,id),CONNECT_DEFERRED)
 	session.open(id,cam,true,mode,sun,viewport_lighting.environment)
 	menu.hide()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if mode=="orc_tide" else Input.MOUSE_MODE_CAPTURED
@@ -221,6 +222,10 @@ func _restart_fort(staged: bool, requester: Node3D, id: String) -> void:
 	# the newly loaded scenario. Esc between request and dispatch wins.
 	if not is_instance_valid(requester) or requester!=session or not requester.fort_test: return
 	_open_live(id,"orc_tide" if requester.fort_test.orc_tide else "fort_test",staged)
+
+func _retry_journey(requester: Node3D, id: String) -> void:
+	if is_instance_valid(requester) and requester==session and requester.journey:
+		_open_live(id,"journey")
 
 func _leave_live() -> void:
 	_close_live()
@@ -3184,13 +3189,14 @@ func verify_siege_rifts() -> void:
 func verify_title_menu() -> void:
 	var bad: Array[String]=[]
 	menu.reopen()
-	if menu.selected_map!="frontier" or not menu.map_buttons["frontier"].button_pressed or menu.map_buttons["compact"].button_pressed:
-		bad.append("Frontier default map missing")
-	if get_viewport().gui_get_focus_owner()!=menu.mode_buttons["fort_test"] or menu.mode_buttons.size()!=3:
+	if menu.selected_map!="compact" or menu.map_buttons["frontier"].button_pressed or not menu.map_buttons["compact"].button_pressed:
+		bad.append("Compact default map missing")
+	if get_viewport().gui_get_focus_owner()!=menu.mode_buttons["journey"] or menu.mode_buttons.size()!=4:
 		bad.append("missing keyboard focus or redundant modes")
 	if menu.find_child("replay_frontier",true,false): bad.append("debug replay exposed in menu")
 	for route in menu.routes.values():
 		if route.visible or route.focus_mode!=Control.FOCUS_NONE: bad.append("hidden route focus leak")
+	menu.more_button.pressed.emit()
 	menu.map_buttons["compact"].pressed.emit()
 	if not menu.map_buttons["compact"].button_pressed or menu.map_buttons["frontier"].button_pressed or not menu.map_hint.text.contains("Малая"):
 		bad.append("map selector lost exclusivity or description")
@@ -3216,10 +3222,10 @@ func verify_title_menu() -> void:
 		if not session or session==prior or session.map_id!="frontier" or session.siege.phase!="wave":
 			bad.append("Backspace lost mode/map/autostart")
 		if session: _live_key(session,KEY_ESCAPE)
-	if session or not menu.visible or get_viewport().gui_get_focus_owner()!=menu.mode_buttons["fort_test"]:
+	if session or not menu.visible or get_viewport().gui_get_focus_owner()!=menu.mode_buttons["journey"]:
 		bad.append("reopen did not restore visible keyboard focus")
 	for problem in bad: print("FAIL ",problem)
-	print("TITLE MENU 3 routes, Frontier default, map retention, 96-enemy quick start, restart, Escape and focus")
+	print("TITLE MENU journey + legacy routes, Compact default, map retention, 96-enemy quick start, restart, Escape and focus")
 	get_tree().quit(0 if bad.is_empty() else 1)
 
 func verify_siege_hud() -> void:

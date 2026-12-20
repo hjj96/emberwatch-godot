@@ -28,6 +28,7 @@ var perimeter_sources := {}
 var damage_remainders := {}
 var last_clear := {}
 const REWARD_READOUT_SECONDS := 8.0
+const JOURNEY_COINS := 8
 var latest_breach := {}
 var breach_marker: Label3D
 var flank_order := {}
@@ -46,6 +47,7 @@ var first_rig := ""
 var first_shot := false
 var first_window_end := -1.0
 var kills := 0
+var ballista_kills := 0
 var enemies: Array = []
 var last_axe_impacts: Array[Dictionary] = []
 var paths := AStarGrid2D.new()
@@ -113,7 +115,20 @@ func _wave_plan(number: int) -> Dictionary:
 	if slot>=campaign.waves.size():
 		var origin := int(db.cycle.start)
 		slot=origin-1+posmod(number-origin,int(db.cycle.length))
-	return HordeDirector.plan(campaign.waves[slot],number)
+	if not g.journey: return HordeDirector.plan(campaign.waves[slot],number)
+	# Keep the authored composition and three-night arc. After the victory
+	# the same fort faces the original 66, 72, ... 132-actor campaign cycle.
+	var plan: Dictionary=campaign.waves[slot].duplicate(true)
+	plan.routes.sort()
+	plan.fronts_label=_journey_fronts(plan.routes)
+	if number>1:
+		# The later queues were designed for faster movement. Leave room to
+		# turn and intercept the new flank between groups of five.
+		for i in plan.queue.size():
+			plan.queue[i].startAt+=.36*i+1.45*floori(i/5.0)
+			# One direct axe strike during the dive is enough.
+			if plan.queue[i].type=="flyer": plan.queue[i].hp=29
+	return plan
 
 # Integer units of 1/400 HP per target. An in-flight spell keeps its
 # original damage scale after its caster has left the enemy list.
@@ -123,7 +138,14 @@ func incoming_damage(source: String, victim: String, amount: int) -> int:
 	damage_remainders[victim]=units%HordeDirector.TOTAL
 	return units/HordeDirector.TOTAL
 
+func _journey_fronts(routes: Array) -> String:
+	var label:=_portal_name(int(routes[0]))
+	for i in range(1,routes.size()):
+		label+=(" и " if i==routes.size()-1 else ", ")+_portal_name(int(routes[i])).to_lower()
+	return label
+
 func front_label() -> String:
+	if g.journey: return opening.fronts_label
 	if is_instance_valid(g.raid_forest): return "Со всех сторон"
 	return _portal_name(int(opening.queue[0].portal)) if not opening.queue.is_empty() else "—"
 
@@ -141,6 +163,9 @@ func begin() -> bool:
 	if horde_kernel: horde_kernel.index_world(g.buckets)
 	if is_instance_valid(g.day_cycle): g.day_cycle.enter_night()
 	if g.creator: g.creator.start()
+	if g.journey:
+		if g.build_wheel: g.build_wheel.close_wheel()
+		g.build.hide_selection()
 	phase="wave"
 	traps.reset()
 	roller.prepare()
@@ -150,6 +175,7 @@ func begin() -> bool:
 	departure_delay=0.0
 	spawn_index=0
 	kills=0
+	ballista_kills=0
 	active_portals.clear()
 	perimeter_sources.clear()
 	damage_remainders.clear()
@@ -197,10 +223,15 @@ func _clear_raid_fx() -> void:
 func _cleared() -> void:
 	_clear_raid_fx()
 	var reward := _supplies(wave)
+	if g.journey:
+		reward=reward.duplicate()
+		reward.coins=JOURNEY_COINS
+		g.progress.coins+=JOURNEY_COINS
 	var before := fire
 	for key in ["wood","stone","shard"]: g.stock[key]+=int(reward[key])
 	fire=mini(int(campaign.maxFire),fire+50)
 	last_clear={"wave":wave,"kills":kills,"reward":reward,"fire_before":before,"fire_after":fire,"at":g.now}
+	if g.journey: last_clear.ballista_kills=ballista_kills
 	g.events.append({"kind":"waveCleared","wave":wave,"reward":reward,"fire":fire})
 	wave+=1
 	if g.field_stones: g.field_stones.renew()
@@ -303,6 +334,10 @@ func _spawn(entry: Dictionary) -> void:
 		spread=float(rank%7-3)*.84+sin(float(rank)*1.72)*.18
 		depth=float(floori(float(rank)/7.0)%3)*.80+cos(float(rank)*1.3)*.17
 	var spawn := origin+across*spread+to_center*depth
+	if g.journey:
+		# Spawn just inside the arch rather than in a pillar. The champion
+		# marches down the middle of the road between the tree banks.
+		spawn=origin-to_center*1.6+across*(0.0 if entry.type=="champion" else spread*.7)
 	if entry.has("x"): spawn=Vector2(entry.x,entry.z)
 	var goal := to_center*1.65+across*spread*.52
 	var forest: Dictionary={}
@@ -399,6 +434,9 @@ func _spawn(entry: Dictionary) -> void:
 	var slot:=int(entry.get("raid_slot",rank%5))
 	var variation:=fposmod((spawn_index+1)*.61803398875,1.0)-.5
 	foe.march_lane=clampf((2-slot)*1.48+variation*1.35,-3.6,3.6)
+	if g.journey:
+		foe.march_lane*=0.0 if family=="champion" else .45
+		foe.goal=Vector2.ZERO
 	if horde_kernel and family in ["runner","orc","champion","bone","brute"] and not foe.thrower and not foe.has("profile"):
 		var gait: RefCounted=ClassDB.instantiate("EmberGait")
 		var tag:=OrcPerformance.role(foe)
@@ -585,21 +623,26 @@ func _bat(foe: Dictionary, dt: float) -> void:
 			foe.next=elapsed+float(foe.stats.interval)+.75
 			foe.hit_on_dive=false
 		var stage := elapsed-float(foe.dive)
+		# A longer low pass lets new defenders react to the dive. Keep it
+		# outside the solid fire pit so an axe actually has line of sight.
+		var rise := 1.25 if g.journey else .80
 		if stage<.35:
 			foe.lift=lerpf(2.45,.42,clampf(stage/.35,0,1))
-		elif stage<.80:
+		elif stage<rise:
 			foe.lift=.42
 			if gap<2.1 and not foe.get("hit_on_dive",false):
 				foe.hit_on_dive=true
 				fire=maxi(0,fire-incoming_damage(foe.id,"hearth",int(foe.stats.damage)))
 				g.events.append({"kind":"hearthHit","source":foe.id,"hp":fire,"flyer":true})
-		elif stage<1.38:
-			foe.lift=lerpf(.42,2.45,(stage-.80)/.58)
+		elif stage<rise+.58:
+			foe.lift=lerpf(.42,2.45,(stage-rise)/.58)
 			direction=-direction
 		else:
 			foe.lift=2.45+sin(elapsed*6.4+float(foe.stride)*.3)*.16
 		if gap>.89 or direction.dot(from)>0:
-			foe.at=from+direction*float(foe.stats.speed)*(1.32 if stage<.8 else .92)*dt
+			foe.at=from+direction*float(foe.stats.speed)*(1.32 if stage<rise else .92)*dt
+			if g.journey and foe.at.length_squared()<1.86*1.86:
+				foe.at=from.normalized()*1.86
 	_pose(foe,direction,from.distance_to(foe.at),dt)
 
 func interrupt_hex(foe: Dictionary) -> void:
@@ -1004,7 +1047,7 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 					foe.route=_route(at,foe.goal)
 					foe.point=0
 					foe.replan=elapsed+1.4
-					if (foe.has("raid") or g.fort_test and g.fort_test.orc_tide) and foe.stuck>.45:
+					if (g.journey or foe.has("raid") or g.fort_test and g.fort_test.orc_tide) and foe.stuck>.45:
 						_tide_bypass(foe,forward)
 			else:
 				foe.stuck=maxf(0.0,foe.stuck-dt*1.5)
@@ -1343,6 +1386,7 @@ func _shot(row: Dictionary, target: Dictionary, manual: bool) -> void:
 	_track_ballista(row,_yaw(to-from),1.0)
 	var cycle: Dictionary=g.build.upgrades.profile("turret",row.get("branch",""))
 	_damage(target,int(cycle.damage),from,true,&"",0,DamageType.STRIKE if manual else DamageType.SUPPORT)
+	if hp>0 and target.hp==0: ballista_kills+=1
 	g.events.append({"kind":"shoot","source":row.id,"target":target.id,"hp_before":hp,
 		"hp_after":target.hp,"branch":row.get("branch",""),"origin_y":_muzzle(row,BOLT_LIFT).y,"firstVolleyBy":"host" if manual else ""})
 	if DisplayServer.get_name()!="headless":
@@ -1526,7 +1570,9 @@ func tick(dt: float) -> void:
 		remaining_burst-=1
 		var flank: Dictionary=opening.get("flank",{})
 		if not flank.is_empty() and spawn_index==int(flank.warnAfter) and not active_portals.has(int(flank.index)):
-			warning="Атака со всех сторон" if is_instance_valid(g.raid_forest) else "Следующий натиск: "+_portal_name(int(flank.index))
+			if g.journey and wave==3: warning="Вожак идёт с юга!"
+			elif is_instance_valid(g.raid_forest) and not g.journey: warning="Атака со всех сторон"
+			else: warning="Следующий натиск · "+_portal_name(int(flank.index))
 			warning_until=elapsed+3.8
 			flank_order={"portal":int(flank.index),"time":g.now,"wave":wave}
 			g.events.append({"kind":"flankWarning","portal":String(g.data.meta.portals[int(flank.index)].id),"wave":wave})
@@ -1603,6 +1649,11 @@ func reward_readout() -> String:
 	if phase!="prep" or g.creator or g.fort_test or last_clear.is_empty() or g.now>=float(last_clear.at)+REWARD_READOUT_SECONDS:
 		return ""
 	var reward: Dictionary=last_clear.reward
+	if g.journey:
+		var supplies:="Дерево +%d · Камень +%d\nОсколки +%d"%[reward.wood,reward.stone,reward.shard]
+		var restored:=int(last_clear.fire_after)-int(last_clear.fire_before)
+		if restored>0: supplies+=" · Костёр +%d"%restored
+		return supplies
 	return "Волна %d отбита   ·   Дерево +%d   Камень +%d   Осколки +%d"%[last_clear.wave,reward.wood,reward.stone,reward.shard]
 
 func prep_breach() -> Dictionary:

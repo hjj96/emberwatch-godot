@@ -31,28 +31,31 @@ func muster() -> void:
 		roster.append({"id":"astrid","name":"Astrid","source":"bruna","weapon":"hammer",
 			"post":{"x":1.0,"z":10.2},"route":[{"x":3.0,"z":10.6},{"x":1.0,"z":10.45},{"x":1.0,"z":13.6},{"x":-1.6,"z":10.7}]})
 	for def in roster:
-		var template: Node3D=models.find_child("Watch_"+str(def.get("source",def.id)),true,false)
-		var art: Node3D=template.duplicate(0)
-		add_child(art)
+		var art: Node3D=models.find_child("Watch_"+str(def.get("source",def.id)),true,false).duplicate(0)
 		var steps: Array[Vector2]=[]
 		for p in def.route: steps.append(_point(p))
-		var parts: Dictionary={}
-		for key in ["FootL","FootR","HandL","HandR","BodyPivot","HeadPivot"]:
-			var v: Node3D=art.find_child(key+"*",true,false)
-			if v: parts[key]=[v,v.position,v.rotation]
-		var at:=_clear_spawn(steps[0],_point(def.post))
-		var row: Dictionary={"id":def.id,"name":def.name,"weapon":def.weapon,"node":art,"parts":parts,"at":at,
-			"post":_point(def.post),"route":steps,"index":1,"look":at.direction_to(steps[1]),"stride":float(guards.size())*.9,
-			"scan":0.0,"watch":0.0,"target":{},"swing":{},"next":0.0,"wait":0.0,"duty":"patrol",
-			"lap":0,"slot":guards.size(),"patrol_speed":0.0,"curve":Vector2.INF,
-			"sight":Vector2.ZERO,"watch_kind":&"scan","watch_start":0.0,"watch_heading":Vector2.ZERO}
-		var rig:=AllyPose.new()
-		rig.setup(art,parts,11+guards.size()*23,{},row.weapon=="hammer")
-		row.anim=rig
-		guards.append(row)
-		_curve(row,at)
-		_pose(row,0.0,0.0)
+		add_guard(art,def.id,def.name,def.weapon,_point(def.post),steps)
 	models.free()
+
+func add_guard(art: Node3D,id: String,title: String,weapon: String,post: Vector2,steps: Array[Vector2]) -> Dictionary:
+	add_child(art)
+	var parts: Dictionary={}
+	for key in ["FootL","FootR","HandL","HandR","BodyPivot","HeadPivot"]:
+		var v: Node3D=art.find_child(key+"*",true,false)
+		if v: parts[key]=[v,v.position,v.rotation]
+	var at:=_clear_spawn(steps[0],post)
+	var row: Dictionary={"id":id,"name":title,"weapon":weapon,"node":art,"parts":parts,"at":at,
+		"post":post,"route":steps,"index":1,"look":at.direction_to(steps[1]),"stride":float(guards.size())*.9,
+		"scan":0.0,"watch":0.0,"target":{},"swing":{},"next":0.0,"wait":0.0,"duty":"patrol",
+		"lap":0,"slot":guards.size(),"patrol_speed":0.0,"curve":Vector2.INF,
+		"sight":Vector2.ZERO,"watch_kind":&"scan","watch_start":0.0,"watch_heading":Vector2.ZERO}
+	var rig:=AllyPose.new()
+	rig.setup(art,parts,11+guards.size()*23,{},row.weapon=="hammer")
+	row.anim=rig
+	guards.append(row)
+	_curve(row,at)
+	_pose(row,0.0,0.0)
+	return row
 
 func dismiss() -> void:
 	for guard in guards:
@@ -102,6 +105,8 @@ func _choose(row: Dictionary, reserved: Dictionary) -> Dictionary:
 	var found: Dictionary={}
 	for target in g.siege.enemies:
 		if (reserved.has(target.id) and reserved[target.id]!=row.id) or not _eligible(row,target): continue
+		# A support guard must not reserve a one-HP enemy from a lethal sentry.
+		if target.hp==1 and g.journey and not row.get("sentry",false): continue
 		var distance: float=(row.at as Vector2).distance_to(target.at)
 		if distance<1.6:
 			if not _hit_clear(row.at,target.at): continue
@@ -119,7 +124,9 @@ func _land(row: Dictionary) -> void:
 	var range_m:=1.93 if heavy else 1.75
 	if not _eligible(row,target) or at.distance_to(target.at)>range_m or at.direction_to(target.at).dot(row.look)<.76 or not _hit_clear(at,target.at): return
 	var nominal: int=(8 if heavy else 6) if normal else (9 if heavy else 7)
-	var damage:=mini(nominal,int(target.hp)-1)
+	# Assigned clan sentries can clear their lane. Never let them kill the champion.
+	var finish: bool=row.get("sentry",false) and target.family in ["runner","orc"]
+	var damage:=mini(15,int(target.hp)) if finish else mini(nominal,int(target.hp)-1)
 	var threat: String="boulder" if target.has("throw_order") else "hex" if target.hex_end>=0 else ""
 	if target.has("throw_order"): g.siege.throwers.abort(target,"guard")
 	g.siege.interrupt_hex(target)
@@ -137,7 +144,8 @@ func _move(row: Dictionary,goal: Vector2,speed: float,dt: float) -> float:
 	for radians in [0.0,.48,-.48,.9,-.9]:
 		var forward:=along.rotated(radians)
 		var next:=old+forward*step
-		if (row.post as Vector2).distance_squared_to(next)>LEASH*LEASH or g._blocked(old,next,0.0,BODY): continue
+		if (row.post as Vector2).distance_squared_to(next)>LEASH*LEASH and not row.has("march"): continue
+		if g._blocked(old,next,0.0,BODY): continue
 		var occupied:=false
 		for ally in guards:
 			if ally.id!=row.id and next.distance_squared_to(ally.at)<.84*.84 and next.distance_squared_to(ally.at)<old.distance_squared_to(ally.at):
@@ -235,6 +243,20 @@ func tick(dt: float) -> void:
 	for row in guards:
 		var at: Vector2=row.at
 		var now: float=g.now
+		if row.has("march"):
+			# A change of post may cross the fire, a wall or the previous leash.
+			if not row.march.is_empty() and not active:
+				var point: Vector2=row.march.front()
+				var pace:=_move(row,point,3.8,dt)
+				if point.distance_to(row.at)<.12: row.march.pop_front()
+				if pace==0.0: row.wait+=dt
+				if row.wait<.5:
+					_pose(row,pace,dt)
+					continue
+			row.erase("march")
+			if (row.post as Vector2).distance_squared_to(at)>LEASH*LEASH:
+				at=_clear_spawn(row.post,row.post)
+				row.at=at
 		if not active:
 			row.target={}
 			row.swing={}
@@ -262,7 +284,7 @@ func tick(dt: float) -> void:
 			row.duty="hold"
 			if now>=float(row.next):
 				row.swing={"start":now,"contact":now+(.28 if heavy else .19),"end":now+(.68 if heavy else .49),"landed":false}
-				row.next=now+(2.36 if heavy else 1.95)
+				row.next=now+(1.08 if row.get("sentry",false) else 2.36 if heavy else 1.95)
 				row.duty="strike"
 			_pose(row,0,dt)
 			continue

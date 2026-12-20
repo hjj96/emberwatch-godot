@@ -18,6 +18,8 @@ func setup(live: Node3D) -> void:
 	for key in NAMES:
 		var stream:=load("res://assets/siege_audio/%s.wav"%key) as AudioStream
 		if stream: samples[key]=stream
+	if g.journey:
+		samples["watchHorn"]=_watch_horn()
 	for index in 8:
 		var node: Node
 		if index<2:
@@ -34,6 +36,26 @@ func setup(live: Node3D) -> void:
 	ambience=preload("res://scenes/siege_ambience.gd").new()
 	add_child(ambience)
 	ambience.setup(g,muted)
+
+# A rising fifth on a low horn. Generate the mono sample once at load,
+# then route both warnings through the usual mute, focus and voice logic.
+static func _watch_horn() -> AudioStreamWAV:
+	var horn:=AudioStreamWAV.new()
+	horn.format=AudioStreamWAV.FORMAT_16_BITS
+	horn.mix_rate=22050
+	var frames:=int(horn.mix_rate*1.35)
+	var data:=PackedByteArray()
+	data.resize(frames*2)
+	var angle:=0.0
+	for i in frames:
+		var t:=float(i)/horn.mix_rate
+		var pitch:=lerpf(116.54,174.61,smoothstep(.33,.42,t))
+		angle+=TAU*(pitch+sin(t*30.0)*.95)/horn.mix_rate
+		var tone:=sin(angle)+.48*sin(2*angle)+.25*sin(3*angle)+.1*sin(4*angle)
+		var gain:=smoothstep(0,.07,t)*(1.0-smoothstep(.74,1.35,t))
+		data.encode_s16(i*2,roundi(tone*gain*13100.0))
+	horn.data=data
+	return horn
 
 func tick(dt: float) -> void:
 	ambience.tick(dt)
@@ -63,6 +85,9 @@ func _rigat(id: String) -> Vector2:
 func _cue(ev: Dictionary, wave_open: bool) -> Array:
 	match ev.kind:
 		"waveOpen": return ["waveOpen",null,5]
+		"flankWarning":
+			if g.journey: return ["watchHorn",null,6]
+		"hearthAlarm": return ["watchHorn",null,7,1.25,1.5]
 		"portalOpen":
 			if not wave_open: return ["waveWind",null,4]
 		"waveCleared": return ["siegeBreath",null,6]

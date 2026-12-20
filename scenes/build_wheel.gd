@@ -7,6 +7,9 @@ const GROUPS := [
 	{"name":"ОРУДИЯ","color":"e6aa77","kits":["turret","catapult","cannon"]},
 	{"name":"ЛОВУШКИ","color":"b9b0d1","kits":["spikes","gustplate","rollstone","stoneBasket"]},
 ]
+# The opening uses the same four directions, with a single choice per sector.
+const QUICK := ["turret","fence","wall","all"]
+const QUICK_HINTS := ["Стреляет сама","Задержит орков","Прочная преграда","Все чертежи"]
 const SHORT := {"fence":"Забор","wall":"Стена","edge_wall":"Стена яруса","frame":"Опора","deck":"Помост","stairs":"Лестница","watchtower":"Башня","turret":"Баллиста","catapult":"Катапульта","cannon":"Пушка","spikes":"Шипы","gustplate":"Вихрь","rollstone":"Валун","stoneBasket":"Корзина"}
 const FIRST := -3.0*PI/4.0
 const QUAD := PI/2.0
@@ -36,6 +39,8 @@ const ICONS := {
 }
 var game: Node3D
 var opened := false
+var quick := false
+var can_go_back := false
 var branch := -1
 var piece := -1
 var history := [0,0,0,0]
@@ -65,6 +70,7 @@ func _center_point() -> Vector2:
 
 func _can_open() -> bool:
 	if not game or not game.updating or not game.play_focused or game.hp<=0 or get_tree().paused: return false
+	if game.journey and game.journey.blocked(): return false
 	var focus:=get_viewport().gui_get_focus_owner()
 	return not (focus and focus.is_visible_in_tree() and not is_ancestor_of(focus))
 
@@ -73,21 +79,32 @@ func _open(device := -1) -> void:
 	game.cancel_melee_input()
 	opened=true
 	pad=device
-	branch=-1
-	piece=-1
-	cursor=Vector2.ZERO
-	stick=Vector2.ZERO
 	visible_pointer=Input.mouse_mode==Input.MOUSE_MODE_VISIBLE and device<0 and DisplayServer.get_name()!="headless"
-	if visible_pointer:
-		original_mouse=get_viewport().get_mouse_position()
-		get_viewport().warp_mouse(_center_point())
+	if visible_pointer: original_mouse=get_viewport().get_mouse_position()
+	can_go_back=game.journey!=null and game.siege.wave==1
+	_set_page(can_go_back)
 	show()
 	set_process(true)
+
+func _set_page(simple: bool) -> void:
+	quick=simple
+	branch=0 if simple else -1
+	piece=branch
+	cursor=Vector2.ZERO
+	stick=Vector2.ZERO
+	if visible_pointer: get_viewport().warp_mouse(_center_point())
 	queue_redraw()
+
+func _back() -> void:
+	if can_go_back and not quick: _set_page(true)
+	else: close_wheel()
 
 func close_wheel(commit := false, restore_cursor := true) -> void:
 	if not opened: return
 	var choice:=selected_piece()
+	if commit and choice=="all":
+		_set_page(false)
+		return
 	var on_pad:=pad>=0
 	var note:=restriction(choice) if choice!="" and commit else ""
 	opened=false
@@ -100,7 +117,7 @@ func close_wheel(commit := false, restore_cursor := true) -> void:
 	if note!="":
 		game._say(note)
 		return
-	history[branch]=piece
+	if not quick: history[branch]=piece
 	pad_blueprint=on_pad
 	game.build.choose(choice)
 	game.build.preview()
@@ -108,24 +125,26 @@ func close_wheel(commit := false, restore_cursor := true) -> void:
 
 func selected_piece() -> String:
 	if branch<0 or piece<0: return ""
+	if quick: return QUICK[branch]
 	return str(GROUPS[branch].kits[piece])
 
 func track_pointer(next: Vector2) -> void:
 	cursor=next.limit_length(OUTER+14.0)
 	var length:=cursor.length()
 	if length<DEAD:
-		branch=-1
-		piece=-1
+		branch=0 if quick else -1
+		piece=branch
 	else:
 		var az:=fposmod(cursor.angle()-FIRST,TAU)
 		branch=clampi(floori(az/QUAD),0,3)
 		var count:int=GROUPS[branch].kits.size()
-		piece=clampi(floori(fposmod(az,QUAD)/QUAD*count),0,count-1) if length>=SPLIT else int(history[branch])
+		if quick: piece=0
+		else: piece=clampi(floori(fposmod(az,QUAD)/QUAD*count),0,count-1) if length>=SPLIT else int(history[branch])
 	queue_redraw()
 
 func _select_pair(group: int, slot: int) -> void:
 	branch=posmod(group,GROUPS.size())
-	var count:int=GROUPS[branch].kits.size()
+	var count:int=1 if quick else GROUPS[branch].kits.size()
 	piece=posmod(slot,count)
 	var angle:=FIRST+QUAD*branch+QUAD*(piece+.5)/count
 	cursor=Vector2.from_angle(angle)*201.0
@@ -159,6 +178,9 @@ func _input(event: InputEvent) -> void:
 
 func handle(event: InputEvent) -> bool:
 	if not is_inside_tree() or not is_instance_valid(game) or not game.updating: return false
+	if game.journey and game.journey.blocked():
+		close_wheel()
+		return false
 	if event is InputEventKey and event.physical_keycode==KEY_E and (not event.pressed or not (event.ctrl_pressed or event.meta_pressed or event.alt_pressed)):
 		if event.echo: return opened
 		if event.pressed:
@@ -172,12 +194,15 @@ func handle(event: InputEvent) -> bool:
 		return true
 	if event is InputEventMouseButton:
 		if event.pressed:
-			if event.button_index==MOUSE_BUTTON_RIGHT: close_wheel()
+			if event.button_index==MOUSE_BUTTON_RIGHT: _back()
 			elif event.button_index==MOUSE_BUTTON_LEFT:
 				if branch<0: _select_pair(0,history[0])
 				close_wheel(_can_open())
 			elif event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 				var down: bool=event.button_index==MOUSE_BUTTON_WHEEL_DOWN
+				if quick:
+					_select_pair(branch+(1 if down else -1),0)
+					return true
 				if branch<0: _select_pair(0,history[0])
 				if down and piece+1==GROUPS[branch].kits.size(): _select_pair(branch+1,0)
 				elif not down and piece==0: _select_pair(branch-1,-1)
@@ -188,12 +213,15 @@ func handle(event: InputEvent) -> bool:
 		if event.physical_keycode in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN,KEY_PERIOD,KEY_SLASH]: return false
 		if event.pressed and not event.echo:
 			match event.physical_keycode:
-				KEY_ESCAPE: close_wheel()
+				KEY_ESCAPE: _back()
+				KEY_ENTER,KEY_KP_ENTER:
+					if game.journey: close_wheel(_can_open())
 				KEY_TAB:
 					var group:=posmod(branch+(-1 if event.shift_pressed else 1),GROUPS.size()) if branch>=0 else (3 if event.shift_pressed else 0)
 					_select_pair(group,history[group])
 				KEY_1,KEY_2,KEY_3,KEY_4:
-					if branch>=0 and event.physical_keycode-KEY_1<GROUPS[branch].kits.size():
+					if quick: _select_pair(event.physical_keycode-KEY_1,0)
+					elif branch>=0 and event.physical_keycode-KEY_1<GROUPS[branch].kits.size():
 						_select_pair(branch,event.physical_keycode-KEY_1)
 		return true
 	return false
@@ -210,7 +238,10 @@ func handle_pad(event: InputEvent, ids: PackedInt32Array) -> bool:
 				return true
 			return opened and pad==event.device
 		if opened and pad==event.device and event.button_index==JOY_BUTTON_B and event.pressed:
-			close_wheel()
+			_back()
+			return true
+		if opened and game.journey and pad==event.device and event.button_index==JOY_BUTTON_A and event.pressed:
+			close_wheel(_can_open())
 			return true
 		if not opened and pad_blueprint and game.build.selected!="" and event.button_index==JOY_BUTTON_RIGHT_SHOULDER and _can_open():
 			if event.pressed: game.confirm_build_selection()
@@ -284,6 +315,10 @@ func _draw() -> void:
 		var facet:=PackedVector2Array([Vector2.from_angle(angle)*(OUTER-.4),rim[k],rim[k+1],Vector2.from_angle(next)*(OUTER-.4)])
 		draw_colored_polygon(facet,Color("#bd9a68cc") if k%4==0 else (Color("#99774ebf") if k%2==0 else Color("#7d5a40cc")))
 	draw_polyline(rim,Color("#3a2831cc"),1.25,true)
+	if quick:
+		_draw_quick()
+		_draw_cursor()
+		return
 	for n in range(4):
 		var accent:=Color(GROUPS[n].color)
 		var a:=FIRST+QUAD*n
@@ -330,10 +365,7 @@ func _draw() -> void:
 		_text("ВЫБЕРИ ВЕТКУ" if pad>=0 else "ЛКМ ВЫБРАТЬ",Vector2(0,44),160,11,DIM)
 	_plate_line(-278,105)
 	_text("ЧЕРТЕЖИ ФОРТА",Vector2(0,-273),260,19,GOLD)
-	if not visible_pointer and not cursor.is_zero_approx():
-		# Captured-mouse mode uses a virtual cursor and never releases the gameplay mouse.
-		draw_circle(cursor,5,Color("#15201e"),true,-1.0,true)
-		draw_circle(cursor,3,GOLD,true,-1.0,true)
+	_draw_cursor()
 	var tip:="Веди к детали на внешнем кольце"
 	if chosen!="":
 		var lock_reason:=restriction(chosen)
@@ -341,7 +373,42 @@ func _draw() -> void:
 		elif game.creator: tip="Без затрат · Мгновенная постройка"
 		else: tip=game.build.blueprint_bill_label(game.build.blueprint_bill(chosen)).capitalize()
 	_text(tip,Vector2(0,277),510,18,GOLD)
-	_text("LB выбрать  ·  RB поставить  ·  B отмена" if pad>=0 else "Колесо мыши  ·  ЛКМ выбрать  ·  ПКМ отмена",Vector2(0,302),535,15,Color("#eaeadf"))
+	var controls:="LB выбрать  ·  RB поставить  ·  B отмена" if pad>=0 else "Колесо мыши  ·  ЛКМ выбрать  ·  ПКМ отмена"
+	if can_go_back: controls="A выбрать  ·  B назад" if pad>=0 else "Колесо мыши  ·  ЛКМ выбрать  ·  ПКМ назад"
+	_text(controls,Vector2(0,302),535,15,Color("#eaeadf"))
+
+func _draw_cursor() -> void:
+	if not visible_pointer and not cursor.is_zero_approx():
+		draw_circle(cursor,5,Color("#15201e"),true,-1.0,true)
+		draw_circle(cursor,3,GOLD,true,-1.0,true)
+
+func _draw_quick() -> void:
+	_plate_line(-278,105)
+	_text("ПЕРВАЯ ОБОРОНА",Vector2(0,-273),260,19,GOLD)
+	for n in QUICK.size():
+		var id:String=QUICK[n]
+		var active:=branch==n
+		var color:=GOLD if active else Color("#ddd2c5")
+		var angle:=FIRST+QUAD*n
+		var at:=Vector2.from_angle(angle+QUAD*.5)*164
+		_band(92,OUTER,angle+.012,angle+QUAD-.012,Color("#75462aeb") if active else Color("#211b24d9"),color if active else Color("#a181667b"))
+		if id=="all":
+			for i in 4:
+				draw_rect(Rect2(at+Vector2(-20+22*(i%2),-34+22*(i/2)),Vector2(17,17)),color)
+		else:
+			_icon(id,at+Vector2(0,-13),2.5,color)
+		_text("%d · %s"%[n+1,SHORT.get(id,"Все")],at+Vector2(0,38),160,19,color)
+	draw_circle(Vector2.ZERO,87,Color("#18131cf4"),true,-1.0,true)
+	draw_circle(Vector2.ZERO,87,Color("#9c7a61"),false,1.2,true)
+	var chosen:=selected_piece()
+	_text(QUICK_HINTS[branch],Vector2(0,-4),166,16,GOLD)
+	_text("A · выбрать" if pad>=0 else "ЛКМ · выбрать",Vector2(0,24),160,15,DIM)
+	var tip:="Открыть полное кольцо чертежей"
+	if chosen!="all":
+		var cost:Dictionary=game.build.blueprint_bill(chosen)
+		tip=("Цена · " if game.build._affords(cost) else "В сундуке не хватает · нужно ")+game.build.blueprint_bill_label(cost)
+	_text(tip,Vector2(0,277),554,18,GOLD)
+	_text("Стик · выбрать  ·  B отмена" if pad>=0 else "Колесо мыши или 1–4  ·  ПКМ отмена",Vector2(0,302),535,15,Color("#eaeadf"))
 
 func _plate_line(y: float, gap: float) -> void:
 	for signum in [-1,1]:

@@ -293,12 +293,20 @@ func _claim(foe: Dictionary) -> bool:
 	var delta: Vector2=foe.at-g.position_xz
 	return delta.length_squared()<3.35*3.35 and delta.normalized().dot(Vector2.UP.rotated(-g.hero_motion.strike_yaw))>.68
 
+func _damage_limit(foe: Dictionary) -> int:
+	# The first expedition teaches players to return to the fire. A nearby
+	# companion may also finish a lone raider who slipped through.
+	if g.journey and foe.family in ["runner","orc"] and Vector2(foe.at).length_squared()<=4.0*4.0:
+		return int(foe.hp)
+	return int(foe.hp)-1
+
 func _opportunity() -> Dictionary:
 	var choice := {}
 	var best := INF
 	var post: Vector2=order.get("point",at)
 	for foe in g.siege.enemies:
-		if foe.hp<=1 or foe.family=="flyer" or foe.stun>0 or _claim(foe): continue
+		if foe.hp<=1 and _damage_limit(foe)<=0: continue
+		if foe.family=="flyer" or foe.stun>0 or _claim(foe): continue
 		if float(foe.get("crew_hit_at",-8))+PER_FOE>g.now: continue
 		var point: Vector2=foe.at
 		var gap := at.distance_to(point)
@@ -319,16 +327,18 @@ func _opportunity() -> Dictionary:
 func _strike_contact() -> void:
 	var foe := target
 	target={}
-	if foe.is_empty() or foe.hp<=1 or _claim(foe) or not g.siege.enemies.has(foe): return
+	if foe.is_empty() or _claim(foe) or not g.siege.enemies.has(foe): return
+	var limit:=_damage_limit(foe)
+	if limit<=0: return
 	if at.distance_to(foe.at)>COVER_RANGE+.11: return
 	if not g.siege._line_clear(at,foe.at,"",.78): return
 	var before: int=foe.hp
-	var hit := mini(before-1,5 if foe.family=="champion" else 10)
+	var hit := mini(limit,5 if foe.family=="champion" else 10)
 	g.siege._damage(foe,hit,at)
 	foe.crew_hit_at=g.now
 	foe.next=maxf(float(foe.next),float(g.siege.elapsed)+.40)
 	var shoved := false
-	if foe.type=="runner" or foe.type=="orc":
+	if foe.hp>0 and foe.type in ["runner","orc"]:
 		var old: Vector2=foe.at
 		var dest := old+at.direction_to(old)*.62
 		if not g._blocked(old,dest,0.0,float(foe.stats.radius)) and _clear(old,dest):

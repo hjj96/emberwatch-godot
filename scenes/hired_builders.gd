@@ -23,6 +23,7 @@ func in_range() -> bool:
 
 func hint() -> String:
 	if not in_range() or g.siege.phase!="prep": return ""
+	if g.journey and g.siege.wave==1 and not team.is_empty() and g.progress.coins<COST: return ""
 	if team.size()>=CAP: return "Строители: %d/%d"%[team.size(),CAP]
 	if g.creator: return "K · Нанять викинга бесплатно (%d/%d)"%[team.size(),CAP]
 	return "K · Первый строитель бесплатно" if team.is_empty() else "K · Нанять викинга: %d монет (%d/%d)"%[COST,team.size(),CAP]
@@ -34,7 +35,7 @@ func hire() -> bool:
 		return false
 	var price:=0 if team.is_empty() or g.creator else COST
 	if int(g.progress.coins)<price:
-		g._say("Нужно %d монет. Монеты дают за врагов."%COST)
+		g._say("Нужно %d монет. Защити костёр до рассвета."%COST if g.journey else "Нужно %d монет. Монеты дают за врагов."%COST)
 		return false
 	var spawn:=_clear_spot(camp,team.size(),2.3)
 	if spawn==Vector2.INF:
@@ -53,7 +54,7 @@ func hire() -> bool:
 	label.text=NAMES[team.size()]
 	label.position=Vector3.UP*2.35
 	label.font_size=42
-	label.pixel_size=.011
+	label.pixel_size=.007 if g.journey else .011
 	label.outline_size=9
 	label.modulate=Color("#ffe3a2")
 	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
@@ -198,6 +199,7 @@ func _pose(worker: Dictionary,_speed: float,dt: float) -> void:
 	var rig:AllyPose=worker.anim
 	rig.update(g,at,look,look if carry else Vector2.ZERO,dt,.18 if carry else .0,carry)
 	var label:Label3D=worker.label
+	if g.journey: label.visible=g.siege.phase=="prep" and g.siege.wave<=3
 	var caption:String=worker.name+" · несёт груз" if carry else worker.name
 	if label.text!=caption: label.text=caption
 	if carry and worker.parts.has("HandL") and worker.parts.has("HandR"):

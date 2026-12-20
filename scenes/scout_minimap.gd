@@ -76,7 +76,20 @@ func _draw() -> void:
 		var aim:=MAP_RECT.position+MAP_RECT.size*float(i)*.25
 		draw_line(Vector2(aim.x,MAP_RECT.position.y),Vector2(aim.x,MAP_RECT.end.y),Color("#8c89612e"))
 		draw_line(Vector2(MAP_RECT.position.x,aim.y),Vector2(MAP_RECT.end.x,aim.y),Color("#8c89612e"))
-	if is_instance_valid(g.raid_forest):
+	var post: int=-1
+	if g.journey:
+		post=g.journey.clan.post
+		# The attack directions are public. Individual tracks still need
+		# a tower scout. Show the post separately in case it is off-route.
+		for i in g.siege.opening.routes:
+			var p: Dictionary=g.data.meta.portals[int(i)]
+			var at:=to_map(Vector2(p.x,p.z))
+			var toward:=at.direction_to(to_map(Vector2.ZERO))
+			draw_colored_polygon(PackedVector2Array([at+toward*6,at-toward*4+toward.orthogonal()*4,at-toward*4-toward.orthogonal()*4]),ALERT)
+		if post>=0:
+			var p: Dictionary=g.data.meta.portals[post]
+			draw_circle(to_map(Vector2(p.x,p.z)),8.0,GOLD,false,1.8,true)
+	elif is_instance_valid(g.raid_forest):
 		for site in g.raid_forest.gates:
 			if not site.is_empty(): draw_circle(to_map(site.start),2.3,Color("#e2b37dc0"),false,1.1,true)
 	else:
@@ -102,4 +115,6 @@ func _draw() -> void:
 	draw_colored_polygon(PackedVector2Array([hero+heading*6.0,hero-heading*3.4+heading.orthogonal()*3.8,hero-heading*1.65,hero-heading*3.4-heading.orthogonal()*3.8]),Color("#b9e8dc"))
 	var duty:int=survey.scouts.size()
 	var status: String="Дозорный не назначен" if duty==0 else ("Целей в поле зрения: %d"%survey.marks.size() if g.siege.phase=="wave" else "На посту: %d · обзор готов"%duty)
+	if g.journey and duty==0:
+		status="Стрелки · пути врагов" if post<0 else ("Стража · север" if post==0 else "Стража · запад")
 	_label(status,Vector2(13,191),186,12,ALERT if not survey.marks.is_empty() else MUTED)

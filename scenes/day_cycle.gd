@@ -3,6 +3,7 @@ extends Node
 ## that admits the first portal packet; no wall-clock catch-up on focus loss.
 const DIAL=preload("res://scenes/day_dial.gd")
 const FIRST_DAY:=190.0
+const JOURNEY_FIRST_DAY:=90.0
 const BETWEEN_DAYS:=145.0
 const DUSK:=16.0
 const EARLY_DUSK:=7.0
@@ -38,6 +39,7 @@ var announced:=false
 
 func setup(live: Node3D, light: DirectionalLight3D, lighting: Environment, ui: bool) -> void:
 	g=live
+	if g.journey: day_limit=JOURNEY_FIRST_DAY
 	sun=light
 	world=lighting
 	var painted_sky:=g.terrain.find_child("Clearing*sky*",true,false) as MeshInstance3D

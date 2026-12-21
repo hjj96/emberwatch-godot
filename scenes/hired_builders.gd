@@ -179,7 +179,8 @@ func tick(dt: float) -> void:
 					worker.goal=""
 		if not worker.route.is_empty():
 			var aim: Vector2=worker.route[0]
-			var next:=before.move_toward(aim,SPEED*dt)
+			var factor:float=g.engineering.lab.ally_speed if g.engineering else 1.0
+			var next:=before.move_toward(aim,SPEED*dt*factor)
 			if not g._blocked(before,next,0.0,FOOT):
 				worker.at=next
 				if next.distance_to(aim)<.035: worker.route.pop_front()

@@ -8,6 +8,7 @@ const BUILD = preload("res://scenes/build.gd")
 const SIEGE = preload("res://scenes/siege.gd")
 const CREW = preload("res://scenes/companion.gd")
 const DamageType = preload("res://scenes/damage_type.gd")
+var engineering:Control
 var damage_type:DamageType
 var siege: Node3D
 const PROGRESS = preload("res://scenes/progression.gd")
@@ -219,6 +220,10 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal", sun: Direc
 		add_child(day_cycle)
 		day_cycle.setup(self,sun,light,ui)
 	if arcade_horde: arcade_horde.setup(self,ui,sun,light)
+	if ui:
+		engineering=preload("res://scenes/engineering_panel.gd").new()
+		canvas.add_child(engineering)
+		engineering.setup(self)
 	if is_instance_valid(crosshair): crosshair.visible=not tactical_siege()
 	_update_view(0.0,true)
 	if ui: _update_hud()
@@ -443,6 +448,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 			grounded=false
 			floor_id=""
 		var speed := (8.7 if run else 6.1)*float(rune_hammer.speed())*(1.0-.28*_surface(position_xz,data.wet) if grounded and floor_id=="" else 1.0)
+		if engineering: speed*=float(engineering.lab.hero_speed)
 		var aim := input.limit_length(1.0)*speed*(float(arcade_horde.SPEED) if arcade_horde else 1.0)
 		var alignment := input.dot(pace)/maxf(.001,magnitude*pace.length())
 		var accelerate := run and alignment>.86 and pace.length()>3.4 and pace.length()<aim.length()-.25

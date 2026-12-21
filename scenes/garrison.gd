@@ -196,6 +196,7 @@ func _land(row: Dictionary) -> void:
 func _move(row: Dictionary,goal: Vector2,speed: float,dt: float) -> float:
 	var old: Vector2=row.at
 	var along:=old.direction_to(goal)
+	if g.engineering: speed*=float(g.engineering.lab.ally_speed)
 	var step:=minf(old.distance_to(goal),speed*dt)
 	if step<.0001: return 0.0
 	for radians in [0.0,.48,-.48,.9,-.9]:

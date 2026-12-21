@@ -516,6 +516,7 @@ func _local_tick(dt: float) -> void:
 		impact_at=-1.0
 		if g.siege.phase=="wave": _local_hit()
 	var wish:=local_axes*(4.4 if impact_at>=0 else 6.10)
+	if g.engineering: wish*=float(g.engineering.lab.ally_speed)
 	pace=pace.lerp(wish,1.0-exp(-26.0*dt))
 	var old:=at
 	var limit:=float(g.data.meta.limit)
@@ -580,6 +581,7 @@ func tick(dt: float) -> void:
 		wish=_follow()
 	if not look_target.is_zero_approx(): look=look_target
 	elif wish.length_squared()>.3: look=wish.normalized()
+	if g.engineering: wish*=float(g.engineering.lab.ally_speed)
 	pace=pace.lerp(wish,1.0-exp(-(13.0 if wish.length_squared()>.1 else 24.0)*dt))
 	var old := at
 	var delta := pace*dt

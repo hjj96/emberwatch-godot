@@ -20,6 +20,7 @@ var prior_cue := ""
 var cue_animation: Tween
 var updated := -10.0
 var light_backup: Dictionary={}
+var scrap: Dictionary={}
 
 func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) -> void:
 	g=live
@@ -80,6 +81,14 @@ func plan(number: int) -> Dictionary:
 	return PRESSURE.plan(number,g.data.meta.portals,is_instance_valid(g.raid_forest))
 
 func tick() -> void:
+	for id in scrap.keys():
+		if g.now<float(scrap[id]): continue
+		var wreck: Dictionary=g.build.records.get(id,{})
+		if not wreck.is_empty() and wreck.hp<=0:
+			wreck.node.queue_free()
+			g.build.records.erase(id)
+			g.build.invalidate_index()
+		scrap.erase(id)
 	if g.siege.phase=="prep" and g.now>=due and g.hp>0: g.siege.begin()
 
 func cleared() -> void:
@@ -93,6 +102,64 @@ func cleared() -> void:
 	g.siege.rifts.reset()
 	g.siege.heavy.reset()
 	due=g.now+REST
+
+func retire(id: String) -> void:
+	scrap[id]=g.now+.62
+
+# Short readable hooks around an exposed fence end. A barricade with no
+# close turn stays a valid target; the fort never becomes an A* maze.
+func detour(foe: Dictionary) -> bool:
+	var at: Vector2=foe.at
+	var since: float=g.siege.elapsed
+	if foe.has("arcade_detour"):
+		if foe.point<foe.route.size() and since<float(foe.arcade_detour): return true
+		foe.erase("arcade_detour")
+		foe.route=PackedVector2Array()
+		foe.point=0
+	if foe.point<foe.route.size() or at.length_squared()>285.0 or since<float(foe.get("fence_probe",-.1)):
+		return false
+	foe.fence_probe=since+.49
+	var ahead:=at.move_toward(Vector2.ZERO,3.55)
+	var radius:=float(foe.stats.radius)
+	for row in g.build.nearby(at):
+		if row.type!="fence" or row.hp<=0: continue
+		var shape: Array=g.build.shape(row)
+		var a:=Vector2(shape[0],shape[1])
+		var b:=Vector2(shape[2],shape[3])
+		if g.build._gap_line(at,ahead,a,b)>radius+float(shape[4])+.05: continue
+		var lateral:=a.direction_to(b)
+		var axis:=Vector2(-lateral.y,lateral.x)
+		if axis.dot(at-(a+b)*.5)<0: axis=-axis
+		var best:=INF
+		var route:=PackedVector2Array()
+		for side in [-1.0,1.0]:
+			var edge:=a if side<0.0 else b
+			var flank: Vector2=edge+lateral*side*(radius+.85)
+			var pre: Vector2=flank+axis*(radius+.51)
+			var post: Vector2=flank-axis*(radius+.55)
+			if not _fence_leg(at,pre,radius) or not _fence_leg(pre,post,radius): continue
+			var into: Vector2=post.move_toward(Vector2.ZERO,1.75)
+			if not _fence_leg(post,into,radius): continue
+			var score: float=at.distance_to(pre)+post.length()+float(int(foe.march_id)%2)*(side*.20)
+			if score>=best: continue
+			best=score
+			route=PackedVector2Array([pre,post,into])
+		if route.is_empty(): return false
+		foe.route=route
+		foe.point=0
+		foe.arcade_detour=since+2.35
+		g.events.append({"kind":"arcadeFenceDetour","foe":foe.id,"fence":row.id})
+		return true
+	return false
+
+func _fence_leg(from: Vector2,to: Vector2,radius: float) -> bool:
+	var steps:=maxi(1,ceili(from.distance_to(to)/.38))
+	var prev:=from
+	for i in range(1,steps+1):
+		var p:=from.lerp(to,float(i)/float(steps))
+		if g._blocked(prev,p,0.0,radius): return false
+		prev=p
+	return true
 
 func award(foe: Dictionary) -> void:
 	total_kills+=1

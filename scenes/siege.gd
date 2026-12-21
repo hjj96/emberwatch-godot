@@ -9,6 +9,7 @@ const EnemyMelee = preload("res://scenes/enemy_melee.gd")
 const DamageType = preload("res://scenes/damage_type.gd")
 const WoodlandMotion = preload("res://scenes/woodland_motion.gd")
 var tide_fx: Node3D
+var arcade_volley: Node3D
 const REFERENCE := "res://data/normal-campaign.json"
 const LIMIT := 18.0
 const CYCLE := 1.05
@@ -64,6 +65,10 @@ var rifts: Node3D
 
 func setup(live: Node3D) -> void:
 	g=live
+	if g.arcade_horde:
+		arcade_volley=preload("res://scenes/arcade_volley.gd").new()
+		add_child(arcade_volley)
+		arcade_volley.setup(g,self)
 	db=JSON.parse_string(FileAccess.get_file_as_string(REFERENCE))
 	# db belongs to this session. Native and script motion read the same speed.
 	for stats: Dictionary in db.stats.values(): stats.speed*=.5
@@ -119,7 +124,7 @@ func _wave_plan(number: int) -> Dictionary:
 # original damage scale after its caster has left the enemy list.
 func incoming_damage(source: String, victim: String, amount: int) -> int:
 	if not perimeter_sources.has(source) or amount<=0: return amount
-	var ratio:=112 if g.arcade_horde else HordeDirector.baseline(wave)
+	var ratio: int=(245 if victim.begins_with("building:") else 112) if g.arcade_horde else HordeDirector.baseline(wave)
 	var units:=int(damage_remainders.get(victim,0))+amount*ratio
 	damage_remainders[victim]=units%HordeDirector.TOTAL
 	return units/HordeDirector.TOTAL
@@ -190,6 +195,7 @@ func _supplies(number: int) -> Dictionary:
 	return {"wood":7+n,"stone":6+n,"shard":2 if number%3==0 else 1}
 
 func _clear_raid_fx() -> void:
+	if arcade_volley: arcade_volley.reset()
 	if not is_instance_valid(tide_fx): return
 	tide_fx.hide()
 	tide_fx.queue_free()
@@ -466,6 +472,7 @@ func _collapse_model(row: Dictionary) -> void:
 	fall.chain().tween_callback(model.hide)
 
 func _structure_hit(row: Dictionary, foe: Dictionary, spell := 0) -> void:
+	if row.hp<=0: return
 	var raw:=spell if spell>0 else int(foe.stats.damage)
 	row.hp=maxi(0,int(row.hp)-incoming_damage(foe.id,"building:"+str(row.id),raw))
 	g.events.append({"kind":"raidHit","target":row.id,"source":foe.id,"hp":row.hp})
@@ -473,6 +480,11 @@ func _structure_hit(row: Dictionary, foe: Dictionary, spell := 0) -> void:
 	if row.hp==0:
 		_collapse_model(row)
 		g.events.append({"kind":"breach","target":row.id})
+		if g.arcade_horde:
+			g.arcade_horde.retire(row.id)
+			if is_instance_valid(tide_fx):
+				tide_fx.pulse(_world(_point(row),.56),Color("#ffb76d"),1.2,true)
+				tide_fx.pulse(_world(_point(row),.12),Color("#e79a57"),.84,true)
 		if g.build.storeys.KITS.has(row.type):
 			g.build.storeys.collapse()
 			for rail in g.build.records.values():
@@ -850,6 +862,7 @@ func _clear_span(start: Vector2, dest: Vector2, radius: float) -> bool:
 
 func _guide(foe: Dictionary) -> void:
 	if foe.family=="flyer" or foe.has("forest_edge") or foe.stun>0: return
+	if g.arcade_horde and g.arcade_horde.detour(foe): return
 	if elapsed<float(foe.probe_at): return
 	foe.probe_at=elapsed+.24
 	var at: Vector2=foe.at
@@ -978,6 +991,10 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 			g.events.append({"kind":"hearthHit","source":foe.id,"hp":fire})
 	else:
 		var panel := _near_panel(foe,forward)
+		if foe.has("arcade_detour") and foe.point<foe.route.size() and not panel.is_empty() and panel.type=="fence":
+			# The scripted path remains collision-checked by _move, so a
+			# newly added fence cannot be walked through during the turn.
+			if g.arcade_horde._fence_leg(at,foe.route[foe.point],float(foe.stats.radius)): panel=NO_PANEL
 		if panel.is_empty():
 			var following_path: bool=foe.point<foe.route.size()
 			var slow := 1.0-(.17 if following_path else 0.0)
@@ -1350,10 +1367,13 @@ func _shot(row: Dictionary, target: Dictionary, manual: bool) -> void:
 	var from := _point(row)
 	var to: Vector2=target.at
 	var hp: int=target.hp
-	if not g.arcade_horde: row.ammo-=1
 	row.last_shot=elapsed
 	_track_ballista(row,_yaw(to-from),1.0)
 	var cycle: Dictionary=g.build.upgrades.profile("turret",row.get("branch",""))
+	if arcade_volley:
+		arcade_volley.launch(row,target,_muzzle(row,BOLT_LIFT),cycle)
+		return
+	row.ammo-=1
 	_damage(target,int(cycle.damage),from,true,&"",0,DamageType.STRIKE if manual else DamageType.SUPPORT)
 	g.events.append({"kind":"shoot","source":row.id,"target":target.id,"hp_before":hp,
 		"hp_after":target.hp,"branch":row.get("branch",""),"origin_y":_muzzle(row,BOLT_LIFT).y,"firstVolleyBy":"host" if manual else ""})
@@ -1400,7 +1420,9 @@ func _turrets(dt: float) -> void:
 		var delta: Vector2=target.at-_point(row)
 		_track_ballista(row,_yaw(delta),dt)
 		var cycle: Dictionary=g.build.upgrades.profile("turret",row.get("branch",""))
-		if elapsed-float(row.get("last_shot",-10))<float(cycle.interval): continue
+		var rhythm:=1.0
+		if arcade_volley: rhythm=.87 if row.get("branch","")=="power" else .80
+		if elapsed-float(row.get("last_shot",-10))<float(cycle.interval)*rhythm: continue
 		if row.id==first_rig and not first_shot:
 			if _operator(row):
 				if first_window_end<0: first_window_end=elapsed+VOLLEY_WINDOW
@@ -1586,6 +1608,7 @@ func tick(dt: float) -> void:
 	throwers.tick()
 	hexes.tick()
 	if g.fort_test: g.fort_test.tick()
+	if arcade_volley: arcade_volley.tick(dt)
 	_turrets(dt)
 	heavy.tick(dt)
 	enemies=enemies.filter(func(e): return e.hp>0)

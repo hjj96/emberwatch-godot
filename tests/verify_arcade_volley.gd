@@ -1,0 +1,51 @@
+extends SceneTree
+## Verify real ballista combat timing and visuals' authoritative recoil event.
+var failed := false
+func _initialize() -> void: _run.call_deferred()
+
+func _run() -> void:
+	var fort: Node3D=load("res://scenes/fort.tscn").instantiate()
+	root.add_child(fort)
+	await process_frame
+	for map_id in ["compact","frontier"]:
+		fort.menu.map_buttons[map_id].pressed.emit()
+		fort.menu.mode_buttons["arcade_horde"].pressed.emit()
+		var g: Node3D=fort.session
+		g.updating=false
+		var b: Node3D=g.siege
+		var slot: Dictionary={}
+		for p in [Vector2(4,4),Vector2(-4,4),Vector2(4,-4),Vector2(-4,-4),Vector2(6,4)]:
+			var id: String=g.arcade_horde.place("turret",p)
+			if id!="": slot=g.build.records[id]; break
+		if slot.is_empty(): push_error(map_id+" has no tower slot"); failed=true; continue
+		var fired:=Vector2(slot.x,slot.z)
+		var muzzle: Vector3=b._muzzle(slot,b.BOLT_LIFT)
+		var aim:=Vector2.INF
+		for i in 12:
+			var candidate:=fired+Vector2.RIGHT.rotated(TAU*float(i)/12.0)*5.0
+			var target: Vector3=b._world(candidate,.93)
+			if not g._blocked(candidate,candidate,0,.40) and b.projectile_clear(muzzle,target,slot.id):
+				aim=candidate
+				break
+		if not aim.is_finite(): push_error(map_id+" has no visible line"); failed=true; continue
+		b.begin()
+		b._spawn({"portal":0,"type":"orc","x":aim.x,"z":aim.y,"hp":100})
+		var enemy: Dictionary=b.enemies.back()
+		var chosen: Dictionary=b._target(slot)
+		var ok: bool=not chosen.is_empty() and chosen.id==enemy.id
+		b._turrets(.016)
+		ok=ok and enemy.hp==100 and b.arcade_volley.bolts.size()==1
+		b.arcade_volley.tick(.03)
+		ok=ok and enemy.hp==100
+		for i in 30:
+			b.elapsed+=.016
+			b.arcade_volley.tick(.016)
+			if enemy.hp<100: break
+		ok=ok and enemy.hp==64 and enemy.has("axe_recoil") and b.arcade_volley.bolts.is_empty() and slot.ammo==6
+		var hit: Dictionary=g.events.back()
+		ok=ok and hit.kind=="arcadeBoltHit" and hit.target==enemy.id
+		print("ARCADE VOLLEY ",map_id," damage=",100-enemy.hp," recoil=",enemy.has("axe_recoil")," ammo=",slot.ammo," ok=",ok)
+		if not ok: failed=true
+		fort._leave_live()
+		await process_frame
+	quit(1 if failed else 0)

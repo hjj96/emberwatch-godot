@@ -71,7 +71,8 @@ func _cue(ev: Dictionary, wave_open: bool) -> Array:
 		"breach": return ["wallBreak",null,5]
 		"rebuildBreach","repaired": return ["wallRepair",_rigat(ev.id),2]
 		"reloaded": return ["socketLatch",_rigat(ev.target),2]
-		"shoot": return ["torsion",_rigat(ev.source),1]
+		"shoot","arcadeBoltLaunch": return ["torsion",_rigat(ev.source),1]
+		"arcadeBoltHit": return ["stoneSettle",ev.at,2,1.36 if ev.branch=="control" else .92 if ev.branch=="power" else 1.13,0.0]
 		"artilleryLaunch": return ["emberKick" if ev.item=="cannon" else "lever",_rigat(ev.source),3]
 		"artilleryImpact": return ["emberScatter" if ev.item=="cannon" else "stoneSettle",ev.get("at",_rigat(ev.source)),3]
 		"axeHit":

@@ -181,7 +181,7 @@ func begin() -> bool:
 	_open_portal(portal)
 	rifts.tick()
 	g.events.append({"kind":"waveOpen","wave":wave})
-	g._say("Осада с четырёх сторон" if g.tactical_siege() else "Волна %d · %s"%[wave,front_label()])
+	g._say("Орки выходят из леса" if g.arcade_horde else "Осада с четырёх сторон" if g.tactical_siege() else "Волна %d · %s"%[wave,front_label()])
 	return true
 
 func _open_portal(index: int) -> void:
@@ -1340,6 +1340,7 @@ func _target(row: Dictionary) -> Dictionary:
 	if horde_kernel:
 		var ranked: PackedInt32Array=horde_kernel.ranked_enemies(enemies,at,cycle.range,cycle.flying)
 		for i in ranked:
+			if arcade_volley and arcade_volley.covered(enemies[i]): continue
 			if _can_shoot(row,at,enemies[i]): return enemies[i]
 		return {}
 	for foe in enemies:
@@ -1348,6 +1349,7 @@ func _target(row: Dictionary) -> Dictionary:
 		var distance := at.distance_to(foe.at)
 		var score:=distance-(20.0 if flying else 0.0)
 		if distance>=float(cycle.range) or score>=nearest: continue
+		if arcade_volley and arcade_volley.covered(foe): continue
 		if _can_shoot(row,at,foe):
 			nearest=score
 			target=foe
@@ -1565,7 +1567,7 @@ func tick(dt: float) -> void:
 		remaining_burst-=1
 		var flank: Dictionary=opening.get("flank",{})
 		if not flank.is_empty() and spawn_index==int(flank.warnAfter) and not active_portals.has(int(flank.index)):
-			warning="Атака со всех сторон" if is_instance_valid(g.raid_forest) else "Следующий натиск: "+_portal_name(int(flank.index))
+			warning="Следующий натиск: "+_portal_name(int(flank.index)) if g.arcade_horde or not is_instance_valid(g.raid_forest) else "Атака со всех сторон"
 			warning_until=elapsed+3.8
 			flank_order={"portal":int(flank.index),"time":g.now,"wave":wave}
 			g.events.append({"kind":"flankWarning","portal":String(g.data.meta.portals[int(flank.index)].id),"wave":wave})

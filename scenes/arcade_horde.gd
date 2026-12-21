@@ -14,6 +14,7 @@ var total_kills := 0
 var common_credit := 0
 var last_bonus := 0
 var overview := 31.0
+var approaches: Control
 var banner: Label
 var emblem: Label
 var prior_cue := ""
@@ -27,6 +28,8 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 	g.progress.coins=18
 	g.progress.camp_level=3 # internal artillery unlock; not purchased or shown
 	g.siege.fire=CAMP_MAX
+	# First prep must describe the actual Arcade opening rather than the campaign table.
+	g.siege.opening=plan(g.siege.wave)
 	if is_instance_valid(key) and is_instance_valid(light):
 		# Warm rims and cool shadow fill; retain the world's single shadow caster.
 		light_backup={ "sun":key, "world":light, "rotation":key.rotation_degrees, "key":key.light_color,
@@ -41,6 +44,9 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 		g.bag[k]=0
 	if not ui: return
 	g.siege_hud.hide()
+	approaches=preload("res://scenes/arcade_approaches.gd").new()
+	g.canvas.add_child(approaches)
+	approaches.setup(self)
 	g.preview.text="WASD движение · Space прыжок · ЛКМ топор\n2 забор · 4 баллиста · 6 катапульта · 7 пушка\nЛКМ поставить · R поворот · ПКМ отмена\nZ мощь / X контроль у орудия · K наём у костра\nBackspace заново · Esc меню"
 	banner=Label.new()
 	banner.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -227,6 +233,7 @@ func hud() -> void:
 	var battle: Node3D=g.siege
 	if g.now-updated>=.09 or g.now<updated or (battle.phase=="lose" and not prior_cue.begins_with("lose/")):
 		updated=g.now
+		if is_instance_valid(approaches): approaches.sample()
 		g.readout.text="◈  %d монет    ·    ♥  %d/%d\nКостёр  %d/%d    ·    Викинги  %d/3\nПобеждено  %d    ·    На поле  %d"%[g.progress.coins,g.hp,g.HERO_MAX_HP,battle.fire,CAMP_MAX,g.garrison.guards.size(),total_kills,battle.enemies.size()]
 		if is_instance_valid(banner):
 			var accent: Color=battle.opening.get("accent",Color("#ffe3a2"))

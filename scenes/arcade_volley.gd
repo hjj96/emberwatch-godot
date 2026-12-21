@@ -8,6 +8,16 @@ var g: Node3D
 var streaks: MultiMesh
 var bolts: Array[Dictionary]=[]
 var serial := 0
+# Keyed by the actual scene instance; scripted lab units can share logical IDs.
+var promised := {}
+
+func covered(foe: Dictionary) -> bool:
+	return int(promised.get(foe.node.get_instance_id(),0))>=int(foe.hp)
+
+func _release(shot: Dictionary) -> void:
+	var left:=int(promised.get(shot.key,0))-int(shot.damage)
+	if left>0: promised[shot.key]=left
+	else: promised.erase(shot.key)
 
 func setup(live: Node3D, siege: Node3D) -> void:
 	g=live
@@ -36,6 +46,7 @@ func _hide(slot: int) -> void:
 func reset() -> void:
 	for shot in bolts: _hide(shot.slot)
 	bolts.clear()
+	promised.clear()
 
 func launch(row: Dictionary, foe: Dictionary, muzzle: Vector3, profile: Dictionary) -> void:
 	var from:=Vector2(row.x,row.z)
@@ -50,10 +61,13 @@ func launch(row: Dictionary, foe: Dictionary, muzzle: Vector3, profile: Dictiona
 	var slot:=serial%COUNT
 	serial+=1
 	for i in range(bolts.size()-1,-1,-1):
-		if bolts[i].slot==slot: bolts.remove_at(i)
-	var to: Vector2=foe.at
+		if bolts[i].slot==slot:
+			_release(bolts[i])
+			bolts.remove_at(i)
+	var key: int=foe.node.get_instance_id()
+	promised[key]=int(promised.get(key,0))+int(profile.damage)
 	var next: Vector3=muzzle.move_toward(initial,0.12)
-	bolts.append({"slot":slot,"from":from,"pos":next,"goal":initial,"foe":foe,"rig":row.id,
+	bolts.append({"slot":slot,"key":key,"from":from,"pos":next,"goal":initial,"foe":foe,"rig":row.id,
 		"mount":row.get("mount",""),"damage":int(profile.damage),"style":style,"tone":tone,
 		"life":0.0,"speed":speed,"branch":branch,"part":0 if branch=="power" else posmod(spin,3)})
 	_draw(slot,muzzle,next,tone,branch=="power")
@@ -83,6 +97,7 @@ func tick(dt: float) -> void:
 		var blocked: bool=not battle.projectile_clear(from,next,shot.rig,shot.mount)
 		if blocked or reaches or shot.life>1.0:
 			_hide(shot.slot)
+			_release(shot)
 			bolts.remove_at(i)
 			if not blocked and reaches and foe.hp>0:
 				var prior: int=foe.hp

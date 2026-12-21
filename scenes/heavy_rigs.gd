@@ -102,7 +102,7 @@ func _burst(p: Vector3,hot: bool,count: int,override: Material=null) -> void:
 		tween.chain().tween_callback(chip.queue_free)
 
 func launch(row: Dictionary,shot: Dictionary) -> void:
-	row.ammo-=1
+	if not g.arcade_horde: row.ammo-=1
 	row.last_shot=battle.elapsed
 	shot.start=battle.elapsed
 	shot.last=shot.src
@@ -144,7 +144,10 @@ func impact(shot: Dictionary,p: Vector3,covered: bool) -> void:
 			var slow: float=branch.get("slow",0)
 			var shock: float=branch.get("shock",0)
 			var damage := roundi(float(branch.base)+float(branch.impact)*weight) if is_catapult else int(branch.damage)
-			battle._damage(foe,damage,at)
+			var arcade_arc: StringName=&""
+			if g.arcade_horde and slow<=0 and shock<=0 and weight>.28 and foe.family!="champion":
+				arcade_arc=[&"rising", &"side", &"overhead"][posmod(int(foe.march_id)*5+count,3)]
+			battle._damage(foe,damage,at,true,arcade_arc)
 			if foe.hp>0:
 				if slow>0:
 					foe.slow_until=battle.elapsed+slow
@@ -155,13 +158,17 @@ func impact(shot: Dictionary,p: Vector3,covered: bool) -> void:
 					foe.stun=maxf(foe.stun,shock)
 					foe.next=maxf(foe.next,battle.elapsed+shock)
 					foe.push=Vector2.ZERO
-				elif foe.family in ["runner","bone","mage"]:
+				elif arcade_arc==&"" and foe.family in ["runner","bone","mage"]:
 					foe.stun=.28+.23*weight
 					var away := at.direction_to(foe.at)
 					foe.push=(away if away.length_squared()>.001 else Vector2.RIGHT)*(4.7+4.4*weight)
 			count+=1
 	g.events.append({"kind":"artilleryImpact","at":shot.aim,"item":shot.type,"source":shot.rig,"count":count,"covered":covered,"branch":shot.get("branch","")})
 	_burst(p,shot.type=="cannon",6 if covered else 16,_paint(shot))
+	if g.arcade_horde and is_instance_valid(battle.tide_fx):
+		var color:=Color("#ffb960") if shot.type=="cannon" else Color("#eed4ac")
+		if shot.get("branch","")=="control": color=Color("#84e9fb") if shot.type=="cannon" else Color("#aade67")
+		battle.tide_fx.pulse(p,color,1.18 if covered else 1.73,not covered)
 
 func _pose(row: Dictionary,dt: float) -> void:
 	var model: Node3D=row.node

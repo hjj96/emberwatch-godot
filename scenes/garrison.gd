@@ -2,6 +2,15 @@ extends Node3D
 ## Three local watch actors, not additional multiplayer seats.
 const BODY := .32
 const LEASH := 6.3
+const HIRE_REACH := 4.4
+const HIRE_PRICES := [10,18,26]
+var arcade := false
+var arcade_models: Node3D
+var arcade_roster: Array = []
+const ContactPose = preload("res://scenes/enemy_melee.gd")
+const GUARD_POSE := {"family":"guard"}
+const GUARD_ARCS := [0,2,0,1,2]
+const HAMMER_ARCS := [1,1,0,2]
 const AllyPose = preload("res://scenes/ally_performance.gd")
 var g: Node3D
 var guards: Array=[]
@@ -16,10 +25,16 @@ func setup(live: Node3D) -> void:
 		node.hide()
 		baked_guard_count+=1
 	# Creator editing has an empty yard; trial combat uses the same rig.
-	if not g.creator: muster()
+	arcade=is_instance_valid(g.get("arcade_horde"))
+	if arcade:
+		arcade_roster=JSON.parse_string(FileAccess.get_file_as_string("res://data/garrison-v430.json")).normal
+		arcade_models=load("res://assets/garrison-v430.glb").instantiate()
+		add_child(arcade_models)
+		arcade_models.hide()
+	elif not g.creator: muster()
 
 func muster() -> void:
-	if not guards.is_empty(): return
+	if arcade or not guards.is_empty(): return
 	normal=not is_instance_valid(g.fort_test)
 	var models: Node3D=load("res://assets/garrison-v430.glb").instantiate()
 	add_child(models)
@@ -31,28 +46,60 @@ func muster() -> void:
 		roster.append({"id":"astrid","name":"Astrid","source":"bruna","weapon":"hammer",
 			"post":{"x":1.0,"z":10.2},"route":[{"x":3.0,"z":10.6},{"x":1.0,"z":10.45},{"x":1.0,"z":13.6},{"x":-1.6,"z":10.7}]})
 	for def in roster:
-		var template: Node3D=models.find_child("Watch_"+str(def.get("source",def.id)),true,false)
-		var art: Node3D=template.duplicate(0)
-		add_child(art)
-		var steps: Array[Vector2]=[]
-		for p in def.route: steps.append(_point(p))
-		var parts: Dictionary={}
-		for key in ["FootL","FootR","HandL","HandR","BodyPivot","HeadPivot"]:
-			var v: Node3D=art.find_child(key+"*",true,false)
-			if v: parts[key]=[v,v.position,v.rotation]
-		var at:=_clear_spawn(steps[0],_point(def.post))
-		var row: Dictionary={"id":def.id,"name":def.name,"weapon":def.weapon,"node":art,"parts":parts,"at":at,
-			"post":_point(def.post),"route":steps,"index":1,"look":at.direction_to(steps[1]),"stride":float(guards.size())*.9,
-			"scan":0.0,"watch":0.0,"target":{},"swing":{},"next":0.0,"wait":0.0,"duty":"patrol",
-			"lap":0,"slot":guards.size(),"patrol_speed":0.0,"curve":Vector2.INF,
-			"sight":Vector2.ZERO,"watch_kind":&"scan","watch_start":0.0,"watch_heading":Vector2.ZERO}
-		var rig:=AllyPose.new()
-		rig.setup(art,parts,11+guards.size()*23,{},row.weapon=="hammer")
-		row.anim=rig
-		guards.append(row)
-		_curve(row,at)
-		_pose(row,0.0,0.0)
+		_spawn_guard(models,def)
 	models.free()
+
+# Training and campaign muster use the same poses, patrols, and target checks.
+# Arcade buys just one specific fighter; a failed placement never takes coins.
+func _spawn_guard(models: Node3D,def: Dictionary) -> bool:
+	var template: Node3D=models.find_child("Watch_"+str(def.get("source",def.id)),true,false)
+	if not is_instance_valid(template): return false
+	var at:=_clear_spawn(_point(def.route[0]),_point(def.post))
+	if not at.is_finite(): return false
+	var art: Node3D=template.duplicate(0)
+	add_child(art)
+	var steps: Array[Vector2]=[]
+	for p in def.route: steps.append(_point(p))
+	var parts: Dictionary={}
+	for key in ["FootL","FootR","HandL","HandR","BodyPivot","HeadPivot"]:
+		var v: Node3D=art.find_child(key+"*",true,false)
+		if v: parts[key]=[v,v.position,v.rotation]
+	var row: Dictionary={"id":def.id,"name":def.name,"weapon":def.weapon,"node":art,"parts":parts,"at":at,
+		"post":_point(def.post),"route":steps,"index":1,"look":at.direction_to(steps[1]),"stride":float(guards.size())*.9,
+		"scan":0.0,"watch":0.0,"target":{},"swing":{},"next":0.0,"wait":0.0,"duty":"patrol",
+		"lap":0,"slot":guards.size(),"patrol_speed":0.0,"curve":Vector2.INF,
+		"sight":Vector2.ZERO,"watch_kind":&"scan","watch_start":0.0,"watch_heading":Vector2.ZERO}
+	var rig:=AllyPose.new()
+	rig.setup(art,parts,11+guards.size()*23,{},row.weapon=="hammer")
+	row.anim=rig
+	guards.append(row)
+	_curve(row,at)
+	_pose(row,0.0,0.0)
+	return true
+
+func arcade_price() -> int:
+	return int(HIRE_PRICES[guards.size()]) if guards.size()<HIRE_PRICES.size() else -1
+
+func hire_arcade() -> bool:
+	if not arcade or g.hp<=0 or g.siege.phase not in ["prep","wave"]: return false
+	if g.position_xz.distance_squared_to(_point(g.data.meta.camp))>HIRE_REACH*HIRE_REACH:
+		g._say("Подойди к костру, чтобы позвать защитника")
+		return false
+	var price:=arcade_price()
+	if price<0:
+		g._say("Весь дозор в сборе")
+		return false
+	if int(g.progress.coins)<price:
+		g._say("Для найма нужно %d монет"%price)
+		return false
+	var recruit: Dictionary=arcade_roster[guards.size()]
+	if not _spawn_guard(arcade_models,recruit):
+		g._say("Освободи место у дозорного поста")
+		return false
+	g.progress.coins-=price
+	g.events.append({"kind":"arcadeHire","guard":recruit.id,"cost":price,"wave":g.siege.wave})
+	g._say("Защитник заступил на пост · %d из %d"%[guards.size(),HIRE_PRICES.size()])
+	return true
 
 func dismiss() -> void:
 	for guard in guards:
@@ -63,14 +110,24 @@ func dismiss() -> void:
 func _point(row: Dictionary) -> Vector2:
 	return Vector2(row.x,row.z)
 
+func _spawn_free(at: Vector2) -> bool:
+	if g._blocked(at,at,0.0,BODY,"",false): return false
+	if not arcade: return true
+	if at.distance_squared_to(g.position_xz)<.85*.85 or at.distance_squared_to(g.crew.at)<.85*.85: return false
+	for ally in guards:
+		if at.distance_squared_to(ally.at)<.85*.85: return false
+	for foe in g.siege.enemies:
+		if foe.hp>0 and foe.lift<1.6 and at.distance_squared_to(foe.at)<pow(BODY+float(foe.stats.radius)+.18,2.0): return false
+	return true
+
 func _clear_spawn(preferred: Vector2,post: Vector2) -> Vector2:
 	for p in [preferred,post]:
-		if not g._blocked(p,p,0.0,BODY,"",false): return p
+		if _spawn_free(p): return p
 		for ring in range(1,7):
 			for n in range(12):
 				var q: Vector2=p+Vector2.from_angle(n*TAU/12)*float(ring)*.4
-				if not g._blocked(q,q,0.0,BODY,"",false): return q
-	return preferred
+				if _spawn_free(q): return q
+	return Vector2.INF if arcade else preferred
 
 func _clear(a: Vector2,b: Vector2) -> bool:
 	var steps:=maxi(1,ceili(a.distance_to(b)/.29))
@@ -103,13 +160,13 @@ func _choose(row: Dictionary, reserved: Dictionary) -> Dictionary:
 	for target in g.siege.enemies:
 		if (reserved.has(target.id) and reserved[target.id]!=row.id) or not _eligible(row,target): continue
 		var distance: float=(row.at as Vector2).distance_to(target.at)
+		var score:=distance-(2.45 if target.has("throw_order") or target.hex_end>=0 else 0.0)
+		if score>=best: continue # Avoid expensive sight checks on already outranked targets.
 		if distance<1.6:
 			if not _hit_clear(row.at,target.at): continue
 		elif _approach(row,target)==Vector2.INF: continue
-		var score:=distance-(2.45 if target.has("throw_order") or target.hex_end>=0 else 0.0)
-		if score<best:
-			best=score
-			found=target
+		best=score
+		found=target
 	return found
 
 func _land(row: Dictionary) -> void:
@@ -119,14 +176,21 @@ func _land(row: Dictionary) -> void:
 	var range_m:=1.93 if heavy else 1.75
 	if not _eligible(row,target) or at.distance_to(target.at)>range_m or at.direction_to(target.at).dot(row.look)<.76 or not _hit_clear(at,target.at): return
 	var nominal: int=(8 if heavy else 6) if normal else (9 if heavy else 7)
-	var damage:=mini(nominal,int(target.hp)-1)
+	if arcade: nominal=38 if heavy else 24
+	var damage:=mini(nominal,int(target.hp)-(0 if arcade else 1))
 	var threat: String="boulder" if target.has("throw_order") else "hex" if target.hex_end>=0 else ""
 	if target.has("throw_order"): g.siege.throwers.abort(target,"guard")
 	g.siege.interrupt_hex(target)
-	if damage>0: g.siege._damage(target,damage,at,false)
-	if threat!="" or not normal or g.siege.wave>1:
-		target.stun=maxf(float(target.stun),.14 if normal else .28)
-	target.push=Vector2.ZERO
+	if damage>0:
+		if arcade:
+			# Send guard blows through the same contact / recoil / credit path as a real hit.
+			var style: StringName=ContactPose.NAMES[int(row.swing.get("style",1 if heavy else 0))]
+			g.siege._damage(target,damage,at,true,style)
+		else: g.siege._damage(target,damage,at,false)
+	if not arcade:
+		if threat!="" or not normal or g.siege.wave>1:
+			target.stun=maxf(float(target.stun),.14 if normal else .28)
+		target.push=Vector2.ZERO
 	g.events.append({"kind":"garrisonHit","guard":row.id,"target":target.id,"damage":damage,"interrupted":threat})
 
 func _move(row: Dictionary,goal: Vector2,speed: float,dt: float) -> float:
@@ -262,7 +326,13 @@ func tick(dt: float) -> void:
 			row.duty="hold"
 			if now>=float(row.next):
 				row.swing={"start":now,"contact":now+(.28 if heavy else .19),"end":now+(.68 if heavy else .49),"landed":false}
-				row.next=now+(2.36 if heavy else 1.95)
+				if arcade:
+					var arcs: Array=HAMMER_ARCS if heavy else GUARD_ARCS
+					var beat:=int(row.get("beats",int(row.slot)))
+					row.swing.style=arcs[beat%arcs.size()]
+					row.beats=beat+1
+					row.next=now+(1.57 if heavy else 1.03)
+				else: row.next=now+(2.36 if heavy else 1.95)
 				row.duty="strike"
 			_pose(row,0,dt)
 			continue
@@ -297,6 +367,12 @@ func _pose(row: Dictionary,_speed: float,dt: float) -> void:
 	var effort:=1.0 if not swing.is_empty() else .72 if not target.is_empty() else .0
 	rig.update(g,at,facing,sight,dt,effort,false,true,StringName(row.duty))
 	if swing.is_empty(): return
+	if arcade:
+		var pose:=ContactPose.sample(GUARD_POSE,swing,g.now)
+		if not pose.is_empty():
+			for key in ["HandR","HandL","BodyPivot","HeadPivot"]:
+				if row.parts.has(key): ContactPose.apply(key,row.parts[key],pose,false)
+		return
 	var length:=float(swing.end)-float(swing.start)
 	var strength:=sin(PI*clampf((float(g.now)-float(swing.start))/length,0,1))
 	# Existing windup and contact are unaffected by the performance layer.

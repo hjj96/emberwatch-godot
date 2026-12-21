@@ -119,7 +119,8 @@ func _wave_plan(number: int) -> Dictionary:
 # original damage scale after its caster has left the enemy list.
 func incoming_damage(source: String, victim: String, amount: int) -> int:
 	if not perimeter_sources.has(source) or amount<=0: return amount
-	var units:=int(damage_remainders.get(victim,0))+amount*HordeDirector.baseline(wave)
+	var ratio:=112 if g.arcade_horde else HordeDirector.baseline(wave)
+	var units:=int(damage_remainders.get(victim,0))+amount*ratio
 	damage_remainders[victim]=units%HordeDirector.TOTAL
 	return units/HordeDirector.TOTAL
 
@@ -161,7 +162,7 @@ func begin() -> bool:
 	first_window_end=-1.0
 	warning=""
 	warning_until=0.0
-	opening=g.creator.plan() if g.creator else g.fort_test.scenario.opening if g.fort_test else _wave_plan(wave)
+	opening=g.arcade_horde.plan(wave) if g.arcade_horde else g.creator.plan() if g.creator else g.fort_test.scenario.opening if g.fort_test else _wave_plan(wave)
 	if (opening.has("packets") or g.fort_test and g.fort_test.orc_tide) and DisplayServer.get_name()!="headless":
 		tide_fx=preload("res://scenes/orc_tide_fx.gd").new()
 		add_child(tide_fx)
@@ -169,7 +170,7 @@ func begin() -> bool:
 	for row in g.build.records.values():
 		row.erase("last_shot")
 		row.erase("aim_again")
-		if not g.creator and wave==1 and first_rig=="" and row.type=="turret" and row.hp>0 and row.ammo>0:
+		if not g.arcade_horde and not g.creator and wave==1 and first_rig=="" and row.type=="turret" and row.hp>0 and row.ammo>0:
 			first_rig=row.id
 	var portal := int(opening.queue[0].portal)
 	_open_portal(portal)
@@ -196,6 +197,9 @@ func _clear_raid_fx() -> void:
 
 func _cleared() -> void:
 	_clear_raid_fx()
+	if g.arcade_horde:
+		g.arcade_horde.cleared()
+		return
 	var reward := _supplies(wave)
 	var before := fire
 	for key in ["wood","stone","shard"]: g.stock[key]+=int(reward[key])
@@ -316,6 +320,13 @@ func _spawn(entry: Dictionary) -> void:
 			forest=g.raid_forest.departure(entry)
 			if not forest.is_empty():
 				spawn=forest.start
+				if g.arcade_horde:
+					# Start packs in loose shoulders, not a row along one nav point.
+					var bias:=clampf(float(entry.raid_lane),-2.2,2.2)*.61
+					var end: Vector2=forest.neck
+					var inward:=spawn.direction_to(end)
+					var shoulder:=spawn+Vector2(-inward.y,inward.x)*bias
+					if g.raid_forest._link(shoulder,end,.52): spawn=shoulder
 				to_center=spawn.normalized()
 				across=Vector2(-to_center.y,to_center.x)
 		goal=to_center*2.9+across*(spread*.94+float(entry.raid_hook))
@@ -1041,7 +1052,8 @@ func _woodland_pose(foe: Dictionary, passage: WoodlandMotion, dist: float, dt: f
 
 func _step_fx(foe: Dictionary, stamp: Vector3, forward: Vector2) -> void:
 	var stride_fx:=int(foe.march_id)%5==0 if foe.has("raid") else int(foe.march_id)%4==0
-	if is_instance_valid(tide_fx) and (stride_fx or foe.family=="champion") and g.cam.global_position.distance_squared_to(stamp)<656.0:
+	var near: bool=g.position_xz.distance_squared_to(Vector2(stamp.x,stamp.z))<484.0 if g.arcade_horde else g.cam.global_position.distance_squared_to(stamp)<656.0
+	if is_instance_valid(tide_fx) and (stride_fx or foe.family=="champion") and near:
 		stamp.y=g.ground(Vector2(stamp.x,stamp.z))+.045
 		tide_fx.step(stamp,forward,foe.family=="champion" or foe.thrower)
 
@@ -1338,7 +1350,7 @@ func _shot(row: Dictionary, target: Dictionary, manual: bool) -> void:
 	var from := _point(row)
 	var to: Vector2=target.at
 	var hp: int=target.hp
-	row.ammo-=1
+	if not g.arcade_horde: row.ammo-=1
 	row.last_shot=elapsed
 	_track_ballista(row,_yaw(to-from),1.0)
 	var cycle: Dictionary=g.build.upgrades.profile("turret",row.get("branch",""))
@@ -1412,7 +1424,7 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 		axe_recoil=EnemyMelee.recoil(foe,axe_style,direction,axe_part,elapsed)
 		# Preserve the introductory lane's old interruption and displacement
 		# so even a new defender can clear the first wave from the usual yard.
-		if wave==1 and not g.fort_test and not g.creator:
+		if wave==1 and not g.fort_test and not g.creator and not g.arcade_horde:
 			axe_recoil.opening=true
 			axe_recoil.duration=.205
 		foe.erase("walk")
@@ -1422,8 +1434,12 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 		foe.impact_cue=Vector3(elapsed,clampf(amount/46.0,.22,1.0)*(1.0 if shove else .7),clampf(direction.dot(Vector2(-facing.y,facing.x)),-1.0,1.0))
 	if foe.has("profile"):
 		foe.flinch_at=elapsed
-	if (foe.has("profile") or foe.has("raid")) and is_instance_valid(tide_fx) and (g.cam.global_position-foe.node.global_position).length_squared()<1200.0:
-		tide_fx.pulse(_world(foe.at,1.04),Color("#e9ad67"),.91 if foe.hp<=0 else .59,shove and amount>=95)
+	if (foe.has("profile") or foe.has("raid")) and is_instance_valid(tide_fx):
+		var near: bool=g.position_xz.distance_squared_to(foe.at)<529.0 if g.arcade_horde else g.cam.global_position.distance_squared_to(foe.node.global_position)<1200.0
+		if near:
+			var heavy_hit:=shove and amount>=(38 if g.arcade_horde else 95)
+			var tone:=Color("#fff1a4") if g.arcade_horde and heavy_hit else Color("#e9ad67")
+			tide_fx.pulse(_world(foe.at,1.04),tone,1.18 if g.arcade_horde and heavy_hit else .91 if foe.hp<=0 else .59,heavy_hit)
 	_interrupt_orc(foe)
 	if foe.has("bat_hunt") and not foe.bat_hunt.done:
 		foe.erase("bat_hunt")
@@ -1432,7 +1448,8 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 	interrupt_hex(foe)
 	if foe.hp==0:
 		kills+=1
-		g.progress.award(foe)
+		if g.arcade_horde: g.arcade_horde.award(foe)
+		else: g.progress.award(foe)
 		g.events.append({"kind":"foeDown","id":foe.id})
 		if DisplayServer.get_name()!="headless":
 			var node: Node3D=foe.node
@@ -1456,7 +1473,7 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 				tween.tween_method(func(t:float): node.position=start.lerp(end,1.0-pow(1.0-t,1.32))+Vector3.UP*(4.0*t*(1.0-t))*h,0.0,1.0,vanish)
 				tween.tween_property(node,"rotation:x",1.58 if axe_style!=&"overhead" else -1.30,vanish)
 				tween.tween_property(node,"rotation:z",float(axe_recoil.bank)*(.68 if axe_style==&"rising" else .41),vanish)
-			elif foe.has("profile"):
+			elif foe.has("profile") or g.arcade_horde:
 				var hard:=clampf(amount/95.0,.37,1.45)
 				if away.is_zero_approx(): away=Vector2.DOWN
 				var start: Vector3=node.position

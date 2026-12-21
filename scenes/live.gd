@@ -103,9 +103,13 @@ const CampLife = preload("res://scenes/camp_life.gd")
 var camp_life: Node3D
 var raid_forest: Node3D
 var day_cycle: Node
+var arcade_horde: Node
 
 func open(id: String, camera: Camera3D, ui := true, mode := "normal", sun: DirectionalLight3D=null, light: Environment=null) -> void:
 	map_id = id
+	if mode=="arcade_horde":
+		arcade_horde=preload("res://scenes/arcade_horde.gd").new()
+		add_child(arcade_horde)
 	cam = camera
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/%s-live.json" % id))
 	stock = data.meta.stock.duplicate()
@@ -131,10 +135,11 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal", sun: Direc
 	_restore_batches()
 	preload("res://scenes/meadow.gd").apply(terrain,id)
 	_index_solids()
-	if mode=="normal":
+	if mode in ["normal","arcade_horde"]:
 		raid_forest=preload("res://scenes/raid_forest.gd").new()
 		add_child(raid_forest)
 		raid_forest.setup(self)
+		if arcade_horde: arcade_horde.PRESSURE.close_gates(raid_forest)
 	var spawn: Dictionary = data.meta.players.host
 	position_xz = Vector2(spawn.x,spawn.z)
 	random.seed = 430
@@ -193,17 +198,17 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal", sun: Direc
 	garrison=preload("res://scenes/garrison.gd").new()
 	add_child(garrison)
 	garrison.setup(self)
-	if not creator and not fort_test:
+	if not creator and not fort_test and not arcade_horde:
 		guarded_treasure=preload("res://scenes/guarded_treasure.gd").new()
 		add_child(guarded_treasure)
 		guarded_treasure.setup(self)
-	if ui:
+	if ui and not arcade_horde:
 		build_wheel=preload("res://scenes/build_wheel.gd").new()
 		canvas.add_child(build_wheel)
 		build_wheel.setup(self)
 	watchtower=preload("res://scenes/watchtower.gd").new()
 	add_child(watchtower)
-	watchtower.setup(self,ui)
+	watchtower.setup(self,ui and not arcade_horde)
 	if creator: creator.init_storage()
 	var map_life:=preload("res://scenes/map_life.gd").new()
 	map_life.name="MapLife"
@@ -213,6 +218,7 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal", sun: Direc
 		day_cycle=preload("res://scenes/day_cycle.gd").new()
 		add_child(day_cycle)
 		day_cycle.setup(self,sun,light,ui)
+	if arcade_horde: arcade_horde.setup(self,ui,sun,light)
 	if is_instance_valid(crosshair): crosshair.visible=not tactical_siege()
 	_update_view(0.0,true)
 	if ui: _update_hud()
@@ -249,7 +255,7 @@ func _create_ui(mode: String) -> void:
 	rows.add_theme_constant_override("separation",7)
 	panel.add_child(rows)
 	var heading := Label.new()
-	heading.text = "ОТРЯД   /   %s" % map_id.capitalize()
+	heading.text = ("ОРДА" if arcade_horde else "ОТРЯД")+"   /   "+map_id.capitalize()
 	heading.add_theme_color_override("font_color",Color("#ffcc8b"))
 	heading.add_theme_font_size_override("font_size",18)
 	rows.add_child(heading)
@@ -268,7 +274,7 @@ func _create_ui(mode: String) -> void:
 	preview.add_theme_font_size_override("font_size",15)
 	preview.hide()
 	var help_key:=Label.new()
-	help_key.text="E · Чертежи    /    F1 · Управление"
+	help_key.text="F1 · Управление   /   Без добычи" if arcade_horde else "E · Чертежи    /    F1 · Управление"
 	preview.text+="\nБашня: E → Ярусы · V высота · F лестница · K дозорный\nE · колесо мыши · ЛКМ выбор / чертёж · ПКМ выход\nОдин игрок: LB + правый стик · RB поставить"
 	help_key.add_theme_color_override("font_color",Color("#b9b3c0"))
 	help_key.add_theme_font_size_override("font_size",13)
@@ -421,6 +427,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 	if hp<=0:
 		input=Vector2.ZERO
 		pace=Vector2.ZERO
+	if arcade_horde and siege.phase=="lose": return
 	var old := position_xz
 	var magnitude := input.length()
 	var steps := ceili(dt/.025)
@@ -436,7 +443,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 			grounded=false
 			floor_id=""
 		var speed := (8.7 if run else 6.1)*float(rune_hammer.speed())*(1.0-.28*_surface(position_xz,data.wet) if grounded and floor_id=="" else 1.0)
-		var aim := input.limit_length(1.0)*speed
+		var aim := input.limit_length(1.0)*speed*(float(arcade_horde.SPEED) if arcade_horde else 1.0)
 		var alignment := input.dot(pace)/maxf(.001,magnitude*pace.length())
 		var accelerate := run and alignment>.86 and pace.length()>3.4 and pace.length()<aim.length()-.25
 		var rate := (9.5 if magnitude>.01 else 2.4) if not grounded else (14.0 if accelerate else 44.0) if magnitude>.01 else 68.0
@@ -492,6 +499,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 	for i in steps:
 		if is_instance_valid(guarded_treasure): guarded_treasure.tick(slice)
 		if is_instance_valid(day_cycle): day_cycle.tick(slice)
+		if arcade_horde: arcade_horde.tick()
 		siege.tick(slice)
 		crew.tick(slice)
 		contacts.solve(self)
@@ -835,12 +843,14 @@ func _update_view(dt: float,snap := false) -> void:
 	if tactical_siege():
 		cam.projection=Camera3D.PROJECTION_ORTHOGONAL
 		var blend:=1.0 if snap else 1.0-exp(-4.2*dt)
-		var follow:=position_xz.limit_length(19.0)*.17
-		var focus:=Vector3(follow.x,0.0,2.0+follow.y)
-		cam.size=lerpf(cam.size,fort_test.overview,blend)
-		var desired:=focus+Vector3(0,48,18)
+		var follow:=position_xz if arcade_horde else position_xz.limit_length(19.0)*.17
+		var focus:=Vector3(follow.x,ground(follow) if arcade_horde else 0.0,follow.y+(0.0 if arcade_horde else 2.0))
+		var size: float=arcade_horde.overview if arcade_horde else fort_test.overview
+		cam.size=lerpf(cam.size,size,blend)
+		var angle:=Vector3(0,26,21) if arcade_horde else Vector3(0,48,18)
+		var desired:=focus+angle
 		cam.position=cam.position.lerp(desired,blend)
-		cam.look_at(cam.position-Vector3(0,48,18),Vector3.UP)
+		cam.look_at(cam.position-angle,Vector3.UP)
 		if is_instance_valid(damage_type): damage_type.draw_at(now,cam)
 		return
 	var spread: Vector2=crew.at-position_xz if crew.local_player else Vector2.ZERO
@@ -863,7 +873,7 @@ func _update_view(dt: float,snap := false) -> void:
 	if is_instance_valid(damage_type): damage_type.draw_at(now,cam)
 
 func tactical_siege() -> bool:
-	return is_instance_valid(fort_test) and fort_test.orc_tide
+	return is_instance_valid(arcade_horde) or (is_instance_valid(fort_test) and fort_test.orc_tide)
 
 func aim_pixel() -> Vector2:
 	return get_viewport().get_mouse_position() if tactical_siege() else get_viewport().get_visible_rect().size*.5
@@ -917,7 +927,7 @@ func attack(id: String) -> bool:
 	if is_instance_valid(watchtower) and not watchtower.climb.is_empty(): return false
 	if hp<=0: return false
 	if now<attack_at or not rune_hammer.flight.is_empty() or not field_stones.windup.is_empty(): return false
-	var row: Dictionary = resources.get(id,{})
+	var row: Dictionary = {} if arcade_horde else resources.get(id,{})
 	target_id = ""
 	if not row.is_empty() and row.hp>0:
 		var to := Vector2(row.x,row.z)
@@ -931,7 +941,7 @@ func attack(id: String) -> bool:
 		var timing:Vector2=hero_motion.axe_timing(now,target_id!="")
 		# The first defense has a tightly paced tutorial. Keep its original
 		# input cadence while still playing the three contact-matched poses.
-		if target_id=="" and siege.phase=="wave" and siege.wave==1 and not fort_test and not creator:
+		if target_id=="" and siege.phase=="wave" and siege.wave==1 and not fort_test and not creator and not arcade_horde:
 			timing=Vector2(.085,.38)
 		contact_at=now+float(timing.x)
 		attack_at=now+float(timing.y)
@@ -1057,6 +1067,10 @@ func _say(what: String) -> void:
 	message_until=now+2.4
 
 func _update_hud() -> void:
+	if arcade_horde:
+		preview.visible=shortcuts_open
+		arcade_horde.hud()
+		return
 	siege.refresh_breach_marker()
 	if is_instance_valid(siege_hud):
 		siege_hud.update_state(self)
@@ -1157,6 +1171,7 @@ func _update_hud() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not updating or not play_focused: return
+	if arcade_horde and _arcade_input(event): return
 	if hp<=0 and not event is InputEventMouseMotion:
 		if not (event is InputEventKey and event.physical_keycode in [KEY_ESCAPE,KEY_BACKSPACE,KEY_F2,KEY_F5,KEY_PERIOD,KEY_SLASH]): return
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -1281,6 +1296,33 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
 		yaw-=event.relative.x*.003
 		pitch=clampf(pitch+event.relative.y*.0028,.12,1.15)
+
+
+func _arcade_input(event: InputEvent) -> bool:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode==KEY_BACKSPACE:
+			restart_fort.emit(false)
+			return true
+		if event.physical_keycode in [KEY_ESCAPE,KEY_F1,KEY_F2,KEY_F5,KEY_PERIOD,KEY_SLASH]: return false
+		if hp<=0 or siege.phase=="lose": return true
+		match event.physical_keycode:
+			KEY_1: build.hide_selection()
+			KEY_2: build.choose("fence")
+			KEY_4: build.choose("turret")
+			KEY_6: build.choose("catapult")
+			KEY_7: build.choose("cannon")
+			KEY_R: build.rotate_piece()
+			KEY_SPACE: jump()
+			KEY_K: garrison.hire_arcade()
+			KEY_Z: arcade_horde.upgrade("power")
+			KEY_X: arcade_horde.upgrade("control")
+		return true
+	if event is InputEventMouseButton and event.pressed:
+		if siege.phase=="lose": return true
+		if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			arcade_horde.overview=clampf(float(arcade_horde.overview)+(2.8 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -2.8),22.0,53.0)
+			return true
+	return false
 
 
 func _creator_action(action: Callable) -> void:

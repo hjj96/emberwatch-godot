@@ -6,6 +6,7 @@ const CREAM:=Color("#fff0d3")
 const SOFT:=Color("#d4c3b2")
 const MOSS:=Color("#acd2a4")
 var lab:=Lab.new()
+var breach: RefCounted
 var g:Node3D
 var launcher:Button
 var shade:ColorRect
@@ -82,6 +83,9 @@ func setup(live:Node3D)->void:
 	var stack:=VBoxContainer.new();grow(stack);scroll.add_child(stack)
 	for i in 3:
 		var page:=VBoxContainer.new();page.add_theme_constant_override("separation",7);grow(page);stack.add_child(page);pages.append(page)
+	if is_instance_valid(g.get("arcade_horde")):
+		breach=preload("res://scenes/engineering_breach.gd").new()
+		breach.setup(self,pages[0])
 	choose(pages[0],"foe","Кого вывести",Lab.FOES);choose(pages[0],"point","Откуда появятся",Lab.POINTS)
 	nfoes=number(pages[0],"Число бойцов  ·  до 100 за раз",10,100)
 	var actions:=row(pages[0]);actions.add_child(button("Выпустить отряд",spawn,true));actions.add_child(button("Убрать тестовых",clear))
@@ -136,6 +140,7 @@ func reset()->void:
 
 func toggle()->void:
 	if opened:
+		if breach: breach.disarm()
 		opened=false;shade.hide();launcher.show();get_tree().paused=old_pause;Input.mouse_mode=old_mouse
 		g.cancel_melee_input();get_viewport().gui_release_focus()
 	else:
@@ -157,6 +162,9 @@ func _input(e:InputEvent)->void:
 	if not e.pressed: return
 	if e.physical_keycode==KEY_F3 or (opened and e.physical_keycode==KEY_ESCAPE):
 		toggle();get_viewport().set_input_as_handled()
+
+func _physics_process(_dt:float)->void:
+	if breach: breach.observe()
 
 func _notification(what:int)->void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and alt_cursor:

@@ -1,0 +1,229 @@
+extends RefCounted
+## Rehearsal director. Only the positions, test funds and timing are staged.
+## Pathing, damage, prices, placement, collisions and the paid rebuild stay live.
+const TITLE := "Пролом и перестройка"
+const COST := 5
+var panel: Control
+var g: Node3D
+var phase := 0 # 0 idle, 1 bypass, 2 break, 3 rebuild, 4 complete, -1 interrupted
+var done := 0
+var spot := Vector2.INF
+var out := Vector2.ZERO
+var fence := ""
+var scout: Dictionary={}
+var squad: Dictionary={}
+var saw_detour := false
+var last_attacker := ""
+var cursor := 0
+var origin_time := 0.
+var marker: Node3D
+var card: PanelContainer
+var checklist: Label
+var next_action: Button
+var start_button: Button
+var warning: Label
+var confirm := false
+var pending := false
+
+func setup(ui: Control, column: Control) -> void:
+	panel=ui
+	g=panel.g
+	var toolbar: HBoxContainer=panel.row(column)
+	panel.grow(panel.label(toolbar,TITLE,17,panel.CREAM))
+	start_button=panel.button("Репетиция…",start_pressed,true)
+	toolbar.add_child(start_button)
+	warning=panel.label(column,"Короткий обход, закрытый фланг, новый забор за 5 монет.",13,panel.SOFT)
+	warning.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+
+func disarm() -> void:
+	confirm=false
+	if is_instance_valid(start_button):
+		start_button.text="Повторить…" if phase!=0 else "Репетиция…"
+		warning.text="Отдельный тест: один орк, затем группа из четырёх."
+
+func start_pressed() -> void:
+	if pending or not panel.opened: return
+	if phase==0 and not confirm:
+		confirm=true
+		start_button.text="Начать новый тест"
+		warning.text="Текущий забег будет заменён. Тест начнётся с нуля на той же карте."
+		return
+	pending=true
+	panel.toggle()
+	_restart.call_deferred()
+
+func _restart() -> void:
+	if not is_instance_valid(g) or not g.is_inside_tree() or g.is_queued_for_deletion(): return
+	var fort: Node=g.get_parent()
+	if not is_instance_valid(fort) or fort.get("session")!=g or not fort.has_method("_open_live"): return
+	# Use the normal fresh-session entry point, so a repeat never inherits the
+	# previous session's events, crew, wallet, tuning, debris or spawn queue.
+	fort._open_live(str(g.map_id),"arcade_horde")
+	var fresh: Node3D=fort.session
+	if is_instance_valid(fresh) and is_instance_valid(fresh.engineering):
+		fresh.engineering.breach.begin()
+
+func begin() -> void:
+	var arcade: Node=g.get("arcade_horde")
+	if not is_instance_valid(arcade): return
+	_make_card()
+	origin_time=g.now
+	arcade.due=INF
+	if is_instance_valid(arcade.banner): arcade.banner.hide()
+	if is_instance_valid(arcade.emblem): arcade.emblem.hide()
+	g.progress.coins=20 # 1 centre + 2 shoulders + 1 replacement; no mining or hidden refill.
+	for z in [-6,6,-8,8,10,-10]:
+		var p:=Vector2(1,z)
+		var axis:=Vector2(0,signf(z))
+		g.position_xz=p+Vector2.RIGHT*5
+		if g.build._placement(g.build.snap("fence",p-Vector2(2,0),0),"",false)!="": continue
+		if g.build._placement(g.build.snap("fence",p+Vector2(2,0),0),"",false)!="": continue
+		if g._blocked(p+axis*2.9,p+axis*2.9,0.,.4): continue
+		fence=arcade.place("fence",p)
+		if fence!="":
+			spot=p
+			out=axis
+			break
+	if not spot.is_finite() or not g.siege.begin():
+		_fail("Не найдена свободная испытательная площадка.")
+		return
+	g.siege.opening.queue=[]
+	cursor=g.events.size()
+	scout=_foe(spot+out*2.7,0)
+	if scout.is_empty():
+		_fail("Разведчик не вышел на поле.")
+		return
+	_mark_slot()
+	phase=1
+	_view("Наблюдай: разведчик ищет свободный край.")
+
+func _foe(at: Vector2, order: int) -> Dictionary:
+	# Lab and scripted actors share a serial namespace; don't advance the
+	# normal wave cursor. Use the genuine siege spawn rather than a dummy.
+	panel.lab.sequence+=1
+	var before: int=g.siege.enemies.size()
+	var cursor_was: int=g.siege.spawn_index
+	g.siege.spawn_index=order
+	g.siege._spawn({"portal":0,"type":"orc","rank":order,"x":at.x,"z":at.y,"lab_tag":panel.lab.sequence})
+	g.siege.spawn_index=cursor_was
+	if g.siege.enemies.size()==before: return {}
+	var foe: Dictionary=g.siege.enemies.back()
+	foe.goal=Vector2.ZERO
+	return foe
+
+func observe() -> void:
+	if phase<=0 or phase==4 or g.get_tree().paused: return
+	var log: Array=g.events
+	# Read only new events and only while this one rehearsal is active.
+	while cursor<log.size():
+		var e: Dictionary=log[cursor]
+		cursor+=1
+		match str(e.get("kind","")):
+			"arcadeFenceDetour":
+				if phase==1 and e.get("foe","")==scout.get("id","") and e.get("fence","")==fence: saw_detour=true
+			"raidHit":
+				if phase==2 and e.get("target","")==fence: last_attacker=str(e.get("source",""))
+			"breach":
+				if phase==2 and e.get("target","")==fence and squad.has(last_attacker):
+					phase=3;done=2
+					# Keep the breach open for the player, with an explicit reason
+					# for stopping the controlled drill's attackers.
+					_retire_drill_foes(squad)
+					# The drill ends its scripted attack without a wave-clear payout.
+					g.siege.phase="rehearsal"
+					_view("Отряд отозван. Восстанови отмеченную клетку за 5 монет.")
+			"arcadeBuild":
+				if phase==3 and e.get("type","")=="fence" and int(e.get("cost",0))==COST and e.get("id","")!=fence:
+					var row: Dictionary=g.build.records.get(e.id,{})
+					if not row.is_empty() and Vector2(row.x,row.z).is_equal_approx(spot) and is_zero_approx(float(row.yaw)):
+						phase=4;done=3
+						_view("Готово: тот же участок снова защищён.")
+						return
+	if phase==1:
+		if int(scout.get("hp",0))<=0 or not is_instance_valid(scout.get("node")):
+			_fail("Разведчик выбыл до обхода.")
+		elif saw_detour and out.dot(Vector2(scout.at)-spot)<-.52:
+			var row: Dictionary=g.build.records.get(fence,{})
+			if row.is_empty() or row.hp!=row.max_hp:
+				_fail("Центральная секция повреждена до обхода.")
+				return
+			_close_sides()
+	if phase in [1,2] and (g.siege.phase!="wave" or g.now-origin_time>60.):
+		_fail("Условия испытания изменились. Можно повторить.")
+	# A wave of lab actors clears normally. Don't let a bonus or the next
+	# authored wave contaminate the rebuild price comparison.
+	if phase==3 and g.siege.phase=="prep":
+		g.get("arcade_horde").due=INF
+
+func _retire_drill_foes(ids: Dictionary) -> void:
+	for i in range(g.siege.enemies.size()-1,-1,-1):
+		var foe: Dictionary=g.siege.enemies[i]
+		if not ids.has(foe.id): continue
+		if is_instance_valid(foe.node): foe.node.queue_free()
+		g.siege.enemies.remove_at(i)
+
+func _close_sides() -> void:
+	done=1
+	_retire_drill_foes({scout.id:true})
+	var a: Node=g.get("arcade_horde")
+	if a.place("fence",spot-Vector2(2,0))=="" or a.place("fence",spot+Vector2(2,0))=="":
+		_fail("Фланг занят: боковые секции не встали.")
+		return
+	for i in 4:
+		var foe:=_foe(spot+out*(1.9+float(i)*.78)+Vector2((i%2)*.42,0),i+1)
+		if not foe.is_empty(): squad[foe.id]=true
+	if squad.size()!=4:
+		_fail("Не удалось собрать отряд.")
+		return
+	phase=2
+	_view("Фланги закрыты. Смотри, куда бьёт отряд.")
+
+func rebuild() -> void:
+	if phase!=3 or panel.opened or g.get_tree().paused: return
+	var a: Node=g.get("arcade_horde")
+	var id: String=a.place("fence",spot)
+	if id=="": _view("Пока нельзя построить: "+str(g.message))
+	else: observe()
+
+func _fail(reason: String) -> void:
+	phase=-1
+	_view(reason+"  Повтор: F3.")
+
+func _make_card() -> void:
+	card=PanelContainer.new()
+	panel.add_child(card)
+	panel.move_child(card,0) # underneath the pause shade
+	card.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	card.offset_left=-364;card.offset_right=-22;card.offset_top=-204;card.offset_bottom=-28
+	card.add_theme_stylebox_override("panel",panel.box(Color("#241f2af3"),panel.GOLD,14))
+	card.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var col:=VBoxContainer.new()
+	col.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	card.add_child(col)
+	panel.label(col,"ПОЛИГОН   /   ПРОЛОМ",14,panel.GOLD)
+	checklist=panel.label(col,"",15,panel.CREAM)
+	checklist.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	next_action=panel.button("Восстановить здесь   ·   5 монет",rebuild,true)
+	col.add_child(next_action);next_action.hide()
+
+func _view(hint: String) -> void:
+	var steps:=PackedStringArray()
+	for i in 3:
+		steps.append(("✓ " if i<done else "· ")+["Обход","Пролом","Ремонт"][i])
+	checklist.text="%s\n\n%s"%["   ".join(steps),hint]
+	next_action.visible=phase==3
+	if is_instance_valid(marker): marker.visible=phase!=4 and phase!=-1
+
+func _mark_slot() -> void:
+	marker=Node3D.new();marker.name="RehearsalSlot";g.add_child(marker)
+	var mat:=StandardMaterial3D.new()
+	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;mat.albedo_color=Color("#ffce78")
+	for x in [-1,1]:
+		for z in [-1,1]:
+			var p:=spot+Vector2(x*1.14,z*.48)
+			for axis in 2:
+				var m:=BoxMesh.new();m.size=Vector3(.32,.08,.07) if axis==0 else Vector3(.07,.08,.24)
+				var cube:=MeshInstance3D.new()
+				cube.mesh=m;cube.material_override=mat;cube.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				marker.add_child(cube)
+				cube.position=Vector3(p.x-(x*.13 if axis==0 else 0.),g.ground(p)+.095,p.y-(z*.09 if axis==1 else 0.))

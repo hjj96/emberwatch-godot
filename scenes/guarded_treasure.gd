@@ -306,6 +306,7 @@ func _guard(site:Dictionary,foe:Dictionary,hero:Vector2,dt:float) -> void:
 			var delta:Vector2=old-Vector2(peer.at)
 			if delta.length_squared()<1.45 and delta.length_squared()>.001: move+=delta.normalized()*.58
 		var pace:=2.18+.10*float(foe.seed) if site.alert else 1.58
+		if g.engineering: pace*=float(g.engineering.lab.monster_speed)
 		var step:=minf(old.distance_to(target),pace*dt*.5)
 		for bend in [0.0,.64,-.64,1.26,-1.26]:
 			if _walk(site,foe,old+move.normalized().rotated(bend)*step): break

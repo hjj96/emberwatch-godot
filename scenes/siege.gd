@@ -366,6 +366,11 @@ func _spawn(entry: Dictionary) -> void:
 		"march_id":spawn_index,"stride":float(spawn_index)*.173,"lift":2.5 if family=="flyer" else 0.0,"dive":-9.0,
 		"hex_end":-1.0,"hex_next":0.0,"hex_target":{},
 		"route":PackedVector2Array(),"point":0,"stuck":0.0,"replan":0.0,"stun":0.0,"push":Vector2.ZERO}
+	if entry.has("lab_tag"):
+		foe.lab=true
+		foe.id="lab-%d"%int(entry.lab_tag)
+		foe.march_id=1000000+int(entry.lab_tag)
+		foe.stride=fposmod(int(entry.lab_tag)*2.399963,TAU)
 	if entry.has("raid_pack"):
 		foe.raid=entry
 		foe.raid_link=family!="flyer"
@@ -406,6 +411,7 @@ func _spawn(entry: Dictionary) -> void:
 		if gait.setup(foe,horde_terrain,int(g.data.meta.limit),OrcPerformance.PROFILES[tag],OrcPerformance.WEIGHT[tag],habit):
 			foe.native_gait=gait
 	enemies.append(foe)
+	if foe.get("lab",false): return
 	_open_portal(portal)
 	var gate:=int(entry.get("gate",portal))
 	if entry.has("gate") and is_instance_valid(g.raid_forest):
@@ -1405,11 +1411,14 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 		var height:=1.98 if foe.family=="champion" else 1.12 if foe.family=="brute" else .85 if foe.family=="flyer" else 1.63
 		var kind:=number_kind if axe_style==&"" else DamageType.HEAVY if axe_style==&"overhead" and axe_part==0 else DamageType.STRIKE
 		g.show_damage(StringName(foe.id),_world(foe.at,lift+height),before-int(foe.hp),kind)
+	var impulse:float=g.engineering.lab.impact(foe) if g.engineering else 1.0
 	var axe_recoil: Dictionary={}
 	if axe_style!=&"" and shove and EnemyMelee.biped(foe) and not foe.has("gust") and float(foe.lift)<.15:
 		var direction:=from.direction_to(foe.at)
 		if direction.is_zero_approx(): direction=Vector2.DOWN.rotated(-float(foe.node.rotation.y))
 		axe_recoil=EnemyMelee.recoil(foe,axe_style,direction,axe_part,elapsed)
+		axe_recoil.speed*=impulse
+		axe_recoil.height*=sqrt(impulse)
 		# Preserve the introductory lane's old interruption and displacement
 		# so even a new defender can clear the first wave from the usual yard.
 		if wave==1 and not g.fort_test and not g.creator:
@@ -1431,8 +1440,9 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 	if foe.has("throw_order"): throwers.abort(foe,"hit")
 	interrupt_hex(foe)
 	if foe.hp==0:
-		kills+=1
-		g.progress.award(foe)
+		if not foe.get("lab",false):
+			kills+=1
+			g.progress.award(foe)
 		g.events.append({"kind":"foeDown","id":foe.id})
 		if DisplayServer.get_name()!="headless":
 			var node: Node3D=foe.node
@@ -1475,12 +1485,12 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 			foe.erase("actor_attack")
 			foe.axe_recoil=axe_recoil
 			foe.stun=axe_recoil.duration
-			foe.push=(from.direction_to(foe.at)*3.9) if axe_recoil.get("opening",false) else Vector2.ZERO
+			foe.push=(from.direction_to(foe.at)*(3.9*impulse)) if axe_recoil.get("opening",false) else Vector2.ZERO
 			g.events.append({"kind":"enemyRecoil","id":foe.id,"style":axe_style,"at":foe.at,
 				"duration":axe_recoil.duration,"height":axe_recoil.height})
 		elif shove and not foe.has("axe_recoil"):
 			foe.stun=.205
-			foe.push=from.direction_to(foe.at)*3.9
+			foe.push=from.direction_to(foe.at)*(3.9*impulse)
 		if not foe.has("profile") and not foe.has("raid"): g._chips(foe.at,"stone")
 
 func axe(heading: float, style:=&"") -> int:

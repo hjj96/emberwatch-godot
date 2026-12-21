@@ -1,6 +1,5 @@
 extends Control
-## Internal parity entries stay addressable for tests; only three game choices
-## and the map switcher are exposed to the player.
+## Internal parity entries stay addressable for tests.
 signal launch_requested(map_id: String, mode: String)
 const MAPS := ["frontier","compact"]
 const MODES := ["normal","creator","fort_test"]
@@ -106,8 +105,19 @@ func setup() -> void:
 	tide.name="OrcTide"
 	tide.tooltip_text="Четыре фронта, боевой гарнизон и тактическая камера сверху"
 	tide.pressed.connect(func(): launch_requested.emit(selected_map,"orc_tide"))
-	stack.add_child(tide)
-	for mode in MODES:
+	var showcase:=HBoxContainer.new()
+	showcase.add_theme_constant_override("separation",10)
+	stack.add_child(showcase)
+	tide.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	showcase.add_child(tide)
+	var arcade:=_button("Орда · Выживание",true,17)
+	arcade.name="ArcadeHorde"
+	arcade.tooltip_text="Без добычи: пробеги, строй и нанимай за монеты прямо под натиском"
+	arcade.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	arcade.pressed.connect(_launch.bind("arcade_horde"))
+	showcase.add_child(arcade)
+	mode_buttons["arcade_horde"]=arcade
+	for mode in MODES+["arcade_horde"]:
 		for id in MAPS:
 			var route:=Button.new()
 			route.name="%s_%s"%[mode,id]

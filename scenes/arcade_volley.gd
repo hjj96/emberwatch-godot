@@ -1,0 +1,111 @@
+extends Node3D
+## Pooled streaks. Ballista damage and recoil happen at the actual bolt contact.
+const COUNT := 56
+const BOLT_SPEED := 32.0
+const WIDTH := .060
+var battle: Node3D
+var g: Node3D
+var streaks: MultiMesh
+var bolts: Array[Dictionary]=[]
+var serial := 0
+# Keyed by the actual scene instance; scripted lab units can share logical IDs.
+var promised := {}
+
+func covered(foe: Dictionary) -> bool:
+	return int(promised.get(foe.node.get_instance_id(),0))>=int(foe.hp)
+
+func _release(shot: Dictionary) -> void:
+	var left:=int(promised.get(shot.key,0))-int(shot.damage)
+	if left>0: promised[shot.key]=left
+	else: promised.erase(shot.key)
+
+func setup(live: Node3D, siege: Node3D) -> void:
+	g=live
+	battle=siege
+	if DisplayServer.get_name()=="headless": return
+	streaks=MultiMesh.new()
+	streaks.transform_format=MultiMesh.TRANSFORM_3D
+	streaks.use_colors=true
+	var mesh:=BoxMesh.new()
+	mesh.size=Vector3.ONE
+	var paint:=StandardMaterial3D.new()
+	paint.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.vertex_color_use_as_albedo=true
+	mesh.material=paint
+	streaks.mesh=mesh
+	streaks.instance_count=COUNT
+	var batch:=MultiMeshInstance3D.new()
+	batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	batch.multimesh=streaks
+	add_child(batch)
+	for i in COUNT: _hide(i)
+
+func _hide(slot: int) -> void:
+	if streaks: streaks.set_instance_transform(slot,Transform3D(Basis.from_scale(Vector3.ZERO),Vector3.ZERO))
+
+func reset() -> void:
+	for shot in bolts: _hide(shot.slot)
+	bolts.clear()
+	promised.clear()
+
+func launch(row: Dictionary, foe: Dictionary, muzzle: Vector3, profile: Dictionary) -> void:
+	var from:=Vector2(row.x,row.z)
+	var branch: String=row.get("branch","")
+	var initial: Vector3=battle._world(foe.at,.92+float(foe.lift))
+	var speed:=BOLT_SPEED*(1.12 if branch=="control" else .91 if branch=="power" else 1.0)
+	var spin:=serial*37+int(foe.march_id)*13
+	var style: StringName=&"side"
+	if branch=="power" or posmod(spin,5)==0: style=&"rising"
+	elif posmod(spin,4)==0: style=&"overhead"
+	var tone:=Color("#ffe49e") if branch=="" else Color("#ff904a") if branch=="power" else Color("#83f3ff")
+	var slot:=serial%COUNT
+	serial+=1
+	for i in range(bolts.size()-1,-1,-1):
+		if bolts[i].slot==slot:
+			_release(bolts[i])
+			bolts.remove_at(i)
+	var key: int=foe.node.get_instance_id()
+	promised[key]=int(promised.get(key,0))+int(profile.damage)
+	var next: Vector3=muzzle.move_toward(initial,0.12)
+	bolts.append({"slot":slot,"key":key,"from":from,"pos":next,"goal":initial,"foe":foe,"rig":row.id,
+		"mount":row.get("mount",""),"damage":int(profile.damage),"style":style,"tone":tone,
+		"life":0.0,"speed":speed,"branch":branch,"part":0 if branch=="power" else posmod(spin,3)})
+	_draw(slot,muzzle,next,tone,branch=="power")
+	g.events.append({"kind":"arcadeBoltLaunch","source":row.id,"target":foe.id,"at":from,"branch":branch})
+	if is_instance_valid(battle.tide_fx) and from.distance_squared_to(g.position_xz)<361.0:
+		battle.tide_fx.pulse(muzzle,tone,.37,false)
+
+func _draw(slot: int, from: Vector3, to: Vector3, color: Color, power: bool) -> void:
+	if not streaks or from.distance_squared_to(to)<.00001: return
+	var aim:=from.direction_to(to)
+	var tail:=to-aim*(1.42 if power else 1.10)
+	var axes:=Basis.looking_at(aim,Vector3.UP if absf(aim.y)<.96 else Vector3.RIGHT)
+	var line_width:=WIDTH*(1.36 if power else 1.0)
+	streaks.set_instance_color(slot,color)
+	streaks.set_instance_transform(slot,Transform3D(axes*Basis.from_scale(Vector3(line_width,line_width,to.distance_to(tail))),to.lerp(tail,.5)))
+
+func tick(dt: float) -> void:
+	for i in range(bolts.size()-1,-1,-1):
+		var shot: Dictionary=bolts[i]
+		var foe: Dictionary=shot.foe
+		if foe.hp>0: shot.goal=battle._world(foe.at,.93+float(foe.lift))
+		var from: Vector3=shot.pos
+		var goal: Vector3=shot.goal
+		var next:=from.move_toward(goal,float(shot.speed)*dt)
+		shot.life+=dt
+		var reaches:=next.distance_squared_to(goal)<.0001
+		var blocked: bool=not battle.projectile_clear(from,next,shot.rig,shot.mount)
+		if blocked or reaches or shot.life>1.0:
+			_hide(shot.slot)
+			_release(shot)
+			bolts.remove_at(i)
+			if not blocked and reaches and foe.hp>0:
+				var prior: int=foe.hp
+				battle._damage(foe,shot.damage,shot.from,true,shot.style,shot.part)
+				g.events.append({"kind":"arcadeBoltHit","source":shot.rig,"target":foe.id,"at":foe.at,
+					"damage":prior-int(foe.hp),"style":shot.style,"branch":shot.branch})
+			if is_instance_valid(battle.tide_fx) and Vector2(next.x,next.z).distance_squared_to(g.position_xz)<529.0:
+				battle.tide_fx.pulse(next,shot.tone,.88 if shot.branch=="power" else .62,shot.branch=="power")
+			continue
+		shot.pos=next
+		_draw(shot.slot,from,next,shot.tone,shot.branch=="power")

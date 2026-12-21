@@ -554,7 +554,9 @@ func aim_point(pixel := Vector2.INF) -> Vector2:
 
 func confirm() -> bool:
 	if selected=="": return false
-	if game.creator:
+	if game.arcade_horde:
+		game.arcade_horde.place(selected,aim_point(),rotation_index)
+	elif game.creator:
 		place(selected,aim_point(),rotation_index)
 	else:
 		stake_blueprint(selected,aim_point(),rotation_index)
@@ -571,7 +573,7 @@ func preview() -> void:
 	if selected=="": return
 	cursor=aim_point()
 	var row := snap(selected,cursor,rotation_index)
-	last_hint=_creator_ground_reason(row) if game.creator else _blueprint_reason(row)
+	last_hint=game.arcade_horde.reason(row) if game.arcade_horde else _creator_ground_reason(row) if game.creator else _blueprint_reason(row)
 	var key:=selected+"/"+str(row.get("story",0)) if selected==WATCHTOWER.TYPE else selected
 	if not is_instance_valid(ghost) or ghost_key!=key:
 		if is_instance_valid(ghost): ghost.queue_free()
@@ -617,7 +619,7 @@ func preview() -> void:
 			for z in range(-4,5,2):
 				var slot := snap(selected,p+Vector2(x,z),rotation_index)
 				if mounted and mounts.deck(slot).is_empty(): continue
-				if ((_placement(slot) if game.creator else _blueprint_reason(slot))=="")!=allowed: continue
+				if ((game.arcade_horde.reason(slot) if game.arcade_horde else _placement(slot) if game.creator else _blueprint_reason(slot))=="")!=allowed: continue
 				if not begun:
 					grid.surface_begin(Mesh.PRIMITIVE_LINES,valid_paint if allowed else invalid_paint)
 					begun=true

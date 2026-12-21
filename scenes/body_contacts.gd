@@ -77,6 +77,7 @@ func solve(g: Node3D) -> void:
 				add_body(foe.at,foe.body_radius,foe.lift,0,foe)
 	if count<2: return
 	candidates()
+	var weighted:bool=g.engineering!=null and g.engineering.lab.weighted
 	for iteration in 4:
 		var worst:=0.0
 		for n in range(0,pairs.size(),2):
@@ -91,9 +92,14 @@ func solve(g: Node3D) -> void:
 			worst=maxf(worst,depth)
 			var normal:=axis/dist if dist>.0001 else Vector2.from_angle(pairs[n+1]*2.39996)
 			var correction:=normal*minf(depth*.5,.135)
-			var moved:=shift(g,a,-correction)
-			if not shift(g,b,correction if moved else correction*2.0) and moved:
-				shift(g,a,-correction)
+			var a_share:=1.0
+			if weighted:
+				var ma:float=g.engineering.lab.mass(a.kind,a.actor)
+				var mb:float=g.engineering.lab.mass(b.kind,b.actor)
+				a_share=2.0*mb/(ma+mb)
+			var moved:=shift(g,a,-correction*a_share)
+			if not shift(g,b,correction*(2.0-a_share) if moved else correction*2.0) and moved:
+				shift(g,a,-correction*(2.0-a_share))
 		if worst<.006: break
 		if iteration==1 and worst>.15: candidates()
 	for i in count:

@@ -1,0 +1,257 @@
+extends SceneTree
+## Entry, economy, controls, live siege, defeat and mode isolation on both maps.
+## Run: godot --headless --path . --script res://tests/verify_arcade_horde.gd
+
+const STEP := 1.0 / 30.0
+const MODE := "arcade_horde"
+var failures: PackedStringArray = []
+var completed_maps := 0
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func _check(condition: bool, message: String) -> bool:
+	if not condition:
+		failures.append(message)
+		push_error(message)
+	return condition
+
+func _first_slot(g: Node3D, kind: String) -> Vector2:
+	# Ask the production placement validator; do not bypass terrain, crew or reach.
+	for radius in [4, 6, 8, 10, 12]:
+		for z in range(-radius, radius+1, 2):
+			for x in range(-radius, radius+1, 2):
+				if maxi(absi(x), absi(z)) != radius: continue
+				var p := Vector2(x, z)
+				g.position_xz = p + Vector2.DOWN*2.7
+				if g.build._placement(g.build.snap(kind, p, 0), "", false) == "":
+					return p
+	return Vector2.INF
+
+func _aim(g: Node3D, p: Vector2) -> void:
+	# Move the test camera, not the build selection, and exercise the real LMB.
+	var target := Vector3(p.x, g.ground(p), p.y)
+	g.cam.global_position = target + Vector3(0, 7, 3.5)
+	g.cam.look_at(target, Vector3.UP)
+	var pixel: Vector2 = g.aim_pixel()
+	var from: Vector3 = g.cam.project_ray_origin(pixel)
+	var ray: Vector3 = g.cam.project_ray_normal(pixel)
+	var hit := from + ray*((target.y-from.y)/ray.y)
+	g.cam.global_position += target-hit
+
+func _click(g: Node3D) -> void:
+	var mouse := InputEventMouseButton.new()
+	mouse.button_index = MOUSE_BUTTON_LEFT
+	g.updating = true
+	mouse.pressed = true
+	g._unhandled_input(mouse)
+	mouse.pressed = false
+	g._input(mouse)
+	g.updating = false
+
+func _tree_contact(g: Node3D, label: String) -> void:
+	var start: Vector2 = g.position_xz
+	for target: Dictionary in g.resources.values():
+		if target.type != "tree" or int(target.hp) <= 0: continue
+		var point := Vector2(target.x, target.z)
+		for heading: Vector2 in [Vector2.RIGHT, Vector2.UP, Vector2.LEFT, Vector2.DOWN]:
+			var pos := point + 1.65*heading
+			if g._blocked(pos,pos,0.0): continue
+			g.position_xz = pos
+			if not g._line_clear(point, target.id): continue
+			var hp := int(target.hp)
+			g.attack(target.id)
+			for i in 12: g.tick(STEP, Vector2.ZERO)
+			_check(int(target.hp)==hp and g.target_id=="",label+"axe harvested a real tree")
+			g.position_xz = start
+			return
+	g.position_xz = start
+	_check(false, label+"test could not reach a real tree")
+
+func _early_speed(g: Node3D) -> float:
+	var start: Vector2 = g.position_xz
+	g.pace = Vector2.ZERO
+	for i in 6: g.tick(STEP, Vector2.RIGHT)
+	var value: float = g.pace.length()
+	g.position_xz = start
+	g.pace = Vector2.ZERO
+	return value
+
+func _kill_current(g: Node3D) -> void:
+	# Settle genuine, normally dispatched foes through the existing damage path.
+	# This accelerates playthrough only; no coins, resources or spawn indices injected.
+	for foe: Dictionary in g.siege.enemies.duplicate():
+		if foe.hp > 0:
+			g.siege._damage(foe, int(foe.hp), g.position_xz, false)
+
+func _check_map(fort: Node3D, map_id: String) -> void:
+	var label := map_id + ": "
+	var before := failures.size()
+	fort.menu.map_buttons[map_id].pressed.emit()
+	if not _check(fort.menu.mode_buttons.has(MODE), label+"missing public mode button"):
+		return
+	var button: Button = fort.menu.mode_buttons[MODE]
+	if not _check(button.is_visible_in_tree() and not button.disabled, label+"unavailable menu choice"): return
+	button.pressed.emit()
+	var g: Node3D = fort.session
+	if not _check(is_instance_valid(g) and is_instance_valid(g.get("arcade_horde")), label+"menu missed arcade session"): return
+	g.updating = false
+	if not _check(is_instance_valid(g.get("siege")) and is_instance_valid(g.get("progress")), label+"session setup incomplete"): return
+	_check(g.map_id == map_id and not g.creator and not g.fort_test, label+"wrong live mode/map")
+	_check(g.progress.coins == 18, label+"starting wallet is not 18")
+	var bag: Dictionary = g.bag.duplicate()
+	var stock: Dictionary = g.stock.duplicate()
+	var arcade_speed := _early_speed(g)
+	_tree_contact(g, label)
+	var late_plan: Dictionary = g.arcade_horde.plan(10)
+	if not _check(late_plan.has("cap") and late_plan.has("queue"), label+"broken late assault plan"): return
+	_check(late_plan.cap >= 100 and late_plan.queue.size() > late_plan.cap and late_plan.routes.size() == 4, label+"no large four-front pressure")
+	_check(int(late_plan.maxBurst) <= 6, label+"unbounded spawn burst")
+	# The opening wave must launch while the player does absolutely nothing.
+	for i in 900:
+		g.tick(STEP, Vector2.ZERO)
+		if g.siege.phase == "wave" and (g.siege.spawn_index > 0 or g.siege.opening.is_empty()): break
+	if not _check(g.siege.phase == "wave" and g.siege.spawn_index > 0, label+"no automatic attack within 30 seconds"): return
+	var first_wave: int = g.siege.wave
+	var first_count: int = g.siege.opening.queue.size()
+	var phase_count: int = g.build.records.size()
+	var gold: int = g.progress.coins
+	var slot := _first_slot(g, "turret")
+	if not _check(slot.is_finite(), label+"no valid opening ballista slot"): return
+	fort._live_key(g, KEY_4)
+	if not _check(g.build.selected == "turret", label+"4 did not select a ballista"): return
+	_aim(g, slot)
+	_click(g)
+	if not _check(g.build.records.size() == phase_count+1 and g.build.blueprints.is_empty(), label+"LMB failed to finish a real ballista during attack"): return
+	var rig: Dictionary = {}
+	for row: Dictionary in g.build.records.values():
+		if row.type == "turret" and Vector2(row.x, row.z).distance_to(slot) < .02: rig = row
+	if not _check(not rig.is_empty() and is_instance_valid(rig.node), label+"ballista not present at selected slot"): return
+	_check(g.progress.coins < gold and g.progress.coins >= 0, label+"tower did not spend coins")
+	gold = g.progress.coins
+	var repeat: String = g.arcade_horde.place("turret", slot, 0)
+	_check(repeat.is_empty() and g.progress.coins == gold, label+"occupied slot spent coins / overlapped")
+	_check(g.bag == bag and g.stock == stock, label+"building consumed or granted forest resources")
+	# Resolve three naturally spawned enemies via normal damage, then more for
+	# both purchases. Resolve at most one front, keeping the simulation inexpensive.
+	var earned_from: int = g.progress.coins
+	var killed := 0
+	var peak := 0
+
+	for i in 5400:
+		g.tick(STEP, Vector2.ZERO)
+		peak = maxi(peak, g.siege.enemies.size())
+		if g.siege.phase != "wave" or g.siege.wave != first_wave: break
+		if g.siege.enemies.size() >= 5 or g.siege.spawn_index == first_count:
+			killed += g.siege.enemies.size()
+			_kill_current(g)
+		if g.progress.coins >= 24 and killed >= 3: break
+		if i%30 == 29: await process_frame
+	_check(killed >= 3 and g.progress.coins > earned_from, label+"live kills yielded no purchasing power")
+	g.position_xz = slot + Vector2.DOWN*1.65
+	var branch := "power" if map_id == "compact" else "control"
+	gold = g.progress.coins
+	fort._live_key(g, KEY_Z if branch=="power" else KEY_X)
+	_check(rig.get("branch","") == branch and g.progress.coins < gold, label+"reachable paid "+branch+" upgrade failed")
+	var part: Node3D = rig.node.find_child("Upgrade_"+branch+"*", true, false)
+	_check(is_instance_valid(part) and part.visible, label+"bought branch is not visible on model")
+	# K hires a fighting guard, not a resource hauler.
+	var camp: Dictionary = g.data.meta.camp
+	g.position_xz = Vector2(camp.x, camp.z) + Vector2.RIGHT*1.4
+	var guards: int = g.garrison.guards.size()
+	gold = g.progress.coins
+	fort._live_key(g, KEY_K)
+	var hired: int = g.garrison.guards.size()-guards
+	_check(hired == 1 and g.progress.coins < gold, label+"K did not hire a paid defender at camp")
+	# Do not leave an untested idle loop after the last kill. Clear remaining
+	# genuine attackers, waiting through the production intermission to the next dispatch.
+	for i in 7200:
+		g.tick(STEP, Vector2.ZERO)
+		if g.siege.wave > first_wave and g.siege.phase == "wave" and g.siege.spawn_index > 0: break
+		_kill_current(g)
+		if i%30 == 29: await process_frame
+	_check(g.siege.wave > first_wave and g.siege.phase == "wave" and g.siege.spawn_index > 0, label+"no next attack without Enter")
+	_check(g.bag == bag and g.stock == stock, label+"arcade loop granted or consumed materials")
+	# A broken hearth ends this run. Delay past the prep window to catch phantom restarts.
+	g.siege.fire = 0
+	for i in 360: g.tick(STEP, Vector2.ZERO)
+	_check(g.siege.phase == "lose", label+"lost camp relaunched instead of ending run")
+	var final_gold: int = g.progress.coins
+	var old_session_id := g.get_instance_id()
+	fort._live_key(g, KEY_BACKSPACE)
+	await process_frame
+	await process_frame
+	if not _check(is_instance_valid(fort.session) and fort.session.get_instance_id()!=old_session_id and is_instance_valid(fort.session.get("arcade_horde")), label+"Backspace did not start a fresh run"): return
+	g = fort.session
+	g.updating = false
+	_check(g.progress.coins==18 and g.siege.wave==1 and g.garrison.guards.is_empty() and g.build.records.is_empty(), label+"restart kept old economy or fort")
+	for i in 3:
+		if fort.session: fort._live_key(g, KEY_ESCAPE)
+	if not _check(fort.session == null and fort.menu.visible, label+"cannot return to menu"): return
+	await process_frame
+	fort.menu.mode_buttons.normal.pressed.emit()
+	g = fort.session
+	g.updating = false
+	_check(not is_instance_valid(g.get("arcade_horde")) and g.progress.coins == 0 and g.siege.phase == "prep", label+"arcade wallet or director leaked into normal")
+	_check(g.siege._wave_plan(1).queue.size() == 400, label+"ordinary Defense plan changed")
+	var normal_speed := _early_speed(g)
+	_check(arcade_speed > normal_speed*1.17, label+"arcade movement is no faster than Normal")
+	fort._leave_live()
+	await process_frame
+	completed_maps += 1
+	print("ARCADE E2E ",map_id," first_wave_enemies=",first_count," observed_active=",peak,
+		" final_coins=",final_gold," guard_delta=",hired," ok=",before==failures.size())
+
+func _stress(fort: Node3D, map_id: String) -> void:
+	# User hardware FPS is NOT measured. Only the wave index and survivability
+	# are changed for this diagnostic. Use unmodified dispatch, HP, movement
+	# and gate times; retain actual casualties and all map collisions.
+	fort.menu.map_buttons[map_id].pressed.emit()
+	fort.menu.mode_buttons[MODE].pressed.emit()
+	var g: Node3D = fort.session
+	g.updating = false
+	g.siege.wave = 8
+	g.siege.fire = 100000
+	g.recover_at = 100000
+	var seen := {}
+	var families := {}
+	var approaches := {}
+	var peak := 0
+	var at_peak := -1.0
+	for i in 3000:
+		g.tick(STEP, Vector2.ZERO)
+		var count := 0
+		for foe: Dictionary in g.siege.enemies:
+			if foe.hp <= 0: continue
+			count += 1
+			if seen.has(foe.id): continue
+			seen[foe.id] = true
+			families[foe.family] = int(families.get(foe.family,0))+1
+			if foe.has("raid"): approaches[foe.raid.portal] = true
+		if count > peak: peak = count
+		if peak == 150 and at_peak < 0: at_peak = g.siege.elapsed
+		if at_peak > 0 and g.siege.elapsed > at_peak+1: break
+		if i%45 == 44: await process_frame
+	var passed: bool = peak==150 and int(g.siege.opening.cap)==150 and approaches.size()==4 and families.size()>=2
+	_check(passed, map_id+": 150 simultaneous live orcs on all four fronts")
+	print("ARCADE STRESS ",map_id," planned=",g.siege.opening.queue.size()," dispatched=",g.siege.spawn_index,
+		" first_seen=",seen.size()," peak_living=",peak," wave_seconds_to_cap=",snappedf(at_peak,.01),
+		" route_count=",approaches.size()," families=",families," ok=",passed)
+	completed_maps += 1
+	fort._leave_live()
+	await process_frame
+
+func _run() -> void:
+	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
+	root.add_child(fort)
+	await process_frame
+	for map_id: String in ["compact","frontier"]:
+		if OS.get_cmdline_user_args().has("--stress"):
+			await _stress(fort,map_id)
+		else:
+			await _check_map(fort, map_id)
+		if fort.session:
+			fort._leave_live()
+			await process_frame
+	_check(completed_maps == 2, "both gameplay routes must reach the end of the test")
+	quit(0 if failures.is_empty() else 1)

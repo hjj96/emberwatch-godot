@@ -9,6 +9,7 @@ const EnemyMelee = preload("res://scenes/enemy_melee.gd")
 const DamageType = preload("res://scenes/damage_type.gd")
 const WoodlandMotion = preload("res://scenes/woodland_motion.gd")
 var tide_fx: Node3D
+var arcade_volley: Node3D
 const REFERENCE := "res://data/normal-campaign.json"
 const LIMIT := 18.0
 const CYCLE := 1.05
@@ -64,6 +65,10 @@ var rifts: Node3D
 
 func setup(live: Node3D) -> void:
 	g=live
+	if g.arcade_horde:
+		arcade_volley=preload("res://scenes/arcade_volley.gd").new()
+		add_child(arcade_volley)
+		arcade_volley.setup(g,self)
 	db=JSON.parse_string(FileAccess.get_file_as_string(REFERENCE))
 	# db belongs to this session. Native and script motion read the same speed.
 	for stats: Dictionary in db.stats.values(): stats.speed*=.5
@@ -119,7 +124,8 @@ func _wave_plan(number: int) -> Dictionary:
 # original damage scale after its caster has left the enemy list.
 func incoming_damage(source: String, victim: String, amount: int) -> int:
 	if not perimeter_sources.has(source) or amount<=0: return amount
-	var units:=int(damage_remainders.get(victim,0))+amount*HordeDirector.baseline(wave)
+	var ratio: int=(245 if victim.begins_with("building:") else 112) if g.arcade_horde else HordeDirector.baseline(wave)
+	var units:=int(damage_remainders.get(victim,0))+amount*ratio
 	damage_remainders[victim]=units%HordeDirector.TOTAL
 	return units/HordeDirector.TOTAL
 
@@ -161,7 +167,7 @@ func begin() -> bool:
 	first_window_end=-1.0
 	warning=""
 	warning_until=0.0
-	opening=g.creator.plan() if g.creator else g.fort_test.scenario.opening if g.fort_test else _wave_plan(wave)
+	opening=g.arcade_horde.plan(wave) if g.arcade_horde else g.creator.plan() if g.creator else g.fort_test.scenario.opening if g.fort_test else _wave_plan(wave)
 	if (opening.has("packets") or g.fort_test and g.fort_test.orc_tide) and DisplayServer.get_name()!="headless":
 		tide_fx=preload("res://scenes/orc_tide_fx.gd").new()
 		add_child(tide_fx)
@@ -169,13 +175,13 @@ func begin() -> bool:
 	for row in g.build.records.values():
 		row.erase("last_shot")
 		row.erase("aim_again")
-		if not g.creator and wave==1 and first_rig=="" and row.type=="turret" and row.hp>0 and row.ammo>0:
+		if not g.arcade_horde and not g.creator and wave==1 and first_rig=="" and row.type=="turret" and row.hp>0 and row.ammo>0:
 			first_rig=row.id
 	var portal := int(opening.queue[0].portal)
 	_open_portal(portal)
 	rifts.tick()
 	g.events.append({"kind":"waveOpen","wave":wave})
-	g._say("Осада с четырёх сторон" if g.tactical_siege() else "Волна %d · %s"%[wave,front_label()])
+	g._say("Орки выходят из леса" if g.arcade_horde else "Осада с четырёх сторон" if g.tactical_siege() else "Волна %d · %s"%[wave,front_label()])
 	return true
 
 func _open_portal(index: int) -> void:
@@ -189,13 +195,20 @@ func _supplies(number: int) -> Dictionary:
 	return {"wood":7+n,"stone":6+n,"shard":2 if number%3==0 else 1}
 
 func _clear_raid_fx() -> void:
+	if arcade_volley: arcade_volley.reset()
 	if not is_instance_valid(tide_fx): return
 	tide_fx.hide()
 	tide_fx.queue_free()
 	tide_fx=null
 
 func _cleared() -> void:
+	# A lab-only rehearsal may be interrupted by a kill or "clear test actors".
+	# Its empty queue is not an earned wave and must not grant rewards.
+	if is_instance_valid(g.engineering) and g.engineering.breach and g.engineering.breach.intercept_empty_wave(): return
 	_clear_raid_fx()
+	if g.arcade_horde:
+		g.arcade_horde.cleared()
+		return
 	var reward := _supplies(wave)
 	var before := fire
 	for key in ["wood","stone","shard"]: g.stock[key]+=int(reward[key])
@@ -316,6 +329,13 @@ func _spawn(entry: Dictionary) -> void:
 			forest=g.raid_forest.departure(entry)
 			if not forest.is_empty():
 				spawn=forest.start
+				if g.arcade_horde:
+					# Start packs in loose shoulders, not a row along one nav point.
+					var bias:=clampf(float(entry.raid_lane),-2.2,2.2)*.61
+					var end: Vector2=forest.neck
+					var inward:=spawn.direction_to(end)
+					var shoulder:=spawn+Vector2(-inward.y,inward.x)*bias
+					if g.raid_forest._link(shoulder,end,.52): spawn=shoulder
 				to_center=spawn.normalized()
 				across=Vector2(-to_center.y,to_center.x)
 		goal=to_center*2.9+across*(spread*.94+float(entry.raid_hook))
@@ -366,6 +386,11 @@ func _spawn(entry: Dictionary) -> void:
 		"march_id":spawn_index,"stride":float(spawn_index)*.173,"lift":2.5 if family=="flyer" else 0.0,"dive":-9.0,
 		"hex_end":-1.0,"hex_next":0.0,"hex_target":{},
 		"route":PackedVector2Array(),"point":0,"stuck":0.0,"replan":0.0,"stun":0.0,"push":Vector2.ZERO}
+	if entry.has("lab_tag"):
+		foe.lab=true
+		foe.id="lab-%d"%int(entry.lab_tag)
+		foe.march_id=1000000+int(entry.lab_tag)
+		foe.stride=fposmod(int(entry.lab_tag)*2.399963,TAU)
 	if entry.has("raid_pack"):
 		foe.raid=entry
 		foe.raid_link=family!="flyer"
@@ -406,6 +431,7 @@ func _spawn(entry: Dictionary) -> void:
 		if gait.setup(foe,horde_terrain,int(g.data.meta.limit),OrcPerformance.PROFILES[tag],OrcPerformance.WEIGHT[tag],habit):
 			foe.native_gait=gait
 	enemies.append(foe)
+	if foe.get("lab",false): return
 	_open_portal(portal)
 	var gate:=int(entry.get("gate",portal))
 	if entry.has("gate") and is_instance_valid(g.raid_forest):
@@ -455,6 +481,7 @@ func _collapse_model(row: Dictionary) -> void:
 	fall.chain().tween_callback(model.hide)
 
 func _structure_hit(row: Dictionary, foe: Dictionary, spell := 0) -> void:
+	if row.hp<=0: return
 	var raw:=spell if spell>0 else int(foe.stats.damage)
 	row.hp=maxi(0,int(row.hp)-incoming_damage(foe.id,"building:"+str(row.id),raw))
 	g.events.append({"kind":"raidHit","target":row.id,"source":foe.id,"hp":row.hp})
@@ -462,6 +489,11 @@ func _structure_hit(row: Dictionary, foe: Dictionary, spell := 0) -> void:
 	if row.hp==0:
 		_collapse_model(row)
 		g.events.append({"kind":"breach","target":row.id})
+		if g.arcade_horde:
+			g.arcade_horde.retire(row.id)
+			if is_instance_valid(tide_fx):
+				tide_fx.pulse(_world(_point(row),.56),Color("#ffb76d"),1.2,true)
+				tide_fx.pulse(_world(_point(row),.12),Color("#e79a57"),.84,true)
 		if g.build.storeys.KITS.has(row.type):
 			g.build.storeys.collapse()
 			for rail in g.build.records.values():
@@ -839,6 +871,7 @@ func _clear_span(start: Vector2, dest: Vector2, radius: float) -> bool:
 
 func _guide(foe: Dictionary) -> void:
 	if foe.family=="flyer" or foe.has("forest_edge") or foe.stun>0: return
+	if g.arcade_horde and g.arcade_horde.detour(foe): return
 	if elapsed<float(foe.probe_at): return
 	foe.probe_at=elapsed+.24
 	var at: Vector2=foe.at
@@ -967,6 +1000,10 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 			g.events.append({"kind":"hearthHit","source":foe.id,"hp":fire})
 	else:
 		var panel := _near_panel(foe,forward)
+		if foe.has("arcade_detour") and foe.point<foe.route.size() and not panel.is_empty() and panel.type=="fence":
+			# The scripted path remains collision-checked by _move, so a
+			# newly added fence cannot be walked through during the turn.
+			if g.arcade_horde._fence_leg(at,foe.route[foe.point],float(foe.stats.radius)): panel=NO_PANEL
 		if panel.is_empty():
 			var following_path: bool=foe.point<foe.route.size()
 			var slow := 1.0-(.17 if following_path else 0.0)
@@ -1041,7 +1078,8 @@ func _woodland_pose(foe: Dictionary, passage: WoodlandMotion, dist: float, dt: f
 
 func _step_fx(foe: Dictionary, stamp: Vector3, forward: Vector2) -> void:
 	var stride_fx:=int(foe.march_id)%5==0 if foe.has("raid") else int(foe.march_id)%4==0
-	if is_instance_valid(tide_fx) and (stride_fx or foe.family=="champion") and g.cam.global_position.distance_squared_to(stamp)<656.0:
+	var near: bool=g.position_xz.distance_squared_to(Vector2(stamp.x,stamp.z))<484.0 if g.arcade_horde else g.cam.global_position.distance_squared_to(stamp)<656.0
+	if is_instance_valid(tide_fx) and (stride_fx or foe.family=="champion") and near:
 		stamp.y=g.ground(Vector2(stamp.x,stamp.z))+.045
 		tide_fx.step(stamp,forward,foe.family=="champion" or foe.thrower)
 
@@ -1311,6 +1349,7 @@ func _target(row: Dictionary) -> Dictionary:
 	if horde_kernel:
 		var ranked: PackedInt32Array=horde_kernel.ranked_enemies(enemies,at,cycle.range,cycle.flying)
 		for i in ranked:
+			if arcade_volley and arcade_volley.covered(enemies[i]): continue
 			if _can_shoot(row,at,enemies[i]): return enemies[i]
 		return {}
 	for foe in enemies:
@@ -1319,6 +1358,7 @@ func _target(row: Dictionary) -> Dictionary:
 		var distance := at.distance_to(foe.at)
 		var score:=distance-(20.0 if flying else 0.0)
 		if distance>=float(cycle.range) or score>=nearest: continue
+		if arcade_volley and arcade_volley.covered(foe): continue
 		if _can_shoot(row,at,foe):
 			nearest=score
 			target=foe
@@ -1338,10 +1378,13 @@ func _shot(row: Dictionary, target: Dictionary, manual: bool) -> void:
 	var from := _point(row)
 	var to: Vector2=target.at
 	var hp: int=target.hp
-	row.ammo-=1
 	row.last_shot=elapsed
 	_track_ballista(row,_yaw(to-from),1.0)
 	var cycle: Dictionary=g.build.upgrades.profile("turret",row.get("branch",""))
+	if arcade_volley:
+		arcade_volley.launch(row,target,_muzzle(row,BOLT_LIFT),cycle)
+		return
+	row.ammo-=1
 	_damage(target,int(cycle.damage),from,true,&"",0,DamageType.STRIKE if manual else DamageType.SUPPORT)
 	g.events.append({"kind":"shoot","source":row.id,"target":target.id,"hp_before":hp,
 		"hp_after":target.hp,"branch":row.get("branch",""),"origin_y":_muzzle(row,BOLT_LIFT).y,"firstVolleyBy":"host" if manual else ""})
@@ -1388,7 +1431,9 @@ func _turrets(dt: float) -> void:
 		var delta: Vector2=target.at-_point(row)
 		_track_ballista(row,_yaw(delta),dt)
 		var cycle: Dictionary=g.build.upgrades.profile("turret",row.get("branch",""))
-		if elapsed-float(row.get("last_shot",-10))<float(cycle.interval): continue
+		var rhythm:=1.0
+		if arcade_volley: rhythm=.87 if row.get("branch","")=="power" else .80
+		if elapsed-float(row.get("last_shot",-10))<float(cycle.interval)*rhythm: continue
 		if row.id==first_rig and not first_shot:
 			if _operator(row):
 				if first_window_end<0: first_window_end=elapsed+VOLLEY_WINDOW
@@ -1405,14 +1450,17 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 		var height:=1.98 if foe.family=="champion" else 1.12 if foe.family=="brute" else .85 if foe.family=="flyer" else 1.63
 		var kind:=number_kind if axe_style==&"" else DamageType.HEAVY if axe_style==&"overhead" and axe_part==0 else DamageType.STRIKE
 		g.show_damage(StringName(foe.id),_world(foe.at,lift+height),before-int(foe.hp),kind)
+	var impulse:float=g.engineering.lab.impact(foe) if g.engineering else 1.0
 	var axe_recoil: Dictionary={}
 	if axe_style!=&"" and shove and EnemyMelee.biped(foe) and not foe.has("gust") and float(foe.lift)<.15:
 		var direction:=from.direction_to(foe.at)
 		if direction.is_zero_approx(): direction=Vector2.DOWN.rotated(-float(foe.node.rotation.y))
 		axe_recoil=EnemyMelee.recoil(foe,axe_style,direction,axe_part,elapsed)
+		axe_recoil.speed*=impulse
+		axe_recoil.height*=sqrt(impulse)
 		# Preserve the introductory lane's old interruption and displacement
 		# so even a new defender can clear the first wave from the usual yard.
-		if wave==1 and not g.fort_test and not g.creator:
+		if wave==1 and not g.fort_test and not g.creator and not g.arcade_horde:
 			axe_recoil.opening=true
 			axe_recoil.duration=.205
 		foe.erase("walk")
@@ -1422,8 +1470,12 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 		foe.impact_cue=Vector3(elapsed,clampf(amount/46.0,.22,1.0)*(1.0 if shove else .7),clampf(direction.dot(Vector2(-facing.y,facing.x)),-1.0,1.0))
 	if foe.has("profile"):
 		foe.flinch_at=elapsed
-	if (foe.has("profile") or foe.has("raid")) and is_instance_valid(tide_fx) and (g.cam.global_position-foe.node.global_position).length_squared()<1200.0:
-		tide_fx.pulse(_world(foe.at,1.04),Color("#e9ad67"),.91 if foe.hp<=0 else .59,shove and amount>=95)
+	if (foe.has("profile") or foe.has("raid")) and is_instance_valid(tide_fx):
+		var near: bool=g.position_xz.distance_squared_to(foe.at)<529.0 if g.arcade_horde else g.cam.global_position.distance_squared_to(foe.node.global_position)<1200.0
+		if near:
+			var heavy_hit:=shove and amount>=(38 if g.arcade_horde else 95)
+			var tone:=Color("#fff1a4") if g.arcade_horde and heavy_hit else Color("#e9ad67")
+			tide_fx.pulse(_world(foe.at,1.04),tone,1.18 if g.arcade_horde and heavy_hit else .91 if foe.hp<=0 else .59,heavy_hit)
 	_interrupt_orc(foe)
 	if foe.has("bat_hunt") and not foe.bat_hunt.done:
 		foe.erase("bat_hunt")
@@ -1431,8 +1483,10 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 	if foe.has("throw_order"): throwers.abort(foe,"hit")
 	interrupt_hex(foe)
 	if foe.hp==0:
-		kills+=1
-		g.progress.award(foe)
+		if not foe.get("lab",false):
+			kills+=1
+			if g.arcade_horde: g.arcade_horde.award(foe)
+			else: g.progress.award(foe)
 		g.events.append({"kind":"foeDown","id":foe.id})
 		if DisplayServer.get_name()!="headless":
 			var node: Node3D=foe.node
@@ -1456,7 +1510,7 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 				tween.tween_method(func(t:float): node.position=start.lerp(end,1.0-pow(1.0-t,1.32))+Vector3.UP*(4.0*t*(1.0-t))*h,0.0,1.0,vanish)
 				tween.tween_property(node,"rotation:x",1.58 if axe_style!=&"overhead" else -1.30,vanish)
 				tween.tween_property(node,"rotation:z",float(axe_recoil.bank)*(.68 if axe_style==&"rising" else .41),vanish)
-			elif foe.has("profile"):
+			elif foe.has("profile") or g.arcade_horde:
 				var hard:=clampf(amount/95.0,.37,1.45)
 				if away.is_zero_approx(): away=Vector2.DOWN
 				var start: Vector3=node.position
@@ -1475,12 +1529,12 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 			foe.erase("actor_attack")
 			foe.axe_recoil=axe_recoil
 			foe.stun=axe_recoil.duration
-			foe.push=(from.direction_to(foe.at)*3.9) if axe_recoil.get("opening",false) else Vector2.ZERO
+			foe.push=(from.direction_to(foe.at)*(3.9*impulse)) if axe_recoil.get("opening",false) else Vector2.ZERO
 			g.events.append({"kind":"enemyRecoil","id":foe.id,"style":axe_style,"at":foe.at,
 				"duration":axe_recoil.duration,"height":axe_recoil.height})
 		elif shove and not foe.has("axe_recoil"):
 			foe.stun=.205
-			foe.push=from.direction_to(foe.at)*3.9
+			foe.push=from.direction_to(foe.at)*(3.9*impulse)
 		if not foe.has("profile") and not foe.has("raid"): g._chips(foe.at,"stone")
 
 func axe(heading: float, style:=&"") -> int:
@@ -1526,7 +1580,7 @@ func tick(dt: float) -> void:
 		remaining_burst-=1
 		var flank: Dictionary=opening.get("flank",{})
 		if not flank.is_empty() and spawn_index==int(flank.warnAfter) and not active_portals.has(int(flank.index)):
-			warning="Атака со всех сторон" if is_instance_valid(g.raid_forest) else "Следующий натиск: "+_portal_name(int(flank.index))
+			warning="Следующий натиск: "+_portal_name(int(flank.index)) if g.arcade_horde or not is_instance_valid(g.raid_forest) else "Атака со всех сторон"
 			warning_until=elapsed+3.8
 			flank_order={"portal":int(flank.index),"time":g.now,"wave":wave}
 			g.events.append({"kind":"flankWarning","portal":String(g.data.meta.portals[int(flank.index)].id),"wave":wave})
@@ -1569,6 +1623,7 @@ func tick(dt: float) -> void:
 	throwers.tick()
 	hexes.tick()
 	if g.fort_test: g.fort_test.tick()
+	if arcade_volley: arcade_volley.tick(dt)
 	_turrets(dt)
 	heavy.tick(dt)
 	enemies=enemies.filter(func(e): return e.hp>0)

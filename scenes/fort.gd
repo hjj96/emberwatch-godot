@@ -187,6 +187,7 @@ func _close_live() -> void:
 		cam.projection=Camera3D.PROJECTION_PERSPECTIVE
 		if session.creator: session.creator.auto_save()
 		if is_instance_valid(session.day_cycle): session.day_cycle.reset_lighting()
+		if is_instance_valid(session.arcade_horde): session.arcade_horde.restore_light()
 		remove_child(session)
 		session.queue_free()
 		session = null
@@ -207,7 +208,7 @@ func _open_live(id: String, mode := "normal", staged := false) -> void:
 	session.restart_fort.connect(_restart_fort.bind(session,id),CONNECT_DEFERRED)
 	session.open(id,cam,true,mode,sun,viewport_lighting.environment)
 	menu.hide()
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if mode=="orc_tide" else Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if mode in ["orc_tide","arcade_horde"] else Input.MOUSE_MODE_CAPTURED
 	if mode in ["fort_test","orc_tide"]:
 		session.fort_test.staged=staged
 		if not staged: _start_fort_entry.call_deferred(session)
@@ -217,6 +218,9 @@ func _start_fort_entry(requester: Node3D) -> void:
 	requester.siege.begin()
 
 func _restart_fort(staged: bool, requester: Node3D, id: String) -> void:
+	if is_instance_valid(requester) and requester==session and requester.arcade_horde:
+		_open_live(id,"arcade_horde")
+		return
 	# Two input events from a departing session must not reopen it or reset
 	# the newly loaded scenario. Esc between request and dispatch wins.
 	if not is_instance_valid(requester) or requester!=session or not requester.fort_test: return
@@ -3186,7 +3190,7 @@ func verify_title_menu() -> void:
 	menu.reopen()
 	if menu.selected_map!="frontier" or not menu.map_buttons["frontier"].button_pressed or menu.map_buttons["compact"].button_pressed:
 		bad.append("Frontier default map missing")
-	if get_viewport().gui_get_focus_owner()!=menu.mode_buttons["fort_test"] or menu.mode_buttons.size()!=3:
+	if get_viewport().gui_get_focus_owner()!=menu.mode_buttons["fort_test"] or menu.mode_buttons.size()!=4:
 		bad.append("missing keyboard focus or redundant modes")
 	if menu.find_child("replay_frontier",true,false): bad.append("debug replay exposed in menu")
 	for route in menu.routes.values():
@@ -3219,7 +3223,7 @@ func verify_title_menu() -> void:
 	if session or not menu.visible or get_viewport().gui_get_focus_owner()!=menu.mode_buttons["fort_test"]:
 		bad.append("reopen did not restore visible keyboard focus")
 	for problem in bad: print("FAIL ",problem)
-	print("TITLE MENU 3 routes, Frontier default, map retention, 96-enemy quick start, restart, Escape and focus")
+	print("TITLE MENU 4 routes, Frontier default, map retention, 96-enemy quick start, restart, Escape and focus")
 	get_tree().quit(0 if bad.is_empty() else 1)
 
 func verify_siege_hud() -> void:

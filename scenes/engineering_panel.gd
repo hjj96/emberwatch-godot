@@ -60,6 +60,7 @@ func number(parent:Control,title:String,initial:int,maximum:int)->SpinBox:
 	h.add_child(n);return n
 
 func setup(live:Node3D)->void:
+	set_physics_process(false) # Only a running rehearsal needs event observations.
 	g=live;lab.setup(g);name="EngineeringPanel";process_mode=Node.PROCESS_MODE_ALWAYS
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);mouse_filter=Control.MOUSE_FILTER_IGNORE
 	launcher=button("Инженер  ·  F3",toggle)

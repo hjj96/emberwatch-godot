@@ -17,6 +17,12 @@ func _run()->void:
 		var old:Node3D=fort.session
 		var panel:Control=old.engineering
 		panel.launcher.pressed.emit()
+		panel.tabs[1].pressed.emit()
+		panel.heal()
+		check(old.siege.fire==old.arcade_horde.CAMP_MAX,id+" heal leaves a full Arcade hearth full")
+		old.siege.fire=50;panel.heal()
+		check(old.siege.fire==old.arcade_horde.CAMP_MAX,id+" heal restores the Arcade cap")
+		panel.tabs[0].pressed.emit()
 		panel.breach.start_button.pressed.emit()
 		check(paused and old==fort.session and panel.breach.confirm,id+" reset needs confirmation")
 		panel.breach.start_button.pressed.emit()
@@ -51,6 +57,19 @@ func _run()->void:
 		await process_frame;await process_frame
 		g=fort.session;g.updating=false;lab=g.engineering.breach
 		check(lab.spot==first_slot and lab.phase==1 and lab.done==0 and lab.squad.is_empty() and g.progress.coins==15,id+" fresh repeat, same slot")
+		# Exercise both ways to empty the artificial queue before a real objective.
+		var opening_coins:int=g.progress.coins
+		if id=="compact":
+			g.siege._damage(lab.scout,int(lab.scout.hp),lab.scout.at)
+		else:
+			while lab.phase==1 and g.now<10.:
+				g.tick(.025,Vector2.ZERO);lab.observe()
+			check(lab.phase==2,id+" pack active before manual removal")
+			opening_coins=g.progress.coins
+			g.engineering.lab.clear_spawns()
+		g.tick(.025,Vector2.ZERO);lab.observe()
+		check(lab.phase==-1 and g.siege.wave==1 and g.siege.phase=="rehearsal",id+" no ordinary wave clear")
+		check(g.siege.kills==0 and g.progress.coins==opening_coins and not g.events.any(func(e): return e.kind=="arcadeCleared"),id+" interrupted stage produces no payout")
 		fort._leave_live();await process_frame
 		check(not paused,id+" exit returned control")
 		print("BREACH_PRESET ",id," ok=",bad==initial," elapsed=25ms ticks; finances: 20→15→5→0")

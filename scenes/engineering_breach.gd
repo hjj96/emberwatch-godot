@@ -1,6 +1,7 @@
 extends RefCounted
 ## Rehearsal director. Only the positions, test funds and timing are staged.
 ## Pathing, damage, prices, placement, collisions and the paid rebuild stay live.
+## No persistent progress is written by this test.
 const TITLE := "Пролом и перестройка"
 const COST := 5
 var panel: Control
@@ -67,6 +68,7 @@ func begin() -> void:
 	var arcade: Node=g.get("arcade_horde")
 	if not is_instance_valid(arcade): return
 	_make_card()
+	panel.set_physics_process(true)
 	origin_time=g.now
 	arcade.due=INF
 	if is_instance_valid(arcade.banner): arcade.banner.hide()
@@ -131,13 +133,17 @@ func observe() -> void:
 					_retire_drill_foes(squad)
 					# The drill ends its scripted attack without a wave-clear payout.
 					g.siege.phase="rehearsal"
+					g._say("Пролом подтверждён. Площадка освобождена для ремонта.")
 					_view("Отряд отозван. Восстанови отмеченную клетку за 5 монет.")
 			"arcadeBuild":
 				if phase==3 and e.get("type","")=="fence" and int(e.get("cost",0))==COST and e.get("id","")!=fence:
 					var row: Dictionary=g.build.records.get(e.id,{})
 					if not row.is_empty() and Vector2(row.x,row.z).is_equal_approx(spot) and is_zero_approx(float(row.yaw)):
 						phase=4;done=3
-						_view("Готово: тот же участок снова защищён.")
+						_view("Тот же участок снова защищён. F3: повтор. Backspace: обычная Орда.")
+						g.get("arcade_horde").updated=-10.0
+						g._update_hud()
+						panel.set_physics_process(false)
 						return
 	if phase==1:
 		if int(scout.get("hp",0))<=0 or not is_instance_valid(scout.get("node")):
@@ -150,15 +156,12 @@ func observe() -> void:
 			_close_sides()
 	if phase in [1,2] and (g.siege.phase!="wave" or g.now-origin_time>60.):
 		_fail("Условия испытания изменились. Можно повторить.")
-	# A wave of lab actors clears normally. Don't let a bonus or the next
-	# authored wave contaminate the rebuild price comparison.
-	if phase==3 and g.siege.phase=="prep":
-		g.get("arcade_horde").due=INF
 
 func _retire_drill_foes(ids: Dictionary) -> void:
 	for i in range(g.siege.enemies.size()-1,-1,-1):
 		var foe: Dictionary=g.siege.enemies[i]
 		if not ids.has(foe.id): continue
+		foe.hp=0 # In-flight projectile references must see a retired actor.
 		if is_instance_valid(foe.node): foe.node.queue_free()
 		g.siege.enemies.remove_at(i)
 
@@ -185,8 +188,15 @@ func rebuild() -> void:
 	if id=="": _view("Пока нельзя построить: "+str(g.message))
 	else: observe()
 
+func intercept_empty_wave() -> bool:
+	if phase not in [1,2]: return false
+	_fail("Тестовый отряд выбыл до цели. Волна и монеты не начислены.")
+	return true
+
 func _fail(reason: String) -> void:
 	phase=-1
+	g.siege.phase="rehearsal"
+	panel.set_physics_process(false)
 	_view(reason+"  Повтор: F3.")
 
 func _make_card() -> void:

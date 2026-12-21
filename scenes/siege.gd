@@ -195,6 +195,9 @@ func _clear_raid_fx() -> void:
 	tide_fx=null
 
 func _cleared() -> void:
+	# A lab-only rehearsal may be interrupted by a kill or "clear test actors".
+	# Its empty queue is not an earned wave and must not grant rewards.
+	if is_instance_valid(g.engineering) and g.engineering.breach and g.engineering.breach.intercept_empty_wave(): return
 	_clear_raid_fx()
 	var reward := _supplies(wave)
 	var before := fire

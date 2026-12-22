@@ -6,6 +6,8 @@ const MODES := ["normal","creator","fort_test"]
 const INK := Color("#fff2db")
 const MUTED := Color("#b7b2ac")
 const GOLD := Color("#e6bc7e")
+const GRAPHICS_PATH := "user://graphics.cfg"
+const MSAA_MODES := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X]
 var selected_map := "frontier"
 var map_buttons := {}
 var mode_buttons := {}
@@ -126,6 +128,7 @@ func setup() -> void:
 			route.pressed.connect(func(): launch_requested.emit(id,mode))
 			add_child(route)
 			routes[route.name]=route
+	_setup_graphics()
 	_select_map(selected_map)
 
 func _label(words: String, font_size: int, color: Color) -> Label:
@@ -180,3 +183,45 @@ func _launch(mode: String) -> void:
 func reopen() -> void:
 	show()
 	mode_buttons["fort_test"].grab_focus()
+
+func _setup_graphics() -> void:
+	var config := ConfigFile.new()
+	var mode := Viewport.MSAA_2X
+	if config.load(GRAPHICS_PATH) == OK:
+		var saved = config.get_value("graphics", "msaa_3d", mode)
+		if saved is int and saved in MSAA_MODES:
+			mode = saved
+	get_viewport().msaa_3d = mode
+
+	var panel := PanelContainer.new()
+	panel.name = "Graphics"
+	panel.add_theme_stylebox_override("panel", _box(Color("#150f19ee"), Color("#826348"), 12, 16, 12))
+	add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	panel.offset_right = -28
+	panel.offset_top = 28
+	var stack := VBoxContainer.new()
+	panel.add_child(stack)
+	stack.add_child(_label("ГРАФИКА", 14, GOLD))
+	stack.add_child(_label("Сглаживание 3D", 17, INK))
+	var row := HBoxContainer.new()
+	stack.add_child(row)
+	var group := ButtonGroup.new()
+	var labels := ["Выкл.", "MSAA 2×", "MSAA 4×"]
+	for i in MSAA_MODES.size():
+		var button := _button(labels[i], false, 15)
+		button.name = "MSAA%d" % i
+		button.toggle_mode = true
+		button.button_group = group
+		button.button_pressed = mode == MSAA_MODES[i]
+		button.pressed.connect(_set_msaa.bind(MSAA_MODES[i]))
+		row.add_child(button)
+
+func _set_msaa(mode: Viewport.MSAA) -> void:
+	get_viewport().msaa_3d = mode
+	var config := ConfigFile.new()
+	config.set_value("graphics", "msaa_3d", mode)
+	var error := config.save(GRAPHICS_PATH)
+	if error != OK:
+		push_warning("Не удалось сохранить сглаживание 3D (%s)" % error_string(error))

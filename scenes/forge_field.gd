@@ -25,6 +25,8 @@ var _ball := SphereMesh.new()
 var _ring := TorusMesh.new()
 var _spire := CylinderMesh.new()
 var _flash := OmniLight3D.new()
+var _sun := DirectionalLight3D.new()
+var _sky := Environment.new()
 
 func setup(id: int) -> void:
 	kind = id
@@ -48,13 +50,13 @@ func setup(id: int) -> void:
 	tower.position = station
 	tower.rotation.y = -2.54 if kind in [19,57,58,59] else -1.99
 	tower.scale = Vector3.ONE * 1.18
-	if kind >= 51 and kind <= 56:
-		# The ice round is part of the model. Move that same mesh through the shot.
+	if tower.has_node("Payload"):
+		# Carry the original mesh from its mount through the entire shot.
 		_payload = tower.get_node("Payload")
 		_payload.reparent(self)
 		_loaded = _payload.transform
 	var cast: Node3D = load("res://assets/enemy-cast.glb").instantiate()
-	for skin in VARIANTS:
+	for skin in _cast_skins():
 		var actor: Node3D = cast.find_child("Foe__runner_orc__"+skin+"*",true,false).duplicate()
 		var pivot := Node3D.new()
 		add_child(pivot)
@@ -71,6 +73,9 @@ func setup(id: int) -> void:
 	cast.free()
 	pose(0.0)
 
+func _cast_skins() -> Array:
+	return VARIANTS
+
 func _grove() -> void:
 	var camera := Camera3D.new()
 	add_child(camera)
@@ -79,14 +84,14 @@ func _grove() -> void:
 	camera.position = Vector3(0,15,20)
 	camera.look_at(UP*1.04)
 	camera.current = true
-	var sky := Environment.new()
+	var sky := _sky
 	sky.background_mode = Environment.BG_COLOR
 	sky.background_color = Color("#203442")
 	sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	sky.ambient_light_color = Color("#cddcf2")
 	sky.ambient_light_energy = 0.54
 	camera.environment = sky
-	var light := DirectionalLight3D.new()
+	var light := _sun
 	add_child(light)
 	light.rotation_degrees = Vector3(-48,-35,0)
 	light.light_color = Color("#ffdfae")
@@ -227,6 +232,11 @@ func pose(t: float) -> void:
 		_payload.show()
 	for i in actors.size():
 		_march(i,t)
+	_perform(t)
+	for i in range(_used,_pool.size()):
+		_pool[i].visible = false
+
+func _perform(t: float) -> void:
 	match kind:
 		19: _tesla(t)
 		51,52,53,54,55: _frost(t)
@@ -235,8 +245,6 @@ func pose(t: float) -> void:
 		58: _odin(t)
 		59: _collapse(t)
 		60: _clock(t)
-	for i in range(_used,_pool.size()):
-		_pool[i].visible = false
 
 func _march(i: int, t: float) -> void:
 	var a := actors[i]

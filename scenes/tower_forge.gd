@@ -42,6 +42,7 @@ var _cards := {}
 var _textures := {}
 var _cells: Array[Button] = []
 var _tiles: Array[Button] = []
+var _legends: Label
 var _choices: Array[Button] = []
 var _result: TextureRect
 var _heading: Label
@@ -214,14 +215,27 @@ func _build_bench() -> void:
 
 func _build_book() -> void:
 	_label(_book, Rect2(49,4,511,52), "КНИГА БАШЕН", 32, INK, true)
+	_legends = _label(_book, Rect2(544,4,500,52), "", 19, GOLD)
+	_legends.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_spoilers = _button(_book, Rect2(1072,4,318,48), "Показать все рецепты", _toggle_reveal)
 	for i in rules.catalog.size():
-		var pos := Vector2(48+(i%10)*135, 69+floori(i/10.0)*95)
-		var b := _button(_book, Rect2(pos,Vector2(126,88)), "", _open_recipe.bind(i+1))
-		b.name = "Tower%d" % (i+1)
+		var id := i+1
+		var legendary := id >= RULES.FIRST_LEGEND
+		var rect := Rect2(48+(i%10)*135, 62+floori(i/10.0)*79,126,73)
+		if legendary:
+			rect = Rect2(48+(id-RULES.FIRST_LEGEND)*270,543,261,87)
+		var b := _button(_book, rect, "", _open_recipe.bind(id))
+		b.name = "Tower%d" % id
 		b.add_theme_font_size_override("font_size", 28)
-		_picture(b, Rect2(22,2,98,84))
-		_label(b, Rect2(8,3,35,25), "%02d" % (i+1), 14, GOLD)
+		if legendary:
+			b.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			b.add_theme_constant_override("outline_size", 1)
+			_picture(b, Rect2(165,1,87,85))
+			_label(b, Rect2(14,8,145,24), "ЛЕГЕНДА   %02d" % id, 15, GOLD, true)
+			_label(b, Rect2(14,31,158,50), "", 17, INK)
+		else:
+			_picture(b, Rect2(25,1,86,71))
+			_label(b, Rect2(7,2,35,23), "%02d" % id, 14, GOLD)
 		b.mouse_entered.connect(_describe.bind(i+1))
 		b.focus_entered.connect(_describe.bind(i+1))
 		_tiles.append(b)
@@ -236,6 +250,7 @@ func _describe(id: int) -> void:
 		_clue.text = "%02d    %s" % [id, r.clue]
 
 func _draw_book() -> void:
+	var unlocked := 0
 	for i in rules.catalog.size():
 		var id := i+1
 		var b := _tiles[i]
@@ -243,8 +258,16 @@ func _draw_book() -> void:
 		b.get_child(0).texture = _textures[id] if known else null
 		b.text = "" if known else "?"
 		b.tooltip_text = rules.catalog[id].name if known else "Загадка №%d" % id
-		b.add_theme_color_override("font_color", LINE.lightened(0.35))
-		b.add_theme_stylebox_override("normal", _style(RAISED if known else PAPER, GOLD if active == id else LINE))
+		var legendary := id >= RULES.FIRST_LEGEND
+		if legendary:
+			if seen.has(id):
+				unlocked += 1
+			b.get_child(2).text = rules.catalog[id].name if known else "Пять карт"
+		b.add_theme_color_override("font_color", GOLD if legendary else LINE.lightened(0.35))
+		var bg := Color("#392c2a") if legendary else RAISED if known else PAPER
+		var edge := GOLD if active == id else Color("#92633b") if legendary else LINE
+		b.add_theme_stylebox_override("normal", _style(bg, edge))
+	_legends.text = "Легенды   %d / %d" % [unlocked, rules.catalog.size()-RULES.FIRST_LEGEND+1]
 	_spoilers.text = "Скрыть неоткрытые" if reveal else "Показать все рецепты"
 	_clue.text = "Выбери башню для сборки. За знаком вопроса спрятана подсказка." if not reveal else "Просмотр схем не открывает рецепты. Собери их самостоятельно, чтобы пополнить книгу."
 
@@ -408,6 +431,9 @@ func _refresh() -> void:
 	_demo_button.visible = DEMO.supports(active)
 	_result.texture = _textures[active]
 	_status.text = "№ %02d    /    %s" % [active, "Просмотр" if preview_id == active else "Новое открытие!" if fresh else "Рецепт открыт"]
+	if active >= RULES.FIRST_LEGEND:
+		_status.text = "№ %02d   /   " % active + ("Просмотр легенды" if preview_id == active else "Новая легенда!" if fresh else "Легенда")
+	_status.add_theme_color_override("font_color", GOLD if active >= RULES.FIRST_LEGEND else MINT)
 	_heading.text = row.name.to_upper()
 	_heading.add_theme_font_size_override("font_size", 26 if _heading.text.length() > 21 else 30)
 	_role.text = row.role

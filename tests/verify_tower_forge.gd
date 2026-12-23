@@ -15,7 +15,7 @@ func _check(ok: bool, why: String) -> void:
 
 func _test_rules() -> void:
 	var rules := RULES.new()
-	_check(rules.catalog.size() == 60 and rules.patterns.size() == 63, "Wrong recipe count")
+	_check(rules.catalog.size() == 65 and rules.patterns.size() == 68, "Wrong recipe count")
 	var exact := {}
 	for recipe in rules.patterns:
 		for form in recipe.forms:
@@ -25,7 +25,16 @@ func _test_rules() -> void:
 				exact[board] = true
 				var hits := rules.resolve(board)
 				_check(hits.size() == 1 and hits[0].row.id == recipe.row.id and hits[0].alternate == recipe.alternate, "Wrong match " + board)
-	_check(exact.size() == 310, "Missing rotated or reflected pattern")
+	for id in range(61,66):
+		var grid: String = rules.catalog[id].grid
+		_check(grid.count(".") == 4 and not grid.contains("*"), "Legend must use five specific cards")
+		for i in 9:
+			if i != 4 and grid[i] != ".":
+				var fewer := grid
+				fewer[i] = "."
+				_check(rules.resolve(fewer)[0].row.id < RULES.FIRST_LEGEND, "Short legend")
+				_check(i in rules.suggestions(fewer,grid[i],id), "Missing last move %d" % id)
+	_check(exact.size() == 340, "Missing rotated or reflected pattern")
 	for bad in ["", "....Y....", "....I....", "....*....", "...?B....", "BBB.BBB..", "BBBBBBBBBB"]:
 		_check(rules.resolve(bad).is_empty(), "Invalid board accepted " + bad)
 	_check(rules.catalog[19].name == "Башня Теслы", "Tesla missing from the book")
@@ -85,6 +94,11 @@ func _test_new_paths() -> void:
 		[58, "B", [[3,"M",5], [5,"M",20], [1,"M",34], [7,"M",58]]],
 		[59, "P", [[3,"M",13], [5,"M",30], [1,"M",59]]],
 		[60, "P", [[0,"I",53], [8,"M",60]]],
+		[61, "K", [[3,"K",2], [5,"K",21], [1,"M",38], [7,"L",61]]],
+		[62, "K", [[3,"I",52], [5,"I",55], [0,"P",55], [2,"F",62]]],
+		[63, "P", [[3,"M",13], [5,"M",30], [1,"M",59], [8,"K",63]]],
+		[64, "K", [[3,"Y",8], [5,"Y",23], [7,"Y",36], [0,"M",64]]],
+		[65, "B", [[3,"M",5], [5,"M",20], [1,"F",20], [7,"F",65]]],
 	]
 	for route in paths:
 		var id: int = route[0]
@@ -102,7 +116,7 @@ func _test_new_paths() -> void:
 	forge = FORGE.new()
 	forge.path = file
 	root.add_child(forge)
-	_check(forge.learned.has_all([-18,19,50,51,52,53,54,55,56,57,58,59,60]), "Lost discoveries on v2 reload")
+	_check(forge.learned.has_all([-18,19,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65]), "Lost discoveries on v2 reload")
 	_check(forge.seen.has(19) and not forge.learned.has(18), "Wrong Tesla or corner state on reload")
 	forge.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
@@ -201,8 +215,8 @@ func _test_book() -> void:
 	forge._switch.pressed.emit()
 	forge._spoilers.pressed.emit()
 	var attack: Button = forge.find_child("PreviewAttack", true, false)
-	_check(forge._tiles.size() == 60 and is_instance_valid(attack), "Missing book page or attack button")
-	for id in range(1,61):
+	_check(forge._tiles.size() == 65 and is_instance_valid(attack), "Missing book page or attack button")
+	for id in range(1,66):
 		forge._tiles[id-1].pressed.emit()
 		_check(forge.active == id and is_instance_valid(forge._result.texture), "Missing page %d" % id)
 		if is_instance_valid(attack):
@@ -235,5 +249,5 @@ func _run() -> void:
 	_check(menu.visible and menu.selected_map == "compact" and root.gui_get_focus_owner() == button, "Return to menu")
 	menu.queue_free()
 	await process_frame
-	print("FORGE 60 towers, 63 patterns, 310 forms, ice, 11 attack previews, migration, collection, menu ok=", failures.is_empty())
+	print("FORGE 65 towers, 68 patterns, 340 forms, ice, 16 attack previews, migration, collection, menu ok=", failures.is_empty())
 	quit(0 if failures.is_empty() else 1)

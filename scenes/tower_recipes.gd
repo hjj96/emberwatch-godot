@@ -4,6 +4,7 @@ extends RefCounted
 const WEAPONS := "BKP"
 const DECK := "BKPYMLFI"
 const LIMIT := 5
+const FIRST_LEGEND := 61
 const ROTATE := [6,3,0,7,4,1,8,5,2]
 const MIRROR := [2,1,0,5,4,3,8,7,6]
 var catalog: Dictionary = {}

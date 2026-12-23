@@ -458,12 +458,16 @@ func _snowball(t: float) -> void:
 		return
 	var slope := clampf((t-0.45)/0.9,0,1)
 	var caught := clampf((t-1.35)/1.5,0,1)
-	var radius := 0.74*_loaded.basis.get_scale().x+caught*0.53
-	var p := _loaded.origin.lerp(UP*radius,slope)+FORWARD*2.45*caught
+	var start_radius := 0.76*_loaded.basis.get_scale().x
+	var growth := 0.53
+	var radius := start_radius+caught*growth
+	var travel := 2.45
+	var p := _loaded.origin.lerp(UP*radius,slope)+FORWARD*travel*caught
 	p.y += 0.64*slope*(1.0-slope)
-	var spin := -TAU*smoothstep(0.1,1,slope)-0.25*sin(caught*TAU)
-	var face := Basis(UP,lerpf(tower.rotation.y,-2.46,slope))
-	_payload.transform = Transform3D(Basis(NEAR,spin)*face.scaled(Vector3.ONE*radius/0.74),p)
+	# Roll through the catch. Integrate distance / radius as the snow builds up.
+	var spin := _loaded.origin.x*slope/start_radius - travel/growth*log(radius/start_radius)
+	var basis := _loaded.basis.scaled(Vector3.ONE*radius/start_radius)
+	_payload.transform = Transform3D(Basis(NEAR,spin)*basis,p)
 	_fx(_ball,Vector3(p.x,0.03,0),Vector3(radius,0.035,radius),"458298")
 	for i in 12:
 		var dust := fmod(t*1.9+i/12.0,1.0)

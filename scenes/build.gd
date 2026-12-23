@@ -173,11 +173,13 @@ func setup(session: Node3D) -> void:
 	hide_selection()
 
 func hide_selection() -> void:
+	if game.battle_forge: game.battle_forge.pending.clear()
 	selected=""
 	overlay.hide()
 	if is_instance_valid(ghost): ghost.hide()
 
 func choose(key: String) -> void:
+	if game.battle_forge: game.battle_forge.pending.clear()
 	game.cancel_melee_input()
 	selected=key if (SPECS.has(key) or storeys.KITS.has(key)) else ""
 	if selected=="": hide_selection()
@@ -251,7 +253,7 @@ func harvest_obstruction(a: Vector2,b: Vector2,radius: float) -> String:
 				return "Сначала убери дерево или камень"
 	return ""
 
-func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := false, ignore_reach := false, own_plan := "") -> String:
+func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := false, ignore_reach := false, own_plan := "", from_cards := false) -> String:
 	var type := str(row.type)
 	var restoring: bool=game.creator and game.creator.restoring_layout
 	if game.creator:
@@ -263,7 +265,7 @@ func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := fa
 		var reason: String=game.watchtower.reason(row)
 		if reason!="": return reason
 	if mounts.RIGS.has(type):
-		if game.progress.camp_level<mounts.level(type): return "Нужен костёр уровня %d (P)"%mounts.level(type)
+		if not from_cards and game.progress.camp_level<mounts.level(type): return "Нужен костёр уровня %d (P)"%mounts.level(type)
 		if row.get("planned_mount",mounts.enabled): return mounts.reason(row,mounts.deck(row),needs_kit,ignore_reach)
 	if traps.has(type):
 		if game.progress.camp_level<int(traps[type].camp): return "Нужен костёр уровня %d (P)"%int(traps[type].camp)
@@ -569,16 +571,31 @@ func _line(mesh: ImmediateMesh,a: Vector2,b: Vector2) -> void:
 	mesh.surface_add_vertex(Vector3(a.x,y if raised else game.ground(a)+.045,a.y))
 	mesh.surface_add_vertex(Vector3(b.x,y if raised else game.ground(b)+.045,b.y))
 
+func _preview_reason(row: Dictionary, grid_slot := false) -> String:
+	if game.battle_forge and not game.battle_forge.pending.is_empty():
+		return game.battle_forge.deployment_reason(row)
+	if game.arcade_horde: return game.arcade_horde.reason(row)
+	if game.creator: return _placement(row) if grid_slot else _creator_ground_reason(row)
+	return _blueprint_reason(row)
+
 func preview() -> void:
 	if selected=="": return
 	cursor=aim_point()
 	var row := snap(selected,cursor,rotation_index)
-	last_hint=game.arcade_horde.reason(row) if game.arcade_horde else _creator_ground_reason(row) if game.creator else _blueprint_reason(row)
+	last_hint=_preview_reason(row)
 	var key:=selected+"/"+str(row.get("story",0)) if selected==WATCHTOWER.TYPE else selected
+	var forged := 0
+	if game.battle_forge and not game.battle_forge.pending.is_empty():
+		forged = int(game.battle_forge.pending.id)
+		key += "/forge/%d" % forged
 	if not is_instance_valid(ghost) or ghost_key!=key:
 		if is_instance_valid(ghost): ghost.queue_free()
 		var template: Node3D=template_for(row)
-		ghost=template.duplicate(0)
+		if forged>3:
+			ghost=load("res://assets/forge/preview/%d.glb" % forged).instantiate()
+			ghost.scale = Vector3.ONE*.88
+		else:
+			ghost=template.duplicate(0)
 		add_child(ghost)
 		ghost_key=key
 		ghost_paint=-1
@@ -586,7 +603,7 @@ func preview() -> void:
 			child.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ghost.position=Vector3(row.x,game.ground(_at(row)),row.z)
 	ghost.rotation.y=-float(row.yaw)
-	var mounted: bool=mounts.enabled and mounts.RIGS.has(selected)
+	var mounted: bool=mounts.enabled and mounts.RIGS.has(selected) and row.get("planned_mount",true)
 	if mounted: ghost.position.y=storeys.datum+storeys.story*storeys.HEIGHT
 	if storeys.KITS.has(selected): storeys.pose(ghost,row)
 	ghost.show()
@@ -619,7 +636,7 @@ func preview() -> void:
 			for z in range(-4,5,2):
 				var slot := snap(selected,p+Vector2(x,z),rotation_index)
 				if mounted and mounts.deck(slot).is_empty(): continue
-				if ((game.arcade_horde.reason(slot) if game.arcade_horde else _placement(slot) if game.creator else _blueprint_reason(slot))=="")!=allowed: continue
+				if (_preview_reason(slot,true)=="")!=allowed: continue
 				if not begun:
 					grid.surface_begin(Mesh.PRIMITIVE_LINES,valid_paint if allowed else invalid_paint)
 					begun=true

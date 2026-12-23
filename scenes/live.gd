@@ -105,6 +105,7 @@ var camp_life: Node3D
 var raid_forest: Node3D
 var day_cycle: Node
 var arcade_horde: Node
+var battle_forge: Node
 
 func open(id: String, camera: Camera3D, ui := true, mode := "normal", sun: DirectionalLight3D=null, light: Environment=null) -> void:
 	map_id = id
@@ -220,6 +221,10 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal", sun: Direc
 		add_child(day_cycle)
 		day_cycle.setup(self,sun,light,ui)
 	if arcade_horde: arcade_horde.setup(self,ui,sun,light)
+	if not creator:
+		battle_forge = preload("res://scenes/battle_forge.gd").new()
+		add_child(battle_forge)
+		battle_forge.setup(self, ui)
 	if ui:
 		engineering=preload("res://scenes/engineering_panel.gd").new()
 		canvas.add_child(engineering)
@@ -272,7 +277,7 @@ func _create_ui(mode: String) -> void:
 	siege_reward.add_theme_color_override("font_color",Color("#ffd596"))
 	siege_reward.add_theme_font_size_override("font_size",17)
 	preview.reparent(rows,false)
-	preview.text = "WASD ходьба · Shift бег · Space прыжок\nЛКМ атака · F внести / сложить · Esc меню\nK найм у костра · Delete отменить чертёж\n1–5 снаряжение · 6–9 форт · V этаж\nF6–F9 орудия и ловушки · M монтаж\nF11 корзина · N взять камень · Y бросить · I пополнить\nF2 второй игрок · F5 звук\nВикинг 2: стрелки и точка / стик и A\nВнести ресурс, починить, зарядить: / или X"
+	preview.text = "WASD ходьба · Shift бег · Space прыжок\nЛКМ атака · F внести / сложить · Esc меню\nK найм у костра · Delete отменить чертёж\n1–5 снаряжение · 6–9 форт · V этаж\nF6–F9 орудия и ловушки · M монтаж\nF11 корзина · N взять камень · Y бросить · I пополнить\nF2 второй игрок · F4 верстак · F5 звук\nВикинг 2: стрелки и точка / стик и A\nВнести ресурс, починить, зарядить: / или X"
 	if mode=="creator": preview.text+="\nTab испытание · Enter начать · Backspace закончить"
 	elif mode in ["fort_test","orc_tide"]: preview.text+="\nO ворота · Backspace повторить тест"
 	preview.add_theme_color_override("font_color",Color("#b9b3c0"))
@@ -1092,6 +1097,9 @@ func _update_hud() -> void:
 		siege_reward.visible=show_reward
 		preview.visible=shortcuts_open
 		if is_instance_valid(hud_panel): hud_panel.reset_size.call_deferred()
+	if battle_forge and not battle_forge.pending.is_empty():
+		prompt.text = battle_forge.placement_hint()
+		return
 	var ally: String=crew.label()
 	if crew.local_player and crew.hp>0: ally="Викинг 2  %d/%d"%[crew.hp,crew.MAX_HP]+build.crew_service_hint()
 	readout.text="Сундук  %d дерева · %d камня\nСумка  %d / %d · Камни %d/2\nЗдоровье  %d/%d · Монеты %d\n%s"%[stock.wood,stock.stone,bag.wood,bag.stone,field_stones.carried,hp,HERO_MAX_HP,int(progress.coins),ally]
@@ -1177,6 +1185,10 @@ func _update_hud() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not updating or not play_focused: return
+	if battle_forge and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_F4:
+		get_viewport().set_input_as_handled()
+		battle_forge.open()
+		return
 	if arcade_horde and _arcade_input(event): return
 	if hp<=0 and not event is InputEventMouseMotion:
 		if not (event is InputEventKey and event.physical_keycode in [KEY_ESCAPE,KEY_BACKSPACE,KEY_F2,KEY_F5,KEY_PERIOD,KEY_SLASH]): return
@@ -1336,6 +1348,8 @@ func _creator_action(action: Callable) -> void:
 	if action.call() and not snapshot.is_empty(): creator.record(snapshot)
 
 func confirm_build_selection() -> bool:
+	if battle_forge and not battle_forge.pending.is_empty():
+		return battle_forge.place(build.aim_point(), build.rotation_index)
 	if build.selected=="": return false
 	if creator and siege.phase=="prep":
 		var snapshot: Dictionary=creator.snapshot()

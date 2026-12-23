@@ -1,0 +1,235 @@
+extends Node
+## Cards and deployment belong to one run. The recipe book is shared.
+const WORKBENCH = preload("res://scenes/tower_forge.gd")
+const COMBAT = preload("res://scenes/forge_combat.gd")
+const BASES := {"B":"turret", "K":"catapult", "P":"cannon"}
+const START_HAND := {"B":1}
+const DROP_TIMES := [2.0, 15.0, 30.0, 50.0, 75.0]
+const DROP_KILLS := [1, 12, 28, 48, 75]
+const RANGE := 8.0
+
+var game: Node3D
+var combat: Node3D
+var hand := START_HAND.duplicate()
+var offers: Array[PackedStringArray] = []
+var pending := {}
+var workbench: Control
+var shortcut: Button
+var current_wave := 0
+var next_drop := 0
+var deal_number := 0
+var old_mouse: Input.MouseMode
+var original_rig := ""
+
+func setup(live: Node3D, ui: bool) -> void:
+	game = live
+	combat = COMBAT.new()
+	game.siege.add_child(combat)
+	combat.setup(game.siege, game)
+	if not ui:
+		return
+	shortcut = Button.new()
+	shortcut.name = "BattleForge"
+	shortcut.text = "F4 · Верстак"
+	shortcut.focus_mode = Control.FOCUS_NONE
+	game.canvas.add_child(shortcut)
+	shortcut.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	shortcut.offset_top = -78
+	shortcut.offset_bottom = -39
+	shortcut.offset_left = -260
+	shortcut.offset_right = -24
+	shortcut.pressed.connect(open)
+
+func tick_wave() -> void:
+	if game.siege.wave != current_wave:
+		current_wave = game.siege.wave
+		next_drop = 0
+	if next_drop >= DROP_TIMES.size():
+		return
+	if game.siege.elapsed < DROP_TIMES[next_drop] and game.siege.kills < DROP_KILLS[next_drop]:
+		return
+	# Lab and creator scenarios are rehearsals with their own reset rules.
+	if game.siege.enemies.is_empty() and game.siege.spawn_index >= game.siege.opening.queue.size():
+		return
+	next_drop += 1
+	var runes := "FYMIL"
+	var base: String = "BKP"[deal_number % 3]
+	var a: String = runes[deal_number % runes.length()]
+	var b: String = runes[(deal_number + 1 + floori(deal_number / 5.0) % 4) % runes.length()]
+	offers.append(PackedStringArray([base, a, b]))
+	deal_number += 1
+	game.events.append({"kind":"forgeOffer","wave":current_wave,"cards":[base,a,b]})
+	_update_shortcut()
+
+func _update_shortcut() -> void:
+	if not is_instance_valid(shortcut):
+		return
+	shortcut.text = "F4 · Выбор карты  (%d)" % offers.size() if not offers.is_empty() else "F4 · Верстак"
+	shortcut.modulate = Color("#ffcf82") if not offers.is_empty() else Color.WHITE
+
+func pick_card(index: int) -> void:
+	if offers.is_empty() or index < 0 or index >= 3:
+		return
+	var key: String = offers.pop_front()[index]
+	hand[key] = int(hand.get(key, 0)) + 1
+	game.events.append({"kind":"forgeCard","card":key})
+	_update_shortcut()
+	if is_instance_valid(workbench):
+		workbench.update_battle_hand(available(original_rig), offers)
+
+func _aimed_rig() -> String:
+	var aim: Vector2 = game.build.aim_point()
+	var distance := 2.0
+	var result := ""
+	for row in game.build.records.values():
+		var at := Vector2(row.x, row.z)
+		var gap := aim.distance_to(at)
+		if row.hp > 0 and BASES.values().has(row.type) and gap < distance and at.distance_to(game.position_xz) <= RANGE:
+			result = row.id
+			distance = gap
+	return result
+
+func open() -> void:
+	if is_instance_valid(workbench) or get_tree().paused or game.hp <= 0 or game.siege.phase == "lose":
+		return
+	if is_instance_valid(game.build_wheel) and game.build_wheel.opened:
+		game.build_wheel.close_wheel(false, false)
+	original_rig = _aimed_rig()
+	game.build.hide_selection()
+	game.cancel_melee_input()
+	old_mouse = Input.mouse_mode
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	get_tree().paused = true
+	workbench = WORKBENCH.new()
+	workbench.name = "CombatWorkbench"
+	workbench.process_mode = Node.PROCESS_MODE_ALWAYS
+	workbench.battle_mode = true
+	workbench.closed.connect(close)
+	workbench.cards_chosen.connect(pick_card)
+	workbench.new_tower.connect(_new_tower)
+	workbench.deployed.connect(_submit)
+	var rig: Dictionary = game.build.records.get(original_rig, {})
+	var center := str(BASES.find_key(rig.type)) if not rig.is_empty() else "B"
+	workbench.board = rig.get("forge_board", "...."+center+"....")
+	workbench.configure_battle(available(original_rig), offers, _rig_name(rig), not rig.is_empty())
+	game.canvas.add_child(workbench)
+
+func _new_tower() -> void:
+	original_rig = ""
+	workbench.board = "....B...."
+	workbench.configure_battle(available(""), offers, "", false)
+
+func close() -> void:
+	if not is_instance_valid(workbench):
+		return
+	workbench.hide()
+	workbench.queue_free()
+	workbench = null
+	get_tree().paused = false
+	Input.mouse_mode = old_mouse
+
+func _exit_tree() -> void:
+	if is_instance_valid(workbench):
+		get_tree().paused = false
+		Input.mouse_mode = old_mouse
+
+func _rig_name(rig: Dictionary) -> String:
+	if rig.is_empty():
+		return ""
+	return combat.rules.catalog[int(rig.forge_id)].name if rig.has("forge_id") else game.build.NAMES[rig.type]
+
+func _count(layout: String) -> Dictionary:
+	var counts := {}
+	for card in layout:
+		if card != ".":
+			counts[card] = int(counts.get(card, 0)) + 1
+	return counts
+
+func available(id: String) -> Dictionary:
+	var cards := hand.duplicate()
+	var rig: Dictionary = game.build.records.get(id, {})
+	if not rig.is_empty():
+		var paid := _count(rig.get("forge_board", "...."+str(BASES.find_key(rig.type))+"...."))
+		for card in paid:
+			cards[card] = int(cards.get(card,0)) + int(paid[card])
+	return cards
+
+func _can_pay(layout: String, cards: Dictionary) -> bool:
+	var counts := _count(layout)
+	for card in counts:
+		if int(cards.get(card, 0)) < int(counts[card]):
+			return false
+	return true
+
+func _pay(layout: String, cards: Dictionary) -> void:
+	var counts := _count(layout)
+	hand = cards
+	for card in counts:
+		hand[card] -= counts[card]
+
+func _submit(layout: String, id: int, alternate: bool) -> void:
+	var cards := available(original_rig)
+	if not _can_pay(layout, cards) or not combat.rules.resolve(layout).any(func(hit): return hit.row.id == id and hit.alternate == alternate):
+		return
+	var kit := {"layout":layout, "id":id, "alternate":alternate, "type":BASES[layout[4]]}
+	if original_rig != "":
+		var rig: Dictionary = game.build.records.get(original_rig, {})
+		if rig.is_empty() or rig.hp <= 0 or rig.type != kit.type:
+			return
+		_pay(layout, cards)
+		_install(rig, kit)
+		close()
+		return
+	game.build.choose(kit.type)
+	pending = kit
+	close()
+	game._say("ЛКМ · поставить %s   |   ПКМ · отмена" % combat.rules.catalog[id].name)
+
+func deployment_reason(row: Dictionary) -> String:
+	row.planned_mount = false
+	if game.arcade_horde:
+		var rigs := 0
+		for built in game.build.records.values():
+			if built.hp > 0 and BASES.values().has(built.type):
+				rigs += 1
+		if rigs >= game.arcade_horde.RIG_LIMIT:
+			return "Достигнут предел орудий"
+	return game.build._placement(row, "", false, false, false, "", true)
+
+func placement_hint() -> String:
+	var name: String = combat.rules.catalog[int(pending.id)].name
+	var hint: String = game.build.last_hint
+	return "%s   ·   %s" % [name, hint if hint != "" else "ЛКМ поставить · ПКМ отмена"]
+
+func place(at: Vector2, turns: int) -> bool:
+	if pending.is_empty():
+		return false
+	var row: Dictionary = game.build.snap(pending.type, at, turns)
+	var reason := deployment_reason(row)
+	if reason != "":
+		game._say(reason)
+		return true
+	if not at.is_finite() or not _can_pay(pending.layout, hand):
+		game.build.hide_selection()
+		return true
+	var id: String = game.build._finish_ground(row, false)
+	if id == "":
+		return true
+	_pay(pending.layout, hand)
+	_install(game.build.records[id], pending)
+	game.build.hide_selection()
+	return true
+
+func _install(rig: Dictionary, kit: Dictionary) -> void:
+	rig.forge_id = kit.id
+	rig.forge_board = kit.layout
+	rig.forge_alternate = kit.alternate
+	rig.erase("aim_head")
+	rig.erase("head")
+	rig.erase("aim_to")
+	rig.erase("aim_again")
+	rig.erase("forge_probe")
+	combat.fit_model(rig)
+	WORKBENCH.record_recipe(int(kit.id), bool(kit.alternate))
+	game.events.append({"kind":"forgeInstalled","source":rig.id,"tower":kit.id,"layout":kit.layout,"alternate":kit.alternate})
+	game._say("Готово · " + combat.rules.catalog[kit.id].name)

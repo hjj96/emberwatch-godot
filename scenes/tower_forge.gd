@@ -1,6 +1,20 @@
 extends Control
-## Standalone collection. No inventory or combat state is shared with the main modes.
+## Recipe book and the workbench used both in training and during a run.
 signal closed
+signal cards_chosen(index: int)
+signal deployed(layout: String, id: int, alternate: bool)
+signal new_tower
+var battle_mode := false
+var _hand := {}
+var _offers: Array[PackedStringArray] = []
+var _rig_name := ""
+var _refitting := false
+var _battle_base := "B"
+var _draft: Control
+var _offer_button: Button
+var _build_button: Button
+var _offer_cards: Array[Button] = []
+var _offer_title: Label
 const RULES = preload("res://scenes/tower_recipes.gd")
 const DEMO = preload("res://scenes/forge_demo.gd")
 const SAVE_VERSION := 2
@@ -102,8 +116,13 @@ func _ready() -> void:
 	_book.hide()
 	_build_bench()
 	_build_book()
+	if battle_mode:
+		_build_battle_controls()
 	_refresh()
-	_cards.I.grab_focus()
+	if battle_mode and not _offers.is_empty():
+		_show_draft()
+	else:
+		_cards.I.grab_focus()
 
 func _fit() -> void:
 	var ratio := minf(size.x / 1440.0, size.y / 810.0)
@@ -175,7 +194,10 @@ func _build_bench() -> void:
 		var b := _button(_bench, Rect2(65,77+i*70,227,61), "", _select.bind(key))
 		b.name = "Card_" + key
 		_picture(b, Rect2(8,2,57,57), _textures[key])
-		_label(b, Rect2(76,0,147,61), NAMES[key], 20, Color(HUES[key]))
+		_label(b, Rect2(76,0,147,61), NAMES[key], 17 if battle_mode else 20, Color(HUES[key]))
+		if battle_mode:
+			var count := _label(b, Rect2(178,0,40,61), "", 17, MUTED)
+			count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_cards[key] = b
 
 	_panel(Rect2(327,10,489,635))
@@ -191,7 +213,10 @@ func _build_bench() -> void:
 		_picture(b, Rect2(7,7,115,115))
 		_cells.append(b)
 	_guide = _label(_bench, Rect2(354,502,440,76), "", 17, MUTED)
-	_button(_bench, Rect2(355,584,208,44), "Сменить основу", _cycle)
+	if battle_mode:
+		_button(_bench, Rect2(355,584,208,44), "Новое орудие", func(): new_tower.emit())
+	else:
+		_button(_bench, Rect2(355,584,208,44), "Сменить основу", _cycle)
 	_button(_bench, Rect2(576,584,211,44), "Очистить", _clear)
 
 	_panel(Rect2(834,10,557,635))
@@ -309,17 +334,23 @@ func _select(key: String) -> void:
 	_refresh()
 
 func _cycle() -> void:
+	if battle_mode and _refitting: return
 	held = RULES.WEAPONS[(RULES.WEAPONS.find(board[4])+1)%3]
 	_place_card(4)
 
 func _clear() -> void:
-	board = "...." + board[4] + "...."
+	board = "...." + (_battle_base if battle_mode and _refitting else board[4]) + "...."
 	held = ""
 	preview_id = 0
 	target = 0
 	_refresh()
 
 func _place_card(i: int) -> void:
+	if battle_mode and _refitting and i == 4:
+		return
+	if battle_mode and held != "" and held != board[i] and int(_hand.get(held, 0)) <= board.count(held):
+		_guide.text = "Все карты «%s» уже на поле." % NAMES[held]
+		return
 	if i == 4 and held == "":
 		_cycle()
 		return
@@ -385,7 +416,7 @@ func _refresh() -> void:
 	active = match_data.row.id
 	alternate = match_data.alternate
 	var row: Dictionary = match_data.row
-	var fresh := _unlock(active)
+	var fresh := false if battle_mode else _unlock(active)
 	if active == target:
 		target = 0
 	_progress.text = "Башни   %d / %d       ·       Схемы   %d / %d" % [seen.size(), rules.catalog.size(), learned.size(), rules.patterns.size()]
@@ -467,6 +498,120 @@ func _refresh() -> void:
 			b.tooltip_text = hit.row.name if known else "Испытать этот рецепт"
 			b.add_theme_stylebox_override("normal", _style(BRASS if hit == match_data else RAISED, GOLD if hit == match_data else LINE))
 
+	if battle_mode:
+		_update_battle_controls()
+
+func configure_battle(inventory: Dictionary, offers: Array[PackedStringArray], rig_name: String, refitting: bool) -> void:
+	_rig_name = rig_name
+	_refitting = refitting
+	_battle_base = board[4]
+	held = ""
+	target = 0
+	preview_id = 0
+	update_battle_hand(inventory, offers)
+
+func update_battle_hand(inventory: Dictionary, offers: Array[PackedStringArray]) -> void:
+	_hand = inventory
+	_offers = offers
+	if not is_instance_valid(_build_button):
+		return
+	if _offers.is_empty() and _draft.visible:
+		_leave_draft()
+	_refresh()
+	if _draft.visible:
+		_draw_draft()
+
+func _build_battle_controls() -> void:
+	_offer_button = _button(_root, Rect2(674,24,242,50), "", _show_draft)
+	_offer_button.add_theme_font_size_override("font_size", 17)
+	_progress.size.x = 346
+	_progress.add_theme_font_size_override("font_size", 16)
+	_build_button = _button(_bench, Rect2(1164,22,208,46), "", func(): deployed.emit(board,active,alternate))
+	_build_button.add_theme_font_size_override("font_size", 17)
+	_draft = _place(_root, Control.new(), Rect2(0,90,1440,710))
+	var panel := Panel.new()
+	_place(_draft, panel, Rect2(240,58,960,575))
+	panel.add_theme_stylebox_override("panel", _style(PAPER, LINE))
+	_offer_title = _label(_draft, Rect2(275,86,890,65), "Выбери карту", 38, GOLD, true)
+	_offer_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for i in 3:
+		var b := _button(_draft, Rect2(283+i*302,217,270,275), "", func(): cards_chosen.emit(i))
+		b.name = "DraftCard%d" % i
+		_picture(b, Rect2(32,10,206,206))
+		var caption := _label(b, Rect2(8,210,254,51), "", 25, INK)
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_offer_cards.append(b)
+	var tip := _label(_draft, Rect2(280,153,880,52), "Одна карта из трёх отправится в запас верстака.", 22, MUTED)
+	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_button(_draft, Rect2(587,535,266,52), "Отложить выбор", _leave_draft)
+	_draft.hide()
+
+func _show_draft() -> void:
+	if _offers.is_empty() or is_instance_valid(_demo):
+		return
+	_bench.hide()
+	_book.hide()
+	_offer_button.hide()
+	_draft.show()
+	_switch.disabled = true
+	_draw_draft()
+	_offer_cards[0].grab_focus()
+
+func _draw_draft() -> void:
+	_offer_title.text = "ВЫБЕРИ КАРТУ"
+	for i in 3:
+		var key: String = _offers[0][i]
+		var b := _offer_cards[i]
+		b.get_child(0).texture = _textures[key]
+		b.get_child(1).text = NAMES[key]
+		b.add_theme_stylebox_override("normal", _style(RAISED, Color(HUES[key])))
+
+func _leave_draft() -> void:
+	_draft.hide()
+	_bench.show()
+	_switch.disabled = false
+	_switch.text = "Книга башен"
+	if not _offers.is_empty(): _offer_button.grab_focus()
+	else: _cards[board[4]].grab_focus()
+
+func _update_battle_controls() -> void:
+	var fits := not _refitting or board[4] == _battle_base
+	for key in _cards:
+		var left := int(_hand.get(key, 0)) - board.count(key)
+		var b: Button = _cards[key]
+		b.get_child(2).text = "×%d" % maxi(0,left)
+		b.disabled = int(_hand.get(key, 0)) <= 0
+		if left < 0:
+			fits = false
+	_offer_button.text = "Выбор карты  (%d)" % _offers.size()
+	_offer_button.visible = not _offers.is_empty() and not _draft.visible and not is_instance_valid(_demo)
+	_demo_button.visible = false
+	_build_button.disabled = not fits
+	_build_button.text = "Улучшить" if _refitting else "К установке"
+	_progress.text = "Орудие · %s" % _rig_name if _refitting else "Карты волны · верстак"
+	_progress.tooltip_text = _progress.text
+	_status.text = "БОЕВАЯ КУЗНИЦА  ·  %02d" % active
+	_guide.text = "Выбери карту и клетку. Нажми на занятую клетку, чтобы снять карту." if fits else "Для этой схемы пока не хватает карт. Выбери другие карты или дождись следующего выбора."
+	if _refitting and _hits.size() < 2:
+		_modes.text = "При улучшении можно переставить карты орудия. Снятые карты вернутся в запас."
+	_switch.disabled = _draft.visible
+
+static func record_recipe(id: int, alternate_form: bool) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(SAVE)
+	var saved = cfg.get_value("collection", "forms", [])
+	var entries: Array = saved if saved is Array else [1,2,3]
+	if int(cfg.get_value("collection", "version", SAVE_VERSION)) == 1:
+		entries.erase(19)
+		entries.erase(-19)
+	var key := -id if alternate_form else id
+	if not entries.has(key):
+		entries.append(key)
+	cfg.set_value("collection", "version", SAVE_VERSION)
+	cfg.set_value("collection", "forms", entries)
+	if cfg.save(SAVE) != OK:
+		push_warning("Не удалось сохранить рецепт башни.")
+
 func _show_attack() -> void:
 	if not DEMO.supports(active) or is_instance_valid(_demo):
 		return
@@ -486,6 +631,9 @@ func _close_attack() -> void:
 	_demo_button.grab_focus()
 
 func _back() -> void:
+	if battle_mode and _draft.visible:
+		_leave_draft()
+		return
 	if is_instance_valid(_demo):
 		_close_attack()
 		return
@@ -497,6 +645,6 @@ func _back() -> void:
 		closed.emit()
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel"):
+	if event.is_action_pressed("ui_cancel") or (battle_mode and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F4):
 		get_viewport().set_input_as_handled()
 		_back()

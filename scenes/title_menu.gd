@@ -128,6 +128,11 @@ func setup() -> void:
 			route.pressed.connect(func(): launch_requested.emit(id,mode))
 			add_child(route)
 			routes[route.name]=route
+	var forge := _button("Кузница  ·  50 башен", false, 17)
+	forge.name = "TowerForge"
+	forge.tooltip_text = "Собирай рецепты из семи карт и открывай новые орудия"
+	forge.pressed.connect(_open_forge.bind(forge))
+	showcase.add_child(forge)
 	_setup_graphics()
 	_select_map(selected_map)
 
@@ -225,3 +230,15 @@ func _set_msaa(mode: Viewport.MSAA) -> void:
 	var error := config.save(GRAPHICS_PATH)
 	if error != OK:
 		push_warning("Не удалось сохранить сглаживание 3D (%s)" % error_string(error))
+
+func _open_forge(button: Button) -> void:
+	var forge := preload("res://scenes/tower_forge.gd").new()
+	forge.name = "Workshop"
+	get_parent().add_child(forge)
+	hide()
+	forge.closed.connect(func():
+		forge.hide()
+		forge.queue_free()
+		show()
+		button.grab_focus()
+	, CONNECT_ONE_SHOT)

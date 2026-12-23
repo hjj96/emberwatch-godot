@@ -871,6 +871,7 @@ func _clear_span(start: Vector2, dest: Vector2, radius: float) -> bool:
 
 func _guide(foe: Dictionary) -> void:
 	if foe.family=="flyer" or foe.has("forest_edge") or foe.stun>0: return
+	if foe.has("attackers") and g.arcade_horde.targets.guide(foe): return
 	if g.arcade_horde and g.arcade_horde.detour(foe): return
 	if elapsed<float(foe.probe_at): return
 	foe.probe_at=elapsed+.24
@@ -904,6 +905,7 @@ func _guide(foe: Dictionary) -> void:
 # Existing A* and forest waypoints own narrow passages. Regain the lane on exit.
 func _lane_target(foe: Dictionary, goal: Vector2, probe:=false) -> Vector2:
 	var at: Vector2=foe.at
+	if foe.has("siege_target"): return goal
 	if (not probe and foe.point<foe.route.size()) or at.distance_squared_to(goal)<16.0 or foe.stuck>.08: return goal
 	var axis: Vector2=foe.march_axis
 	var along: float=(goal-at).dot(axis)
@@ -990,7 +992,15 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 		if not foe.hex_target.is_empty(): forward=at.direction_to(_point(foe.hex_target))
 	elif _hero_attack(foe):
 		forward=foe.hero_aim
-	elif at.distance_to(Vector2.ZERO)<2.13:
+	elif foe.has("siege_target") and at.distance_squared_to(foe.goal)<.04:
+		var rig:Dictionary=foe.siege_target
+		forward=at.direction_to(_point(rig))
+		if elapsed>=foe.next and _near_panel(foe,forward).get("id","")==rig.id:
+			foe.strike=elapsed
+			foe.next=elapsed+float(foe.stats.interval)
+			_swing_cue(foe,elapsed-.10,elapsed,elapsed+.25)
+			_structure_hit(rig,foe)
+	elif not foe.has("siege_target") and at.distance_to(Vector2.ZERO)<2.13:
 		forward=at.direction_to(Vector2.ZERO)
 		if elapsed>=foe.next:
 			foe.strike=elapsed
@@ -1000,10 +1010,14 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 			g.events.append({"kind":"hearthHit","source":foe.id,"hp":fire})
 	else:
 		var panel := _near_panel(foe,forward)
-		if foe.has("arcade_detour") and foe.point<foe.route.size() and not panel.is_empty() and panel.type=="fence":
+		if foe.has("arcade_detour") and foe.point<foe.route.size() and not panel.is_empty() and panel.type in ["fence","wall"]:
 			# The scripted path remains collision-checked by _move, so a
 			# newly added fence cannot be walked through during the turn.
 			if g.arcade_horde._fence_leg(at,foe.route[foe.point],float(foe.stats.radius)): panel=NO_PANEL
+		if g.arcade_horde and not panel.is_empty() and g.arcade_horde.UPGRADE.has(panel.type):
+			if not foe.has("siege_target") or panel.id!=foe.siege_target.id:
+				if elapsed>=float(foe.get("bypass_until",-1.0)): _tide_bypass(foe,forward)
+				panel=NO_PANEL
 		if panel.is_empty():
 			var following_path: bool=foe.point<foe.route.size()
 			var slow := 1.0-(.17 if following_path else 0.0)
@@ -1382,6 +1396,7 @@ func _shot(row: Dictionary, target: Dictionary, manual: bool) -> void:
 	_track_ballista(row,_yaw(to-from),1.0)
 	var cycle: Dictionary=g.build.upgrades.profile("turret",row.get("branch",""))
 	if arcade_volley:
+		g.arcade_horde.targets.fired(target,row.id)
 		arcade_volley.launch(row,target,_muzzle(row,BOLT_LIFT),cycle)
 		return
 	row.ammo-=1
@@ -1483,6 +1498,7 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 	if foe.has("throw_order"): throwers.abort(foe,"hit")
 	interrupt_hex(foe)
 	if foe.hp==0:
+		if foe.has("siege_target"): g.arcade_horde.targets.release(foe)
 		if not foe.get("lab",false):
 			kills+=1
 			if g.arcade_horde: g.arcade_horde.award(foe)
@@ -1591,7 +1607,7 @@ func tick(dt: float) -> void:
 	for foe in enemies:
 		if foe.hp<=0 or fire<=0: continue
 		_guide(foe)
-		if horde_kernel and foe.has("native_gait"):
+		if horde_kernel and foe.has("native_gait") and not foe.has("siege_target") and not foe.has("arcade_detour"):
 			var target: Vector2=foe.goal
 			foe.goal=_lane_target(foe,target)
 			var step: Vector3=horde_kernel.advance(foe,dt,raid_leads)
@@ -1626,6 +1642,7 @@ func tick(dt: float) -> void:
 	if arcade_volley: arcade_volley.tick(dt)
 	_turrets(dt)
 	heavy.tick(dt)
+	if arcade_volley: g.arcade_horde.targets.artillery()
 	enemies=enemies.filter(func(e): return e.hp>0)
 	rifts.tick()
 	if spawn_index==opening.queue.size() and enemies.is_empty() and throwers.shots.is_empty() and hexes.shots.is_empty():

@@ -9,6 +9,7 @@ const UPGRADE := {"turret": 14, "catapult": 18, "cannon": 22}
 const INTRO := 5.0
 const REST := 3.0
 var g: Node3D
+var targets=preload("res://scenes/arcade_targets.gd").new(self)
 var due := INTRO
 var total_kills := 0
 var common_credit := 0
@@ -87,6 +88,7 @@ func plan(number: int) -> Dictionary:
 	return PRESSURE.plan(number,g.data.meta.portals,is_instance_valid(g.raid_forest))
 
 func tick() -> void:
+	targets.budget=3
 	for id in scrap.keys():
 		if g.now<float(scrap[id]): continue
 		var wreck: Dictionary=g.build.records.get(id,{})
@@ -98,6 +100,7 @@ func tick() -> void:
 	if g.siege.phase=="prep" and g.now>=due and g.hp>0: g.siege.begin()
 
 func cleared() -> void:
+	targets.owners.clear()
 	last_bonus=5+mini(10,g.siege.wave*2)
 	g.progress.coins+=last_bonus
 	g.siege.fire=mini(CAMP_MAX,int(g.siege.fire)+48)
@@ -125,10 +128,10 @@ func detour(foe: Dictionary) -> bool:
 	if foe.point<foe.route.size() or at.length_squared()>285.0 or since<float(foe.get("fence_probe",-.1)):
 		return false
 	foe.fence_probe=since+.49
-	var ahead:=at.move_toward(Vector2.ZERO,3.55)
+	var ahead:=at.move_toward(foe.goal,3.55)
 	var radius:=float(foe.stats.radius)
 	for row in g.build.nearby(at):
-		if row.type!="fence" or row.hp<=0: continue
+		if row.type not in ["fence","wall"] or row.hp<=0: continue
 		var shape: Array=g.build.shape(row)
 		var a:=Vector2(shape[0],shape[1])
 		var b:=Vector2(shape[2],shape[3])
@@ -144,9 +147,9 @@ func detour(foe: Dictionary) -> bool:
 			var pre: Vector2=flank+axis*(radius+.51)
 			var post: Vector2=flank-axis*(radius+.55)
 			if not _fence_leg(at,pre,radius) or not _fence_leg(pre,post,radius): continue
-			var into: Vector2=post.move_toward(Vector2.ZERO,1.75)
+			var into: Vector2=post.move_toward(foe.goal,1.75)
 			if not _fence_leg(post,into,radius): continue
-			var score: float=at.distance_to(pre)+post.length()+float(int(foe.march_id)%2)*(side*.20)
+			var score: float=at.distance_to(pre)+post.distance_to(foe.goal)+float(int(foe.march_id)%2)*(side*.20)
 			if score>=best: continue
 			best=score
 			route=PackedVector2Array([pre,post,into])

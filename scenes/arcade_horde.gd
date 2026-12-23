@@ -13,6 +13,11 @@ var due := INTRO
 var total_kills := 0
 var common_credit := 0
 var last_bonus := 0
+const LEVEL_MINUTES := {"compact":15,"frontier":15}
+const BOSS_HP := 1200
+var boss_at: float
+var boss: Dictionary={}
+var top_view:=true
 var overview := 31.0
 var approaches: Control
 var banner: Label
@@ -25,6 +30,7 @@ var scrap: Dictionary={}
 
 func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) -> void:
 	g=live
+	boss_at=clampi(LEVEL_MINUTES.get(g.map_id,15),15,60)*60.0
 	g.progress.coins=18
 	g.progress.camp_level=3 # internal artillery unlock; not purchased or shown
 	g.siege.fire=CAMP_MAX
@@ -95,7 +101,38 @@ func tick() -> void:
 			g.build.records.erase(id)
 			g.build.invalidate_index()
 		scrap.erase(id)
+	if g.siege.fire<=0:
+		g.siege.phase="lose"
+		return
+	if g.now>=boss_at and boss.is_empty():
+		_start_finale()
 	if g.siege.phase=="prep" and g.now>=due and g.hp>0: g.siege.begin()
+
+func _start_finale() -> void:
+	var battle: Node3D=g.siege
+	if battle.phase=="prep": battle.begin()
+	# Keep live enemies and discard only future arrivals. Spawn beyond the cap.
+	battle.opening.queue.resize(battle.spawn_index)
+	battle.opening.erase("flank")
+	var entry: Dictionary=plan(1).queue[0].duplicate()
+	entry.type="champion"
+	entry.hp=BOSS_HP
+	for key in ["thrower","mage","bone","shard"]: entry.erase(key)
+	battle.opening.queue.append(entry)
+	battle._spawn(entry)
+	battle.spawn_index+=1
+	boss=battle.enemies.back()
+	boss.stats=boss.stats.duplicate()
+	boss.stats.damage=42
+	boss.stats.interval=1.8
+	boss.node.scale*=1.38
+	boss.body_radius=.9
+	updated=-10.0
+	g.events.append({"kind":"arcadeBoss","id":boss.id})
+
+func clock_text() -> String:
+	var seconds:=ceili(maxf(0,boss_at-g.now))
+	return "Босс через %02d:%02d"%[seconds/60,seconds%60]
 
 func cleared() -> void:
 	last_bonus=5+mini(10,g.siege.wave*2)
@@ -182,7 +219,7 @@ func award(foe: Dictionary) -> void:
 		g.events.append({"kind":"arcadeCoin","value":value,"cash":g.progress.coins})
 
 func reason(row: Dictionary) -> String:
-	if g.hp<=0 or g.siege.phase=="lose": return "Забег окончен"
+	if g.hp<=0 or g.siege.phase in ["lose","win"]: return "Забег окончен"
 	var kind: String=row.type
 	if not PRICES.has(kind): return "Недоступно в этом режиме"
 	if g.progress.coins<int(PRICES[kind]): return "Не хватает монет"
@@ -207,7 +244,7 @@ func place(kind: String, p: Vector2, turns := 0) -> String:
 	return id
 
 func upgrade(path: String) -> bool:
-	if path not in ["power","control"] or g.hp<=0 or g.siege.phase=="lose": return false
+	if path not in ["power","control"] or g.hp<=0 or g.siege.phase in ["lose","win"]: return false
 	var row: Dictionary=g.build._serviceable("bolt")
 	if row.is_empty() or not UPGRADE.has(row.type):
 		g._say("Подойди к орудию, чтобы его улучшить")
@@ -231,7 +268,7 @@ func upgrade(path: String) -> bool:
 
 func hud() -> void:
 	var battle: Node3D=g.siege
-	if g.now-updated>=.09 or g.now<updated or (battle.phase=="lose" and not prior_cue.begins_with("lose/")):
+	if g.now-updated>=.09 or g.now<updated or (battle.phase in ["lose","win"] and not prior_cue.begins_with(battle.phase+"/")):
 		updated=g.now
 		if is_instance_valid(approaches): approaches.sample()
 		g.readout.text="◈  %d монет    ·    ♥  %d/%d\nКостёр  %d/%d    ·    Викинги  %d/3\nПобеждено  %d    ·    На поле  %d"%[g.progress.coins,g.hp,g.HERO_MAX_HP,battle.fire,CAMP_MAX,g.garrison.guards.size(),total_kills,battle.enemies.size()]
@@ -254,8 +291,13 @@ func hud() -> void:
 				"wave":
 					banner.text="НАТИСК %02d   ·   %d / %d"%[battle.wave,battle.kills,battle.opening.queue.size()]
 					if battle.elapsed<battle.warning_until: banner.text+="   /   "+battle.warning
+					if not boss.is_empty(): banner.text="ВОЖДЬ ОРДЫ   ·   %d / %d ♥"%[boss.hp,BOSS_HP]
+				"win": banner.text="ПОБЕДА   ·   ВОЖДЬ ПОВЕРЖЕН"
 				_: banner.text="КОСТЁР ПОГАС   ·   %d ОРКОВ ОТБИТО"%total_kills
-	if battle.phase=="lose":
+			if battle.phase in ["wave","prep"]:
+				if boss.is_empty(): emblem.text=clock_text()+"   ·   "+emblem.text if emblem.text!="" else clock_text()
+				else: emblem.text="ФИНАЛЬНЫЙ БОЙ"
+	if battle.phase in ["lose","win"]:
 		g.prompt.text="Backspace — новый забег   ·   Esc — меню"
 		return
 	if g.hp<=0:

@@ -85,6 +85,8 @@ func setup(live:Node3D)->void:
 	for i in 3:
 		var page:=VBoxContainer.new();page.add_theme_constant_override("separation",7);grow(page);stack.add_child(page);pages.append(page)
 	if is_instance_valid(g.get("arcade_horde")):
+		var camera:=choose(pages[0],"camera","Камера",["Вид сверху","От третьего лица"])
+		camera.item_selected.connect(change_camera)
 		breach=preload("res://scenes/engineering_breach.gd").new()
 		breach.setup(self,pages[0])
 	choose(pages[0],"foe","Кого вывести",Lab.FOES);choose(pages[0],"point","Откуда появятся",Lab.POINTS)
@@ -106,6 +108,13 @@ func setup(live:Node3D)->void:
 	pages[2].add_child(button("Вернуть обычную физику",reset))
 	status=label(col,"Изменения действуют только в текущем забеге.",14,MOSS)
 	switch_page(0)
+
+func change_camera(index:int)->void:
+	g.arcade_horde.top_view=index==0
+	old_mouse=Input.MOUSE_MODE_VISIBLE if index==0 else Input.MOUSE_MODE_CAPTURED
+	g.crosshair.visible=index!=0
+	g.cam.projection=Camera3D.PROJECTION_ORTHOGONAL if index==0 else Camera3D.PROJECTION_PERSPECTIVE
+	g._update_view(0.0,true)
 
 func switch_page(idx:int)->void:
 	for i in pages.size():

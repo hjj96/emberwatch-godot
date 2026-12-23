@@ -115,6 +115,24 @@ func _test_demo(forge: Control, id: int) -> void:
 	if not is_instance_valid(demo):
 		return
 	_check(demo.field.kind == id and is_instance_valid(demo.field.tower), "Wrong model %d" % id)
+	if id >= 51 and id <= 56:
+		var round_mesh: Node3D = demo.field._payload
+		_check(is_instance_valid(round_mesh), "No ice projectile %d" % id)
+		if is_instance_valid(round_mesh):
+			demo.field.pose(0.0)
+			var loaded := round_mesh.transform
+			demo.field.pose(0.94)
+			_check(round_mesh.visible and round_mesh.position.x > loaded.origin.x + 1.0, "Ice launch %d" % id)
+			if id == 53:
+				# The cannon chambers a second round to shatter its first ice shell.
+				demo.field.pose(2.58)
+				_check(round_mesh.visible and round_mesh.position.x > loaded.origin.x + 1.0, "Cannon follow-up")
+			demo.field.pose(3.02)
+			_check(not round_mesh.visible, "Spent round still visible %d" % id)
+			demo.field.pose(4.0)
+			_check(round_mesh.visible and round_mesh.transform.is_equal_approx(loaded), "Ice reload %d" % id)
+			demo.field.pose(0.0)
+			_check(round_mesh.transform.is_equal_approx(loaded), "Ammo after rewind %d" % id)
 	for frame in 42:
 		demo._process(0.1)
 	_check(is_zero_approx(demo.clock) or is_equal_approx(demo.clock, 4.2), "Loop duration %d" % id)

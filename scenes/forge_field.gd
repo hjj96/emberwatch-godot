@@ -14,6 +14,8 @@ const BONES := ["BodyPivot","HeadPivot","FootL","FootR","HandL","HandR"]
 var kind: int
 var station := Vector3(-5.1,0,0)
 var tower: Node3D
+var _payload: Node3D
+var _loaded: Transform3D
 var actors: Array[Dictionary] = []
 var _pool: Array[MeshInstance3D] = []
 var _used := 0
@@ -46,6 +48,11 @@ func setup(id: int) -> void:
 	tower.position = station
 	tower.rotation.y = -2.54 if kind in [19,57,58,59] else -1.99
 	tower.scale = Vector3.ONE * 1.18
+	if kind >= 51 and kind <= 56:
+		# The ice round is part of the model. Move that same mesh through the shot.
+		_payload = tower.get_node("Payload")
+		_payload.reparent(self)
+		_loaded = _payload.transform
 	var cast: Node3D = load("res://assets/enemy-cast.glb").instantiate()
 	for skin in VARIANTS:
 		var actor: Node3D = cast.find_child("Foe__runner_orc__"+skin+"*",true,false).duplicate()
@@ -215,6 +222,9 @@ func _arc(a: Vector3, b: Vector3, t: float) -> void:
 func pose(t: float) -> void:
 	_used = 0
 	_flash.light_energy = 0.0
+	if _payload:
+		_payload.transform = _loaded
+		_payload.show()
 	for i in actors.size():
 		_march(i,t)
 	match kind:
@@ -347,8 +357,7 @@ func _tesla(t: float) -> void:
 func _frost(t: float) -> void:
 	var foot := Vector3.ZERO
 	var aim := foot+UP*(0.23 if kind == 51 else 0.97)
-	var lob := kind in [52,55]
-	_shot(t,aim,3.1 if lob else 0.28,ICE,0.49 if lob else 0.28)
+	_launch_ice(t-1.66 if kind == 53 and t >= 1.66 else t, aim)
 	var age := t-1.35
 	if age < 0:
 		return
@@ -368,7 +377,6 @@ func _frost(t: float) -> void:
 				var v := _dir(i*5.45)*(0.65+i%5*0.36)
 				_line(v+UP*0.12,v+UP*0.12+Vector3(0.56,0,-0.27)*scale,0.043,ICE)
 		53:
-			_shot(t-1.66,aim,0.29,SNOW,0.33)
 			if age < 1.66:
 				for i in 9:
 					var v := _dir(i*TAU/9)*0.71
@@ -400,33 +408,62 @@ func _icicle(p: Vector3, direction: Vector3, length: float) -> void:
 	dart.quaternion = Quaternion(UP,direction.normalized())
 	_line(p-direction.normalized()*length,p,0.074,SNOW)
 
-func _shot(t: float, aim: Vector3, height: float, color: String, radius: float) -> void:
-	if t < 0.45 or t >= 1.35:
+func _launch_ice(t: float, aim: Vector3) -> void:
+	if t < 0.45:
 		return
-	var u := (t-0.45)/0.9
-	var muzzle := station+Vector3(0.95,1.78,0)
-	var pos := muzzle.lerp(aim,u)+UP*(4.0*height*u*(1-u))
-	if kind in [51,54]:
-		_icicle(pos,aim-muzzle,1.15)
-	else:
-		_orb(pos,radius,color)
-		for i in 5:
-			_orb(pos+Vector3(-0.15*i,0.13*sin(8*t+i*2.2),0),radius*(0.5-i*0.075),SNOW)
-	_shine(pos,1.8,color)
+	var u := clampf((t-0.45)/0.9,0,1)
+	var lob := kind == 52 or kind == 55
+	var height := 2.02 if lob else 0.29
+	var target := aim
+	if kind == 51:
+		# Stop the tip of the bolt at the runner's boot.
+		target += Vector3(-0.88,0.43,0)
+	var pos := _loaded.origin.lerp(target,u)+UP*(4.0*height*u*(1-u))
+	var turn := smoothstep(0,0.33,u)
+	var pitch := -1.4*u*u if lob else -0.22*u
+	if kind == 51:
+		pitch -= 0.42*u
+	var facing := -PI/2 if kind in [51,54] else -2.52
+	var orientation := Basis(UP,lerpf(tower.rotation.y,facing,turn))
+	var extent := _loaded.basis.get_scale()
+	if kind == 54:
+		# The three fangs close together before fanning out behind the first orc.
+		extent.x *= 1.0-0.8*turn
+		extent.y *= 1.0-0.35*turn
+	_payload.transform = Transform3D(Basis(NEAR,pitch)*orientation.scaled_local(extent),pos)
+	if u < 1:
+		for i in 6:
+			var dust := fmod(2.7*u+i/6.0,1.0)
+			var trail := Vector3(-1.21*dust,0.18*sin(i*8.3)-height*(1.0-2.0*u)*dust,0.21*cos(i*3.1))
+			_fx(_spire,pos+trail,Vector3(0.048,0.19,0.048)*(1.0-dust)*turn,ICE,true,Vector3(0,0,i+u*5))
+		_shine(pos,1.3,ICE)
+		return
+	if t < 3.01 and kind == 51:
+		return
+	_reload_ice(smoothstep(1.37,1.64,t) if kind == 53 else smoothstep(3.14,3.7,t))
+
+func _reload_ice(reload: float) -> void:
+	_payload.visible = reload > 0.0
+	if _payload.visible:
+		_payload.transform = Transform3D(_loaded.basis.scaled(Vector3.ONE*reload),_loaded.origin)
 
 func _snowball(t: float) -> void:
 	if t < 0.45:
 		return
 	var end := Vector3(2.45,0.98,0)
 	if t >= 2.85:
+		_reload_ice(smoothstep(3.34,3.87,t))
 		_burst(end,t-2.85,SNOW)
 		_burst(end*0.86,t-2.95,ICE)
 		return
 	var slope := clampf((t-0.45)/0.9,0,1)
 	var caught := clampf((t-1.35)/1.5,0,1)
-	var radius := 0.48+slope*0.33+caught*0.61
-	var p := Vector3(-3.92*(1-slope)+2.45*caught,radius+1.15*(1-slope)*(1-slope),0)
-	_orb(p,radius,"d9faff",false)
+	var radius := 0.74*_loaded.basis.get_scale().x+caught*0.53
+	var p := _loaded.origin.lerp(UP*radius,slope)+FORWARD*2.45*caught
+	p.y += 0.64*slope*(1.0-slope)
+	var spin := -TAU*smoothstep(0.1,1,slope)-0.25*sin(caught*TAU)
+	var face := Basis(UP,lerpf(tower.rotation.y,-2.46,slope))
+	_payload.transform = Transform3D(Basis(NEAR,spin)*face.scaled(Vector3.ONE*radius/0.74),p)
 	_fx(_ball,Vector3(p.x,0.03,0),Vector3(radius,0.035,radius),"458298")
 	for i in 12:
 		var dust := fmod(t*1.9+i/12.0,1.0)
@@ -434,13 +471,6 @@ func _snowball(t: float) -> void:
 	if t < 1.35:
 		return
 	_burst(p,t-1.35,SNOW)
-	var center := p+Vector3(0,0.58,0.77)*radius
-	for side: int in [-1,1]:
-		var eye := center+FORWARD*side*radius*0.237
-		_orb(eye,0.212*radius,"352842")
-		_orb(eye+NEAR*0.043+UP*0.063,0.184*radius,SNOW)
-		_orb(eye+NEAR*0.173+UP*0.135+FORWARD*0.062,0.102*radius,"202335")
-		_line(eye+UP*0.21,eye+UP*0.45+FORWARD*side*0.28,0.13,"282131")
 
 func _eruption(t: float) -> void:
 	var vent := station+UP*2.39
@@ -491,7 +521,14 @@ func _odin(t: float) -> void:
 func _collapse(t: float) -> void:
 	var center := TARGET+UP*1.31
 	if t < 1.18:
-		_shot(t+0.17,center,0.24,"382352",0.48)
+		if t < 0.28:
+			return
+		var u := (t-0.28)/0.90
+		var orb := (station+Vector3(0.95,1.78,0)).lerp(center,u)+UP*(0.96*u*(1-u))
+		_orb(orb,0.48,"382352")
+		for i in 5:
+			_orb(orb+Vector3(-0.15*i,0.13*sin(8*(t+0.17)+i*2.2),0),0.48*(0.5-i*0.075),SNOW)
+		_shine(orb,1.8,"382352")
 		return
 	if t < 3.14:
 		var size := smoothstep(1.18,1.58,t)*(1.0-smoothstep(2.85,3.14,t))*0.88

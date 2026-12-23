@@ -39,7 +39,11 @@ var horde_render: Node3D
 var horde_kernel: RefCounted
 var horde_terrain: PackedFloat64Array
 const HORDE_EXTENSION := "res://native/bin/ember_horde.gdextension"
-var phase := "prep"
+var phase := "prep":
+	set(value):
+		phase=value
+		if value in ["lose","win"] and is_instance_valid(g) and g.arcade_horde:
+			g.arcade_horde.collect()
 var elapsed := 0.0
 var fire := 300
 var spawn_index := 0

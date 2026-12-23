@@ -15,7 +15,7 @@ func _check(ok: bool, why: String) -> void:
 
 func _test_rules() -> void:
 	var rules := RULES.new()
-	_check(rules.catalog.size() == 50 and rules.patterns.size() == 53, "Wrong recipe count")
+	_check(rules.catalog.size() == 60 and rules.patterns.size() == 63, "Wrong recipe count")
 	var exact := {}
 	for recipe in rules.patterns:
 		for form in recipe.forms:
@@ -25,9 +25,25 @@ func _test_rules() -> void:
 				exact[board] = true
 				var hits := rules.resolve(board)
 				_check(hits.size() == 1 and hits[0].row.id == recipe.row.id and hits[0].alternate == recipe.alternate, "Wrong match " + board)
-	_check(exact.size() == 269, "Missing rotated or reflected pattern")
-	for bad in ["", "....Y....", "....*....", "...?B....", "BBB.BBB..", "BBBBBBBBBB"]:
+	_check(exact.size() == 310, "Missing rotated or reflected pattern")
+	for bad in ["", "....Y....", "....I....", "....*....", "...?B....", "BBB.BBB..", "BBBBBBBBBB"]:
 		_check(rules.resolve(bad).is_empty(), "Invalid board accepted " + bad)
+	_check(rules.catalog[19].name == "Башня Теслы", "Tesla missing from the book")
+	var retired := rules.resolve(".K..B..B.")
+	_check(retired.size() == 1 and retired[0].row.id == 1, "Retired harpoon still craftable")
+	for base in 3:
+		var empty := "...." + RULES.WEAPONS[base] + "...."
+		var slots := [0,1,2,3,5,6,7,8]
+		_check(rules.suggestions(empty, "I") == slots, "Missing ice hints " + empty)
+		for slot in slots:
+			var icy := empty
+			icy[slot] = "I"
+			var hits := rules.resolve(icy)
+			_check(hits.size() == 1 and hits[0].row.id == 51 + base, "Wrong ice tower " + icy)
+	# Other slots can still suggest a tie with the two-card magic cannon.
+	_check(8 in rules.suggestions("I...P....", "M"), "Missing time cannon hint")
+	_check(rules.suggestions("I...P....", "M", 60) == [8], "Prefer last step of active riddle")
+	_check(rules.suggestions(".I..P....", "I") == [7], "Opposite side for snowball")
 	_check(rules.resolve("YMLFB....").size() == 4, "Four-way tie")
 	_check(rules.resolve(".F.BBB.F.").size() == 2, "Two different weapons")
 	_check(rules.resolve("Y.YYPY...").size() == 2, "Two forms of one weapon")
@@ -43,6 +59,77 @@ func _test_rules() -> void:
 func _tap(forge: Control, key: String, slot: int) -> void:
 	forge._cards[key].pressed.emit()
 	forge._cells[slot].pressed.emit()
+
+func _test_new_paths() -> void:
+	# Pre-versioned saves can contain the retired #19 and a corner-only unlock.
+	var file := "user://test_forge_upgrade_%d.cfg" % OS.get_process_id()
+	var cfg := ConfigFile.new()
+	cfg.set_value("collection", "forms", [1,2,3,-18,19,50])
+	_check(cfg.save(file) == OK, "Could not seed old collection")
+	var forge := FORGE.new()
+	forge.path = file
+	root.add_child(forge)
+	_check(forge.seen.has_all([18,50]) and forge.learned.has(-18), "Lost old discoveries")
+	_check(not forge.seen.has(19) and not forge.learned.has(19), "Harpoon unlocked Tesla")
+	_check(forge._cards.size() == 8 and is_instance_valid(forge._textures.I), "Missing ice card")
+	_tap(forge, "I", 4)
+	_check(forge.board == "....B...." and forge.held == "I", "Ice accepted as a weapon")
+	forge._clear()
+	# Each step must transform the previous tower without resetting the board.
+	var paths := [
+		[54, "B", [[1,"I",51], [7,"I",54]]],
+		[55, "K", [[1,"I",52], [7,"I",55]]],
+		[56, "P", [[1,"I",53], [7,"I",56]]],
+		[19, "B", [[3,"L",6], [5,"L",19]]],
+		[57, "K", [[3,"F",11], [5,"F",22], [1,"F",35], [7,"K",57]]],
+		[58, "B", [[3,"M",5], [5,"M",20], [1,"M",34], [7,"M",58]]],
+		[59, "P", [[3,"M",13], [5,"M",30], [1,"M",59]]],
+		[60, "P", [[0,"I",53], [8,"M",60]]],
+	]
+	for route in paths:
+		var id: int = route[0]
+		forge._switch.pressed.emit()
+		var tile := forge._tiles[id-1]
+		_check(tile.text == "?" and tile.get_child(0).texture == null, "Spoiled tower %d" % id)
+		tile.pressed.emit()
+		_check(forge.target == id and forge.board == "...." + route[1] + "....", "Bad riddle %d" % id)
+		for step in route[2]:
+			_tap(forge, step[1], step[0])
+			_check(forge.active == step[2] and forge.learned.has(step[2]), "Wrong upgrade " + forge.board)
+		_check(forge.target == 0 and forge.seen.has(id), "Failed to discover tower %d" % id)
+	forge.free()
+	_check(cfg.load(file) == OK and cfg.get_value("collection", "version", 0) == 2, "Missing save version")
+	forge = FORGE.new()
+	forge.path = file
+	root.add_child(forge)
+	_check(forge.learned.has_all([-18,19,50,51,52,53,54,55,56,57,58,59,60]), "Lost discoveries on v2 reload")
+	_check(forge.seen.has(19) and not forge.learned.has(18), "Wrong Tesla or corner state on reload")
+	forge.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+func _test_demo(forge: Control, id: int) -> void:
+	var board: String = forge.board
+	forge._demo_button.pressed.emit()
+	var demo: Control = forge._demo
+	_check(is_instance_valid(demo) and not forge._bench.visible, "Demo did not open %d" % id)
+	if not is_instance_valid(demo):
+		return
+	_check(demo.field.kind == id and is_instance_valid(demo.field.tower), "Wrong model %d" % id)
+	for frame in 42:
+		demo._process(0.1)
+	_check(is_zero_approx(demo.clock) or is_equal_approx(demo.clock, 4.2), "Loop duration %d" % id)
+	demo._process(0.75)
+	var before: float = demo.clock
+	demo._pause.pressed.emit()
+	demo._process(0.3)
+	_check(demo.paused and is_equal_approx(demo.clock, before), "Pause %d" % id)
+	demo._restart()
+	_check(not demo.paused and is_zero_approx(demo.clock), "Restart %d" % id)
+	if id == 19:
+		demo.closed.emit()
+	else:
+		forge._back()
+	_check(forge._demo == null and forge._bench.visible and forge.board == board, "Return from demo %d" % id)
 
 func _test_book() -> void:
 	var file := "user://test_tower_forge_%d.cfg" % OS.get_process_id()
@@ -95,9 +182,15 @@ func _test_book() -> void:
 	# Go through each illustration and both forms without granting progress.
 	forge._switch.pressed.emit()
 	forge._spoilers.pressed.emit()
-	for id in range(1,51):
+	var attack: Button = forge.find_child("PreviewAttack", true, false)
+	_check(forge._tiles.size() == 60 and is_instance_valid(attack), "Missing book page or attack button")
+	for id in range(1,61):
 		forge._tiles[id-1].pressed.emit()
 		_check(forge.active == id and is_instance_valid(forge._result.texture), "Missing page %d" % id)
+		if is_instance_valid(attack):
+			_check(attack.is_visible_in_tree() == (id == 19 or id >= 51), "Wrong attack button state %d" % id)
+		if id == 19 or id >= 51:
+			_test_demo(forge, id)
 		if forge._variant.visible:
 			forge._variant.pressed.emit()
 		forge._switch.pressed.emit()
@@ -107,6 +200,7 @@ func _test_book() -> void:
 
 func _run() -> void:
 	_test_rules()
+	_test_new_paths()
 	_test_book()
 	var menu := MENU.new()
 	root.add_child(menu)
@@ -123,5 +217,5 @@ func _run() -> void:
 	_check(menu.visible and menu.selected_map == "compact" and root.gui_get_focus_owner() == button, "Return to menu")
 	menu.queue_free()
 	await process_frame
-	print("FORGE 50 towers, 53 patterns, 269 forms, previews, collection, menu ok=", failures.is_empty())
+	print("FORGE 60 towers, 63 patterns, 310 forms, ice, 11 attack previews, migration, collection, menu ok=", failures.is_empty())
 	quit(0 if failures.is_empty() else 1)

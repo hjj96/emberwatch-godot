@@ -2,7 +2,7 @@ extends RefCounted
 ## Rules shared by the workbench, placement hints and the book.
 ## "." is unused by a recipe. A spare card never blocks a shorter recipe.
 const WEAPONS := "BKP"
-const DECK := "BKPYMLF"
+const DECK := "BKPYMLFI"
 const LIMIT := 5
 const ROTATE := [6,3,0,7,4,1,8,5,2]
 const MIRROR := [2,1,0,5,4,3,8,7,6]
@@ -79,11 +79,12 @@ func resolve(board: String) -> Array[Dictionary]:
 
 ## Mark only cells that use the card to complete a new, longer recipe.
 ## Replacing a card can also reveal a different recipe of equal length.
-func suggestions(board: String, card: String) -> Array[int]:
+func suggestions(board: String, card: String, target := 0) -> Array[int]:
 	var result: Array[int] = []
 	if card.length() != 1 or not DECK.contains(card) or not legal(board):
 		return result
 	var present := resolve(board)
+	var final_moves: Array[int] = []
 	for i in 9:
 		if i == 4 or board[i] == card:
 			continue
@@ -93,6 +94,9 @@ func suggestions(board: String, card: String) -> Array[int]:
 			if hit.cost < present[0].cost or hit.mask[i] == ".":
 				continue
 			if not present.any(func(old): return old.row.id == hit.row.id and old.alternate == hit.alternate):
-				result.append(i)
-				break
-	return result
+				if i not in result:
+					result.append(i)
+				if hit.row.id == target and i not in final_moves:
+					final_moves.append(i)
+	# If the chosen riddle can be solved now, distinguish its final move from ties.
+	return final_moves if final_moves else result

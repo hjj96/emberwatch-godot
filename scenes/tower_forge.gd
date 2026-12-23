@@ -2,11 +2,13 @@ extends Control
 ## Standalone collection. No inventory or combat state is shared with the main modes.
 signal closed
 const RULES = preload("res://scenes/tower_recipes.gd")
+const DEMO = preload("res://scenes/forge_demo.gd")
+const SAVE_VERSION := 2
 const DISPLAY = preload("res://assets/ember-hewn.ttf")
 const SAVE := "user://tower_forge.cfg"
-const NAMES := {"B":"Баллиста", "K":"Катапульта", "P":"Пушка", "Y":"Яд", "M":"Магия", "L":"Молния", "F":"Огонь"}
-const BONUSES := {"B":"Скорострельность", "K":"Область удара", "P":"Прямой урон", "Y":"Яд", "M":"Повтор", "L":"Разряд", "F":"Поджог"}
-const HUES := {"B":"ffd093", "K":"ffb778", "P":"ffcf96", "Y":"baef72", "M":"ce9aff", "L":"74dcff", "F":"ff9164"}
+const NAMES := {"B":"Баллиста", "K":"Катапульта", "P":"Пушка", "Y":"Яд", "M":"Магия", "L":"Молния", "F":"Огонь", "I":"Заморозка"}
+const BONUSES := {"B":"Скорострельность", "K":"Область удара", "P":"Прямой урон", "Y":"Яд", "M":"Повтор", "L":"Разряд", "F":"Поджог", "I":"Холод"}
+const HUES := {"B":"ffd093", "K":"ffb778", "P":"ffcf96", "Y":"baef72", "M":"ce9aff", "L":"74dcff", "F":"ff9164", "I":"bdefff"}
 const INK := Color("#fff1d2")
 const MUTED := Color("#afc3d6")
 const GOLD := Color("#ffc276")
@@ -23,6 +25,8 @@ var held := ""
 var seen := {1:true, 2:true, 3:true}
 # Positive numbers are the standard patterns, negative numbers their corner variants.
 var learned := {1:true, 2:true, 3:true}
+var _demo_button: Button
+var _demo: Control
 var _chime: AudioStreamPlayer
 var _pulse: Tween
 var target := 0
@@ -67,10 +71,14 @@ func _ready() -> void:
 	_fit()
 	var cfg := ConfigFile.new()
 	if cfg.load(path) == OK:
+		var legacy: bool = cfg.get_value("collection", "version", 1) == 1
 		var forms = cfg.get_value("collection", "forms", [])
 		if forms is Array:
 			for key in forms:
 				if key is not int or not rules.catalog.has(absi(key)):
+					continue
+				# The original #19 unlocked the retired harpoon, not the Tesla coil.
+				if legacy and absi(key) == 19:
 					continue
 				if key > 0 or rules.catalog[-key].has("alternate"):
 					seen[absi(key)] = true
@@ -94,7 +102,7 @@ func _ready() -> void:
 	_build_bench()
 	_build_book()
 	_refresh()
-	_cards.F.grab_focus()
+	_cards.I.grab_focus()
 
 func _fit() -> void:
 	var ratio := minf(size.x / 1440.0, size.y / 810.0)
@@ -163,10 +171,10 @@ func _build_bench() -> void:
 	_label(_bench, Rect2(72,29,216,40), "КАРТЫ", 23, INK, true)
 	for i in RULES.DECK.length():
 		var key := RULES.DECK[i]
-		var b := _button(_bench, Rect2(65,84+i*78,227,68), "", _select.bind(key))
+		var b := _button(_bench, Rect2(65,77+i*70,227,61), "", _select.bind(key))
 		b.name = "Card_" + key
-		_picture(b, Rect2(8,3,62,62), _textures[key])
-		_label(b, Rect2(80,0,145,68), NAMES[key], 20, Color(HUES[key]))
+		_picture(b, Rect2(8,2,57,57), _textures[key])
+		_label(b, Rect2(76,0,147,61), NAMES[key], 20, Color(HUES[key]))
 		_cards[key] = b
 
 	_panel(Rect2(327,10,489,635))
@@ -186,10 +194,13 @@ func _build_bench() -> void:
 	_button(_bench, Rect2(576,584,211,44), "Очистить", _clear)
 
 	_panel(Rect2(834,10,557,635))
-	_status = _label(_bench, Rect2(861,29,504,34), "", 18, MINT)
+	_status = _label(_bench, Rect2(861,29,285,34), "", 18, MINT)
+	_demo_button = _button(_bench, Rect2(1164,22,208,46), "Показать атаку", _show_attack)
+	_demo_button.name = "PreviewAttack"
+	_demo_button.add_theme_font_size_override("font_size", 17)
 	_result = _picture(_bench, Rect2(951,45,320,279))
 	_role = _label(_bench, Rect2(860,310,505,32), "", 19, GOLD)
-	_heading = _label(_bench, Rect2(859,344,511,46), "", 31, INK, true)
+	_heading = _label(_bench, Rect2(859,344,511,46), "", 30, INK, true)
 	_effect = _label(_bench, Rect2(860,397,505,106), "", 18, INK)
 	_effect.add_theme_constant_override("line_spacing", 0)
 	_tip = _label(_bench, Rect2(860,508,505,85), "", 17, MUTED)
@@ -204,12 +215,12 @@ func _build_bench() -> void:
 func _build_book() -> void:
 	_label(_book, Rect2(49,4,511,52), "КНИГА БАШЕН", 32, INK, true)
 	_spoilers = _button(_book, Rect2(1072,4,318,48), "Показать все рецепты", _toggle_reveal)
-	for i in 50:
-		var pos := Vector2(48+(i%10)*135, 75+floori(i/10.0)*111)
-		var b := _button(_book, Rect2(pos,Vector2(126,103)), "", _open_recipe.bind(i+1))
+	for i in rules.catalog.size():
+		var pos := Vector2(48+(i%10)*135, 69+floori(i/10.0)*95)
+		var b := _button(_book, Rect2(pos,Vector2(126,88)), "", _open_recipe.bind(i+1))
 		b.name = "Tower%d" % (i+1)
 		b.add_theme_font_size_override("font_size", 28)
-		_picture(b, Rect2(20,6,102,93))
+		_picture(b, Rect2(22,2,98,84))
 		_label(b, Rect2(8,3,35,25), "%02d" % (i+1), 14, GOLD)
 		b.mouse_entered.connect(_describe.bind(i+1))
 		b.focus_entered.connect(_describe.bind(i+1))
@@ -225,7 +236,7 @@ func _describe(id: int) -> void:
 		_clue.text = "%02d    %s" % [id, r.clue]
 
 func _draw_book() -> void:
-	for i in 50:
+	for i in rules.catalog.size():
 		var id := i+1
 		var b := _tiles[i]
 		var known := seen.has(id) or reveal
@@ -323,6 +334,7 @@ func _unlock(id: int) -> bool:
 	learned[key] = true
 	seen[id] = true
 	var cfg := ConfigFile.new()
+	cfg.set_value("collection", "version", SAVE_VERSION)
 	cfg.set_value("collection", "forms", learned.keys())
 	if cfg.save(path) != OK:
 		_progress.tooltip_text = "Не удалось записать открытия на диск."
@@ -353,9 +365,9 @@ func _refresh() -> void:
 	var fresh := _unlock(active)
 	if active == target:
 		target = 0
-	_progress.text = "Башни   %d / 50       ·       Схемы   %d / 53" % [seen.size(), learned.size()]
+	_progress.text = "Башни   %d / %d       ·       Схемы   %d / %d" % [seen.size(), rules.catalog.size(), learned.size(), rules.patterns.size()]
 	_limit.text = "%d / 5" % (9-board.count("."))
-	var hints := rules.suggestions(board, held)
+	var hints := rules.suggestions(board, held, target)
 	for key in _cards:
 		var pick: bool = key == held
 		_cards[key].add_theme_stylebox_override("normal", _style(BRASS if pick else RAISED, Color(HUES[key]) if pick else LINE, 2 if pick else 1))
@@ -375,6 +387,10 @@ func _refresh() -> void:
 				b.tooltip_text = "Вороны перестанут ловить камни."
 			elif active == 23 and held == "Y":
 				b.tooltip_text = "Жуки больше не будут отмечать цель."
+			elif active == 35 and held == "K":
+				b.tooltip_text = "Метеориты сменятся ударом вокруг башни."
+			elif active == 34 and held == "M":
+				b.tooltip_text = "Вместо превращения в овец появится луч."
 		var edge := GOLD if i == 4 else Color(HUES.get(k, LINE))
 		if extra:
 			edge = LINE
@@ -388,10 +404,12 @@ func _refresh() -> void:
 	elif held != "":
 		_guide.text = "Зелёные клетки сразу дадут новый рецепт. Другие клетки тоже доступны." if hints else "Выбрана карта «%s». Можно заменить карту на поле." % NAMES[held]
 	elif active <= 3 and not spare:
-		_guide.text = "Поставь огонь над орудием, затем под ним. Две одинаковые карты дадут новую башню."
+		_guide.text = "Выбери заморозку слева. Поставь один лёд над орудием, а второй под ним."
+	_demo_button.visible = DEMO.supports(active)
 	_result.texture = _textures[active]
 	_status.text = "№ %02d    /    %s" % [active, "Просмотр" if preview_id == active else "Новое открытие!" if fresh else "Рецепт открыт"]
 	_heading.text = row.name.to_upper()
+	_heading.add_theme_font_size_override("font_size", 26 if _heading.text.length() > 21 else 30)
 	_role.text = row.role
 	_effect.text = row.effect
 	_tip.text = row.detail
@@ -423,7 +441,28 @@ func _refresh() -> void:
 			b.tooltip_text = hit.row.name if known else "Испытать этот рецепт"
 			b.add_theme_stylebox_override("normal", _style(BRASS if hit == match_data else RAISED, GOLD if hit == match_data else LINE))
 
+func _show_attack() -> void:
+	if not DEMO.supports(active) or is_instance_valid(_demo):
+		return
+	_demo = DEMO.new()
+	_root.add_child(_demo)
+	_demo.start(rules.catalog[active])
+	_demo.closed.connect(_close_attack, CONNECT_ONE_SHOT)
+	_bench.hide()
+	_switch.disabled = true
+
+func _close_attack() -> void:
+	_demo.hide()
+	_demo.queue_free()
+	_demo = null
+	_switch.disabled = false
+	_bench.show()
+	_demo_button.grab_focus()
+
 func _back() -> void:
+	if is_instance_valid(_demo):
+		_close_attack()
+		return
 	if _book.visible:
 		_toggle_book()
 	elif held != "":

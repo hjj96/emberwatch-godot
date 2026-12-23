@@ -128,9 +128,9 @@ func setup() -> void:
 			route.pressed.connect(func(): launch_requested.emit(id,mode))
 			add_child(route)
 			routes[route.name]=route
-	var forge := _button("Кузница  ·  50 башен", false, 17)
+	var forge := _button("Кузница  ·  60 башен", false, 17)
 	forge.name = "TowerForge"
-	forge.tooltip_text = "Собирай рецепты из семи карт и открывай новые орудия"
+	forge.tooltip_text = "Собирай рецепты из восьми карт и открывай новые орудия"
 	forge.pressed.connect(_open_forge.bind(forge))
 	showcase.add_child(forge)
 	_setup_graphics()

@@ -73,9 +73,9 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 		"Backspace   Начать заново     Esc   Пауза",
 		"Монеты лежат на земле " + UI.seconds(int(coin_lifetime)),
 	])
-	banner = _top_label(29, 25, UI.GOLD)
+	banner = _top_label(17, 21, UI.GOLD)
 	banner.add_theme_font_override("font", UI.heading())
-	emblem = _top_label(65, 16, UI.TEXT)
+	emblem = _top_label(46, 14, UI.TEXT)
 
 func _top_label(top: int, px: int, tint: Color) -> Label:
 	var line := Label.new()
@@ -84,8 +84,8 @@ func _top_label(top: int, px: int, tint: Color) -> Label:
 	line.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	line.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	line.offset_top = top
-	line.offset_left = -241
-	line.offset_right = 241
+	line.offset_left = -183
+	line.offset_right = 183
 	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	line.add_theme_font_size_override("font_size", px)
 	line.add_theme_color_override("font_color", tint)

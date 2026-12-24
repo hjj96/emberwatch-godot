@@ -87,14 +87,9 @@ func setup(live:Node3D)->void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);mouse_filter=Control.MOUSE_FILTER_IGNORE
 	launcher=Button.new()
 	launcher.text="Инженер  ·  F3"
-	UI.button(launcher,false,16)
 	launcher.pressed.connect(toggle)
 	g.field_hud.add_child(launcher)
-	launcher.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	launcher.offset_left=-188
-	launcher.offset_right=-24
-	launcher.offset_top=22
-	launcher.offset_bottom=64
+	UI.field_button(launcher, UI.EDGE, 134)
 	launcher.tooltip_text="Открой панель по F3. Чтобы показать курсор, удерживай Alt."
 
 	shade=ColorRect.new()

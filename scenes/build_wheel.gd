@@ -64,7 +64,7 @@ func _choose(slot: int) -> void:
 	queue_redraw()
 
 func _scale_factor() -> float:
-	return minf(size.x / 900.0, size.y / 810.0)
+	return minf(size.x / 900.0, size.y / 810.0) * .86
 
 func _input(event: InputEvent) -> void:
 	if not opened: return
@@ -174,7 +174,7 @@ func _sector(slot: int) -> void:
 	var shortfall: bool = not has_card and game.progress.coins < horde.coin_cost(horde.PRICES[kind])
 	_line(game.build.NAMES[kind], p+Vector2(0,63), 18, UI.TEXT)
 	var cost_tint := UI.MINT if has_card or horde.infinite_gold else UI.GOLD
-	_line(price, p+Vector2(0,87), 16, UI.DANGER if shortfall else cost_tint)
+	_line(price, p+Vector2(0,87), 17, UI.DANGER if shortfall else cost_tint)
 	var badge := Vector2.from_angle(angle) * 295
 	draw_circle(badge, 20, UI.INK, true, -1, true)
 	draw_circle(badge, 17, UI.GOLD if selected else UI.RAISED, true, -1, true)
@@ -213,5 +213,5 @@ func _draw() -> void:
 		_diamond(Vector2(181*side,-368),4,UI.GOLD)
 	_line("СТРОИТЕЛЬСТВО", Vector2(0,-369), 30, UI.TEXT, UI.DISPLAY)
 	_line("Игра на паузе",Vector2(0,-336),17,UI.GOLD)
-	_line("Колесо мыши — выбор     ·     Левая кнопка — подтвердить     ·     Правая кнопка — отменить", Vector2(0,352),17,UI.TEXT)
+	_line("Колесо мыши — выбор     ·     Левая кнопка — подтвердить     ·     Правая кнопка — отменить", Vector2(0,352),18,UI.TEXT)
 	draw_set_transform(Vector2.ZERO)

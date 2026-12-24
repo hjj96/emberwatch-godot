@@ -49,6 +49,21 @@ func _currency() -> void:
 	for value in samples:
 		_check(UI.coins(value) == samples[value], "coin label " + str(value))
 
+func _hud_layout() -> void:
+	var hud: Control = g.field_hud
+	var bounds := hud.get_global_rect()
+	var forge: Rect2 = g.battle_forge.shortcut.get_global_rect()
+	var engineer: Rect2 = g.engineering.launcher.get_global_rect()
+	_check(g.crosshair.global_position.distance_to(bounds.get_center()) < .6, "centred reticle")
+	_check(bounds.encloses(forge) and bounds.encloses(engineer) and not forge.intersects(engineer), "separate toolbar buttons")
+	_check(forge.end.y < 52 and engineer.end.y < 52, "toolbar clear of enemy counts")
+	_check(hud.RIBBON_TOP < bounds.size.y * .14, "compact construction ribbon")
+	_check(UI.GAUGE_SIZE.x == SLOTS.size() * hud.SLOT.x + (SLOTS.size()-1) * hud.GAP, "experience and slot alignment")
+	for i in SLOTS.size():
+		for label in [hud.LABELS[i], g.build_slot_price(i), "Бесплатно", "Карта ×99"]:
+			var width := ThemeDB.fallback_font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+			_check(width <= hud.SLOT.x - 55, "slot text overflow " + label)
+
 func _slots() -> void:
 	var hand: Dictionary = g.battle_forge.hand.duplicate()
 	for i in 5:
@@ -89,6 +104,7 @@ func _wheel() -> void:
 	g._update_hud()
 	_check(g.build.ghost.visible and g.build.last_hint == "", "valid wall preview")
 	await _capture("build")
+	_check(g.prompt.get_global_rect().end.y < g.field_hud.size.y - g.field_hud.RIBBON_TOP, "hint above ribbon")
 	_key(KEY_F)
 	_mouse(MOUSE_BUTTON_WHEEL_DOWN)
 	_mouse(MOUSE_BUTTON_RIGHT)
@@ -179,6 +195,8 @@ func _run() -> void:
 	g.message_until = g.now
 	g._update_view(0.025, true)
 	g._update_hud()
+	await process_frame
+	_hud_layout()
 	await _capture("hud")
 	_key(KEY_F1)
 	_check(g.preview.visible and g.preview.text.contains("Колесо строительства") and

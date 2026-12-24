@@ -1009,10 +1009,10 @@ func _focus_hint(row: Dictionary) -> String:
 	var repair := "Полная прочность"
 	if price > 0:
 		var enough: bool = game.progress.coins >= game.arcade_horde.coin_cost(price)
-		repair = "J  Ремонт за %s" % game.arcade_horde.coin_label(price) if not game.arcade_horde.infinite_gold else "J  Бесплатный ремонт"
+		repair = "У (E)  Ремонт за %s" % game.arcade_horde.coin_label(price) if not game.arcade_horde.infinite_gold else "У (E)  Бесплатный ремонт"
 		if not enough: repair += "  ·  Не хватает монет"
 	var refund: float = game.arcade_horde.dismantle_refund(row)
-	return title + "\n" + repair + "     |     Del  Разобрать  +%s мон." % game.arcade_horde.gold_text(refund)
+	return title + "\n" + repair + "     |     Й (Q)  Разобрать  +%s мон." % game.arcade_horde.gold_text(refund)
 
 func dismantle_action() -> bool:
 	var row := _selected_target()
@@ -1034,8 +1034,8 @@ func repair_hint() -> String:
 	if row.is_empty(): return ""
 	if _rebuildable(row):
 		var cost:=_rebuild_cost(row)
-		return "J · Закрыть пролом: %d дерева / %d камня%s"%[cost.wood,cost.stone,"" if _affords(cost) else " · Не хватает материалов"]
-	return "J · Починить: %s (%d / %d)"%[NAMES.get(row.type,"постройка"),row.hp,row.max_hp]
+		return "У (E) · Закрыть пролом: %d дерева / %d камня%s"%[cost.wood,cost.stone,"" if _affords(cost) else " · Не хватает материалов"]
+	return "У (E) · Починить: %s (%d / %d)"%[NAMES.get(row.type,"постройка"),row.hp,row.max_hp]
 
 func _rebuild_panel(row: Dictionary, for_crew := false) -> bool:
 	var reason:=_placement(row,row.id,false,for_crew)

@@ -54,7 +54,7 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 	approaches=preload("res://scenes/arcade_approaches.gd").new()
 	g.canvas.add_child(approaches)
 	approaches.setup(self)
-	g.preview.text="WASD движение · Space прыжок · ЛКМ топор\n2 забор · 3 стена · поворот колесом\n4 баллиста · 6 катапульта · 7 пушка\nСначала тратится карта, без неё — монеты\nЛКМ поставить · R поворот · ПКМ отмена\nF3 инженер и спавн · Tab карты и верстак\nТочка в центре · J ремонт · Del разобрать\nZ мощь / X контроль у орудия\nПодойди к монете за %d с, чтобы её забрать\nBackspace заново · Esc меню"%int(coin_lifetime)
+	g.preview.text="WASD движение · Space прыжок · ЛКМ топор\n2 забор · 3 стена · поворот колесом\n4 баллиста · 6 катапульта · 7 пушка\nСначала тратится карта, без неё — монеты\nЛКМ поставить · R поворот · ПКМ отмена\nF3 инженер и спавн · Tab карты и верстак\nУ (E) ремонт · Й (Q) разобрать\nZ мощь / X контроль у орудия\nПодойди к монете за %d с, чтобы её забрать\nBackspace заново · Esc меню"%int(coin_lifetime)
 	banner=Label.new()
 	banner.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	g.canvas.add_child(banner)

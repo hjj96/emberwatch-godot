@@ -22,6 +22,8 @@ func _key(code: Key, echo := false) -> void:
 	for down in [true,false]:
 		var event := InputEventKey.new()
 		event.physical_keycode = code
+		if down and code in [KEY_E,KEY_Q]:
+			event.unicode = ("у" if code==KEY_E else "й").unicode_at(0)
 		event.pressed = down
 		event.echo = down and echo
 		root.push_input(event,true)
@@ -40,18 +42,18 @@ func _look(at: Vector2, id: String) -> void:
 	var row: Dictionary = g.build.records[id]
 	var title: String = g.battle_forge._rig_name(row)
 	var amount := ("%.1f"%REFUNDS[row.type]).trim_suffix(".0").replace(".",",")
-	_check(hint.text.contains(title) and hint.text.contains("Del") and hint.text.contains("Разобрать")
+	_check(hint.text.contains(title) and hint.text.contains("Й (Q)") and hint.text.contains("Разобрать")
 		and hint.text.contains("+%s мон."%amount),
 		"%s not identified in hint '%s'"%[title,hint.text])
-	if row.hp<row.max_hp: _check(hint.text.contains("J"),"missing repair action for "+title)
+	if row.hp<row.max_hp: _check(hint.text.contains("У (E)"),"missing repair action for "+title)
 
 func _remove(row: Dictionary) -> void:
 	var amount: float = REFUNDS[row.type]
 	var balance: float = g.progress.coins
 	var cards: Dictionary = g.battle_forge.hand.duplicate()
 	var start: int = g.events.size()
-	_key(KEY_DELETE)
-	_key(KEY_DELETE)
+	_key(KEY_Q)
+	_key(KEY_Q)
 	_check(row.hp==0 and g.progress.coins==balance+amount and g.battle_forge.hand==cards,
 		"expected one refund of %s and no cards for %s"%[amount,row.id])
 	var changes: Array = g.events.slice(start)
@@ -78,41 +80,46 @@ func _sections() -> void:
 	var balance: float = g.progress.coins
 	_look(WALL+Vector2.DOWN*2,a)
 	await _capture("wall")
-	_key(KEY_DELETE,true)
-	_check(wall.hp==wall.max_hp-10,"held Delete demolished a section")
+	_check(g.preview.text.contains("У (E)") and g.preview.text.contains("Й (Q)"),"F1 building controls")
 	_key(KEY_J)
-	_key(KEY_J)
+	_key(KEY_DELETE)
+	_check(wall.hp==wall.max_hp-10 and g.progress.coins==balance,"retired building keys still active")
+	_key(KEY_Q,true)
+	_key(KEY_E,true)
+	_check(wall.hp==wall.max_hp-10 and g.progress.coins==balance,"held Q or E changed a section")
+	_key(KEY_E)
+	_key(KEY_E)
 	_check(wall.hp==wall.max_hp and fence.hp==fence.max_hp-10 and g.progress.coins==balance-1,
 		"second repair targeted damaged neighbor or charged twice")
-	# Between an input event and the next HUD update, never redirect Delete.
+	# Between an input event and the next HUD update, never redirect Q.
 	g.position_xz = FENCE+Vector2.DOWN*2
 	g._update_view(STEP,true)
-	_key(KEY_DELETE)
+	_key(KEY_Q)
 	_check(wall.hp==wall.max_hp and fence.hp==fence.max_hp-10,"stale selection")
 	_look(FENCE+Vector2.DOWN*2,b)
 	_check(g.readout.text.contains("%d монет"%(balance-1)),"wallet after repair")
 	_key(KEY_F3)
 	_check(paused and g.engineering.opened,"engineering panel")
-	_key(KEY_J)
-	_key(KEY_DELETE)
+	_key(KEY_E)
+	_key(KEY_Q)
 	_key(KEY_F3)
-	_check(fence.hp==fence.max_hp-10 and g.progress.coins==balance-1,"J or Delete passed through F3")
+	_check(fence.hp==fence.max_hp-10 and g.progress.coins==balance-1,"E or Q passed through F3")
 	g.yaw = PI
 	_look(FENCE+Vector2.DOWN*2,"")
-	_key(KEY_J)
-	_key(KEY_DELETE)
+	_key(KEY_E)
+	_key(KEY_Q)
 	_check(fence.hp==fence.max_hp-10,"interacted behind player")
 	g.yaw = 0.0
 	g.pitch = .34 # Center ray passes through the fence, but the hero is too far.
 	_look(FENCE+Vector2.DOWN*5,"")
-	_key(KEY_J)
-	_key(KEY_DELETE)
+	_key(KEY_E)
+	_key(KEY_Q)
 	_check(fence.hp==fence.max_hp-10 and g.progress.coins==balance-1,"interacted out of reach")
 	g.pitch = .68
 	_look(FENCE+Vector2.DOWN*2,b)
 	await _capture("fence")
 	_remove(fence)
-	_check(wall.hp==wall.max_hp,"Delete affected another section")
+	_check(wall.hp==wall.max_hp,"Q affected another section")
 	_look(FENCE+Vector2.DOWN*2,"")
 	_check(g.readout.text.contains("%d,5 монет"%int(balance+1)),"fractional refund not visible in wallet")
 	var replacement: String = g.arcade_horde.place("fence",FENCE)
@@ -142,8 +149,8 @@ func _breach() -> void:
 	var start: int = g.events.size()
 	var wall: Dictionary = g.build.records[id]
 	g.siege._structure_hit(wall,{"id":"test-attacker"},wall.max_hp)
-	# Delete before the next HUD frame must not pay for a wall lost to enemies.
-	_key(KEY_DELETE)
+	# Q before the next HUD frame must not pay for a wall lost to enemies.
+	_key(KEY_Q)
 	var changes: Array = g.events.slice(start)
 	_check(wall.hp==0 and g.progress.coins==balance and changes.any(func(e): return e.kind=="breach") and
 		not changes.any(func(e): return e.kind=="dismantled"),"refund for an enemy breach")
@@ -169,7 +176,7 @@ func _rigs() -> void:
 		var balance: float = g.progress.coins
 		row.hp -= 1
 		_look(hero,id)
-		_key(KEY_J)
+		_key(KEY_E)
 		_check(row.hp==row.max_hp and g.progress.coins==balance-1,"repair "+kind)
 		if kind=="forge":
 			_key(KEY_Z)
@@ -198,7 +205,7 @@ func _catalog() -> void:
 		seen[rig.forge_id] = true
 		rig.hp -= 1
 		_look(RIG+Vector2.DOWN*2,id)
-		_key(KEY_J)
+		_key(KEY_E)
 		_check(rig.hp==rig.max_hp and g.progress.coins==expected,"catalog repair "+str(rig.forge_id))
 		_remove(rig)
 		expected += REFUNDS[rig.type]

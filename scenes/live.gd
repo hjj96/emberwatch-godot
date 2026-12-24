@@ -981,8 +981,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					KEY_7: battle_forge.select_arcade_rig("cannon")
 					KEY_R: build.rotate_piece()
 					KEY_SPACE: jump()
-					KEY_J: build.repair_action()
-					KEY_DELETE: build.dismantle_action()
+					KEY_E: build.repair_action()
+					KEY_Q: build.dismantle_action()
 					KEY_Z: arcade_horde.upgrade("power")
 					KEY_X: arcade_horde.upgrade("control")
 	if event is InputEventMouseButton and event.pressed:

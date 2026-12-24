@@ -1,0 +1,214 @@
+extends SceneTree
+## Only the initial positions, health and shot timing are staged. Use the
+## live combat, movement, collision and reservation code on both maps.
+const STEP := .025
+const NEAR := Vector2(4,4)
+const FAR := Vector2(-4,4)
+var fort: Node3D
+var g: Node3D
+var raid: Node3D
+var targets: RefCounted
+var errors := 0
+
+func _initialize() -> void: _run.call_deferred()
+
+func _check(ok: bool, detail: String) -> bool:
+	if not ok:
+		errors += 1
+		push_error(g.map_id+" "+detail)
+	return ok
+
+func _open(map_id: String) -> void:
+	fort._open_live(map_id,"arcade_horde")
+	g = fort.session
+	g.updating = false
+	g.progress.coins = 200
+	g.position_xz = Vector2(-1,5)
+	raid = g.siege
+	targets = g.arcade_horde.targets
+	raid.begin()
+	raid.opening.queue.clear()
+
+func _spawn(at: Vector2, role := {}) -> Dictionary:
+	# A Crest palette alone can turn a runner into an archer.
+	var row := {"portal":0,"type":"orc","palette":"Moss","x":at.x,"z":at.y,"hp":1000}
+	row.merge(role,true)
+	raid.opening.queue.append(row)
+	raid._spawn(row)
+	raid.spawn_index += 1
+	var foe: Dictionary = raid.enemies.back()
+	foe.goal = Vector2.ZERO
+	return foe
+
+func _decision(delay := .8) -> void:
+	g.now += delay
+	g.arcade_horde.tick()
+
+func _target(foe: Dictionary) -> String:
+	return foe.get("siege_target","")
+
+func _under_fire() -> void:
+	var foe := _spawn(Vector2(4,9))
+	for i in 12: g.tick(STEP,Vector2.ZERO)
+	_check(foe.at.length()<Vector2(4,9).length() and _target(foe)=="","unguarded approach to hearth")
+	var nearest: String = g.arcade_horde.place("turret",NEAR)
+	var distant: String = g.arcade_horde.place("turret",FAR)
+	if not _check(nearest!="" and distant!="","two live turrets"): return
+	var first: Dictionary = g.build.records[nearest]
+	var second: Dictionary = g.build.records[distant]
+	raid._shot(second,foe,false)
+	raid._shot(first,foe,false)
+	_decision(.3)
+	raid._guide(foe)
+	_check(_target(foe)==nearest,"nearest of two actual attackers")
+	# Let the orc recover from both bolts instead of repeatedly pushing it back.
+	for rig in [first,second]: rig.last_shot = raid.elapsed+10.0
+	for i in 240:
+		g.tick(STEP,Vector2.ZERO)
+		if first.hp<first.max_hp: break
+	_check(first.hp<first.max_hp and second.hp==second.max_hp,"reached and hit the nearer rig")
+	raid._structure_hit(first,foe,9999)
+	_decision()
+	raid._guide(foe)
+	_check(not targets.owners.keys().any(func(key): return key.begins_with(nearest+"/")),"destroyed rig kept a slot")
+	_decision(6.1)
+	raid._guide(foe)
+	_check(_target(foe)=="" and foe.goal==Vector2.ZERO and targets.owners.is_empty(),"return to hearth when threats expire")
+
+func _reservations() -> void:
+	var nearest: String = g.arcade_horde.place("turret",NEAR)
+	var distant: String = g.arcade_horde.place("turret",FAR)
+	if not _check(nearest!="" and distant!="","reservation fixtures"): return
+	var owners: Array[Dictionary] = []
+	for axis in [Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT,Vector2.UP]:
+		var foe := _spawn(NEAR+axis*2.7)
+		owners.append(foe)
+		targets.fired(foe,nearest)
+	_decision()
+	for foe in owners: raid._guide(foe)
+	_check(targets.owners.size()==3 and targets.budget==0,"more or fewer than three decisions in a step")
+	_decision()
+	raid._guide(owners[3])
+	_check(targets.owners.size()==4 and owners.all(func(f): return _target(f)==nearest),"four distinct attack slots")
+	var extra := _spawn(Vector2(4,9))
+	targets.fired(extra,nearest)
+	targets.fired(extra,distant)
+	_decision()
+	raid._guide(extra)
+	_check(_target(extra)==distant,"fifth attacker did not choose the other tower")
+	var idle := _spawn(Vector2(6,9))
+	targets.fired(idle,nearest)
+	_decision()
+	raid._guide(idle)
+	_check(_target(idle)=="" and idle.goal==Vector2.ZERO,"no available slot should mean hearth")
+	raid._damage(owners[0],1000,Vector2.ZERO,false)
+	_check(targets.owners.size()==4 and not targets.owners.values().has(owners[0].id),"dead attacker retained a slot")
+	_decision()
+	raid._guide(extra)
+	_check(_target(extra)==nearest and targets.owners.size()==4,"switch failed or left a stale reservation")
+	g.arcade_horde.cleared()
+	_check(targets.owners.is_empty(),"wave reset retained reservations")
+
+func _artillery(kind: String) -> void:
+	var id: String = g.arcade_horde.place(kind,NEAR)
+	if not _check(id!="","artillery fixture "+kind): return
+	# A catapult only fires at groups. Keep two real victims in its area.
+	var a := _spawn(Vector2(3.5,10))
+	var b := _spawn(Vector2(4.5,10))
+	for i in 80:
+		g.tick(STEP,Vector2.ZERO)
+		if _target(a)==id or _target(b)==id: break
+	var fired: bool = g.events.any(func(e): return e.kind=="artilleryLaunch" and e.source==id)
+	_check(fired and (_target(a)==id or _target(b)==id),"no retaliation after "+kind+" shot")
+
+func _specialists() -> void:
+	var id: String = g.arcade_horde.place("turret",NEAR)
+	if not _check(id!="","specialist fixture"): return
+	for role in [{"archer":true},{"mage":true},{"type":"flyer"},{"type":"guardian"},{"type":"champion","warlord":true}]:
+		var foe := _spawn(Vector2(4,9),role)
+		targets.fired(foe,id)
+		_decision()
+		raid._guide(foe)
+		_check(_target(foe)=="" and targets.owners.is_empty(),"special attack replaced by ordinary siege AI: "+str(role))
+
+func _forge() -> void:
+	var forge: Node = g.battle_forge
+	forge.hand.F = 1
+	forge._submit(".F..B....",7,false)
+	forge.place(NEAR,0)
+	if not _check(g.build.records.size()==1,"F4 placement"): return
+	var rig: Dictionary = g.build.records.values()[0]
+	var foe := _spawn(Vector2(4,9))
+	var reacted := false
+	for i in 80:
+		g.tick(STEP,Vector2.ZERO)
+		if _target(foe)==rig.id: reacted = true
+		if reacted and foe.hp<1000: break
+	var shot: bool = g.events.any(func(e): return e.kind=="forgeLaunch" and e.source==rig.id and e.target==foe.id)
+	_check(shot and reacted and foe.hp<1000,"forged shot must deal damage and provoke its victim")
+
+func _wall(at: Vector2, turns := 0) -> String:
+	var row: Dictionary = g.build.snap("wall",at,turns)
+	return g.build._finish_ground(row,false)
+
+func _enclosed() -> void:
+	var nearest: String = g.arcade_horde.place("turret",NEAR)
+	var distant: String = g.arcade_horde.place("turret",FAR)
+	if not _check(nearest!="" and distant!="","enclosed rig fixtures"): return
+	var foe := _spawn(Vector2(4,9))
+	targets.fired(foe,nearest)
+	targets.fired(foe,distant)
+	_decision()
+	raid._guide(foe)
+	_check(_target(foe)==nearest,"fixture not initially reachable")
+	# Erect a closed square after the shot. Each side consists of two panels.
+	for side in [-2,2]:
+		for offset in [-1,1]:
+			_wall(NEAR+Vector2(offset,side))
+			_wall(NEAR+Vector2(side,offset),1)
+	g.build.invalidate_index()
+	_decision()
+	raid._guide(foe)
+	_check(_target(foe)==distant and targets.owners.size()==1,"sealed attacker must give way to a reachable one")
+
+func _wall_lane(closed: bool) -> void:
+	var center := Vector2(1,-6)
+	var outward := Vector2.UP
+	g.position_xz = Vector2(6,-6)
+	var id := _wall(center)
+	if not _check(id!="","missing stone wall"): return
+	var panel: Dictionary = g.build.records[id]
+	if closed:
+		for dx in [-4,-2,2,4]: _wall(center+Vector2(dx,0))
+	g.build.invalidate_index()
+	var foe := _spawn(center+outward*2.7)
+	foe.march_lane = 0.0
+	var crossed := false
+	for i in 1600:
+		g.tick(STEP,Vector2.ZERO)
+		if outward.dot(foe.at-center)<-.65:
+			crossed = true
+			break
+	if closed:
+		var breach: bool = g.events.any(func(e): return e.kind=="breach" and e.target==id)
+		_check(crossed and breach and panel.hp==0,"breach the blocking section and cross through it")
+	else:
+		var detour: bool = g.events.any(func(e): return e.kind=="arcadeFenceDetour" and e.fence==id)
+		_check(crossed and detour and panel.hp==panel.max_hp,"use open shoulder without damaging stone wall")
+
+func _run() -> void:
+	fort = load("res://scenes/fort.tscn").instantiate()
+	root.add_child(fort)
+	await process_frame
+	for map_id in ["compact","frontier"]:
+		var prior := errors
+		for test in [_under_fire,_reservations,_specialists,_forge,_artillery.bind("cannon"),_artillery.bind("catapult"),
+				_enclosed,_wall_lane.bind(false),_wall_lane.bind(true)]:
+			_open(map_id)
+			test.call()
+			fort._leave_live()
+			await process_frame
+		print("ARCADE TARGETS ",map_id," hearth, slots, specialists, F4, enclosed rig, detour and breach errors=",errors-prior)
+	fort.queue_free()
+	await process_frame
+	quit(1 if errors else 0)

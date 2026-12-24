@@ -236,6 +236,7 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 	s.tone = tone
 	s.muzzle = muzzle
 	g.events.append({"kind":"forgeLaunch","type":row.type,"source":row.id,"tower":id,"target":target.id})
+	if g.arcade_horde: g.arcade_horde.targets.fired(target,row.id)
 	fx.cast(s,muzzle)
 	match id:
 		16,26,39,40:
@@ -601,6 +602,8 @@ func _hurt(s: Dictionary, foe: Dictionary, damage: int, rune: String, primary: b
 	var direct: bool = s.mode != "field"
 	battle._damage(foe,damage,s.origin,id in SHOVE and foe.family != "champion",&"",0,&"support",direct)
 	if foe.hp <= 0: return
+	# Secondary targets of chains, fields and area attacks did not see the launch.
+	if g.arcade_horde: g.arcade_horde.targets.fired(foe,s.get("source",""))
 	if id == 53 and rune == "I": foe.forge_shell = battle.elapsed + 2.6
 	if id == 51 or s.has("stun"): _stun(foe,float(s.get("stun",.50)))
 	if rune != "": _element(foe,rune,damage,s.origin,id == 40 and s.mode == "direct")

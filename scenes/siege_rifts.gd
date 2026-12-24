@@ -66,6 +66,10 @@ func reset() -> void:
 		slot.base.hide()
 		slot.phase="idle"
 
+func schedule_changed() -> void:
+	observed_spawns=0
+	observed_packets.clear()
+
 func _gate(entry: Dictionary) -> int:
 	var gate:=int(entry.get("gate",entry.portal))
 	return gate if gate%4==int(entry.portal) else int(entry.portal)

@@ -69,7 +69,7 @@ func _run()->void:
 			g.engineering.lab.clear_spawns()
 		g.tick(.025,Vector2.ZERO);lab.observe()
 		check(lab.phase==-1 and g.siege.wave==1 and g.siege.phase=="rehearsal",id+" no ordinary wave clear")
-		check(g.siege.kills==0 and g.progress.coins==opening_coins and not g.events.any(func(e): return e.kind=="arcadeCleared"),id+" interrupted stage produces no payout")
+		check(g.siege.kills==0 and g.progress.coins==opening_coins and not g.events.any(func(e): return e.kind=="arcadeStage"),id+" interrupted stage produces no payout")
 	fort._leave_live();await process_frame
 	check(not paused,id+" exit returned control")
 	print("BREACH_PRESET ",id," ok=",bad==0," elapsed=25ms ticks; finances: 20→15→5→0")

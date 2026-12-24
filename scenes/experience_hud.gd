@@ -105,7 +105,10 @@ func after_choice(item: Dictionary) -> void:
 	game.prompt.show()
 	var title: String = CARD.NAMES[item.kind]
 	if item.stat == "base":
-		game._say("%s добавлена на верстак · F4" % title)
+		if track.arcade:
+			game._say("%s · %s — поставить без монет   /   F4 — верстак" % [title, CARD.BUILD_KEYS[item.kind]])
+		else:
+			game._say("%s добавлена на верстак · F4" % title)
 	else:
 		game._say("%s  ·  %s +%d%%" % [title, CARD.TRAIT[item.stat], track.BONUS_PERCENT[item.stat]])
 	Input.mouse_mode = _old_mouse

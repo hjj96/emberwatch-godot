@@ -75,6 +75,9 @@ func _camera(index: int) -> void:
 
 func _axe_and_pickup() -> void:
 	g.position_xz = SITE + Vector2.DOWN*2
+	var xp: Node = g.experience
+	# Stage a nearly full bar so a three-orc drop and a level coincide.
+	xp.xp = xp.required() - 3*xp.XP_PER_KILL
 	for i in 3: _victim("orc",SITE)
 	raid.axe(0.0)
 	_check(raid.kills==3 and mode.drops.size()==1 and g.progress.coins==18,"three orcs / deferred credit")
@@ -83,8 +86,7 @@ func _axe_and_pickup() -> void:
 	_check(drop.at==SITE and drop.value==1 and is_equal_approx(drop.expires-g.now,20.0),"position, value and lifetime")
 	if DisplayServer.get_name()!="headless":
 		_check(is_instance_valid(drop.get("node")) and drop.node.is_visible_in_tree(),"visible coin")
-	var xp: Node = g.experience
-	_check(xp.level==2 and xp.xp==113 and xp.pending==1,"immediate XP from axe")
+	_check(xp.level==2 and xp.xp==0 and xp.pending==1,"immediate XP from axe")
 	g._physics_process(STEP)
 	if not _check(paused and xp.overlay.opened,"level draft"): return
 	await _frozen("XP")
@@ -180,6 +182,7 @@ func _forge() -> void:
 	_check(row.forge_id==7 and row.forge_board==".F..B...." and row.branch=="power" and
 		not row.forge_alternate and hand==forge.hand and bonuses==g.experience.bonuses,"F4 loadout changed")
 	var balance: int = g.progress.coins
+	g.experience.xp = g.experience.required() - g.experience.XP_PER_KILL
 	var mage := _victim("mage",SITE+Vector2.RIGHT*3)
 	forge.combat.launch(row,mage)
 	for i in 12:
@@ -187,7 +190,7 @@ func _forge() -> void:
 		forge.combat.tick()
 	if not _check(mage.hp==0 and mode.drops.size()==1 and mode.drops[0].value==3
 		and mode.drops[0].at==mage.at and g.progress.coins==balance,"F4 mage reward"): return
-	_check(g.experience.level==3 and g.experience.xp==24,"F4 instant XP")
+	_check(g.experience.level==3 and g.experience.xp==0,"F4 instant XP")
 	await _show("forge-kill")
 	g._physics_process(STEP)
 	await _frozen("F4 kill level")
@@ -218,7 +221,7 @@ func _ordinary_tower() -> void:
 	raid._damage(enemy,9,pos,false)
 	if not _check(enemy.hp==0 and mode.drops.size()==1 and mode.drops[0].value==4 and
 		mode.drops[0].at==enemy.at and g.progress.coins==balance,"champion drop"): return
-	_check(g.experience.level==3 and g.experience.xp==124,"ordinary tower XP once")
+	_check(g.experience.level==3 and g.experience.xp==g.experience.XP_PER_KILL,"ordinary tower XP once")
 	raid.opening.queue.resize(raid.spawn_index)
 	raid.tick(STEP)
 	_check(raid.phase=="prep" and mode.last_bonus==7 and g.progress.coins==balance+7,"separate wave bonus")
@@ -226,6 +229,92 @@ func _ordinary_tower() -> void:
 	mode.collect()
 	mode.collect()
 	_check(mode.drops.is_empty() and g.progress.coins==balance+11,"single pickup after wave")
+
+func _mouse(button: MouseButton) -> void:
+	var click := InputEventMouseButton.new()
+	click.button_index = button
+	click.pressed = true
+	g._unhandled_input(click)
+	click.pressed = false
+	g._input(click)
+
+func _reward_towers(map_id: String) -> void:
+	_open(map_id)
+	var forge: Node = g.battle_forge
+	var xp: Node = g.experience
+	var keys := {"turret":KEY_4, "catapult":KEY_6, "cannon":KEY_7}
+	g.progress.coins = 0
+	g.tick(.1,Vector2.ZERO)
+	g._update_hud()
+	_check(g.readout.text.contains("0 монет"),"empty wallet on HUD")
+	_key(KEY_4)
+	_check(forge.pending.get("id")==1,"initial ballista card")
+	_mouse(MOUSE_BUTTON_RIGHT)
+	_check(forge.hand==forge.START_HAND,"cancel spent starter")
+	forge.hand.clear() # Only the cards chosen below can pay for these towers.
+	xp._rng.seed = 430
+	await _camera(1)
+	var placed := 0
+	for i in 30:
+		if keys.is_empty(): break
+		xp.xp = xp.required() - xp.XP_PER_KILL
+		xp.award_kill()
+		var slot: int = xp.choices.find_custom(func(card): return card.stat=="base")
+		var kind: String = xp.choices[slot].kind
+		if not keys.has(kind):
+			xp.choose((slot+1)%3)
+			continue
+		var card: String = forge.BASES.find_key(kind)
+		var hotkey: Key = keys[kind]
+		if placed==2:
+			# Interrupt a paid preview of this same tower with its level reward.
+			_key(hotkey)
+			g.build.preview()
+			_check(g.build.last_hint.contains("Не хватает монет"),"expected a paid preview")
+		g._physics_process(STEP)
+		var until := Time.get_ticks_msec()+330
+		while Time.get_ticks_msec()<until: await process_frame
+		if not _check(paused and xp.overlay.opened,"reward modal for "+kind): return
+		if placed==0: await _show("base-card")
+		_key([KEY_1,KEY_2,KEY_3][slot])
+		if not _check(not paused and forge.hand.get(card,0)==1,"collect "+kind): return
+		if placed==2:
+			_check(forge.pending.get("type")==kind,"paid preview did not switch to the new card")
+		else:
+			_check(g.build.selected=="","card choice leaked into construction")
+		g.position_xz = Vector2([4,-4,8][placed],9.3)
+		g.yaw = 0.0
+		g.pitch = .43
+		g._update_view(STEP,true)
+		if placed!=2: _key(hotkey)
+		g.build.preview()
+		g._update_hud()
+		if not _check(forge.pending.get("type")==kind and g.build.last_hint=="" and g.prompt.text.contains("0 монет"),
+			kind+" card preview at zero balance: "+g.prompt.text): return
+		if placed==0: await _show("free-preview")
+		_mouse(MOUSE_BUTTON_RIGHT)
+		_check(forge.pending.is_empty() and forge.hand[card]==1,"cancel used reward")
+		_key(hotkey)
+		_mouse(MOUSE_BUTTON_LEFT)
+		placed += 1
+		if not _check(g.build.records.size()==placed and forge.hand[card]==0 and forge.pending.is_empty()
+			and g.progress.coins==0 and g.build.records.values().back().forge_board=="...."+card+"....",
+			"free placement of "+kind): return
+		_key(hotkey)
+		g.build.preview()
+		_check(forge.pending.is_empty() and g.build.last_hint.contains("Не хватает монет"),"spent card reused")
+		# A second card from the wave draft uses the same inventory. It must
+		# survive a blocked spot and must not refit a previously targeted rig.
+		forge.offers.push_front(PackedStringArray([card,"Y","F"]))
+		forge.pick_card(0)
+		forge.original_rig = g.build.records.keys().back()
+		_key(hotkey)
+		_mouse(MOUSE_BUTTON_LEFT)
+		_check(g.build.records.size()==placed and forge.hand[card]==1 and g.progress.coins==0
+			and not forge.pending.is_empty(),"occupied space spent "+kind)
+		_key(KEY_1)
+		keys.erase(kind)
+	_check(keys.is_empty(),"missing base card types")
 
 func _cleanup(map_id: String, outcome: String) -> void:
 	_open(map_id)
@@ -263,6 +352,7 @@ func _run() -> void:
 		if errors==before: await _wall()
 		if errors==before: await _forge()
 		if errors==before: await _ordinary_tower()
+		if errors==before: await _reward_towers(map_id)
 		for result in ["lose","win","restart"]: await _cleanup(map_id,result)
 		fort._leave_live()
 		await process_frame

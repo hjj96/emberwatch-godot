@@ -25,7 +25,7 @@ func _run() -> void:
 	forge.hand.clear()
 	forge.offers.append(PackedStringArray(["B", "Y", "F"]))
 	xp._rng.seed = 430
-	for i in 100:
+	for i in 600:
 		xp.award_kill()
 		if xp.pending:
 			xp.choose(xp.choices.find_custom(func(card): return card.stat == "base"))

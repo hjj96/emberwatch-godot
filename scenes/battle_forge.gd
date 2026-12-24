@@ -142,6 +142,27 @@ func _new_tower() -> void:
 	workbench.board = "....B...."
 	workbench.configure_battle(available(""), offers, "", false)
 
+func base_count(kind: String) -> int:
+	return int(hand.get(BASES.find_key(kind), 0))
+
+func grant_base(kind: String) -> void:
+	var key: String = BASES.find_key(kind)
+	hand[key] = int(hand.get(key, 0)) + 1
+	# A level-up can interrupt an existing coin preview. Keep its position
+	# and rotation, but don't replace a customized F4 layout.
+	if game.arcade_horde and game.build.selected == kind and pending.is_empty():
+		select_arcade_rig(kind)
+
+func select_arcade_rig(kind: String) -> void:
+	# Use the same hand, validation and deferred payment as a new F4 build.
+	# Never refit a rig left selected by a previous visit to the bench.
+	original_rig = ""
+	game.build.last_hint = ""
+	if base_count(kind) > 0:
+		_submit("...."+str(BASES.find_key(kind))+"....", CHASSIS[kind], false)
+	else:
+		game.build.choose(kind)
+
 func close() -> void:
 	if not is_instance_valid(workbench):
 		return
@@ -252,6 +273,8 @@ func deployment_reason(row: Dictionary) -> String:
 
 func placement_hint() -> String:
 	var name: String = combat.rules.catalog[int(pending.id)].name
+	if game.arcade_horde:
+		name += "   ·   По карте · 0 монет"
 	var hint: String = game.build.last_hint
 	return "%s   ·   %s" % [name, hint if hint != "" else "ЛКМ поставить · ПКМ отмена"]
 

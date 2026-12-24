@@ -54,7 +54,7 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 	approaches=preload("res://scenes/arcade_approaches.gd").new()
 	g.canvas.add_child(approaches)
 	approaches.setup(self)
-	g.preview.text="WASD движение · Space прыжок · ЛКМ топор\n2 забор · 3 стена · 4 баллиста · 6 катапульта · 7 пушка\nЛКМ поставить · R поворот · ПКМ отмена\nF3 камера · F4 выбор карт и верстак\nJ ремонт · Z мощь / X контроль у орудия\nПодойди к монете за %d с, чтобы её забрать\nBackspace заново · Esc меню"%int(coin_lifetime)
+	g.preview.text="WASD движение · Space прыжок · ЛКМ топор\n2 забор · 3 стена\n4 баллиста · 6 катапульта · 7 пушка\nСначала тратится карта, без неё — монеты\nЛКМ поставить · R поворот · ПКМ отмена\nF3 камера · F4 выбор карт и верстак\nJ ремонт · Z мощь / X контроль у орудия\nПодойди к монете за %d с, чтобы её забрать\nBackspace заново · Esc меню"%int(coin_lifetime)
 	banner=Label.new()
 	banner.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	g.canvas.add_child(banner)
@@ -287,6 +287,10 @@ func upgrade(path: String) -> bool:
 	g.events.append({"kind":"arcadeUpgrade","target":row.id,"branch":path,"cost":fee})
 	return true
 
+func _rig_price(kind: String) -> String:
+	var cards: int = g.battle_forge.base_count(kind)
+	return "карта ×%d" % cards if cards > 0 else "%d мон." % PRICES[kind]
+
 func hud() -> void:
 	var battle: Node3D=g.siege
 	if g.now-updated>=.09 or g.now<updated or (battle.phase in ["lose","win"] and not prior_cue.begins_with(battle.phase+"/")):
@@ -345,5 +349,5 @@ func hud() -> void:
 			hint="Z · Мощь / X · Контроль   ·   %d монет"%UPGRADE[arm.type]
 		if not repair.is_empty(): hint=repair+("\n"+hint if hint!="" else "")
 		if hint=="":
-			hint="2  Забор %d   ·   3  Стена %d   ·   4  Баллиста %d   ·   6  Катапульта %d   ·   7  Пушка %d"%[PRICES.fence,PRICES.wall,PRICES.turret,PRICES.catapult,PRICES.cannon]
+			hint="2  Забор %d мон.   ·   3  Стена %d мон.   ·   4  Баллиста %s   ·   6  Катапульта %s   ·   7  Пушка %s"%[PRICES.fence,PRICES.wall,_rig_price("turret"),_rig_price("catapult"),_rig_price("cannon")]
 		g.prompt.text=hint

@@ -55,7 +55,7 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 	approaches=preload("res://scenes/arcade_approaches.gd").new()
 	g.canvas.add_child(approaches)
 	approaches.setup(self)
-	g.preview.text="WASD движение · Space прыжок · ЛКМ топор\n2 забор · 3 стена · колесо поворот стены\n4 баллиста · 6 катапульта · 7 пушка\nСначала тратится карта, без неё — монеты\nЛКМ поставить · R поворот · ПКМ отмена\nF3 инженер и камера · F4 карты и верстак\nJ ремонт · Z мощь / X контроль у орудия\nПодойди к монете за %d с, чтобы её забрать\nBackspace заново · Esc меню"%int(coin_lifetime)
+	g.preview.text="WASD движение · Space прыжок · ЛКМ топор\n2 забор · 3 стена · поворот колесом\n4 баллиста · 6 катапульта · 7 пушка\nСначала тратится карта, без неё — монеты\nЛКМ поставить · R поворот · ПКМ отмена\nF3 инженер и камера · F4 карты и верстак\nJ ремонт · Z мощь / X контроль у орудия\nПодойди к монете за %d с, чтобы её забрать\nBackspace заново · Esc меню"%int(coin_lifetime)
 	banner=Label.new()
 	banner.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	g.canvas.add_child(banner)
@@ -258,10 +258,11 @@ func reason(row: Dictionary) -> String:
 	var kind: String=row.type
 	if not PRICES.has(kind): return "Недоступно в этом режиме"
 	if g.progress.coins<coin_cost(PRICES[kind]): return "Не хватает монет"
-	var same:=0
-	for entry in g.build.records.values():
-		if entry.hp>0 and (UPGRADE.has(entry.type) if UPGRADE.has(kind) else entry.type==kind): same+=1
-	if same>=(RIG_LIMIT if UPGRADE.has(kind) else 18): return "Достигнут предел построек"
+	if UPGRADE.has(kind):
+		var rigs:=0
+		for entry in g.build.records.values():
+			if entry.hp>0 and UPGRADE.has(entry.type): rigs+=1
+		if rigs>=RIG_LIMIT: return "Достигнут предел орудий"
 	return g.build._placement(row,"",false)
 
 func place(kind: String, p: Vector2, turns := 0) -> String:
@@ -275,8 +276,9 @@ func place(kind: String, p: Vector2, turns := 0) -> String:
 	if id!="":
 		var paid:=coin_cost(PRICES[kind])
 		g.progress.coins-=paid
+		updated=-10.0 # Refresh the wallet alongside the next section's preview.
 		g.events.append({"kind":"arcadeBuild","type":kind,"id":id,"cost":paid})
-		if kind!="wall": g.build.hide_selection()
+		if not g.build.is_barrier(kind): g.build.hide_selection()
 	return id
 
 func upgrade(path: String) -> bool:
@@ -350,7 +352,7 @@ func hud() -> void:
 	var kind: String=g.build.selected
 	if PRICES.has(kind):
 		var title: String=g.build.NAMES[kind]
-		if kind=="wall": title+="  %d°   ·   Колесо / R — поворот"%(g.build.rotation_index*90)
+		if g.build.is_barrier(kind): title+="  %d°   ·   Колесо / R — поворот"%(g.build.rotation_index*90)
 		g.prompt.text="%s   ·   %s   ·   %s"%[title,coin_label(PRICES[kind]),g.build.last_hint if g.build.last_hint!="" else "ЛКМ поставить · ПКМ отмена"]
 	else:
 		var repair:String=g.build.repair_hint()

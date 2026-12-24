@@ -189,8 +189,11 @@ func rotate_piece(step: int = 1) -> void:
 	rotation_index=posmod(rotation_index+step,4)
 	last_grid=""
 
+func is_barrier(type: String) -> bool:
+	return type in ["wall","fence"]
+
 func is_panel(type: String) -> bool:
-	return type in ["wall","fence","edge_wall","gate","parapet"]
+	return is_barrier(type) or type in ["edge_wall","gate","parapet"]
 
 func _at(row: Dictionary) -> Vector2:
 	return Vector2(row.x,row.z)
@@ -201,8 +204,8 @@ func _point(raw: Dictionary) -> Vector2:
 func snap(type: String, p: Vector2, turns: int) -> Dictionary:
 	if storeys.KITS.has(type): return storeys.snap(type,p,turns)
 	var panel := is_panel(type)
-	var quarter := posmod(turns,2 if panel and type!="wall" else 4)
-	# Opposite wall faces occupy the same edge of the grid.
+	var quarter := posmod(turns,2 if panel and not is_barrier(type) else 4)
+	# Opposite faces of a wall or fence occupy the same edge of the grid.
 	var shift := Vector2.ZERO
 	if panel: shift=Vector2(1,0) if quarter%2==0 else Vector2(0,1)
 	var raw := (p-shift)/2+Vector2(.5,.5)
@@ -235,7 +238,7 @@ func _point_gap(p: Vector2,a: Vector2,b: Vector2) -> float:
 	if a==b: return p.distance_to(a)
 	return p.distance_to(Geometry2D.get_closest_point_to_segment(p,a,b))
 
-func harvest_obstruction(a: Vector2,b: Vector2,radius: float) -> String:
+func harvest_obstruction(a: Vector2,b: Vector2,radius: float, use_collider := false) -> String:
 	# The 5m solid buckets keep a dense forest out of the preview hot loop.
 	# Every live resource has a matching solid ID, stumps do not block plans.
 	var lo:=_tile(Vector2(minf(a.x,b.x),minf(a.y,b.y))-Vector2.ONE*(radius+1.02))
@@ -251,6 +254,11 @@ func harvest_obstruction(a: Vector2,b: Vector2,radius: float) -> String:
 				var resource:Dictionary=game.resources.get(id,{})
 				if resource.is_empty() or resource.hp<=0: continue
 				var tree: bool=resource.type=="tree"
+				if use_collider:
+					# Match the trunk or rock used by movement, without a work area around it.
+					var gap:=_gap_line(a,b,Vector2(solid[0],solid[1]),Vector2(solid[2],solid[3]))
+					if gap<radius+float(solid[4]): return "Мешает дерево" if tree else "Мешает камень"
+					continue
 				if _point_gap(_point(resource),a,b)>=radius+(.78 if tree else .95): continue
 				if resource.get("clearing",false): return "Сруби ель, чтобы расчистить место"
 				return "Сначала убери дерево или камень"
@@ -285,7 +293,11 @@ func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := fa
 	var limit: float = game.data.meta.limit
 	if needs_kit and int(items[type])<=0: return "Сначала сделай комплект у верстака (F)"
 	if absf(p.x)>limit-2 or absf(p.y)>limit-2: return "Слишком близко к краю карты"
-	if not ignore_reach and p.distance_to(game.crew.at if for_crew else game.position_xz)>12.0: return "Подойди ближе"
+	var barrier:=is_barrier(type)
+	if not ignore_reach:
+		var hero: Vector2=game.crew.at if for_crew else game.position_xz
+		var reach:=_point_gap(hero,a,b) if barrier else p.distance_to(hero)
+		if reach>12.0: return "Подойди ближе · до участка не больше 12 м" if barrier else "Подойди ближе"
 	if game.map_id=="frontier":
 		if game._surface(p,game.data.wet)>.25 or boardwalk.has(Vector2i(p)): return "Оставь ручей и мост свободными"
 		if _point_gap(_point(db.tower),a,b)<1.76+radius: return "Оставь место вокруг башни"
@@ -303,14 +315,15 @@ func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := fa
 		if _point_gap(_point(portal),a,b)<4.3+radius: return "Слишком близко к порталу"
 	for anchor in db.landmarks:
 		if _point_gap(_point(anchor),a,b)<float(anchor.radius)+radius+.11: return "Оставь место у путевого камня"
-	for other in records.values():
+	# Checking a two-metre section only needs the neighbours of its midpoint.
+	for other in (nearby(p) if barrier else records.values()):
 		if other.id==except or other.hp<=0 or other.has("mount") or (storeys.KITS.has(other.type) and other.bottom>storeys.datum+.1) or p.distance_to(_at(other))>3.5: continue
 		if is_panel(type) and is_panel(other.type):
 			if _at(other)==p: return "Эта грань уже занята"
 		else:
 			var o := shape(other)
 			if _gap_line(a,b,Vector2(o[0],o[1]),Vector2(o[2],o[3]))<radius+float(o[4])+.14: return "Мешает другая постройка"
-	var obstruction:=harvest_obstruction(a,b,radius)
+	var obstruction:=harvest_obstruction(a,b,radius,barrier)
 	if obstruction!="": return obstruction
 	if _point_gap(game.position_xz,a,b)<radius+.48: return "Отойди от места постройки"
 	var partner: Node3D = game.companion
@@ -615,7 +628,7 @@ func preview() -> void:
 	for z in range(-span,span+1,2):
 		for x in range(-span,span,1):
 			_line(grid,cell+Vector2(x,z),cell+Vector2(x+1,z))
-	if selected=="wall":
+	if is_barrier(selected):
 		# Mark the front even when opposite faces have the same silhouette.
 		var front:=Vector2.UP.rotated(float(row.yaw))
 		var wing:=front.orthogonal()*.24

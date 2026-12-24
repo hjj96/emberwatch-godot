@@ -1031,8 +1031,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_RIGHT:
 				if build.selected!="": build.hide_selection()
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
-				var step := 1.0 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1.0
-				if tactical_siege():
+				var step := 1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1
+				if build.selected=="wall":
+					build.rotate_piece(step)
+				elif tactical_siege():
 					arcade_horde.overview=clampf(float(arcade_horde.overview)+step*2.8,22.0,53.0)
 				else:
 					distance=clampf(distance+step*.65,4.5,11.0)

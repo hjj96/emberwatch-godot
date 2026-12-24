@@ -145,16 +145,97 @@ func _wall() -> void:
 	g.progress.coins = 8
 	_check(mode.place("wall",g.build.aim_point())=="" and g.progress.coins==8 and g.build.records.is_empty(),"unaffordable wall")
 	g.progress.coins = 19
-	var click := InputEventMouseButton.new()
-	click.button_index = MOUSE_BUTTON_LEFT
-	click.pressed = true
-	g._unhandled_input(click)
+	_mouse(MOUSE_BUTTON_LEFT)
 	if not _check(g.build.records.size()==1 and g.progress.coins==10,"wall bought for 9"): return
 	var row: Dictionary = g.build.records.values()[0]
 	_check(row.type=="wall","stone wall")
 	_check(mode.place("wall",Vector2(row.x,row.z))=="" and g.progress.coins==10,"duplicate charged")
+	_check(g.build.selected=="wall","wall selection lost after purchase")
+	_mouse(MOUSE_BUTTON_RIGHT)
+	_check(g.build.selected=="" and not g.build.ghost.visible,"cancel wall preview before repair")
 	await _repair(row,"wall")
 	_check(g.progress.coins==7,"rounded-up half wall repair")
+
+func _wall_chain(map_id: String) -> void:
+	_open(map_id)
+	var b: Node3D = g.build
+	g.progress.coins = 27
+	var zoom: float = mode.overview
+	var distance: float = g.distance
+	_key(KEY_3)
+	var views: Array = []
+	for quarter in 4:
+		var row: Dictionary = b.snap("wall",SITE, b.rotation_index)
+		views.append(row)
+		b.preview()
+		g._update_hud()
+		_check(b.rotation_index==quarter and is_zero_approx(angle_difference(row.yaw,quarter*PI*.5)),
+			"wall orientation "+str(quarter))
+		_check(is_zero_approx(angle_difference(b.ghost.rotation.y,-row.yaw)) and g.prompt.text.contains("%d°"%(90*quarter)),
+			"wall preview "+str(quarter))
+		_mouse(MOUSE_BUTTON_WHEEL_DOWN)
+	_check(mode.overview==zoom and b.rotation_index==0,"top view rotation wraps without zoom")
+	_check(b.shape(views[0])==b.shape(views[2]) and b.shape(views[1])==b.shape(views[3]) and
+		b.shape(views[0])!=b.shape(views[1]),"wall grid and collision edges")
+	_mouse(MOUSE_BUTTON_WHEEL_UP)
+	_check(b.rotation_index==3,"reverse rotation wraps")
+	_key(KEY_R)
+	_check(b.rotation_index==0,"R and wheel share orientation")
+	await _camera(1)
+	_mouse(MOUSE_BUTTON_WHEEL_UP)
+	_mouse(MOUSE_BUTTON_WHEEL_UP)
+	_check(b.rotation_index==2 and g.distance==distance,"third-person rotation without zoom")
+	g.yaw = 0.0
+	g.pitch = .43
+	for i in 3:
+		g.position_xz = Vector2(1+2*i,9.3)
+		g._update_view(STEP,true)
+		b.preview()
+		_mouse(MOUSE_BUTTON_LEFT)
+		if not _check(b.records.size()==i+1 and g.progress.coins==27-9*(i+1),"chain cost and count %d: %s"%[i,g.message]): return
+		var placed: Dictionary = b.records.values().back()
+		_check(b.selected=="wall" and b.rotation_index==2 and b.ghost.visible and
+			is_zero_approx(angle_difference(placed.node.rotation.y,PI)),"chain keeps facing and preview")
+		if i==0:
+			_mouse(MOUSE_BUTTON_LEFT)
+			_check(b.records.size()==1 and g.progress.coins==18 and b.selected=="wall","occupied edge during chain")
+	b.preview()
+	_mouse(MOUSE_BUTTON_LEFT)
+	_check(b.last_hint.contains("Не хватает") and b.selected=="wall" and b.records.size()==3 and
+		g.progress.coins==0 and not g.melee_held and not g.melee_queued,"unfunded click keeps build mode")
+	g.engineering.lab.grant("coins",9)
+	g.position_xz = Vector2(7,9.3)
+	g.tick(.1,Vector2.ZERO)
+	g._update_view(STEP,true)
+	b.preview()
+	await _show("wall-chain")
+	_check(b.last_hint=="" and g.readout.text.contains("9 монет"),"wall preview resumed after grant")
+	_mouse(MOUSE_BUTTON_RIGHT)
+	_check(b.selected=="" and not b.ghost.visible and b.records.size()==3,"right click keeps placed walls")
+	_mouse(MOUSE_BUTTON_WHEEL_DOWN)
+	_check(g.distance>distance,"cancel restores zoom")
+	await _camera(0)
+	_key(KEY_3)
+	_mouse(MOUSE_BUTTON_WHEEL_UP)
+	var aim := Vector2(6,5)
+	if DisplayServer.get_name()=="headless":
+		# Align the dummy display's fixed cursor ray with the corner.
+		for i in 3:
+			var offset: Vector2 = aim-b.aim_point()
+			g.cam.position += Vector3(offset.x,0,offset.y)
+	else:
+		root.warp_mouse(g.cam.unproject_position(Vector3(aim.x,g.ground(aim),aim.y)))
+		await process_frame
+		await process_frame
+	b.preview()
+	_check(b.rotation_index==1 and b.cursor.distance_to(aim)<.25 and b.last_hint=="","top view corner preview")
+	_mouse(MOUSE_BUTTON_LEFT)
+	var corner: Dictionary = b.records.values().back()
+	_check(b.records.size()==4 and g.progress.coins==0 and b.selected=="wall" and
+		b.shape(corner).slice(0,4)==[6.0,4.0,6.0,6.0],"fourth wall snapped perpendicular at corner")
+	_key(KEY_ESCAPE)
+	_mouse(MOUSE_BUTTON_WHEEL_UP)
+	_check(fort.session==g and b.selected=="" and mode.overview<zoom,"Escape cancels and restores overview zoom")
 
 func _forge() -> void:
 	# The first wave offer contains fire. Equip it in the actual F4 workbench.
@@ -410,6 +491,7 @@ func _run() -> void:
 		if errors==before: await _forge()
 		if errors==before: await _ordinary_tower()
 		if errors==before: await _reward_towers(map_id)
+		await _wall_chain(map_id)
 		await _infinite_gold(map_id)
 		for result in ["lose","win","restart"]: await _cleanup(map_id,result)
 		fort._leave_live()

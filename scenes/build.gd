@@ -11,6 +11,9 @@ var map_data: Dictionary
 var items: Dictionary
 var records := {}
 var focused_id := ""
+const DISMANTLE_SECONDS := .5
+var dismantle_id := ""
+var dismantle_elapsed := 0.0
 var blueprints := {}
 var blueprint_sequence := 1
 var blueprint_retry := 0.0
@@ -994,6 +997,7 @@ func _center_target() -> Dictionary:
 func update_focus() -> void:
 	var row := _center_target()
 	focused_id = row.get("id","")
+	if focused_id != dismantle_id: cancel_dismantle()
 	game.crosshair.show_target(_focus_hint(row))
 
 func _selected_target() -> Dictionary:
@@ -1009,17 +1013,44 @@ func _focus_hint(row: Dictionary) -> String:
 	var repair := "Полная прочность"
 	if price > 0:
 		var enough: bool = game.progress.coins >= game.arcade_horde.coin_cost(price)
-		repair = "J  Ремонт за %s" % game.arcade_horde.coin_label(price) if not game.arcade_horde.infinite_gold else "J  Бесплатный ремонт"
+		repair = "У (E)  Ремонт за %s" % game.arcade_horde.coin_label(price) if not game.arcade_horde.infinite_gold else "У (E)  Бесплатный ремонт"
 		if not enough: repair += "  ·  Не хватает монет"
 	var refund: float = game.arcade_horde.dismantle_refund(row)
-	return title + "\n" + repair + "     |     Del  Разобрать  +%s мон." % game.arcade_horde.gold_text(refund)
+	var actions := repair + "     |     Й (Q)  Разобрать  +%s мон.  ·  держать 0,5 с" % game.arcade_horde.gold_text(refund)
+	var upgrade: String = game.arcade_horde.upgrade_hint(row)
+	return title + "\n" + actions + ("\n" + upgrade if not upgrade.is_empty() else "")
 
-func dismantle_action() -> bool:
+func begin_dismantle() -> void:
+	if not dismantle_id.is_empty(): return
 	var row := _selected_target()
-	if row.is_empty() or not game.siege.dismantle(row): return false
-	focused_id = ""
-	game.crosshair.show_target("")
-	return true
+	if row.is_empty(): return
+	dismantle_id = row.id
+	dismantle_elapsed = 0.0
+
+func cancel_dismantle() -> void:
+	if dismantle_id.is_empty(): return
+	dismantle_id = ""
+	dismantle_elapsed = 0.0
+	if is_instance_valid(game.crosshair): game.crosshair.set_hold(0.0)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED: cancel_dismantle()
+
+func tick_dismantle(dt: float) -> void:
+	if dismantle_id.is_empty(): return
+	var row := _selected_target()
+	if row.get("id","") != dismantle_id:
+		cancel_dismantle()
+		return
+	dismantle_elapsed += dt
+	if dismantle_elapsed + 0.000001 < DISMANTLE_SECONDS:
+		game.crosshair.set_hold(dismantle_elapsed / DISMANTLE_SECONDS)
+		return
+	# Consume the press before the collapse. A held key cannot reach the next piece.
+	cancel_dismantle()
+	if game.siege.dismantle(row):
+		focused_id = ""
+		game.crosshair.show_target("")
 
 func _repair_target() -> Dictionary:
 	if game.arcade_horde: return _selected_target()
@@ -1034,8 +1065,8 @@ func repair_hint() -> String:
 	if row.is_empty(): return ""
 	if _rebuildable(row):
 		var cost:=_rebuild_cost(row)
-		return "J · Закрыть пролом: %d дерева / %d камня%s"%[cost.wood,cost.stone,"" if _affords(cost) else " · Не хватает материалов"]
-	return "J · Починить: %s (%d / %d)"%[NAMES.get(row.type,"постройка"),row.hp,row.max_hp]
+		return "У (E) · Закрыть пролом: %d дерева / %d камня%s"%[cost.wood,cost.stone,"" if _affords(cost) else " · Не хватает материалов"]
+	return "У (E) · Починить: %s (%d / %d)"%[NAMES.get(row.type,"постройка"),row.hp,row.max_hp]
 
 func _rebuild_panel(row: Dictionary, for_crew := false) -> bool:
 	var reason:=_placement(row,row.id,false,for_crew)
@@ -1061,6 +1092,7 @@ func _rebuild_panel(row: Dictionary, for_crew := false) -> bool:
 	return true
 
 func repair_action() -> bool:
+	cancel_dismantle()
 	var row := _repair_target()
 	if row.is_empty():
 		if not game.arcade_horde: game._say("Подойди к повреждённой постройке")

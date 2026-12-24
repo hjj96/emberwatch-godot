@@ -345,6 +345,7 @@ func _set_play_focus(focused: bool) -> void:
 	if not focused:
 		pace=Vector2.ZERO
 		cancel_melee_input()
+		if is_instance_valid(build): build.cancel_dismantle()
 	if is_instance_valid(crew): crew.set_local_focus(focused)
 	if is_instance_valid(siege_audio): siege_audio.set_focused(focused)
 
@@ -362,6 +363,7 @@ func _physics_process(dt: float) -> void:
 	if crew.local_player: crew.sample_local_input()
 	tick(dt,keys.rotated(-yaw),Input.is_physical_key_pressed(KEY_SHIFT))
 	_update_view(dt)
+	build.tick_dismantle(dt)
 	build.preview()
 	_update_hud()
 	# Finish the damage pass first, even if a single hit earns several levels.
@@ -837,6 +839,8 @@ func cancel_melee_input() -> void:
 	melee_queued=false
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.physical_keycode==KEY_Q and not event.pressed:
+		build.cancel_dismantle()
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
 		melee_held=false
 
@@ -981,8 +985,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					KEY_7: battle_forge.select_arcade_rig("cannon")
 					KEY_R: build.rotate_piece()
 					KEY_SPACE: jump()
-					KEY_J: build.repair_action()
-					KEY_DELETE: build.dismantle_action()
+					KEY_E: build.repair_action()
+					KEY_Q: build.begin_dismantle()
 					KEY_Z: arcade_horde.upgrade("power")
 					KEY_X: arcade_horde.upgrade("control")
 	if event is InputEventMouseButton and event.pressed:

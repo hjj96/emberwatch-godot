@@ -114,7 +114,7 @@ func _repair(row: Dictionary, label: String) -> void:
 	g._update_view(STEP,true)
 	g._update_hud()
 	_check(g.build.repair_hint().contains("Не хватает"),label+" insufficient funds hint")
-	_key(KEY_J)
+	_key(KEY_E)
 	_check(row.hp==hp and g.progress.coins==fee-1,label+" unaffordable repair")
 	g.progress.coins = balance
 	mode.updated = -10.0 # The fixture changes the wallet without advancing game time.
@@ -123,13 +123,13 @@ func _repair(row: Dictionary, label: String) -> void:
 	var hint: String = g.crosshair.hint.text
 	if label=="forge":
 		_check(hint.contains(g.battle_forge._rig_name(row)),"forge weapon name in repair hint")
-	_check(g.crosshair.hint.visible and hint.contains("J") and not hint.contains("Не хватает") and hint.contains(str(hp)) and hint.contains(str(row.max_hp))
+	_check(g.crosshair.hint.visible and hint.contains("У (E)") and not hint.contains("Не хватает") and hint.contains(str(hp)) and hint.contains(str(row.max_hp))
 		and hint.contains("%d мон"%fee),label+" HUD: "+hint)
-	_key(KEY_J)
-	_key(KEY_J)
+	_key(KEY_E)
+	_key(KEY_E)
 	_check(row.hp==row.max_hp and g.progress.coins==balance-fee,label+" repeat repair")
 	row.hp = 0
-	_key(KEY_J)
+	_key(KEY_E)
 	_check(row.hp==0 and g.progress.coins==balance-fee,label+" ruined structure")
 	row.hp = row.max_hp
 
@@ -246,9 +246,15 @@ func _forge() -> void:
 	var row: Dictionary = g.build.records.values().back()
 	# Seed funds only after testing the ordinary kill / wall / repair balance.
 	g.progress.coins = 100
-	g.position_xz = SITE + Vector2.DOWN*1.7
+	g.position_xz = Vector2(row.x,row.z) + Vector2.DOWN*2
+	g.yaw = 0.0
+	g.pitch = .68
+	g._update_view(STEP,true)
+	g._update_hud()
+	_check(g.build.focused_id==row.id and g.crosshair.hint.visible and g.crosshair.hint.text.contains("Z") and
+		g.crosshair.hint.text.contains("+7"),"forge upgrade hint at crosshair")
 	_key(KEY_Z)
-	_check(row.get("branch","")=="power","forge branch")
+	_check(row.get("branch","")=="power" and g.progress.coins==100-mode.UPGRADE[row.type],"forge branch")
 	var hand: Dictionary = forge.hand.duplicate()
 	var bonuses: Dictionary = g.experience.bonuses.duplicate(true)
 	await _repair(row,"forge")
@@ -420,8 +426,10 @@ func _infinite_gold(map_id: String) -> void:
 	g._update_view(STEP,true)
 	g._update_hud()
 	_check(not g.build.repair_hint().contains("Не хватает"),"infinite gold repair hint")
-	_key(KEY_J)
+	_key(KEY_E)
 	_check(rig.hp==rig.max_hp and g.progress.coins==0,"repair with empty wallet")
+	g._update_hud()
+	_check(g.build.focused_id==id and g.crosshair.hint.visible and g.crosshair.hint.text.contains("X"),"upgrade target after repair")
 	_key(KEY_X)
 	_check(rig.get("branch","")=="control" and g.progress.coins==0,"upgrade with empty wallet")
 
@@ -448,7 +456,7 @@ func _infinite_gold(map_id: String) -> void:
 	rig.hp -= 1
 	g._update_view(STEP,true)
 	g._update_hud()
-	_key(KEY_J)
+	_key(KEY_E)
 	_check(rig.hp==rig.max_hp and g.progress.coins==5,"paid repair after F3")
 
 func _cleanup(map_id: String, outcome: String) -> void:

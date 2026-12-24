@@ -113,7 +113,7 @@ func _combat(fort: Node3D) -> void:
 	if not _check(paused and Input.mouse_mode==Input.MOUSE_MODE_VISIBLE,"missing pause or cursor"): return
 	var clock: float = g.now
 	var battle: float = s.elapsed
-	for key in [KEY_F3,KEY_TAB,KEY_E,KEY_4,KEY_ESCAPE]:
+	for key in [KEY_F3,KEY_TAB,KEY_E,KEY_Q,KEY_4,KEY_ESCAPE]:
 		_press(key)
 		if not _check(fort.session==g and paused and xp.pending==3,"escaped reward screen"): return
 		_check(not g.engineering.opened and not is_instance_valid(g.battle_forge.workbench),"another menu opened")

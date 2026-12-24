@@ -142,7 +142,6 @@ func change_camera(index:int)->void:
 	g.arcade_horde.top_view=index==0
 	# The panel keeps the cursor until it closes, even after several switches.
 	old_mouse=Input.MOUSE_MODE_VISIBLE if index==0 else Input.MOUSE_MODE_CAPTURED
-	g.crosshair.visible=index!=0
 	g._update_view(0.0,true)
 
 func switch_page(idx:int)->void:

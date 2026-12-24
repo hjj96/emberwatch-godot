@@ -107,22 +107,27 @@ func _axe_and_pickup() -> void:
 
 func _repair(row: Dictionary, label: String) -> void:
 	g.position_xz = Vector2(row.x,row.z)+Vector2.DOWN*1.7
+	g.yaw = 0.0
+	g.pitch = .68
 	row.hp = int(row.max_hp/2)
 	var hp: int = row.hp
 	var fee := ceili((9.0 if row.type=="wall" else 12.0)*.5*(1.0-float(hp)/row.max_hp))
 	_check(mode.repair_cost(row)==fee,label+" repair price")
 	var balance: int = g.progress.coins
 	g.progress.coins = fee-1
+	g._update_view(STEP,true)
+	g._update_hud()
 	_check(g.build.repair_hint().contains("Не хватает"),label+" insufficient funds hint")
 	_key(KEY_J)
 	_check(row.hp==hp and g.progress.coins==fee-1,label+" unaffordable repair")
 	g.progress.coins = balance
+	mode.updated = -10.0 # The fixture changes the wallet without advancing game time.
 	g.message_until = g.now
 	await _show(label+"-repair")
-	var hint: String = g.prompt.text
+	var hint: String = g.crosshair.hint.text
 	if label=="forge":
 		_check(hint.contains(g.battle_forge._rig_name(row)),"F4 weapon name in repair hint")
-	_check(hint.contains("Доступно") and hint.contains(str(hp)) and hint.contains(str(row.max_hp))
+	_check(g.crosshair.hint.visible and hint.contains("J") and not hint.contains("Не хватает") and hint.contains(str(hp)) and hint.contains(str(row.max_hp))
 		and hint.contains("%d мон"%fee),label+" HUD: "+hint)
 	_key(KEY_J)
 	_key(KEY_J)
@@ -424,6 +429,8 @@ func _infinite_gold(map_id: String) -> void:
 	if not _check(id!="" and g.progress.coins==0,"ballista with empty wallet"): return
 	var rig: Dictionary = g.build.records[id]
 	rig.hp -= 1
+	g._update_view(STEP,true)
+	g._update_hud()
 	_check(not g.build.repair_hint().contains("Не хватает"),"infinite gold repair hint")
 	_key(KEY_J)
 	_check(rig.hp==rig.max_hp and g.progress.coins==0,"repair with empty wallet")
@@ -451,6 +458,8 @@ func _infinite_gold(map_id: String) -> void:
 	_key(KEY_1)
 	g.position_xz = pos + Vector2.DOWN*2
 	rig.hp -= 1
+	g._update_view(STEP,true)
+	g._update_hud()
 	_key(KEY_J)
 	_check(rig.hp==rig.max_hp and g.progress.coins==5,"paid repair after F3")
 

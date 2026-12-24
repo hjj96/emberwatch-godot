@@ -10,6 +10,7 @@ var db: Dictionary
 var map_data: Dictionary
 var items: Dictionary
 var records := {}
+var focused_id := ""
 var blueprints := {}
 var blueprint_sequence := 1
 var blueprint_retry := 0.0
@@ -18,10 +19,11 @@ const BLUEPRINT_CAP := 24
 const BILL_KEYS := ["wood","stone","shard","coins"]
 const BILL_NAMES := {"wood":"дерево","stone":"камень","shard":"осколки","coins":"монеты"}
 var plan_paint := StandardMaterial3D.new()
-# Each query cell holds all record centers within 3m of its bounds.
+# Each query cell holds all record centers within interaction range of its bounds.
 # Rebuilt on topology edits; HP and gate state remain live in the dictionaries.
 const CELL := 5.0
-const QUERY_PAD := 3.0
+const SERVICE_RANGE := 3.5
+const QUERY_PAD := SERVICE_RANGE
 var _nearby := {}
 var _center_tiles := {}
 var _ranks := {}
@@ -890,7 +892,7 @@ func _process(dt: float) -> void:
 		_complete_blueprint(id)
 
 func _serviceable(kind: String) -> Dictionary:
-	var best := 3.5
+	var best := SERVICE_RANGE
 	var match_row := {}
 	for row in records.values():
 		if row.hp<=0 or (not mounts.RIGS.has(row.type) if kind=="bolt" else row.hp>=row.max_hp): continue
@@ -951,7 +953,86 @@ func bolts_action() -> bool:
 func _rebuildable(row: Dictionary) -> bool:
 	return row.hp<=0 and row.type in ["wall","fence"] and not row.has("mount") and is_instance_valid(row.get("node"))
 
+# Tactical building still follows the free cursor. Service always uses the
+# optical axis, with the closest intersection winning at corners and overlaps.
+func _focus_hit(row: Dictionary, origin: Vector3, ray: Vector3) -> float:
+	var model: Node3D = row.node
+	if is_barrier(row.type):
+		var radius: float = SPECS[row.type][1]
+		var height: float = SPECS[row.type][2]
+		var box := AABB(Vector3(-1, 0, -radius), Vector3(2, height, radius*2))
+		return _ray_distance(model, box, origin, ray)
+	# Gun collision height is deliberately unbounded for navigation. Pick the
+	# actual parts instead, including rotating heads and replacement F4 models.
+	if not model.has_meta("focus_parts"):
+		var parts := model.find_children("*", "MeshInstance3D", true, false)
+		if model is MeshInstance3D: parts.append(model)
+		model.set_meta("focus_parts", parts)
+	var nearest := INF
+	# A spent round or transient effect can leave the model after caching.
+	for part in model.get_meta("focus_parts"):
+		if not is_instance_valid(part) or not part.is_visible_in_tree() or not part.mesh: continue
+		nearest = minf(nearest, _ray_distance(part, part.get_aabb().grow(.05), origin, ray))
+	return nearest
+
+func _ray_distance(part: Node3D, box: AABB, origin: Vector3, ray: Vector3) -> float:
+	if is_zero_approx(part.global_basis.determinant()): return INF
+	var local := part.global_transform.affine_inverse()
+	var hit = box.intersects_ray(local * origin, local.basis * ray)
+	if hit == null: return INF
+	return origin.distance_squared_to(part.global_transform * hit)
+
+func _center_target() -> Dictionary:
+	if game.hp <= 0 or not game.play_focused or game.siege.phase not in ["prep","wave"] or get_tree().paused:
+		return {}
+	var cam: Camera3D = game.cam
+	var center := cam.get_viewport().get_visible_rect().get_center()
+	var origin := cam.project_ray_origin(center)
+	var ray := cam.project_ray_normal(center)
+	var best := INF
+	var target := {}
+	for row in nearby(game.position_xz):
+		if row.hp <= 0 or not game.arcade_horde.PRICES.has(row.type): continue
+		if _at(row).distance_squared_to(game.position_xz) > SERVICE_RANGE * SERVICE_RANGE: continue
+		if not is_instance_valid(row.get("node")) or not row.node.is_visible_in_tree(): continue
+		var distance := _focus_hit(row, origin, ray)
+		if distance < best:
+			best = distance
+			target = row
+	return target
+
+func update_focus() -> void:
+	var row := _center_target()
+	focused_id = row.get("id","")
+	game.crosshair.show_target(_focus_hint(row))
+
+func _selected_target() -> Dictionary:
+	# A disappearing target must never redirect an action to its neighbour.
+	if focused_id == "" or not game.crosshair.hint.visible: return {}
+	var row := _center_target()
+	return row if row.get("id","") == focused_id else {}
+
+func _focus_hint(row: Dictionary) -> String:
+	if row.is_empty(): return ""
+	var title := "%s   ·   %d/%d HP" % [game.battle_forge._rig_name(row), row.hp, row.max_hp]
+	var price: int = game.arcade_horde.repair_cost(row)
+	var repair := "Полная прочность"
+	if price > 0:
+		var enough: bool = game.progress.coins >= game.arcade_horde.coin_cost(price)
+		repair = "J  Ремонт за %s" % game.arcade_horde.coin_label(price) if not game.arcade_horde.infinite_gold else "J  Бесплатный ремонт"
+		if not enough: repair += "  ·  Не хватает монет"
+	return title + "\n" + repair + "     |     Del  Разобрать"
+
+func dismantle_action() -> bool:
+	var row := _selected_target()
+	if row.is_empty() or not game.siege.dismantle(row): return false
+	focused_id = ""
+	game.crosshair.show_target("")
+	game._say("Разобрано · " + game.battle_forge._rig_name(row))
+	return true
+
 func _repair_target() -> Dictionary:
+	if game.arcade_horde: return _selected_target()
 	return _serviceable("repair")
 
 func _rebuild_cost(row: Dictionary) -> Dictionary:
@@ -959,12 +1040,7 @@ func _rebuild_cost(row: Dictionary) -> Dictionary:
 
 func repair_hint() -> String:
 	var row:=_repair_target()
-	if game.arcade_horde:
-		var price:int=game.arcade_horde.repair_cost(row)
-		if price==0: return ""
-		var available:bool=game.progress.coins>=game.arcade_horde.coin_cost(price)
-		var title:String=game.battle_forge._rig_name(row) if row.has("forge_id") else NAMES[row.type]
-		return "J · Ремонт · %s · %d/%d HP · %s · %s"%[title,row.hp,row.max_hp,game.arcade_horde.coin_label(price),"Доступно" if available else "Не хватает монет"]
+	if game.arcade_horde: return _focus_hint(row)
 	if row.is_empty(): return ""
 	if _rebuildable(row):
 		var cost:=_rebuild_cost(row)
@@ -997,20 +1073,21 @@ func _rebuild_panel(row: Dictionary, for_crew := false) -> bool:
 func repair_action() -> bool:
 	var row := _repair_target()
 	if row.is_empty():
-		game._say("Подойди к повреждённой постройке")
+		if not game.arcade_horde: game._say("Подойди к повреждённой постройке")
 		return false
 	if game.arcade_horde:
 		var price:int=game.arcade_horde.repair_cost(row)
 		if price<=0 or game.hp<=0 or game.siege.phase not in ["prep","wave"]: return false
 		price=game.arcade_horde.coin_cost(price)
 		if game.progress.coins<price:
-			game._say(repair_hint())
+			game.crosshair.show_target(_focus_hint(row))
 			return false
 		row.hp=row.max_hp
 		game.progress.coins-=price
+		game.arcade_horde.updated=-10.0
 		game.events.append({"kind":"repaired","id":row.id,"hp":row.hp,"crew":false,"cost":price})
-		var title:String=game.battle_forge._rig_name(row) if row.has("forge_id") else NAMES[row.type]
-		game._say("Починено · %s · %s"%[title,"−%d мон."%price if price>0 else "бесплатно"])
+		game.crosshair.show_target(_focus_hint(row))
+		game._say("Починено · %s · %s"%[game.battle_forge._rig_name(row),"−%d мон."%price if price>0 else "бесплатно"])
 		return true
 	return _repair_row(row)
 

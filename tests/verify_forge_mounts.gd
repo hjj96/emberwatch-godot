@@ -39,6 +39,7 @@ func _run() -> void:
 	var golden: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/parity/web-v430.json"))
 	for entry in golden.cases:
 		var map := String(entry.map).to_lower()
+		if map != "frontier": continue
 		for kind in LIFT:
 			tag = map+" "+kind
 			fort._open_live(map)
@@ -47,7 +48,7 @@ func _run() -> void:
 			_verify(g,entry.collapse,kind)
 			fort._leave_live()
 			await process_frame
-	print("Forge mounts | scenarios=6 failures=",failures.size())
+	print("Forge mounts | scenarios=3 failures=",failures.size())
 	quit(0 if failures.is_empty() else 1)
 
 func _verify(g: Node3D, fixture: Dictionary, kind: String) -> void:
@@ -102,9 +103,13 @@ func _verify(g: Node3D, fixture: Dictionary, kind: String) -> void:
 	_check(absf(muzzle.y-deck.top-LIFT[kind])<.003,"wrong muzzle height")
 	if kind=="turret":
 		s._turrets(.025)
-		_check(first.hp==64 and second.hp==100 and rig.ammo==5,"single bolt damage or ammo")
-		var shots: Array = g.events.filter(func(e): return e.kind=="shoot" and e.source==id)
-		_check(shots.size()==1 and absf(shots[0].origin_y-muzzle.y)<.003,"wrong bolt origin")
+		_check(first.hp==100 and second.hp==100,"damage before bolt arrival")
+		var shots: Array = g.events.filter(func(e): return e.kind=="arcadeBoltLaunch" and e.source==id)
+		_check(shots.size()==1 and shots[0].at.is_equal_approx(origin),"wrong firing tower")
+		var bolts: Array = s.arcade_volley.bolts
+		_check(bolts.size()==1 and bolts[0].pos.distance_to(muzzle.move_toward(bolts[0].goal,.12))<.003,"wrong bolt origin")
+		for i in 30: s.arcade_volley.tick(.025)
+		_check(first.hp==64 and second.hp==100 and rig.ammo==AMMO[kind],"single bolt damage or ammo")
 	else:
 		if kind=="catapult":
 			second.hp = 0
@@ -113,7 +118,7 @@ func _verify(g: Node3D, fixture: Dictionary, kind: String) -> void:
 		h.tick(.025)
 		if not _check(h.in_flight.size()==1,"no heavy projectile"): return
 		var shot: Dictionary = h.in_flight[0]
-		_check(rig.ammo==AMMO[kind]-1 and first.hp==100 and second.hp==100,"early damage or ammo")
+		_check(rig.ammo==AMMO[kind] and first.hp==100 and second.hp==100,"early damage or ammo")
 		_check(absf(shot.src.y-muzzle.y)<.003,"wrong heavy launch height")
 		if kind=="catapult": _check(is_equal_approx(shot.duration,.72),"wrong stone flight")
 		for i in range(1,21):
@@ -122,7 +127,8 @@ func _verify(g: Node3D, fixture: Dictionary, kind: String) -> void:
 		_check(first.hp<100 and second.hp<100 and h.in_flight.is_empty(),"no splash on impact")
 		if kind=="cannon":
 			_check(first.hp==53 and second.hp==53,"cannon damage")
-			_check(first.push.dot(Vector2.UP)>4.5 and second.push.dot(Vector2.RIGHT)>4.5,"direct or splash knockback")
+			for victim in [first,second]:
+				_check(victim.has("axe_recoil") and victim.axe_recoil.speed>0 and victim.stun>0,"direct or splash recoil")
 	var pivot: Node3D = MOTION.fit(rig).head
 	var yaw := pivot.rotation.y
 	rig.aim_to = yaw+rig.node.rotation.y+PI

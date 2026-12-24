@@ -140,7 +140,7 @@ func observe() -> void:
 					var row: Dictionary=g.build.records.get(e.id,{})
 					if not row.is_empty() and Vector2(row.x,row.z).is_equal_approx(spot) and is_zero_approx(float(row.yaw)):
 						phase=4;done=3
-						_view("Тот же участок снова защищён. F3: повтор. Backspace: обычная Орда.")
+						_view("Тот же участок снова защищён. F3: повтор. Backspace — новый забег.")
 						g.get("arcade_horde").updated=-10.0
 						g._update_hud()
 						panel.set_physics_process(false)

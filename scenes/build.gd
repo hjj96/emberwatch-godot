@@ -255,10 +255,6 @@ func harvest_obstruction(a: Vector2,b: Vector2,radius: float) -> String:
 
 func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := false, ignore_reach := false, own_plan := "", from_cards := false) -> String:
 	var type := str(row.type)
-	var restoring: bool=game.creator and game.creator.restoring_layout
-	if game.creator:
-		if game.siege.phase!="prep": return "В Creator строй между испытаниями"
-		if records.size()>=game.creator.LIMIT: return "Предел: 144 детали"
 	if storeys.KITS.has(type): return storeys.reason(row,needs_kit,ignore_reach)
 	if not SPECS.has(type): return "Неизвестный чертёж"
 	if type==WATCHTOWER.TYPE:
@@ -284,9 +280,9 @@ func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := fa
 	var b := Vector2(s[2],s[3])
 	var radius: float = s[4]
 	var limit: float = game.data.meta.limit
-	if needs_kit and not game.creator and int(items[type])<=0: return "Сначала сделай комплект у верстака (F)"
+	if needs_kit and int(items[type])<=0: return "Сначала сделай комплект у верстака (F)"
 	if absf(p.x)>limit-2 or absf(p.y)>limit-2: return "Слишком близко к краю карты"
-	if not restoring and not ignore_reach and p.distance_to(game.crew.at if for_crew else game.position_xz)>12.0: return "Подойди ближе"
+	if not ignore_reach and p.distance_to(game.crew.at if for_crew else game.position_xz)>12.0: return "Подойди ближе"
 	if game.map_id=="frontier":
 		if game._surface(p,game.data.wet)>.25 or boardwalk.has(Vector2i(p)): return "Оставь ручей и мост свободными"
 		if _point_gap(_point(db.tower),a,b)<1.76+radius: return "Оставь место вокруг башни"
@@ -313,9 +309,9 @@ func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := fa
 			if _gap_line(a,b,Vector2(o[0],o[1]),Vector2(o[2],o[3]))<radius+float(o[4])+.14: return "Мешает другая постройка"
 	var obstruction:=harvest_obstruction(a,b,radius)
 	if obstruction!="": return obstruction
-	if not restoring and _point_gap(game.position_xz,a,b)<radius+.48: return "Отойди от места постройки"
+	if _point_gap(game.position_xz,a,b)<radius+.48: return "Отойди от места постройки"
 	var partner: Node3D = game.companion
-	if not restoring and is_instance_valid(partner) and _point_gap(game.crew.at if for_crew else Vector2(partner.position.x,partner.position.z),a,b)<radius+.48:
+	if is_instance_valid(partner) and _point_gap(game.crew.at if for_crew else Vector2(partner.position.x,partner.position.z),a,b)<radius+.48:
 		return "Второй игрок стоит на месте стройки"
 	var spacing := radius if mounts.RIGS.has(type) or type==WATCHTOWER.TYPE else .28
 	var heights: Array = []
@@ -325,25 +321,22 @@ func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := fa
 	return ""
 
 func _apply_cost(cost: Dictionary) -> void:
-	if game.creator: return
 	for key in MATERIALS:
 		game.stock[key]-=int(cost.get(key,0))
 
 func _affords(cost: Dictionary) -> bool:
-	if game.creator: return true
 	for key in MATERIALS:
 		if int(game.stock[key])<int(cost.get(key,0)): return false
 	return true
 
 func boulder_reason() -> String:
 	if game.siege.phase!="prep": return "Валун готовят и ставят между волнами"
-	var required: int=boulder_spec.warfront.camp if game.fort_test else boulder_spec.normal.camp
+	var required: int=boulder_spec.normal.camp
 	if game.progress.camp_level<required: return "Для валуна нужен костёр %d уровня"%required
-	if not game.creator and not game.fort_test:
-		var count:=0
-		for row in records.values():
-			if row.type=="rollstone" and row.hp>0: count+=1
-		if count>=int(boulder_spec.normal.cap): return "Не больше двух валунов на форт"
+	var count:=0
+	for row in records.values():
+		if row.type=="rollstone" and row.hp>0: count+=1
+	if count>=int(boulder_spec.normal.cap): return "Не больше двух валунов на форт"
 	return ""
 
 func draw_basket(row: Dictionary) -> void:
@@ -365,16 +358,13 @@ func price(type: String, story := 0) -> Dictionary:
 	if type==WATCHTOWER.TYPE: return WATCHTOWER.cost(storeys.story if story==0 else story)
 	if type=="stoneBasket": return field_data.basketCost
 	if type=="rollstone":
-		return boulder_spec.warfront.cost if game.fort_test else boulder_spec.normal.late if game.siege.wave>=4 else boulder_spec.normal.initial
+		return boulder_spec.normal.late if game.siege.wave>=4 else boulder_spec.normal.initial
 	if traps.has(type): return traps[type].cost
 	return mounts.INFO[type].cost if mounts.INFO.has(type) else map_data.prices[type]
 
 func craft(type: String) -> bool:
 	if type==WATCHTOWER.TYPE: return false
 	if not SPECS.has(type): return false
-	if game.creator:
-		game._say("Комплекты уже доступны. ЛКМ — поставить")
-		return false
 	if game.position_xz.distance_to(_point(game.data.meta.workbench))>4.5:
 		game._say("Подойди к верстаку")
 		return false
@@ -413,17 +403,11 @@ func craft(type: String) -> bool:
 func place(type: String, p: Vector2, turns: int) -> String:
 	var row := snap(type,p,turns)
 	if storeys.KITS.has(type): return storeys.place(row)
-	var reason:=_creator_ground_reason(row) if game.creator else _placement(row)
+	var reason:=_placement(row)
 	if reason!="":
 		game._say(reason)
 		return ""
-	return _finish_ground(row,not game.creator)
-
-func _creator_ground_reason(row:Dictionary) -> String:
-	if row.type==WATCHTOWER.TYPE:
-		var cap: String=game.watchtower.cap_reason()
-		if cap!="": return cap
-	return _placement(row)
+	return _finish_ground(row,true)
 
 func _finish_ground(row: Dictionary, spend_kit: bool) -> String:
 	var type := str(row.type)
@@ -463,7 +447,7 @@ func fortify(id: String) -> bool:
 		game._say(reason)
 		return false
 	if not is_instance_valid(models.get("wall")): return false
-	if use_kit and not game.creator: items.wall-=1
+	if use_kit: items.wall-=1
 	else: _apply_cost(cost)
 	original.node.hide()
 	original.node.queue_free()
@@ -562,12 +546,7 @@ func aim_point(pixel := Vector2.INF) -> Vector2:
 
 func confirm() -> bool:
 	if selected=="": return false
-	if game.arcade_horde:
-		game.arcade_horde.place(selected,aim_point(),rotation_index)
-	elif game.creator:
-		place(selected,aim_point(),rotation_index)
-	else:
-		stake_blueprint(selected,aim_point(),rotation_index)
+	game.arcade_horde.place(selected,aim_point(),rotation_index)
 	return true
 
 func _line(mesh: ImmediateMesh,a: Vector2,b: Vector2) -> void:
@@ -577,12 +556,10 @@ func _line(mesh: ImmediateMesh,a: Vector2,b: Vector2) -> void:
 	mesh.surface_add_vertex(Vector3(a.x,y if raised else game.ground(a)+.045,a.y))
 	mesh.surface_add_vertex(Vector3(b.x,y if raised else game.ground(b)+.045,b.y))
 
-func _preview_reason(row: Dictionary, grid_slot := false) -> String:
+func _preview_reason(row: Dictionary, _grid_slot := false) -> String:
 	if game.battle_forge and not game.battle_forge.pending.is_empty():
 		return game.battle_forge.deployment_reason(row)
-	if game.arcade_horde: return game.arcade_horde.reason(row)
-	if game.creator: return _placement(row) if grid_slot else _creator_ground_reason(row)
-	return _blueprint_reason(row)
+	return game.arcade_horde.reason(row)
 
 func preview() -> void:
 	if selected=="": return
@@ -677,7 +654,7 @@ func preview() -> void:
 	overlay.show()
 
 # A draft reserves a footprint, not materials or a collider. Built pieces
-# still go through the same construction helpers used by the Creator.
+# still use the standard construction helpers.
 func _draft_is_mounted(row: Dictionary) -> bool:
 	return mounts.RIGS.has(row.type) and row.get("planned_mount",mounts.enabled)
 
@@ -921,10 +898,6 @@ func _load_rig(rig: Dictionary, for_crew := false) -> bool:
 
 func bolts_action() -> bool:
 	var rig := _serviceable("bolt")
-	if game.creator and not rig.is_empty():
-		rig.ammo=_rig_capacity(rig)
-		game._say("Орудие заряжено")
-		return true
 	if not rig.is_empty():
 		if _load_rig(rig): return true
 		if rig.type!="turret":
@@ -957,20 +930,7 @@ func _rebuildable(row: Dictionary) -> bool:
 	return row.hp<=0 and row.type in ["wall","fence"] and not row.has("mount") and is_instance_valid(row.get("node"))
 
 func _repair_target() -> Dictionary:
-	var live := _serviceable("repair")
-	if game.arcade_horde or game.creator or game.siege.phase!="prep": return live
-	var best := _at(live).distance_to(game.position_xz) if not live.is_empty() else 3.51
-	var target := live
-	var elevation:float=game.ground(game.position_xz)+game.air
-	for row in along(game.position_xz,game.position_xz):
-		if not _rebuildable(row): continue
-		var point:=_at(row)
-		if absf(elevation-game.ground(point))>1.0: continue
-		var distance:=point.distance_to(game.position_xz)
-		if distance<best and distance<=3.5:
-			target=row
-			best=distance
-	return target
+	return _serviceable("repair")
 
 func _rebuild_cost(row: Dictionary) -> Dictionary:
 	return {"wood":1,"stone":2} if row.type=="wall" else {"wood":2,"stone":0}
@@ -1032,7 +992,7 @@ func repair_action() -> bool:
 	return _repair_row(row)
 
 func _crew_service_target(reload: bool) -> Dictionary:
-	if game.creator or game.siege.phase not in ["prep","wave"] or not game.crew.local_player or game.crew.hp<=0: return {}
+	if game.siege.phase not in ["prep","wave"] or not game.crew.local_player or game.crew.hp<=0: return {}
 	if not reload and game.siege.phase!="prep": return {}
 	var at: Vector2=game.crew.at
 	var floor_y: float=game.ground(at)
@@ -1088,9 +1048,7 @@ func _panel_repair_cost(row: Dictionary) -> Dictionary:
 func _repair_row(row: Dictionary, for_crew := false) -> bool:
 	if _rebuildable(row): return _rebuild_panel(row,for_crew)
 	var heal := 0
-	if game.creator:
-		heal=int(row.max_hp)
-	elif int(items.repair)>0:
+	if int(items.repair)>0:
 		items.repair-=1
 		heal=ceili(float(row.max_hp)*.35)
 	elif game.siege.phase=="prep" and is_panel(row.type):

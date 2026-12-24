@@ -50,7 +50,6 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 		g.stock[k]=0
 		g.bag[k]=0
 	if not ui: return
-	g.siege_hud.hide()
 	approaches=preload("res://scenes/arcade_approaches.gd").new()
 	g.canvas.add_child(approaches)
 	approaches.setup(self)

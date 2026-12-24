@@ -22,8 +22,8 @@ func _run() -> void:
 	root.add_child(game)
 	await process_frame
 	var checked := 0
-	for map in ["compact","frontier"]:
-		game._open_live(map,"arcade_horde" if map=="compact" else "normal")
+	for map in [preload("res://scenes/main_mode.gd").MAP_ID]:
+		game._open_live(map)
 		var g: Node3D = game.session
 		g.updating = false
 		var b: Node3D = g.siege
@@ -98,7 +98,7 @@ func _run() -> void:
 					var frame := 1
 					if rig.type == "catapult" or id in [24,32,42,45,56,61,62]: frame = 5
 					if id in [17,19,27,30,31,41,43,47,55,57,58,63,64,65]: frame = 7
-					if i == (frame if map == "compact" else 14):
+					if i == frame:
 						await RenderingServer.frame_post_draw
 						root.get_texture().get_image().save_jpg(output.path_join(map+key+".jpg"),.93)
 			_check(shown >= 2,"no visible sequence "+key)

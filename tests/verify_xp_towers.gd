@@ -1,5 +1,6 @@
 extends SceneTree
 ## Compare the same live shot with and without a family's level-up bonuses.
+const MAIN := preload("res://scenes/main_mode.gd")
 const AT := Vector2(4,4)
 const BONUS := {"damage":1.5,"range":1.25,"rate":1.25}
 var g: Node3D
@@ -14,41 +15,39 @@ func _initialize() -> void:
 
 func check(ok: bool, why: String) -> void:
 	if ok: return
-	failures.append("%s/%s/%s %s" % [g.map_id,"arcade" if g.arcade_horde else "normal",rig.forge_id,why])
+	failures.append("%s/%s %s" % [g.map_id,rig.forge_id,why])
 	push_error(failures[-1])
 
 func _run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
 	await process_frame
-	for map in ["compact","frontier"]:
-		for mode in ["normal","arcade_horde"]:
-			fort._open_live(map,mode)
-			g = fort.session
-			g.updating = false
-			siege = g.siege
-			siege.phase = "wave"
-			combat = g.battle_forge.combat
-			g.battle_forge._submit("....B....",1,false)
-			g.battle_forge.place(AT,0)
-			if g.build.records.is_empty() or not g.experience:
-				push_error("Missing slot or experience")
-				quit(1)
-				return
-			rig = g.build.records.values()[0]
-			for recipe in combat.rules.patterns:
-				rig.forge_board = recipe.row.grid.replace("*","P")
-				rig.type = g.battle_forge.BASES[rig.forge_board[4]]
-				rig.forge_id = recipe.row.id
-				rig.forge_alternate = recipe.alternate
-				combat.fit_model(rig)
-				_compare()
-				tested += 1
-				if tested % 10 == 0: await process_frame
-			fort._leave_live()
-			await process_frame
+	fort._open_live(MAIN.MAP_ID,MAIN.ID)
+	g = fort.session
+	g.updating = false
+	siege = g.siege
+	siege.phase = "wave"
+	combat = g.battle_forge.combat
+	g.battle_forge._submit("....B....",1,false)
+	g.battle_forge.place(AT,0)
+	if g.build.records.is_empty() or not g.experience:
+		push_error("Missing slot or experience")
+		quit(1)
+		return
+	rig = g.build.records.values()[0]
+	for recipe in combat.rules.patterns:
+		rig.forge_board = recipe.row.grid.replace("*","P")
+		rig.type = g.battle_forge.BASES[rig.forge_board[4]]
+		rig.forge_id = recipe.row.id
+		rig.forge_alternate = recipe.alternate
+		combat.fit_model(rig)
+		_compare()
+		tested += 1
+		if tested % 10 == 0: await process_frame
+	fort._leave_live()
+	await process_frame
 	print("XP TOWERS patterns=",tested," failures=",failures.size())
-	quit(0 if failures.is_empty() and tested == 4*68 else 1)
+	quit(0 if failures.is_empty() and tested == 68 else 1)
 
 func _compare() -> void:
 	g.experience.bonuses.clear()

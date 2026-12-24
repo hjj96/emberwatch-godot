@@ -51,7 +51,7 @@ func _target(foe: Dictionary) -> Dictionary:
 	return chosen
 
 func _exposed_hero(foe: Dictionary) -> Dictionary:
-	if g.creator or g.hp<=0 or g.air>.72 or reservations.has(HERO_SLOT): return {}
+	if g.hp<=0 or g.air>.72 or reservations.has(HERO_SLOT): return {}
 	var origin: Vector2=foe.at
 	var seat: Vector2=g.position_xz
 	var distance:=origin.distance_to(seat)

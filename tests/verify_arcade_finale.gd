@@ -108,7 +108,7 @@ func run() -> void:
 	var game:Node3D=load("res://scenes/fort.tscn").instantiate()
 	root.add_child(game)
 	await process_frame
-	for map in ["compact","frontier"]:
+	for map in [preload("res://scenes/main_mode.gd").MAP_ID]:
 		game._open_live(map,"arcade_horde")
 		var g:Node3D=game.session
 		g.set_physics_process(false)

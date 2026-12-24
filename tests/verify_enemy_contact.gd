@@ -155,8 +155,10 @@ func wall_contact() -> void:
 	var cues:=cue_count()
 	var calls: int=g.hero_motion.received.size()
 	var fixture:=false
+	g.position_xz=Vector2(6,-6)
+	var wall_id:String=g.arcade_horde.place("wall",Vector2(1,-6))
 	for panel in g.build.records.values():
-		if panel.type!="wall" or int(panel.hp)<=0: continue
+		if panel.id!=wall_id or int(panel.hp)<=0: continue
 		var s: Array=g.build.shape(panel)
 		var x:=Vector2(s[0],s[1])
 		var z:=Vector2(s[2],s[3])
@@ -257,28 +259,29 @@ func run() -> void:
 	host=(load("res://scenes/fort.tscn") as PackedScene).instantiate()
 	root.add_child(host)
 	await process_frame
-	for map in ["compact","frontier"]:
-		host._open_live(map,"fort_test",true)
-		g=host.session
-		siege=g.siege
-		g.updating=false
-		await process_frame
-		siege.phase="wave"
-		siege.elapsed=10.0
-		g.now=10.0
-		g.siege_audio.muted=false
-		g.hero_motion=MotionProbe.new()
-		if not is_instance_valid(g.melee_fx):
-			g.melee_fx=Fx.new()
-			g.add_child(g.melee_fx)
-			g.melee_fx.setup()
-		var land:=clear_area()
-		check(land.is_finite(),"no open terrain on map")
-		if not land.is_finite(): continue
-		ordered_contact(land)
-		rejected_contact(land)
-		wall_contact()
-		pool_and_sound(land)
-		recovery_pool(land)
-		print("HERO CONTACT QA ",map," passed=",errors.is_empty())
+	host._open_live()
+	g=host.session
+	siege=g.siege
+	g.updating=false
+	await process_frame
+	siege.phase="wave"
+	siege.elapsed=10.0
+	g.now=10.0
+	g.siege_audio.muted=false
+	g.hero_motion=MotionProbe.new()
+	if not is_instance_valid(g.melee_fx):
+		g.melee_fx=Fx.new()
+		g.add_child(g.melee_fx)
+		g.melee_fx.setup()
+	var land:=clear_area()
+	check(land.is_finite(),"no open terrain on map")
+	if not land.is_finite():
+		quit(1)
+		return
+	ordered_contact(land)
+	rejected_contact(land)
+	wall_contact()
+	pool_and_sound(land)
+	recovery_pool(land)
+	print("HERO CONTACT QA ",g.map_id," passed=",errors.is_empty())
 	quit(0 if errors.is_empty() else 1)

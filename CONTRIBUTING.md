@@ -1,5 +1,7 @@
 # Совместная разработка Emberwatch
 
+Разрабатываем и проверяем только **«Основной режим» на Frontier**. Его внутренний идентификатор — `arcade_horde`, идентификатор карты — `frontier`. Оба значения и название для интерфейса заданы в [scenes/main_mode.gd](scenes/main_mode.gd).
+
 ## Первый запуск
 
 У каждого участника своя копия проекта и свой аккаунт GitHub. Если копии ещё нет, выполни
@@ -36,16 +38,30 @@ godot --headless --path . -- --verify
 git status -sb
 ```
 
-В базовом тесте проверь строки `compact` и `frontier` с `ok=true`. Проверь ошибки в логе даже при нулевом коде выхода. Выбери дополнительные проверки по задаче.
+В базовом тесте проверь строку `MAIN Frontier` с `ok=true`. Флаги `--verify`, `--verify-title-menu` и `--verify-live` запускают одну проверку. Она проходит из главного меню в первый бой на Frontier, проверяет перезапуск через Backspace и возврат в меню через Esc. Проверь ошибки в логе даже при нулевом коде выхода.
 
-| Область | Команда |
+Для профильной проверки подставь в команду нужное имя скрипта из таблицы.
+
+```sh
+godot --headless --path . --script res://tests/verify_arcade_horde.gd
+```
+
+| Область | Скрипты в `tests/` |
 | --- | --- |
-| Режимы игры (обе карты, через кнопки меню) | `godot --headless --path . --script res://tests/verify_mode_parity.gd -- --verify-mode-parity` |
-| Строительство | `godot --headless --path . -- --verify-build` |
-| Движение героя | `godot --headless --path . --script res://tests/verify_hero_motion.gd` |
-| Осада | `godot --headless --path . -- --verify-orc-tide` |
+| Запуск и игровой процесс | `verify_mode_parity.gd`, `verify_arcade_horde.gd` |
+| F3, камера, вождь и завершение боя | `verify_engineering_panel.gd`, `verify_arcade_finale.gd` |
+| Враги, выбор целей и прорыв стен | `verify_mob_combat.gd`, `verify_arcade_targets.gd`, `verify_arcade_fences.gd`, `verify_arcade_fronts.gd` |
+| Строительство, монеты и ремонт | `verify_arcade_economy.gd` |
+| Опыт, карточки и усиления | `verify_hero_experience.gd`, `verify_xp_workbench.gd`, `verify_xp_towers.gd` |
+| Кузница и огонь орудий | `verify_tower_forge.gd`, `verify_battle_forge.gd`, `verify_arcade_volley.gd` |
 
-Для изменения картинки, управления или производительности дополнительно запусти игру с графикой. Для нового ресурса проверь регистр букв в путях и добавь связанные файлы импорта и UID.
+Для изменения картинки, управления или производительности дополнительно запусти игру с графикой. В меню нажми «Основной режим». Игра должна сразу открыть Frontier, без выбора карты. Отдельно проверь доступность кузницы и настроек графики. Для нового ресурса проверь регистр букв в путях и добавь связанные файлы импорта и UID.
+
+Для замера времени кадра на Frontier с 150 противниками и четырьмя баллистами запусти
+
+```sh
+godot --path . --windowed --resolution 1440x810 --disable-vsync --script res://tests/verify_arcade_frame.gd
+```
 
 ## Передача работы
 

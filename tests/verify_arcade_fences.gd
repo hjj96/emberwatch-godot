@@ -7,8 +7,7 @@ func _run() -> void:
 	var fort: Node3D=load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
 	await process_frame
-	for map_id in ["compact","frontier"]:
-		fort.menu.map_buttons[map_id].pressed.emit()
+	for map_id in [preload("res://scenes/main_mode.gd").MAP_ID]:
 		fort.menu.mode_buttons["arcade_horde"].pressed.emit()
 		var g: Node3D=fort.session
 		g.updating=false

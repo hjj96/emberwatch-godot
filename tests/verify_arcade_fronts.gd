@@ -30,7 +30,6 @@ func targets(g: Node3D, first: Dictionary, second: Dictionary) -> Array:
 
 func test(fort: Node3D, map_id: String) -> void:
 	var start:=failures.size()
-	fort.menu.map_buttons[map_id].pressed.emit()
 	fort.menu.mode_buttons["arcade_horde"].pressed.emit()
 	var g: Node3D=fort.session
 	g.updating=false
@@ -107,7 +106,7 @@ func _run() -> void:
 	var fort: Node3D=load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
 	await process_frame
-	for map_id: String in ["compact","frontier"]:
+	for map_id: String in [preload("res://scenes/main_mode.gd").MAP_ID]:
 		test(fort,map_id)
 		fort._leave_live()
 		await process_frame

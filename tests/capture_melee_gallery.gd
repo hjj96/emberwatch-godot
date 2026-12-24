@@ -10,7 +10,7 @@ func _initialize() -> void:
 	run.call_deferred()
 
 func _layout(game: Node3D) -> Node3D:
-	game._open_live("frontier","normal")
+	game._open_live()
 	var g: Node3D=game.session
 	g.updating=false
 	g.canvas.hide()

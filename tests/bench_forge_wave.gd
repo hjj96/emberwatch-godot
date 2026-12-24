@@ -37,7 +37,7 @@ func _run() -> void:
 	await process_frame
 	var gpu := DisplayServer.get_name() != "headless"
 	var success := true
-	for map in ["compact","frontier"]:
+	for map in [preload("res://scenes/main_mode.gd").MAP_ID]:
 		seed(54398)
 		fort._open_live(map,"arcade_horde")
 		var g: Node3D = fort.session

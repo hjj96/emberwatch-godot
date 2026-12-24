@@ -1,6 +1,6 @@
 extends Node3D
 ## A completed watchtower provides passive vision. Use live building records
-## so blueprints stay inactive and restored Creator layouts work on their own.
+## so unfinished blueprints stay inactive.
 const TYPE := "watchtower"
 const ART = preload("res://scenes/watchtower_art.gd")
 const MAP = preload("res://scenes/scout_minimap.gd")
@@ -58,7 +58,7 @@ func model(story:int) -> Node3D:
 
 func gate(grade:int) -> String:
 	if g.siege.phase!="prep": return "Дозорную башню строят между волнами"
-	if not g.creator and grade==2 and g.progress.camp_level<2: return "Для башни II нужен костёр II (P)"
+	if grade==2 and g.progress.camp_level<2: return "Для башни II нужен костёр II (P)"
 	return ""
 
 func cap_reason(own_plan := "") -> String:

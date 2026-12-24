@@ -59,8 +59,6 @@ func _attach_player() -> void:
 		if joint: parts[key]=[joint,joint.position,joint.rotation]
 	anim.setup(model,parts,19)
 	woodland_walk.setup(model,parts,-2)
-	if g.fort_test and g.fort_test.orc_tide and DisplayServer.get_name()!="headless" and parts.has("BodyPivot"):
-		preload("res://scenes/orc_tide_art.gd").shield(parts.BodyPivot[0])
 	# A wall may have been built while the seat was vacant.
 	if g._blocked(at,at,0.0,RADIUS,"",false):
 		_find_spawn()
@@ -133,10 +131,10 @@ func set_local(enabled: bool) -> void:
 	g.events.append({"kind":"crewSeat","local":enabled})
 
 func melee_reachable(from: Vector2, reach: float) -> bool:
-	return local_player and hp>0 and g.now>=recover_at and not g.creator and g.siege.phase=="wave" and from.distance_squared_to(at)<=reach*reach and absf(g.ground(at)-g.ground(from))<=.85 and g.siege.projectile_clear(Vector3(from.x,g.ground(from)+.58,from.y),Vector3(at.x,g.ground(at)+.56,at.y),"","")
+	return local_player and hp>0 and g.now>=recover_at and g.siege.phase=="wave" and from.distance_squared_to(at)<=reach*reach and absf(g.ground(at)-g.ground(from))<=.85 and g.siege.projectile_clear(Vector3(from.x,g.ground(from)+.58,from.y),Vector3(at.x,g.ground(at)+.56,at.y),"","")
 
 func hurt(amount: int, source: String) -> bool:
-	if not local_player or hp<=0 or amount<=0 or g.now<recover_at or g.creator or g.siege.phase!="wave": return false
+	if not local_player or hp<=0 or amount<=0 or g.now<recover_at or g.siege.phase!="wave": return false
 	amount=g.siege.incoming_damage(source,"guest",amount)
 	if amount==0: return true
 	var before:=hp
@@ -295,33 +293,23 @@ func _pose(speed: float, dt: float) -> void:
 	model.position=Vector3(at.x,g.ground(at),at.y)
 	down_pose=lerpf(down_pose,1.0 if hp<=0 else 0.0,1.0-exp(-11.0*dt))
 	model.rotation.z=down_pose*1.38+(1.0-down_pose)*.19*(1.0-smoothstep(0.0,.22,g.now-hurt_at))
-	var run:=clampf(speed/3.6,0.0,1.0)
-	var guard:float=g.fort_test.tide_alert*(1.0-run)*(0.0 if g.now-wound_at<FINISH or hp<=0 else 1.0) if g.fort_test and g.fort_test.orc_tide else 0.0
-	var breath:=sin(g.now*5.35+1.6)
 	var age:float=g.now-wound_at
 	var wind:=sin(clampf(age/WINDUP,0,1)*PI*.5)*(1.0-smoothstep(WINDUP,WINDUP+.11,age))
 	var cut:=sin(clampf((age-WINDUP)/(FINISH-WINDUP),0,1)*PI)
 	var ready:bool=age<FINISH
 	var interest:=look if ready or speed>.2 else Vector2.ZERO
-	anim.update(g,at,look,interest,dt,maxf(guard,1.0 if ready else 0.0),false,hp>0)
+	anim.update(g,at,look,interest,dt,1.0 if ready else 0.0,false,hp>0)
 	if hp<=0:
 		woodland_walk.cancel(at,g.now)
 		return
 	if parts.has("HandR"):
 		var hand:Node3D=parts.HandR[0]
-		hand.rotation.x+=.87*wind-1.10*cut+guard*(.38+.09*breath)
-		hand.rotation.z-=guard*.25
+		hand.rotation.x+=.87*wind-1.10*cut
 		hand.position.y+=.21*wind
 		hand.position.z+=.51*cut
 	if parts.has("BodyPivot"):
 		var body:Node3D=parts.BodyPivot[0]
-		body.rotation.y+=.29*wind-.38*cut-guard*.25
-		body.rotation.z+=guard*.115
-		body.rotation.x+=guard*(.11+breath*.039)
-		body.position.y-=guard*.075
-	if parts.has("HeadPivot"):
-		var head:Node3D=parts.HeadPivot[0]
-		head.rotation.x-=guard*.09
+		body.rotation.y+=.29*wind-.38*cut
 
-	woodland_walk.apply(g,at,dt,g.now,not ready and g.now-hurt_at>.26 and guard<.04 and
+	woodland_walk.apply(g,at,dt,g.now,not ready and g.now-hurt_at>.26 and
 		at.distance_squared_to(g.position_xz)<WoodlandMotion.FAR)

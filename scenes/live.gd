@@ -1,9 +1,10 @@
 extends Node3D
-## Interactive movement and harvesting in the Normal opening, separately from
-## the recorded Warfront. Scene art and collision proxies are exported from v430.
+## One playable session on the chosen map. The arcade controller owns the wave
+## clock, economy and finale. The live scene handles movement, input and aiming.
 
 signal return_to_menu
 signal restart_fort(staged: bool)
+const MAIN = preload("res://scenes/main_mode.gd")
 const BUILD = preload("res://scenes/build.gd")
 const SIEGE = preload("res://scenes/siege.gd")
 const CREW = preload("res://scenes/companion.gd")
@@ -75,7 +76,6 @@ var melee_queued := false
 var contact_at := -1.0
 var last_attack := -10.0
 var target_id := ""
-var last_chop := ""
 var message := ""
 var message_until := 0.0
 var motion_keys := {}
@@ -83,34 +83,26 @@ var canvas := CanvasLayer.new()
 var readout := Label.new()
 var prompt := Label.new()
 var preview := Label.new()
-var siege_reward := Label.new()
 var shortcuts_open := false
 var build_wheel: Control
-var hud_panel: PanelContainer
-var siege_hud: PanelContainer
-var storm_status := Label.new()
-var storm_meter := ProgressBar.new()
 var random := RandomNumberGenerator.new()
 var debris: Node3D
 var updating := false
 var play_focused := true
-var creator: Node
-var fort_test: Node
 var field_stones: Node3D
 var siege_audio: Node3D
 const CampLife = preload("res://scenes/camp_life.gd")
 var camp_life: Node3D
 var raid_forest: Node3D
-var day_cycle: Node
 var arcade_horde: Node
 var battle_forge: Node
 var experience: Node
 
-func open(id: String, camera: Camera3D, ui := true, mode := "normal", sun: DirectionalLight3D=null, light: Environment=null) -> void:
+func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun: DirectionalLight3D=null, light: Environment=null) -> void:
+	if id != MAIN.MAP_ID or mode != MAIN.ID: return
 	map_id = id
-	if mode=="arcade_horde":
-		arcade_horde=preload("res://scenes/arcade_horde.gd").new()
-		add_child(arcade_horde)
+	arcade_horde=preload("res://scenes/arcade_horde.gd").new()
+	add_child(arcade_horde)
 	cam = camera
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/%s-live.json" % id))
 	stock = data.meta.stock.duplicate()
@@ -138,11 +130,10 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal", sun: Direc
 	_restore_batches()
 	preload("res://scenes/meadow.gd").apply(terrain,id)
 	_index_solids()
-	if mode in ["normal","arcade_horde"]:
-		raid_forest=preload("res://scenes/raid_forest.gd").new()
-		add_child(raid_forest)
-		raid_forest.setup(self)
-		if arcade_horde: arcade_horde.PRESSURE.close_gates(raid_forest)
+	raid_forest=preload("res://scenes/raid_forest.gd").new()
+	add_child(raid_forest)
+	raid_forest.setup(self)
+	arcade_horde.PRESSURE.close_gates(raid_forest)
 	var spawn: Dictionary = data.meta.players.host
 	position_xz = Vector2(spawn.x,spawn.z)
 	random.seed = 430
@@ -150,12 +141,8 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal", sun: Direc
 	canvas.add_child(readout)
 	canvas.add_child(prompt)
 	canvas.add_child(preview)
-	canvas.add_child(siege_reward)
-	siege_reward.hide()
-	canvas.add_child(storm_meter)
-	storm_meter.hide()
 	if ui:
-		_create_ui(mode)
+		_create_ui()
 		updating = true
 	build = BUILD.new()
 	add_child(build)
@@ -184,50 +171,27 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal", sun: Direc
 	rune_hammer=RUNE.new()
 	add_child(rune_hammer)
 	rune_hammer.setup(self)
-	if mode=="creator":
-		creator=preload("res://scenes/creator.gd").new()
-		add_child(creator)
-		creator.setup(self)
-	elif mode in ["fort_test","orc_tide"]:
-		fort_test=preload("res://scenes/fort_test.gd").new()
-		add_child(fort_test)
-		fort_test.setup(self,mode=="orc_tide")
 	field_stones=preload("res://scenes/field_stones.gd").new()
 	add_child(field_stones)
 	field_stones.setup(self)
-	if not creator and not fort_test and not arcade_horde:
-		guarded_treasure=preload("res://scenes/guarded_treasure.gd").new()
-		add_child(guarded_treasure)
-		guarded_treasure.setup(self)
-	if ui and not arcade_horde:
-		build_wheel=preload("res://scenes/build_wheel.gd").new()
-		canvas.add_child(build_wheel)
-		build_wheel.setup(self)
 	watchtower=preload("res://scenes/watchtower.gd").new()
 	add_child(watchtower)
-	watchtower.setup(self,ui and not arcade_horde)
-	if creator: creator.init_storage()
+	watchtower.setup(self,false)
 	var map_life:=preload("res://scenes/map_life.gd").new()
 	map_life.name="MapLife"
 	add_child(map_life)
 	map_life.setup(self)
-	if mode=="normal":
-		day_cycle=preload("res://scenes/day_cycle.gd").new()
-		add_child(day_cycle)
-		day_cycle.setup(self,sun,light,ui)
-	if arcade_horde: arcade_horde.setup(self,ui,sun,light)
-	if not creator:
-		battle_forge = preload("res://scenes/battle_forge.gd").new()
-		add_child(battle_forge)
-		battle_forge.setup(self, ui)
+	arcade_horde.setup(self,ui,sun,light)
+	battle_forge = preload("res://scenes/battle_forge.gd").new()
+	add_child(battle_forge)
+	battle_forge.setup(self, ui)
 	if ui:
 		engineering=preload("res://scenes/engineering_panel.gd").new()
 		canvas.add_child(engineering)
 		engineering.setup(self)
-	if battle_forge:
-		experience = preload("res://scenes/hero_experience.gd").new()
-		add_child(experience)
-		experience.setup(self, ui)
+	experience = preload("res://scenes/hero_experience.gd").new()
+	add_child(experience)
+	experience.setup(self, ui)
 	if is_instance_valid(crosshair): crosshair.visible=not tactical_siege()
 	_update_view(0.0,true)
 	if ui: _update_hud()
@@ -242,12 +206,8 @@ func enable_damage_type() -> void:
 func show_damage(target: StringName, at: Vector3, dealt: int, kind: StringName) -> void:
 	if is_instance_valid(damage_type): damage_type.push(target,at,dealt,kind,now,position_xz,cam)
 
-func _create_ui(mode: String) -> void:
-	siege_hud=preload("res://scenes/siege_hud.gd").new()
-	canvas.add_child(siege_hud)
-	siege_hud.setup()
+func _create_ui() -> void:
 	var panel := PanelContainer.new()
-	hud_panel=panel
 	panel.position = Vector2(26,24)
 	var frame := StyleBoxFlat.new()
 	frame.bg_color = Color("#18171ddf")
@@ -264,62 +224,33 @@ func _create_ui(mode: String) -> void:
 	rows.add_theme_constant_override("separation",7)
 	panel.add_child(rows)
 	var heading := Label.new()
-	heading.text = ("ОРДА" if arcade_horde else "ФОРТ")+"   /   "+map_id.capitalize()
+	heading.text = MAIN.TITLE+"   /   "+map_id.capitalize()
 	heading.add_theme_color_override("font_color",Color("#ffcc8b"))
 	heading.add_theme_font_size_override("font_size",18)
 	rows.add_child(heading)
 	readout.reparent(rows,false)
 	readout.custom_minimum_size.x=310
 	readout.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	siege_reward.reparent(rows,false)
-	siege_reward.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	siege_reward.add_theme_color_override("font_color",Color("#ffd596"))
-	siege_reward.add_theme_font_size_override("font_size",17)
 	preview.reparent(rows,false)
-	preview.text = "WASD ходьба · Shift бег · Space прыжок\nЛКМ атака · F внести / сложить · Esc меню\nDelete отменить чертёж\n1–5 снаряжение · 6–9 форт · V этаж\nF6–F9 орудия и ловушки · M монтаж\nF11 корзина · N взять камень · Y бросить · I пополнить\nF4 верстак · F5 звук"
-	if mode=="creator": preview.text+="\nTab испытание · Enter начать · Backspace закончить"
-	elif mode in ["fort_test","orc_tide"]: preview.text+="\nO ворота · Backspace повторить тест"
 	preview.add_theme_color_override("font_color",Color("#b9b3c0"))
 	preview.add_theme_font_size_override("font_size",15)
 	preview.hide()
 	var help_key:=Label.new()
-	help_key.text="F1 · Управление    /    F3 · Камера    /    J · Ремонт" if arcade_horde else "E · Чертежи    /    F1 · Управление"
-	preview.text+="\nБашня · E → Ярусы · V высота · F лестница · обзор автоматически\nE · колесо мыши · ЛКМ выбор / чертёж · ПКМ выход\nОдин игрок: LB + правый стик · RB поставить"
-	if mode!="creator" and not arcade_horde: preview.text+="\nF2 · подключить или отключить второго игрока"
+	help_key.text="F1 · Управление    /    F3 · Камера    /    J · Ремонт"
 	help_key.add_theme_color_override("font_color",Color("#b9b3c0"))
 	help_key.add_theme_font_size_override("font_size",13)
 	rows.add_child(help_key)
-	storm_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	storm_status.add_theme_font_size_override("font_size",15)
-	rows.add_child(storm_status)
-	storm_meter.custom_minimum_size=Vector2(0,7)
-	storm_meter.show_percentage=false
-	storm_meter.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	for item in [["background",Color("#333d4b")],["fill",Color("#64dcfc")]]:
-		var gauge := StyleBoxFlat.new()
-		gauge.bg_color=item[1]
-		gauge.set_corner_radius_all(3)
-		storm_meter.add_theme_stylebox_override(item[0],gauge)
-	storm_meter.reparent(rows,false)
-	storm_meter.hide()
 	crosshair=Label.new()
-	crosshair.text="·"
-	crosshair.add_theme_font_size_override("font_size",36)
-	crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	crosshair.text="+"
+	crosshair.add_theme_font_size_override("font_size",22)
+	crosshair.add_theme_constant_override("outline_size",4)
+	crosshair.add_theme_color_override("font_outline_color",Color("#160f19"))
 	crosshair.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	canvas.add_child(crosshair)
-	if arcade_horde:
-		crosshair.text="+"
-		crosshair.add_theme_font_size_override("font_size",22)
-		crosshair.add_theme_constant_override("outline_size",4)
-		crosshair.add_theme_color_override("font_outline_color",Color("#160f19"))
-		crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	prompt.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	prompt.offset_top = -76
-	prompt.offset_bottom = -18
-	if mode != "creator":
-		prompt.offset_top -= 69
-		prompt.offset_bottom -= 69
+	prompt.offset_top = -145
+	prompt.offset_bottom = -87
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prompt.add_theme_font_size_override("font_size",20)
 	prompt.add_theme_color_override("font_shadow_color",Color.BLACK)
@@ -422,7 +353,6 @@ func _set_play_focus(focused: bool) -> void:
 	if not focused:
 		pace=Vector2.ZERO
 		cancel_melee_input()
-		if is_instance_valid(build_wheel): build_wheel.close_wheel(false,false)
 	if is_instance_valid(crew): crew.set_local_focus(focused)
 	if is_instance_valid(siege_audio): siege_audio.set_focused(focused)
 
@@ -438,12 +368,10 @@ func _physics_process(dt: float) -> void:
 		float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
 	if crew.local_player: crew.sample_local_input()
-	var picking_plan:bool=is_instance_valid(build_wheel) and build_wheel.opened
-	if picking_plan: keys=Vector2.ZERO
-	elif tactical_siege(): _tactical_aim()
+	if tactical_siege(): _tactical_aim()
 	tick(dt,keys if tactical_siege() else keys.rotated(-yaw),Input.is_physical_key_pressed(KEY_SHIFT))
 	_update_view(dt)
-	if not picking_plan: build.preview()
+	build.preview()
 	_update_hud()
 	# Finish the damage pass first, even if a single hit earns several levels.
 	_offer_level_reward()
@@ -454,7 +382,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 	if hp<=0:
 		input=Vector2.ZERO
 		pace=Vector2.ZERO
-	if arcade_horde and siege.phase in ["lose","win"]: return
+	if siege.phase in ["lose","win"]: return
 	var old := position_xz
 	var magnitude := input.length()
 	var steps := ceili(dt/.025)
@@ -471,7 +399,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 			floor_id=""
 		var speed := (8.7 if run else 6.1)*float(rune_hammer.speed())*(1.0-.28*_surface(position_xz,data.wet) if grounded and floor_id=="" else 1.0)
 		if engineering: speed*=float(engineering.lab.hero_speed)
-		var aim := input.limit_length(1.0)*speed*(float(arcade_horde.SPEED) if arcade_horde else 1.0)
+		var aim := input.limit_length(1.0)*speed*float(arcade_horde.SPEED)
 		var alignment := input.dot(pace)/maxf(.001,magnitude*pace.length())
 		var accelerate := run and alignment>.86 and pace.length()>3.4 and pace.length()<aim.length()-.25
 		var rate := (9.5 if magnitude>.01 else 2.4) if not grounded else (14.0 if accelerate else 44.0) if magnitude>.01 else 68.0
@@ -513,7 +441,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 	if contact_at>=0 and now>=contact_at:
 		contact_at = -1
 		_impact()
-	if hp<=0 or build.selected!="" or (is_instance_valid(build_wheel) and build_wheel.opened):
+	if hp<=0 or build.selected!="":
 		cancel_melee_input()
 	elif melee_queued or melee_held:
 		_try_melee()
@@ -525,15 +453,13 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 			stride = fposmod(stride+travel.length()/_step_length(),1.0)
 		stride_vector = stride_vector.lerp(travel.normalized(),1.0-exp(-26.0*dt))
 	for i in steps:
-		if is_instance_valid(guarded_treasure): guarded_treasure.tick(slice)
-		if is_instance_valid(day_cycle): day_cycle.tick(slice)
-		if arcade_horde: arcade_horde.tick()
+		arcade_horde.tick()
 		siege.tick(slice)
 		if crew.local_player: crew.tick(slice)
 		contacts.solve(self)
 		rune_hammer.tick(slice)
-	if arcade_horde: arcade_horde.collect()
-	if is_instance_valid(raid_forest): raid_forest.renew()
+	arcade_horde.collect()
+	raid_forest.renew()
 	field_stones.tick(dt)
 	progress.tick(dt)
 	_update_effects(dt)
@@ -545,14 +471,14 @@ func jump() -> void:
 
 # Melee requires reach, same elevation band and clear line at contact.
 func hero_melee_reachable(at: Vector2, reach: float) -> bool:
-	if creator or hp<=0 or siege.phase!="wave" or at.distance_squared_to(position_xz)>reach*reach:
+	if hp<=0 or siege.phase!="wave" or at.distance_squared_to(position_xz)>reach*reach:
 		return false
 	var y := ground(position_xz)+air
 	if absf(y-ground(at))>.85: return false
 	return siege.projectile_clear(Vector3(at.x,ground(at)+.58,at.y),Vector3(position_xz.x,y+.56,position_xz.y),"",floor_id)
 
 func hurt_hero(amount: int, source: String, impact_from := Vector2.INF, impact_style := &"", local_guard := false) -> bool:
-	if amount<=0 or hp<=0 or now<recover_at or creator or (siege.phase!="wave" and not (local_guard and siege.phase=="prep")): return false
+	if amount<=0 or hp<=0 or now<recover_at or (siege.phase!="wave" and not (local_guard and siege.phase=="prep")): return false
 	amount=siege.incoming_damage(source,"host",amount)
 	if amount==0: return true
 	var before:=hp
@@ -647,9 +573,8 @@ func _pose(dt: float) -> void:
 	var active:=not action.is_empty()
 	var attack_mix:=float(action.get("mix",0.0))
 	var strike:Array=action.get("pose",[])
-	var overhead: bool=fort_test!=null and fort_test.orc_tide
 	var stone: bool=not field_stones.windup.is_empty()
-	visual_yaw=hero_motion.facing(yaw,overhead,hp<=0,stone,field_stones.heading() if stone else yaw,now,dt)
+	visual_yaw=hero_motion.facing(yaw,false,hp<=0,stone,field_stones.heading() if stone else yaw,now,dt)
 	actor.rotation.y=visual_yaw
 	down_pose=lerpf(down_pose,1.0 if hp<=0 else 0.0,1.0-exp(-11.0*dt))
 	if hp<=0: hero_motion.clear_hit()
@@ -717,7 +642,6 @@ func _pose(dt: float) -> void:
 	var free_hand:=float(weight.free_swing)
 	var tool_hand:=float(weight.tool_swing)
 	var drive:=float(weight.drive)
-	var brace:float=fort_test.tide_alert*(1.0-amount)*(1.0-flight)*(0.0 if active or hp<=0 else 1.0) if fort_test and fort_test.orc_tide else 0.0
 	var breath:=sin(now*4.4)*(1.0-drive)*(1.0-flight)*(1.0-attack_mix)
 	var stone_wind:=0.0
 	if stone: stone_wind=clampf((now-float(field_stones.windup.start))/float(field_stones.cfg.setup),0,1)
@@ -753,18 +677,16 @@ func _pose(dt: float) -> void:
 					part.position.z+=float(strike[6])*power
 					if strike.size()>9: part.position.x+=float(strike[9])*power
 					part.rotation+=Vector3(float(strike[2]),float(strike[3]),float(strike[4]))*power
-				part.rotation.x+=(-1.38*smoothstep(0,.8,stone_wind))+stone_release*.94-release*1.12-brace*(.42+.07*breath)
-				part.rotation.z+=catch_beat*.30+brace*.21
-			else:
-				part.rotation.x-=brace*.13
-				if active:
-					part.position.z+=float(strike[8])
-					if strike.size()>10: part.position.y+=float(strike[10])
+				part.rotation.x+=(-1.38*smoothstep(0,.8,stone_wind))+stone_release*.94-release*1.12
+				part.rotation.z+=catch_beat*.30
+			elif active:
+				part.position.z+=float(strike[8])
+				if strike.size()>10: part.position.y+=float(strike[10])
 		elif key=="BodyPivot":
 			part.rotation.y+=float(weight.chest_yaw)*(1.0-attack_mix*.9)+chest_twist+release*.24-catch_beat*.21
-			part.rotation.y+=.36*stone_wind-.43*stone_release+brace*.19
+			part.rotation.y+=.36*stone_wind-.43*stone_release
 			part.rotation.x+=float(j[7]) if not j.is_empty() else 0.0
-			part.rotation.x+=float(weight.chest_pitch)*(1.0-attack_mix*.75)+brace*(.13+.036*breath)
+			part.rotation.x+=float(weight.chest_pitch)*(1.0-attack_mix*.75)
 			part.rotation.z+=float(weight.chest_roll)*(1.0-attack_mix*.75)
 			part.position.x+=float(weight.chest_shift)
 			part.position.y+=float(weight.chest_y)+breath*.016
@@ -779,7 +701,7 @@ func _pose(dt: float) -> void:
 			part.rotation.z-=float(weight.chest_roll)*.66
 			# The shoulders carry the swing, but the eyes keep the target.
 			if strike.size()>11: part.rotation.z-=float(strike[11])*.74
-			part.rotation.y+=brace*.08*sin(now*2.5)-chest_twist*.98
+			part.rotation.y-=chest_twist*.98
 
 		if not hurt.is_empty():
 			var axis:Vector2=hurt.axis
@@ -875,17 +797,15 @@ func _update_view(dt: float,snap := false) -> void:
 	if tactical_siege():
 		cam.projection=Camera3D.PROJECTION_ORTHOGONAL
 		var blend:=1.0 if snap else 1.0-exp(-4.2*dt)
-		var follow:=position_xz if arcade_horde else position_xz.limit_length(19.0)*.17
-		var focus:=Vector3(follow.x,ground(follow) if arcade_horde else 0.0,follow.y+(0.0 if arcade_horde else 2.0))
-		var size: float=arcade_horde.overview if arcade_horde else fort_test.overview
-		cam.size=lerpf(cam.size,size,blend)
-		var angle:=Vector3(0,26,21) if arcade_horde else Vector3(0,48,18)
+		var focus:=Vector3(position_xz.x,ground(position_xz),position_xz.y)
+		cam.size=lerpf(cam.size,arcade_horde.overview,blend)
+		var angle:=Vector3(0,26,21)
 		var desired:=focus+angle
 		cam.position=cam.position.lerp(desired,blend)
 		cam.look_at(cam.position-angle,Vector3.UP)
 		if is_instance_valid(damage_type): damage_type.draw_at(now,cam)
 		return
-	if arcade_horde: cam.projection=Camera3D.PROJECTION_PERSPECTIVE
+	cam.projection=Camera3D.PROJECTION_PERSPECTIVE
 	var spread: Vector2=crew.at-position_xz if crew.local_player else Vector2.ZERO
 	var smoothing:=1.0 if snap else 1.0-exp(-6.0*dt)
 	local_framing=local_framing.lerp((spread*.48).limit_length(5.2),smoothing)
@@ -894,7 +814,7 @@ func _update_view(dt: float,snap := false) -> void:
 	var boom := Basis(Vector3.UP,yaw)*Vector3(0,sin(pitch)*view_distance,cos(pitch)*view_distance)
 	var target := Vector3(actor.position.x+local_framing.x,ground(position_xz)+1.2+air*(1.0 if floor_id!="" or air>1.92 else .32),actor.position.z+local_framing.y)
 	# Keep the central placement ray above the helmet when a tree shortens the boom.
-	if arcade_horde: target.y+=1.15
+	target.y+=1.15
 	var wanted := target+boom
 	for i in range(1,15):
 		var t := float(i)/14.0
@@ -908,7 +828,7 @@ func _update_view(dt: float,snap := false) -> void:
 	if is_instance_valid(damage_type): damage_type.draw_at(now,cam)
 
 func tactical_siege() -> bool:
-	return (is_instance_valid(arcade_horde) and arcade_horde.top_view) or (is_instance_valid(fort_test) and fort_test.orc_tide)
+	return is_instance_valid(arcade_horde) and arcade_horde.top_view
 
 func aim_pixel() -> Vector2:
 	return get_viewport().get_mouse_position() if tactical_siege() else get_viewport().get_visible_rect().size*.5
@@ -956,75 +876,36 @@ func _input(event: InputEvent) -> void:
 func _try_melee() -> void:
 	if now<attack_at or now<hero_motion.strike_end or contact_at>=0: return
 	if tactical_siege(): _tactical_aim()
-	if attack(pick()): melee_queued=false
+	if attack(""): melee_queued=false
 
-func attack(id: String) -> bool:
+func attack(_id: String) -> bool:
 	if is_instance_valid(watchtower) and not watchtower.climb.is_empty(): return false
 	if hp<=0: return false
 	if now<attack_at or not rune_hammer.flight.is_empty() or not field_stones.windup.is_empty(): return false
-	var row: Dictionary = {} if arcade_horde else resources.get(id,{})
 	target_id = ""
-	if not row.is_empty() and row.hp>0:
-		var to := Vector2(row.x,row.z)
-		if position_xz.distance_to(to)<=3.25 and _line_clear(to,id):
-			target_id=id
 	last_attack=now
 	if rune_hammer.equipped:
 		contact_at=now+float(rune_hammer.cfg.melee.windup)
 		attack_at=now+float(rune_hammer.cfg.melee.finish if melee_held or melee_queued else rune_hammer.cfg.melee.period)
 	else:
-		var timing:Vector2=hero_motion.axe_timing(now,target_id!="")
-		# The first defense has a tightly paced tutorial. Keep its original
-		# input cadence while still playing the three contact-matched poses.
-		if target_id=="" and siege.phase=="wave" and siege.wave==1 and not fort_test and not creator and not arcade_horde:
-			timing=Vector2(.085,.38)
+		var timing:Vector2=hero_motion.axe_timing(now,false)
 		contact_at=now+float(timing.x)
 		attack_at=now+float(timing.y)
-	var bearing:=yaw
-	if target_id!="":
-		var delta:=Vector2(row.x,row.z)-position_xz
-		if delta.length_squared()>.0625: bearing=atan2(-delta.x,-delta.y)
-	hero_motion.swing(bearing,now,contact_at,now+float(rune_hammer.cfg.melee.finish) if rune_hammer.equipped else attack_at,rune_hammer.equipped)
+	hero_motion.swing(yaw,now,contact_at,now+float(rune_hammer.cfg.melee.finish) if rune_hammer.equipped else attack_at,rune_hammer.equipped)
 	return true
 
 func _impact() -> void:
 	if rune_hammer.equipped:
-		if rune_hammer.melee(hero_motion.strike_yaw)>0: return
-	elif siege.axe(hero_motion.strike_yaw)>0:
-		if is_instance_valid(melee_fx):
-			var style:=StringName(hero_motion.get("strike_style"))
-			for i in range(siege.last_axe_impacts.size()):
-				var contact: Dictionary=siege.last_axe_impacts[i]
-				var at_hit: Vector2=contact.at
-				var floor_y:=ground(at_hit)
-				melee_fx.contact(Vector3(at_hit.x,floor_y+float(contact.height),at_hit.y),
-					position_xz.direction_to(at_hit),style,now,floor_y,i==0)
+		rune_hammer.melee(hero_motion.strike_yaw)
 		return
-	if is_instance_valid(guarded_treasure) and guarded_treasure.player_melee(hero_motion.strike_yaw,rune_hammer.equipped)>0: return
-	var row: Dictionary = resources.get(target_id,{})
-	if row.is_empty() or row.hp<=0: return
-	var at := Vector2(row.x,row.z)
-	if position_xz.distance_to(at)>3.25 or not _line_clear(at,row.id): return
-	var before := int(row.hp)
-	row.hp = before-1
-	var material := "wood" if row.type=="tree" else "stone"
-	var ore: bool = map_id=="frontier" and material=="stone" and not row.get("campSupply",false) and row.id!="quarry-block"
-	var part := floori(float((int(row.maxHp)-int(row.hp))*4)/float(row.maxHp))-floori(float((int(row.maxHp)-before)*4)/float(row.maxHp))
-	if ore: bag.stone += part
-	_chips(at,material)
-	last_chop = row.id
-	if row.hp>0:
-		_shake(row.id)
-		return
-	var shared: bool = row.get("campSupply",false)
-	if not ore:
-		var dst: Dictionary = stock if shared else bag
-		dst[material] += 4
-	events.append({"kind":"harvest","target":row.id,"shared":shared,"player":"host"})
-	_fell(row)
-	if is_instance_valid(raid_forest): raid_forest.depleted(row.id)
-	if creator and siege.phase=="prep": creator.save_edit()
-	_say(("Дерево" if material=="wood" else "Камень")+"  +"+str(part if ore else 4)+(" в сундук" if shared else " в сумку"))
+	if siege.axe(hero_motion.strike_yaw)<=0 or not is_instance_valid(melee_fx): return
+	var style:=StringName(hero_motion.get("strike_style"))
+	for i in range(siege.last_axe_impacts.size()):
+		var contact: Dictionary=siege.last_axe_impacts[i]
+		var at_hit: Vector2=contact.at
+		var floor_y:=ground(at_hit)
+		melee_fx.contact(Vector3(at_hit.x,floor_y+float(contact.height),at_hit.y),
+			position_xz.direction_to(at_hit),style,now,floor_y,i==0)
 
 func deposit() -> bool:
 	var chest: Dictionary = data.meta.chest
@@ -1102,210 +983,45 @@ func _say(what: String) -> void:
 	message_until=now+2.4
 
 func _update_hud() -> void:
-	if arcade_horde:
-		preview.visible=shortcuts_open
-		arcade_horde.hud()
-		return
-	siege.refresh_breach_marker()
-	if is_instance_valid(siege_hud):
-		siege_hud.update_state(self)
-		if is_instance_valid(day_cycle): day_cycle.prep_hud(siege_hud)
-	var reward_text:String=siege.reward_readout()
-	var show_reward:=reward_text!=""
-	# The hidden wrapped label otherwise measures at zero available width
-	# on dawn's first frame and can stretch the entire sidebar.
-	if show_reward and not siege_reward.visible:
-		siege_reward.size.x=maxf(readout.size.x,310.0)
-	siege_reward.text=reward_text
-	if siege_reward.visible!=show_reward or preview.visible!=shortcuts_open:
-		siege_reward.visible=show_reward
-		preview.visible=shortcuts_open
-		if is_instance_valid(hud_panel): hud_panel.reset_size.call_deferred()
-	if battle_forge and not battle_forge.pending.is_empty():
-		prompt.text = battle_forge.placement_hint()
-		return
-	readout.text="Сундук  %d дерева · %d камня\nСумка  %d / %d · Камни %d/2\nЗдоровье  %d/%d · Монеты %d"%[stock.wood,stock.stone,bag.wood,bag.stone,field_stones.carried,hp,HERO_MAX_HP,int(progress.coins)]
-	if creator: readout.text="Ресурсы ∞ · Костёр III · Камни %d/2\n"%field_stones.carried+creator.label()
-	if crew.local_player:
-		readout.text+="\nИгрок 2  %d/%d"%[crew.hp,crew.MAX_HP]
-		readout.text+=build.crew_service_hint() if crew.hp>0 else " · Подойди, чтобы поднять"
-	if is_instance_valid(storm_status) and storm_status.is_inside_tree():
-		var hammer: Node3D=rune_hammer
-		var charge_ready: bool=hammer.rune and hammer.charge>=int(hammer.cfg.thunder.max)
-		var can_activate: bool=charge_ready and hammer.equipped and siege.phase=="wave" and hammer.flight.is_empty() and build.selected=="" and hp>0
-		storm_status.visible=hammer.made
-		if charge_ready and not hammer.empowered() and hammer.flight.is_empty():
-			storm_status.text="Гром готов  ·  H" if can_activate else "Гром готов  ·  "+("5 — взять молот" if not hammer.equipped else "во время осады" if siege.phase!="wave" else "выйди из стройки" if build.selected!="" else "после подъёма")
-		else: storm_status.text=hammer.status()
-		storm_status.add_theme_color_override("font_color",Color("#94ecff") if can_activate or hammer.empowered() else Color("#ddd0c2"))
-	storm_meter.visible=rune_hammer.rune
-	storm_meter.value=clampf(float(rune_hammer.thunder_end-now)/maxf(.01,float(rune_hammer.cfg.thunder.seconds))*100.0,0,100) if rune_hammer.empowered() else 100.0*float(rune_hammer.charge)/maxf(1.0,float(rune_hammer.cfg.thunder.max))
-	if hp<=0:
-		prompt.text=revive_hint()
-		return
-	if build.selected!="":
-		var build_near: String=build.blueprint_hint(position_xz)
-		var kind: String = build.selected
-		var tip: String = build.last_hint if build.last_hint!="" else ("ЛКМ — построить" if creator else "ЛКМ — чертёж · ПКМ — выход")
-		if build.storeys.KITS.has(kind):
-			var quote: Array=build.storeys.KITS[kind]
-			prompt.text="%s  ·  этаж %d (V)  ·  %d дерева / %d камня  ·  R поворот  ·  %s"%[quote[3],build.storeys.story,quote[1],quote[2],tip]
-			if build_near!="": prompt.text+="\n"+build_near+" · Shift+F из сундука"
-			if now<message_until: prompt.text=message+"   |   "+prompt.text
-			return
-		var bill: String=build.blueprint_bill_label(build.blueprint_bill(kind))
-		var title:String=watchtower.name_for(build.storeys.story)+" (V высота)" if kind=="watchtower" else build.NAMES[kind]
-		prompt.text="%s  ·  %s  ·  R поворот  ·  %s"%[title,bill,tip]
-		if build.traps.has(kind): prompt.text+="  ·  На землю"
-		if build.mounts.RIGS.has(kind): prompt.text+="  ·  M %s"%("Помост %d"%build.storeys.story if build.mounts.enabled else "Земля")
-		if creator: prompt.text="%s  ·  Комплекты ∞  ·  R поворот  ·  %s"%[title,tip]
-		if build_near!="": prompt.text+="\n"+build_near+" · Shift+F из сундука"
-		if now<message_until: prompt.text=message+("\n" if kind=="watchtower" else "   |   ")+prompt.text
-		return
-	var id := pick()
-	var blueprint: String=build.blueprint_hint(position_xz)
-	var treasure_hint: String=guarded_treasure.hint(position_xz) if is_instance_valid(guarded_treasure) else ""
-	var watch_hint: String=watchtower.hint() if is_instance_valid(watchtower) else ""
-	var stone: Dictionary=siege.roller.nearby()
-	var pickup: Dictionary=field_stones.near()
-	var repair: String=build.repair_hint()
-	if now<message_until:
-		prompt.text=message
-	elif blueprint!="":
-		prompt.text=blueprint+" · Shift+F из сундука"
-	elif treasure_hint!="":
-		prompt.text=treasure_hint
-	elif watch_hint!="":
-		prompt.text=watch_hint
-	elif repair.begins_with("J · Закрыть пролом"):
-		prompt.text=repair
-	elif not stone.is_empty():
-		prompt.text=siege.roller.hint(stone)
-	elif not pickup.is_empty():
-		prompt.text=field_stones.hint(pickup)
-	elif id!="":
-		var row: Dictionary = resources[id]
-		prompt.text = "ЛКМ  ·  %s  (%d / %d)" % ["Срубить ель" if row.type=="tree" else "Добыть камень",row.hp,row.maxHp]
-	elif not build._serviceable("bolt").is_empty():
-		var service: Dictionary=build._serviceable("bolt")
-		prompt.text = "T  ·  Зарядить: %s (%d с собой)  ·  J починить"%[build.NAMES[service.type],int(build.items.bolts if service.type=="turret" else build.items.slingstones)]
-		var upgrade_hint: String=build.upgrades.label(service)
-		if upgrade_hint!="": prompt.text+="\n"+upgrade_hint
-	elif repair!="":
-		prompt.text=repair
-		if build.nearest_fence()!="": prompt.text+="   ·   G — усилить забор"
-	elif build.nearest_fence()!="":
-		prompt.text = "G  ·  Усилить забор камнем"
-	elif progress.camp_hint()!="":
-		prompt.text=progress.camp_hint()
-	elif not siege.prep_breach().is_empty():
-		prompt.text="Подойди к метке пролома, чтобы восстановить стену (J)"
-	else:
-		prompt.text = ""
+	preview.visible=shortcuts_open
+	arcade_horde.hud()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not updating or not play_focused: return
-	if battle_forge and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_F4:
-		get_viewport().set_input_as_handled()
-		battle_forge.open()
-		return
-	if arcade_horde and _arcade_input(event): return
-	if hp<=0 and not event is InputEventMouseMotion:
-		if not (event is InputEventKey and event.physical_keycode in [KEY_ESCAPE,KEY_BACKSPACE,KEY_F2,KEY_F5,KEY_PERIOD,KEY_SLASH]): return
 	if event is InputEventKey and event.pressed and not event.echo:
-		if creator and event.ctrl_pressed and event.physical_keycode in [KEY_Z,KEY_Y]:
-			creator.history(event.shift_pressed or event.physical_keycode==KEY_Y)
-			return
 		match event.physical_keycode:
-			KEY_F1:
-				shortcuts_open=not shortcuts_open
-				_update_hud()
-			KEY_F5: siege_audio.toggle()
-			KEY_F2:
-				if not creator:
-					crew.set_local(not crew.local_player)
-					_say("Игрок 2 · стрелки и точка или стик и A · помощь / или X" if crew.local_player else "Второй игрок отключён")
-			KEY_PERIOD:
-				crew.local_key(true)
-			KEY_SLASH:
-				crew.local_key(false)
-			KEY_TAB:
-				if creator: creator.cycle()
-			KEY_BACKSPACE:
-				if creator and siege.phase=="wave": creator.finish("stopped")
-				elif fort_test: restart_fort.emit(event.ctrl_pressed)
-			KEY_O:
-				if fort_test and not fort_test.gate(): _say("Подойди к воротам")
-			KEY_ENTER:
-				if is_instance_valid(day_cycle): day_cycle.request_raid()
-				else: siege.begin()
-			KEY_Q:
-				if siege.phase=="wave" and not siege.first_shot and siege.first_rig!="" and not siege.manual():
-					_say("Залп: подойди к баллисте и дождись цели")
-			KEY_SPACE: jump()
-			KEY_1:
-				build.hide_selection()
-				rune_hammer.choose(false)
-			KEY_5:
-				build.hide_selection()
-				rune_hammer.choose(true)
-			KEY_P: progress.buy_camp()
-			KEY_U: rune_hammer.engrave()
-			KEY_C:
-				if tactical_siege() and DisplayServer.get_name()!="headless": _tactical_aim()
-				if field_stones.windup.is_empty(): rune_hammer.throw_key()
-			KEY_2: build.choose("fence")
-			KEY_3: build.choose("wall")
-			KEY_4: build.choose("turret")
-			KEY_6: build.choose("frame")
-			KEY_7: build.choose("edge_wall")
-			KEY_8: build.choose("deck")
-			KEY_9: build.choose("stairs")
-			KEY_F6: build.choose("catapult")
-			KEY_F7: build.choose("cannon")
-			KEY_F8: build.choose("spikes")
-			KEY_F9: build.choose("gustplate")
-			KEY_F10: build.choose("rollstone")
-			KEY_F11: build.choose("stoneBasket")
-			KEY_N: field_stones.take()
-			KEY_I: field_stones.refill()
-			KEY_Y:
-				if not field_stones.begin(build.aim_point()):
-					_say("Сначала подними камень (N)" if field_stones.carried<=0 else "Для броска встань на землю и прицелься")
-
-			KEY_L:
-				if siege.roller.nearby().is_empty(): _say("Подойди к рычагу валуна")
-				else: siege.roller.pull()
-			KEY_M:
-				build.mounts.enabled=not build.mounts.enabled
-				build.last_grid=""
-				_say("Орудия: на помост (V — этаж)" if build.mounts.enabled else "Орудия: на землю")
-			KEY_V:
-				build.storeys.story=3-build.storeys.story
-				build.last_grid=""
-				_say("Стройка: этаж %d"%build.storeys.story)
-			KEY_R: build.rotate_piece()
-			KEY_G: _creator_action(func(): return build.fortify(build.nearest_fence()))
-			KEY_T:
-				if build.bolts_action() and creator and siege.phase=="prep": creator.save_edit()
-			KEY_H: rune_hammer.activate()
-			KEY_DELETE:
-				build.cancel_near_blueprint(position_xz)
-			KEY_J:
-				if build.repair_action() and creator and siege.phase=="prep": creator.save_edit()
-			KEY_Z: _creator_action(func(): return build.upgrades.buy("power"))
-			KEY_X: _creator_action(func(): return build.upgrades.buy("control"))
-			KEY_F:
-				if event.shift_pressed:
-					if not build.blueprint_action(position_xz,stock): _say("Подойди к чертежу")
-				elif not build.blueprint_action(position_xz,bag):
-					if is_instance_valid(guarded_treasure) and guarded_treasure.interact(): return
-					if is_instance_valid(watchtower) and watchtower.use_ladder(): return
-					if not deposit(): _say("Подойди к чертежу или сундуку с ресурсами")
+			KEY_BACKSPACE: restart_fort.emit(false)
 			KEY_ESCAPE:
 				if build.selected!="": build.hide_selection()
 				else: return_to_menu.emit()
+			KEY_F1:
+				shortcuts_open=not shortcuts_open
+				_update_hud()
+			KEY_F2:
+				crew.set_local(not crew.local_player)
+				_say("Игрок 2 · стрелки и точка или стик и A · помощь / или X" if crew.local_player else "Второй игрок отключён")
+			KEY_F4:
+				get_viewport().set_input_as_handled()
+				battle_forge.open()
+			KEY_F5: siege_audio.toggle()
+			KEY_PERIOD: crew.local_key(true)
+			KEY_SLASH: crew.local_key(false)
+			_:
+				if hp<=0 or siege.phase in ["lose","win"]: return
+				match event.physical_keycode:
+					KEY_1: build.hide_selection()
+					KEY_2: build.choose("fence")
+					KEY_3: build.choose("wall")
+					KEY_4: battle_forge.select_arcade_rig("turret")
+					KEY_6: battle_forge.select_arcade_rig("catapult")
+					KEY_7: battle_forge.select_arcade_rig("cannon")
+					KEY_R: build.rotate_piece()
+					KEY_SPACE: jump()
+					KEY_J: build.repair_action()
+					KEY_Z: arcade_horde.upgrade("power")
+					KEY_X: arcade_horde.upgrade("control")
 	if event is InputEventMouseButton and event.pressed:
+		if hp<=0 or siege.phase in ["lose","win"]: return
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
 				if confirm_build_selection(): return
@@ -1314,58 +1030,18 @@ func _unhandled_input(event: InputEvent) -> void:
 				else: _try_melee()
 			MOUSE_BUTTON_RIGHT:
 				if build.selected!="": build.hide_selection()
-			MOUSE_BUTTON_WHEEL_UP:
-				if tactical_siege(): fort_test.overview=maxf(25.0,fort_test.overview-2.8)
-				else: distance=maxf(4.5,distance-.65)
-			MOUSE_BUTTON_WHEEL_DOWN:
-				if tactical_siege(): fort_test.overview=minf(66.0,fort_test.overview+2.8)
-				else: distance=minf(11.0,distance+.65)
+			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
+				var step := 1.0 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1.0
+				if tactical_siege():
+					arcade_horde.overview=clampf(float(arcade_horde.overview)+step*2.8,22.0,53.0)
+				else:
+					distance=clampf(distance+step*.65,4.5,11.0)
 	if event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
 		yaw-=event.relative.x*.003
 		pitch=clampf(pitch+event.relative.y*.0028,.12,1.15)
-
-
-func _arcade_input(event: InputEvent) -> bool:
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode==KEY_BACKSPACE:
-			restart_fort.emit(false)
-			return true
-		if event.physical_keycode in [KEY_ESCAPE,KEY_F1,KEY_F2,KEY_F5,KEY_PERIOD,KEY_SLASH]: return false
-		if hp<=0 or siege.phase in ["lose","win"]: return true
-		match event.physical_keycode:
-			KEY_1: build.hide_selection()
-			KEY_2: build.choose("fence")
-			KEY_3: build.choose("wall")
-			KEY_4: battle_forge.select_arcade_rig("turret")
-			KEY_6: battle_forge.select_arcade_rig("catapult")
-			KEY_7: battle_forge.select_arcade_rig("cannon")
-			KEY_R: build.rotate_piece()
-			KEY_SPACE: jump()
-			KEY_J: build.repair_action()
-			KEY_Z: arcade_horde.upgrade("power")
-			KEY_X: arcade_horde.upgrade("control")
-		return true
-	if event is InputEventMouseButton and event.pressed:
-		if siege.phase in ["lose","win"]: return true
-		if not arcade_horde.top_view: return false
-		if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-			arcade_horde.overview=clampf(float(arcade_horde.overview)+(2.8 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -2.8),22.0,53.0)
-			return true
-	return false
-
-
-func _creator_action(action: Callable) -> void:
-	var snapshot: Dictionary=creator.snapshot() if creator and siege.phase=="prep" else {}
-	if action.call() and not snapshot.is_empty(): creator.record(snapshot)
 
 func confirm_build_selection() -> bool:
 	if battle_forge and not battle_forge.pending.is_empty():
 		return battle_forge.place(build.aim_point(), build.rotation_index)
 	if build.selected=="": return false
-	if creator and siege.phase=="prep":
-		var snapshot: Dictionary=creator.snapshot()
-		var seq: int=build.sequence
-		build.confirm()
-		if build.sequence!=seq: creator.record(snapshot)
-		return true
 	return build.confirm()

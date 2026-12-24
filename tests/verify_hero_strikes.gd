@@ -91,31 +91,36 @@ func test_chain(fort:Node3D,g:Node3D,map:String)->void:
 	while g.now<g.attack_at:
 		step(g)
 	g.siege.phase="prep"
-	# Tree interactions leave the combo, preserving the existing tap and valid
-	# pick at impact. This also verifies resource aim isn't changed to a side arc.
+	# A visible tree must not divert combat into resource gathering.
 	var tree:Dictionary=g.resources["tree-0"]
 	var p:=Vector2(tree.x,tree.z)
 	for offset in [Vector2.DOWN,Vector2.UP,Vector2.LEFT,Vector2.RIGHT]:
 		g.position_xz=p+(offset as Vector2)*1.8
 		if g._line_clear(p,tree.id): break
+	if tree.hp<=0 or not g._line_clear(p,tree.id):
+		fail(map+": no reachable tree")
+		return
+	g.yaw=atan2(g.position_xz.x-p.x,g.position_xz.y-p.y)
 	var before:int=tree.hp
-	if not g.attack(tree.id) or g.hero_motion.strike_style!=&"harvest" or absf(g.contact_at-g.now-.126)>.002:
-		fail(map+": changed the harvest strike")
+	if not g.attack(tree.id) or g.hero_motion.strike_style!=&"rising" or absf(g.contact_at-g.now-.110)>.002 or not g.target_id.is_empty():
+		fail(map+": melee attack was diverted to a tree")
 	while g.now<g.attack_at:
 		step(g)
-	if tree.hp!=before-1:
-		fail(map+": harvest hit did not remain exactly one resource tick")
+	if tree.hp!=before:
+		fail(map+": combat swing harvested a tree")
 	print("HERO STRIKES ",map," ",seen,"; total first cycle .38+.34+.42, exact damage 3×29")
 
 func run()->void:
 	var fort:Node3D=load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
 	await process_frame
-	for map in ["compact","frontier"]:
-		fort._open_live(map)
-		var g:Node3D=fort.session
-		g.updating=false
-		test_chain(fort,g,map)
+	fort._open_live()
+	var map:String=fort.session.map_id
+	var g:Node3D=fort.session
+	g.updating=false
+	g.arcade_horde.top_view=false
+	g.arcade_horde.due=INF
+	test_chain(fort,g,map)
 	fort.queue_free()
 	await process_frame
 	quit(0 if issues.is_empty() else 1)

@@ -76,7 +76,7 @@ func setup(live:Node3D)->void:
 	var title:=row(col);grow(label(title,"Инженерная панель",30,CREAM));title.add_child(button("Закрыть  ·  F3",toggle))
 	headline=label(col,"",15,SOFT)
 	var nav:=row(col)
-	var names:=["01   Орда","02   Снабжение","03   Физика"]
+	var names:=["01   Враги","02   Снабжение","03   Физика"]
 	for i in names.size():
 		var tab:=button(names[i],switch_page.bind(i));grow(tab);nav.add_child(tab);tabs.append(tab)
 	var sep:=HSeparator.new();col.add_child(sep)

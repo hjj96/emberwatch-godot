@@ -1,6 +1,7 @@
 extends SceneTree
 ## Exercise the same scene, roster and damage hooks that players use.
 const STEP := .025
+const MAP_ID := preload("res://scenes/main_mode.gd").MAP_ID
 const ROLES := ["runner","archer","thrower","mage","brute","flyer","bone","guardian","warlord"]
 var errors: Array[String] = []
 var fort: Node3D
@@ -14,9 +15,11 @@ func _check(condition: bool, detail: String) -> void:
 		errors.append(detail)
 		push_error(detail)
 
-func _open(map_id: String, mode: String) -> void:
-	fort._open_live(map_id,mode,true)
+func _open() -> void:
+	fort._open_live(MAP_ID,"arcade_horde")
 	g=fort.session
+	_check(g.map_id==MAP_ID and is_instance_valid(g.arcade_horde),"wrong session")
+	g._set_play_focus(true)
 	g.updating=false
 	raid=g.siege
 
@@ -25,29 +28,29 @@ func _role(row: Dictionary) -> String:
 		if row.get(flag,false): return flag
 	return row.type
 
-func _roster(queue: Array, mode: String) -> void:
+func _roster(queue: Array) -> void:
 	var roles := {}
 	for row in queue:
 		var role := _role(row)
 		if not roles.has(role): roles[role]=row
 	for role in ROLES:
 		var key: String = "orc" if role=="runner" and not roles.has(role) else role
-		_check(roles.has(key),"%s lacks %s" % [mode,role])
+		_check(roles.has(key),"missing role "+role)
 		if not roles.has(key): continue
 		var before: int=raid.enemies.size()
 		raid._spawn(roles[key])
 		raid.spawn_index+=1
-		_check(raid.enemies.size()==before+1,"%s cannot spawn %s" % [mode,role])
+		_check(raid.enemies.size()==before+1,"cannot spawn "+role)
 		if raid.enemies.size()==before+1:
 			var spawned: Dictionary=raid.enemies.back()
-			_check(is_instance_valid(spawned.node) and spawned.node.visible,"%s cannot show %s" % [mode,role])
+			_check(is_instance_valid(spawned.node) and spawned.node.visible,"cannot show "+role)
 			match role:
-				"archer": _check(spawned.carries_bow,"%s archer has no bow"%mode)
-				"warlord": _check(spawned.warlord,"%s did not spawn a warlord"%mode)
-				"thrower": _check(spawned.thrower,"%s thrower has wrong rig"%mode)
-				"runner": _check(spawned.family in ["runner","orc"],"%s incorrect footman"%mode)
-				_: _check(spawned.family==role,"%s wrong role for %s" % [mode,role])
-	print("ROSTER ",g.map_id," ",mode," ",queue.size()," ",roles.keys())
+				"archer": _check(spawned.carries_bow,"archer has no bow")
+				"warlord": _check(spawned.warlord,"did not spawn a warlord")
+				"thrower": _check(spawned.thrower,"thrower has wrong rig")
+				"runner": _check(spawned.family in ["runner","orc"],"incorrect footman")
+				_: _check(spawned.family==role,"wrong role for "+role)
+	print("ROSTER ",g.map_id," ",queue.size()," ",roles.keys())
 	_clear_actors()
 	raid.spawn_index=0
 
@@ -157,8 +160,8 @@ func _heavy(lane: Array[Vector2]) -> void:
 	g.air=0.0
 	_clear_actors()
 
-func _finale(map_id: String) -> void:
-	_open(map_id,"arcade_horde")
+func _finale() -> void:
+	_open()
 	var arcade: Node=g.arcade_horde
 	raid.begin()
 	g.now=arcade.finale.due-.1
@@ -175,34 +178,26 @@ func _finale(map_id: String) -> void:
 	raid._damage(boss,1500,Vector2.ZERO)
 	raid.tick(STEP)
 	_check(raid.phase=="win" and raid.fire>0 and raid.enemies.is_empty(),"boss defeat completes the run")
-	fort._restart_fort(false,g,map_id)
+	fort._live_key(g,KEY_BACKSPACE)
+	await process_frame
+	await process_frame
 	g=fort.session
-	_check(g.arcade_horde.finale.boss.is_empty() and g.siege.phase=="prep","restart resets the finale")
+	_check(g.map_id==MAP_ID and g.arcade_horde.finale.boss.is_empty() and g.siege.phase=="prep","restart resets the finale")
 
 func _run() -> void:
 	fort=load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
 	await process_frame
-	for map_id in ["compact","frontier"]:
-		_open(map_id,"normal")
-		_roster(raid._wave_plan(8).queue,"normal")
-		_open(map_id,"fort_test")
-		_roster(g.fort_test.scenario.opening.queue,"fort")
-		raid.begin()
-		var lane:=_find_lane()
-		_check(not lane.is_empty(),"open combat lane "+map_id)
-		if not lane.is_empty():
-			_archer(lane)
-			_heavy(lane)
-		_open(map_id,"orc_tide")
-		_roster(g.fort_test.scenario.opening.queue,"tide")
-		_open(map_id,"creator")
-		for i in 3: g.creator.cycle()
-		_roster(g.creator.plan().queue,"creator")
-		_open(map_id,"arcade_horde")
-		_roster(g.arcade_horde.plan(7).queue,"arcade")
-		_finale(map_id)
-		fort._leave_live()
-		await process_frame
-	print("MOB COMBAT five modes, archer, spider, guardian and finale, errors=",errors.size())
+	_open()
+	_roster(g.arcade_horde.plan(7).queue)
+	_check(raid.begin(),"start combat")
+	var lane:=_find_lane()
+	_check(not lane.is_empty(),"open combat lane "+MAP_ID)
+	if not lane.is_empty():
+		_archer(lane)
+		_heavy(lane)
+	await _finale()
+	fort._leave_live()
+	await process_frame
+	print("MOB COMBAT ",MAP_ID," archer, spider, guardian and finale, errors=",errors.size())
 	quit(int(not errors.is_empty()))

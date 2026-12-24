@@ -104,65 +104,68 @@ func run()->void:
 	var fort:Node3D=load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
 	await process_frame
-	for map in ["compact","frontier"]:
-		fort._open_live(map)
-		var g:Node3D=fort.session
-		g.updating=false
-		var seed_point:=clear_course(g)
-		g.position_xz=seed_point
-		tick(g,3,Vector2.ZERO)
-		check_heading(g,Vector2.UP,map+" idle")
-		weight_case(g,map)
-		g.position_xz=seed_point
-		tick(g,20,Vector2.ZERO)
-		for dir in [Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT,Vector2.UP]:
-			tick(g,24,dir)
-			check_heading(g,dir,map+" walking")
-		tick(g,24,Vector2.RIGHT)
-		tick(g,5,Vector2.ZERO)
-		check_heading(g,Vector2.RIGHT,map+" release hold")
-		tick(g,30,Vector2.ZERO)
-		check_heading(g,Vector2.UP,map+" normal idle aim")
-		# Two real enemies on opposite sides. The target must not change
-		# when the camera rotates between input and physical contact.
-		g.siege.phase="wave"
-		var initial:Dictionary=fort._rune_fixture(g,g.position_xz+Vector2.UP*1.6,"runner")
-		var behind:Dictionary=fort._rune_fixture(g,g.position_xz+Vector2.DOWN*1.6,"runner")
-		var front_hp:int=initial.hp
-		var back_hp:int=behind.hp
-		if not g.attack(""): fail(map+" swing refused")
-		g.yaw=PI
-		tick(g,6,Vector2.ZERO)
-		check_heading(g,Vector2.UP,map+" impact locks old bearing after camera rotates")
-		if absf(angle_difference(g.actor.rotation.y,0.))>.03 or initial.hp>=front_hp or behind.hp!=back_hp:
-			fail(map+" locked bearing/root/damage target mismatch")
-		g.siege.phase="prep"
-		tick(g,32,Vector2.ZERO)
-		check_heading(g,Vector2.DOWN,map+" release after impact")
-		var press:float=g.now
-		g.jump()
-		var height:=0.0
-		var max_leg_sep:=0.0
-		var lifted:int=0
-		var max_hand_lift:=0.0
-		var landing_frames:=0
-		var squash:=0.0
-		var first_lift:=0.0
-		for i in 85:
-			tick(g,1,Vector2.RIGHT)
-			height=maxf(height,g.air)
-			if first_lift==0 and g.air>.003: first_lift=g.now-press
-			if g.air>.2:
-				lifted+=1
-				var left:Node3D=g.motion_keys.FootL[0]
-				var right:Node3D=g.motion_keys.FootR[0]
-				max_leg_sep=maxf(max_leg_sep,absf((left.position.z-g.motion_keys.FootL[1].z)-(right.position.z-g.motion_keys.FootR[1].z)))
-				max_hand_lift=maxf(max_hand_lift,g.motion_keys.HandL[0].position.y-g.motion_keys.HandL[1].y)
-			elif g.hero_motion.landing_at>=0 and g.now-g.hero_motion.landing_at<.12:
-				landing_frames+=1
-				squash=maxf(squash,float(g.motion_keys.BodyPivot[1].y)-float(g.motion_keys.BodyPivot[0].position.y))
-		if height<1.6 or lifted<30 or max_leg_sep<.25 or max_hand_lift<.25 or landing_frames<4 or squash<.107 or first_lift>.017: fail("%s incomplete air/land poses"%map)
-		print("HERO MOTION ",map," real mesh headings ≥",min_alignment,"; apex=",height," pair reach spread=",max_leg_sep," arm lift=",max_hand_lift," landing frames=",landing_frames," crouch=",squash," jump input=",first_lift)
+	fort._open_live()
+	var map:String=fort.session.map_id
+	var g:Node3D=fort.session
+	g.updating=false
+	g.arcade_horde.top_view=false
+	g.arcade_horde.due=INF
+	var seed_point:=clear_course(g)
+	g.position_xz=seed_point
+	tick(g,3,Vector2.ZERO)
+	check_heading(g,Vector2.UP,map+" idle")
+	weight_case(g,map)
+	g.position_xz=seed_point
+	tick(g,20,Vector2.ZERO)
+	for dir in [Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT,Vector2.UP]:
+		tick(g,24,dir)
+		check_heading(g,dir,map+" walking")
+	tick(g,24,Vector2.RIGHT)
+	tick(g,5,Vector2.ZERO)
+	check_heading(g,Vector2.RIGHT,map+" release hold")
+	tick(g,30,Vector2.ZERO)
+	check_heading(g,Vector2.UP,map+" third-person idle aim")
+	# Two real enemies on opposite sides. The target must not change
+	# when the camera rotates between input and physical contact.
+	g.siege.phase="wave"
+	g.siege.spawn_index=g.siege.opening.queue.size()
+	var initial:Dictionary=fort._rune_fixture(g,g.position_xz+Vector2.UP*1.6,"runner")
+	var behind:Dictionary=fort._rune_fixture(g,g.position_xz+Vector2.DOWN*1.6,"runner")
+	var front_hp:int=initial.hp
+	var back_hp:int=behind.hp
+	if not g.attack(""): fail(map+" swing refused")
+	g.yaw=PI
+	tick(g,6,Vector2.ZERO)
+	check_heading(g,Vector2.UP,map+" impact locks old bearing after camera rotates")
+	if absf(angle_difference(g.actor.rotation.y,0.))>.03 or initial.hp>=front_hp or behind.hp!=back_hp:
+		fail(map+" locked bearing/root/damage target mismatch")
+	g.siege.phase="prep"
+	tick(g,32,Vector2.ZERO)
+	check_heading(g,Vector2.DOWN,map+" release after impact")
+	var press:float=g.now
+	g.jump()
+	var height:=0.0
+	var max_leg_sep:=0.0
+	var lifted:int=0
+	var max_hand_lift:=0.0
+	var landing_frames:=0
+	var squash:=0.0
+	var first_lift:=0.0
+	for i in 85:
+		tick(g,1,Vector2.RIGHT)
+		height=maxf(height,g.air)
+		if first_lift==0 and g.air>.003: first_lift=g.now-press
+		if g.air>.2:
+			lifted+=1
+			var left:Node3D=g.motion_keys.FootL[0]
+			var right:Node3D=g.motion_keys.FootR[0]
+			max_leg_sep=maxf(max_leg_sep,absf((left.position.z-g.motion_keys.FootL[1].z)-(right.position.z-g.motion_keys.FootR[1].z)))
+			max_hand_lift=maxf(max_hand_lift,g.motion_keys.HandL[0].position.y-g.motion_keys.HandL[1].y)
+		elif g.hero_motion.landing_at>=0 and g.now-g.hero_motion.landing_at<.12:
+			landing_frames+=1
+			squash=maxf(squash,float(g.motion_keys.BodyPivot[1].y)-float(g.motion_keys.BodyPivot[0].position.y))
+	if height<1.6 or lifted<30 or max_leg_sep<.25 or max_hand_lift<.25 or landing_frames<4 or squash<.107 or first_lift>.017: fail("%s incomplete air/land poses"%map)
+	print("HERO MOTION ",map," real mesh headings ≥",min_alignment,"; apex=",height," pair reach spread=",max_leg_sep," arm lift=",max_hand_lift," landing frames=",landing_frames," crouch=",squash," jump input=",first_lift)
 	print("FOOT CONTACT: worst flat displacement from neutral=",max_reach," held slip=",max_slip," measured=",support_ticks)
 	if max_reach>1.02 or max_slip>.006 or support_ticks<130: fail("Boot range/plant stability")
 	var h=preload("res://scenes/hero_motion.gd").new()

@@ -16,19 +16,6 @@ static func place(queue: Array, specialist: Dictionary, fraction: float) -> void
 		row.merge(specialist,true)
 		return
 
-static func fort(queue: Array, tide: bool) -> void:
-	place(queue,ARCHER,.19)
-	place(queue,ARCHER,.54)
-	place(queue,SKELETON,.36)
-	place(queue,SKELETON,.52)
-	place(queue,GUARDIAN,.74)
-	place(queue,WARLORD,.89)
-	if tide:
-		place(queue,{"type":"flyer","hp":33},.30)
-		place(queue,{"type":"flyer","hp":33},.61)
-		place(queue,{"type":"brute","hp":105},.45)
-		place(queue,{"type":"brute","hp":105},.69)
-
 static func arcade(queue: Array, wave: int) -> void:
 	if wave >= 2:
 		place(queue,ARCHER,.21)
@@ -43,15 +30,3 @@ static func arcade(queue: Array, wave: int) -> void:
 		place(queue,ARCHER,.81)
 	if wave >= 7:
 		place(queue,WARLORD,.85)
-
-static func creator(opening: Dictionary) -> Dictionary:
-	var mixed := opening.duplicate(true)
-	var queue: Array = mixed.queue
-	place(queue,ARCHER,.12)
-	place(queue,SKELETON,.26)
-	place(queue,{"type":"flyer"},.39)
-	place(queue,{"type":"runner","mage":true,"palette":"CreamCrest"},.51)
-	place(queue,{"type":"runner","thrower":true,"palette":"Ash"},.62)
-	place(queue,GUARDIAN,.71)
-	place(queue,WARLORD,.85)
-	return mixed

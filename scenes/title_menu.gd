@@ -1,18 +1,13 @@
 extends Control
-## Internal parity entries stay addressable for tests.
+## A single run, plus the tower reference and graphics settings.
 signal launch_requested(map_id: String, mode: String)
-const MAPS := ["frontier","compact"]
-const MODES := ["normal","creator","fort_test"]
+const MAIN = preload("res://scenes/main_mode.gd")
 const INK := Color("#fff2db")
 const MUTED := Color("#b7b2ac")
 const GOLD := Color("#e6bc7e")
 const GRAPHICS_PATH := "user://graphics.cfg"
 const MSAA_MODES := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X]
-var selected_map := "frontier"
-var map_buttons := {}
 var mode_buttons := {}
-var routes := {}
-var map_hint: Label
 
 func setup() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -55,86 +50,29 @@ func setup() -> void:
 	panel.add_theme_stylebox_override("panel",_box(Color("#150f19ee"),Color("#826348"),12,16,12))
 	add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	panel.offset_left=-327
-	panel.offset_right=327
-	panel.offset_top=-231
-	panel.offset_bottom=-24
+	panel.offset_left=-249
+	panel.offset_right=249
+	panel.offset_top=-202
+	panel.offset_bottom=-28
 	var stack:=VBoxContainer.new()
 	stack.add_theme_constant_override("separation",10)
 	panel.add_child(stack)
-	var modes:=HBoxContainer.new()
-	modes.add_theme_constant_override("separation",10)
-	stack.add_child(modes)
-	var options:= [
-		["Оборона","Строй и держи оборону",false],
-		["Creator","Свободное строительство",false],
-		["Тест форта","Готовый форт · 96 врагов",true],
-	]
-	for i in MODES.size():
-		var mode: String=MODES[i]
-		var item: Array=options[i]
-		var button:=_button(item[0],item[2],20)
-		button.name="Mode_"+mode
-		button.custom_minimum_size=Vector2(182,46)
-		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		button.pressed.connect(_launch.bind(mode))
-		var tile:=VBoxContainer.new()
-		tile.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		tile.add_theme_constant_override("separation",5)
-		modes.add_child(tile)
-		tile.add_child(button)
-		tile.add_child(_label(item[1],14,GOLD if item[2] else MUTED))
-		mode_buttons[mode]=button
+	stack.add_child(_label("FRONTIER    ·    Защити костёр и повергни вождя",16,GOLD))
 
-	var maps:=HBoxContainer.new()
-	maps.alignment=BoxContainer.ALIGNMENT_CENTER
-	maps.add_theme_constant_override("separation",7)
-	stack.add_child(maps)
-	maps.add_child(_label("Карта",14,MUTED))
-	var group:=ButtonGroup.new()
-	for id in MAPS:
-		var button:=_button(id.capitalize(),false,14)
-		button.name="Map_"+id
-		button.toggle_mode=true
-		button.button_group=group
-		button.custom_minimum_size=Vector2(106,31)
-		button.pressed.connect(_select_map.bind(id))
-		maps.add_child(button)
-		map_buttons[id]=button
-	map_hint=_label("",14,MUTED)
-	stack.add_child(map_hint)
-	var tide:=_button("Орда · 100 врагов",true,17)
-	tide.name="OrcTide"
-	tide.tooltip_text="Защити готовый форт с четырёх сторон. Камера сверху"
-	tide.pressed.connect(func(): launch_requested.emit(selected_map,"orc_tide"))
-	var showcase:=HBoxContainer.new()
-	showcase.add_theme_constant_override("separation",10)
-	stack.add_child(showcase)
-	tide.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	showcase.add_child(tide)
-	var arcade:=_button("Орда · Выживание",true,17)
-	arcade.name="ArcadeHorde"
-	arcade.tooltip_text="Сдержи волны, укрепи форт и победи вождя"
-	arcade.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	arcade.pressed.connect(_launch.bind("arcade_horde"))
-	showcase.add_child(arcade)
-	mode_buttons["arcade_horde"]=arcade
-	for mode in MODES+["arcade_horde"]:
-		for id in MAPS:
-			var route:=Button.new()
-			route.name="%s_%s"%[mode,id]
-			route.focus_mode=Control.FOCUS_NONE
-			route.hide()
-			route.pressed.connect(func(): launch_requested.emit(id,mode))
-			add_child(route)
-			routes[route.name]=route
-	var forge := _button("Кузница  ·  65 башен", false, 17)
-	forge.name = "TowerForge"
-	forge.tooltip_text = "Найди пять легенд на последней строке книги башен"
+	var start:=_button(MAIN.TITLE,true,25)
+	start.name="MainMode"
+	start.custom_minimum_size=Vector2(0,58)
+	start.pressed.connect(func(): launch_requested.emit(MAIN.MAP_ID,MAIN.ID))
+	stack.add_child(start)
+	mode_buttons[MAIN.ID]=start
+
+	var forge:=_button("Кузница  ·  65 башен",false,17)
+	forge.name="TowerForge"
+	forge.custom_minimum_size=Vector2(0,40)
+	forge.tooltip_text="Книга башен и испытание рецептов"
 	forge.pressed.connect(_open_forge.bind(forge))
-	showcase.add_child(forge)
+	stack.add_child(forge)
 	_setup_graphics()
-	_select_map(selected_map)
 
 func _label(words: String, font_size: int, color: Color) -> Label:
 	var label:=Label.new()
@@ -174,20 +112,9 @@ func _button(words: String, highlighted: bool, font_size: int) -> Button:
 	button.add_theme_stylebox_override("focus",outline)
 	return button
 
-func _select_map(id: String) -> void:
-	if not map_buttons.has(id): return
-	selected_map=id
-	for key in MAPS:
-		map_buttons[key].set_pressed_no_signal(key==id)
-	map_hint.text="Большая карта · река, руины и дальние порталы" if id=="frontier" else "Малая карта · враги быстрее добираются до форта"
-
-func _launch(mode: String) -> void:
-	var route: Button=routes.get("%s_%s"%[mode,selected_map])
-	if route: route.pressed.emit()
-
 func reopen() -> void:
 	show()
-	mode_buttons["fort_test"].grab_focus()
+	mode_buttons[MAIN.ID].grab_focus()
 
 func _setup_graphics() -> void:
 	var config := ConfigFile.new()

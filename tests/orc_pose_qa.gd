@@ -1,7 +1,7 @@
 extends RefCounted
 
 static func run(root: Node3D,capture: bool) -> void:
-	root._open_live("frontier","orc_tide",true)
+	root._open_live()
 	var g: Node3D=root.session
 	var s: Node3D=g.siege
 	g.updating=false
@@ -9,6 +9,8 @@ static func run(root: Node3D,capture: bool) -> void:
 	if capture:
 		await _capture(root,g,s)
 		return
+	# These measurements use the scripted gait's per-foot support markers.
+	s.horde_kernel=null
 	var errors: Array[String]=[]
 	var acquired: Dictionary={}
 	for family in ["runner","champion"]:
@@ -61,13 +63,15 @@ static func run(root: Node3D,capture: bool) -> void:
 			errors.append(family+": failed support/arm/turn quality")
 	if float(measures.runner.swing)<=float(measures.champion.swing)*1.17:
 		errors.append("light and heavy gait are not readable")
+	g.position_xz=Vector2(6,-6)
+	var wall_id:String=g.arcade_horde.place("wall",Vector2(1,-6))
 	var timings := {}
 	for family in acquired:
 		var foe: Dictionary=acquired[family]
 		var panel: Dictionary={}
 		var facing:=Vector2.DOWN
 		for candidate in g.build.records.values():
-			if candidate.type!="wall" or candidate.z!=-8 or candidate.hp<=50: continue
+			if candidate.id!=wall_id or candidate.hp<=50: continue
 			for gap in [1.12,.98,.84]:
 				foe.at=Vector2(candidate.x,candidate.z-float(gap))
 				var valid: Dictionary=s._near_panel(foe,facing)
@@ -198,8 +202,12 @@ static func _capture(root: Node3D,g: Node3D,s: Node3D) -> void:
 		g._update_view(1.0/30.0,true)
 		var cam: Camera3D=root.cam
 		cam.projection=Camera3D.PROJECTION_PERSPECTIVE
-		cam.position=Vector3(-15.9,5.1,10.15)
-		cam.look_at(Vector3(-13.0,.90,3.34),Vector3.UP)
+		if s.enemies.is_empty():
+			failed=true
+			break
+		var subject: Vector3=s.enemies[0].node.global_position
+		cam.position=subject+Vector3(-2.9,5.1,6.81)
+		cam.look_at(subject+Vector3.UP*.90,Vector3.UP)
 		await RenderingServer.frame_post_draw
 		var img: Image=root.get_viewport().get_texture().get_image()
 		if img==null or img.is_empty() or img.save_jpg(dir.path_join("pose-%04d.jpg"%(frame-82)),.94)!=OK:

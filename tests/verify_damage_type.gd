@@ -10,9 +10,8 @@ func fail(reason:String)->void:
 	problems.append(reason)
 	printerr(reason)
 
-func open_normal(fort:Node3D,map:String)->Node3D:
-	fort.menu._select_map(map)
-	fort.menu.find_child("normal_"+map,true,false).pressed.emit()
+func open_main(fort:Node3D)->Node3D:
+	fort._open_live()
 	var g:Node3D=fort.session
 	g.updating=false
 	g.enable_damage_type()
@@ -28,6 +27,7 @@ func opening(g:Node3D)->Vector2:
 
 func stage(g:Node3D,at:Vector2)->void:
 	g.position_xz=at
+	g.arcade_horde.top_view=false
 	g.yaw=0.0
 	g.air=0.0
 	g._update_view(0.0,true)
@@ -97,14 +97,14 @@ func hit_test(g:Node3D,map:String)->void:
 	stage(g,focus)
 	var dm:Type=g.damage_type
 	var slugs_before:=dm.get_child_count()
-	# All 33 Cyrillic capitals and actual HUD marks belong to the same face.
+	# All 33 Cyrillic capitals and the heavy-hit glyph must be present.
 	for ch in "0123456789АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯABCDEFGHIJKLMNOPQRSTUVWXYZ·/✦":
 		if not Type.FACE.has_char(ch.unicode_at(0)): fail(map+" missing carved glyph "+ch)
-	if g.siege_hud.title.get_theme_font("font")!=Type.FACE or not g.siege_hud.title.uppercase:
-		fail(map+" headline not using the carved face")
+	if dm.chips.is_empty() or dm.chips[0].mark.font!=Type.FACE or dm.chips[0].mark.text!="✦":
+		fail(map+" heavy contact glyph not using the carved face")
 	for ch in "0123456789":
 		if not Type.NUMERALS.has_char(ch.unicode_at(0)): fail(map+" missing combat digit "+ch)
-	if Type.FACE==Type.NUMERALS: fail(map+" HUD and combat accidentally share outlines")
+	if Type.FACE==Type.NUMERALS: fail(map+" sparks and combat digits accidentally share outlines")
 	var light:=unit(g,focus+Vector2(0,-1.7),54,11)
 	if g.siege.axe(PI,&"side")!=0 or not dm.by_target.is_empty():
 		fail(map+" back-swing/miss printed damage")
@@ -194,13 +194,19 @@ func hit_test(g:Node3D,map:String)->void:
 		fail(map+" direct hit priority or heavy effects budget failed")
 	print("DAMAGE ",map," accepted first=29 merged=36 overkill=9 incoming=5 P2=5 pool=",full.x," sparks=",counts(dm,g.now).y," glyphs=",Type.FACE.get_supported_chars().length())
 
-func tide(fort:Node3D,map:String,capture:bool)->void:
-	fort.menu._select_map(map)
-	fort.menu.find_child("OrcTide",true,false).pressed.emit()
-	var g:Node3D=fort.session
-	g.updating=false
-	g.enable_damage_type()
+func wave_pressure(fort:Node3D,capture:bool)->void:
+	var g:=open_main(fort)
 	await process_frame
+	var map:String=g.map_id
+	var raid:Node3D=g.siege
+	# Wave 3 is the first with room for at least 83 concurrent enemies.
+	raid.wave=3
+	if not raid.begin():
+		fail(map+" wave failed to start")
+		return
+	var expected:int=raid.opening.queue.size()
+	# Skip dispatch delays but retain the normal per-tick burst and crowd cap.
+	raid.elapsed=raid.opening.queue.back().startAt
 	var peak:=0
 	var max_labels:=0
 	var max_sparks:=0
@@ -208,30 +214,44 @@ func tide(fort:Node3D,map:String,capture:bool)->void:
 	var count:=dm.get_child_count()
 	var bins:Dictionary={}
 	var folder:=OS.get_environment("DAMAGE_CAPTURE")
-	for i in (288 if capture else 1100):
+	var start:=206 if capture else 20
+	for i in range(start+180):
 		g.tick(.05,Vector2.ZERO)
+		peak=maxi(peak,raid.enemies.size())
+		if i==start and not raid.enemies.is_empty():
+			g.position_xz=raid.enemies[0].at.move_toward(Vector2.ZERO,3.0)
+			g._update_view(.05,true)
+		if i>=start and (i-start)%9==0:
+			# Keep the real pack alive for the gallery, then resolve the full
+			# roster through the same contact and death path as any other hit.
+			var clear_wave:=not capture or i>=start+82
+			for foe in raid.enemies:
+				if foe.hp>0: raid._damage(foe,foe.hp if clear_wave else 1,g.position_xz,false)
+			while g.experience.pending>0:
+				if not g.experience.choose(0):
+					fail(map+" could not accept level reward")
+					return
 		if i%2==0 or capture: g._update_view(.05)
 		var present:=counts(dm,g.now)
-		peak=maxi(peak,g.siege.enemies.size())
 		max_labels=maxi(max_labels,present.x)
 		max_sparks=maxi(max_sparks,present.y)
 		for s in dm.slugs:
 			if s.until>g.now: bins[s.target]=true
-		if capture and i>=206:
+		if capture and i>=start and i<start+82:
 			g._update_hud()
 			await RenderingServer.frame_post_draw
 			var frame:=root.get_texture().get_image()
-			if frame.save_jpg(folder.path_join("%03d.jpg"%(i-206)),.93)!=OK: fail("tide capture failed"); return
-		if g.siege.phase=="done": break
+			if frame.save_jpg(folder.path_join("%03d.jpg"%(i-start)),.93)!=OK: fail("wave capture failed"); return
+		if raid.phase!="wave": break
 	if peak<83 or max_labels<3 or max_labels>Type.LIMIT or max_sparks>Type.EMBERS or dm.get_child_count()!=count:
 		fail(map+" live stamp pressure or capacity incorrect")
-	if not capture and (g.siege.kills!=100 or g.fort_test.status!="victory"): fail(map+" numbers changed four-front victory")
-	print("DAMAGE TIDE ",map," peak=",peak," numbers=",max_labels," heavy sparks=",max_sparks,
-		" targets=",bins.size()," kills=",g.siege.kills," no alloc live children=",dm.get_child_count()," outcome=",g.fort_test.status)
+	if raid.kills!=expected or raid.phase!="prep" or raid.wave!=4 or raid.fire<=0:
+		fail(map+" damage display changed wave completion")
+	print("DAMAGE WAVE ",map," peak=",peak," numbers=",max_labels," heavy sparks=",max_sparks,
+		" targets=",bins.size()," kills=",raid.kills," no alloc live children=",dm.get_child_count()," outcome=",raid.phase)
 
 func render_damage(fort:Node3D)->void:
-	var map:="compact" if OS.get_cmdline_user_args().has("--compact") else "frontier"
-	var g:=open_normal(fort,map)
+	var g:=open_main(fort)
 	var focus:=opening(g)
 	if not focus.is_finite(): quit(2); return
 	stage(g,focus)
@@ -270,16 +290,13 @@ func run()->void:
 	if args.has("--damage-gallery"):
 		await render_damage(fort)
 		return
-	if args.has("--damage-tide-gallery"):
-		await tide(fort,"frontier",true)
+	if args.has("--damage-wave-gallery") or args.has("--damage-wave"):
+		await wave_pressure(fort,args.has("--damage-wave-gallery"))
 	else:
-		for map in ["compact","frontier"]:
-			if args.has("--damage-tide"): await tide(fort,map,false)
-			else:
-				var g:=open_normal(fort,map)
-				hit_test(g,map)
-				var fresh:=open_normal(fort,map)
-				motion_test(fresh,map)
+		var g:=open_main(fort)
+		hit_test(g,g.map_id)
+		var fresh:=open_main(fort)
+		motion_test(fresh,fresh.map_id)
 	fort.queue_free()
 	await process_frame
 	quit(0 if problems.is_empty() else 1)

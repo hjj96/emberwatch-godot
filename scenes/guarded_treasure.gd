@@ -5,10 +5,6 @@ const ART=preload("res://scenes/guarded_treasure_art.gd")
 const RUNIC = preload("res://scenes/runic_guardian.gd")
 const RUNIC_SITES := ["east-grave","quarry-grave"]
 const SITES := {
-	"compact":[
-		["pine-cairn","Сосновый тайник",Vector2(-20,12),2.02,[Vector2(-21.8,10.6),Vector2(-18.9,9.7)],{"coins":2,"wood":3,"stone":2}],
-		["east-grave","Каменная могила",Vector2(20,-11),-.20,[Vector2(18.9,-9.6),Vector2(21.9,-9.5),Vector2(21.9,-12.1)],{"coins":3,"stone":3,"shard":1}],
-	],
 	"frontier":[
 		["watchfort","Клад дозорных руин",Vector2(-37,18),2.36,[Vector2(-38.3,17),Vector2(-36,16.3),Vector2(-35.25,17.4)],{"coins":3,"wood":3,"stone":3}],
 		["quarry-grave","Клад старого карьера",Vector2(14.2,-61.1),2.79,[Vector2(12.2,-62.2),Vector2(15.7,-59.2),Vector2(13.45,-59.6)],{"coins":5,"stone":4,"shard":1}],

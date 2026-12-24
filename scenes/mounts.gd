@@ -30,8 +30,7 @@ func level(kind: String) -> int:
 func reason(row: Dictionary,seat: Dictionary, needs_kit := true, ignore_reach := false) -> String:
 	if g.siege.phase!="prep": return "Устанавливай орудия между волнами"
 	if seat.is_empty(): return "Выбери помост на этом этаже (V)"
-	var restoring: bool=g.creator and g.creator.restoring_layout
-	if not restoring and not ignore_reach and Vector2(row.x,row.z).distance_to(g.position_xz)>12: return "Подойди к помосту"
+	if not ignore_reach and Vector2(row.x,row.z).distance_to(g.position_xz)>12: return "Подойди к помосту"
 	if has_rig(seat.id): return "На помосте уже стоит орудие"
 	if g.battle_forge:
 		var placed := row.duplicate()
@@ -40,10 +39,10 @@ func reason(row: Dictionary,seat: Dictionary, needs_kit := true, ignore_reach :=
 			return "Не хватает места для поворота орудий"
 	if on_landing(seat.id): return "Оставь лестничную площадку свободной"
 	var at := Vector2(row.x,row.z)
-	if not restoring and at.distance_to(g.position_xz)<1.01 and absf(g.ground(g.position_xz)+g.air-float(seat.top))<.43:
+	if at.distance_to(g.position_xz)<1.01 and absf(g.ground(g.position_xz)+g.air-float(seat.top))<.43:
 		return "Отойди от точки крепления"
 	if g.progress.camp_level<level(row.type): return "Нужен костёр уровня %d (P)"%level(row.type)
-	if needs_kit and not g.creator and int(b.items[row.type])<=0: return "Сделай комплект у верстака (F)"
+	if needs_kit and int(b.items[row.type])<=0: return "Сделай комплект у верстака (F)"
 	return ""
 
 func collapse() -> void:

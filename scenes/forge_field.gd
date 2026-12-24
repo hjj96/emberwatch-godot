@@ -107,7 +107,7 @@ func _grove() -> void:
 	ground.scale = Vector3.ONE*18
 	ground.material_override = _material("567d55",false)
 	add_child(ground)
-	var grove: Node3D = load("res://assets/compact-live.glb").instantiate()
+	var grove: Node3D = load("res://assets/frontier-live.gltf").instantiate()
 	var tree: Node3D = grove.find_child("Gather_tree-0",true,false)
 	var stone: Node3D = grove.find_child("Gather_rock-0",true,false)
 	var rng := RandomNumberGenerator.new()

@@ -437,7 +437,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 	if hp<=0:
 		input=Vector2.ZERO
 		pace=Vector2.ZERO
-	if arcade_horde and siege.phase=="lose": return
+	if arcade_horde and siege.phase in ["lose","win"]: return
 	var old := position_xz
 	var magnitude := input.length()
 	var steps := ceili(dt/.025)
@@ -512,6 +512,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 		if is_instance_valid(day_cycle): day_cycle.tick(slice)
 		if arcade_horde: arcade_horde.tick()
 		siege.tick(slice)
+		if arcade_horde and siege.phase in ["lose","win"]: return
 		crew.tick(slice)
 		contacts.solve(self)
 		rune_hammer.tick(slice)
@@ -884,7 +885,7 @@ func _update_view(dt: float,snap := false) -> void:
 	if is_instance_valid(damage_type): damage_type.draw_at(now,cam)
 
 func tactical_siege() -> bool:
-	return is_instance_valid(arcade_horde) or (is_instance_valid(fort_test) and fort_test.orc_tide)
+	return (is_instance_valid(arcade_horde) and arcade_horde.top_view) or (is_instance_valid(fort_test) and fort_test.orc_tide)
 
 func aim_pixel() -> Vector2:
 	return get_viewport().get_mouse_position() if tactical_siege() else get_viewport().get_visible_rect().size*.5
@@ -1322,7 +1323,7 @@ func _arcade_input(event: InputEvent) -> bool:
 			restart_fort.emit(false)
 			return true
 		if event.physical_keycode in [KEY_ESCAPE,KEY_F1,KEY_F2,KEY_F5,KEY_PERIOD,KEY_SLASH]: return false
-		if hp<=0 or siege.phase=="lose": return true
+		if hp<=0 or siege.phase in ["lose","win"]: return true
 		match event.physical_keycode:
 			KEY_1: build.hide_selection()
 			KEY_2: build.choose("fence")
@@ -1336,7 +1337,8 @@ func _arcade_input(event: InputEvent) -> bool:
 			KEY_X: arcade_horde.upgrade("control")
 		return true
 	if event is InputEventMouseButton and event.pressed:
-		if siege.phase=="lose": return true
+		if siege.phase in ["lose","win"]: return true
+		if not arcade_horde.top_view: return false
 		if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			arcade_horde.overview=clampf(float(arcade_horde.overview)+(2.8 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -2.8),22.0,53.0)
 			return true

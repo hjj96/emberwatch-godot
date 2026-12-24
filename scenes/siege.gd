@@ -1633,6 +1633,10 @@ func tick(dt: float) -> void:
 		g.battle_forge.tick_wave()
 	enemies=enemies.filter(func(e): return e.hp>0)
 	rifts.tick()
+	if g.arcade_horde and not g.arcade_horde.boss.is_empty():
+		if fire<=0: phase="lose"
+		elif g.arcade_horde.boss.hp<=0: phase="win"
+		return
 	if spawn_index==opening.queue.size() and enemies.is_empty() and throwers.shots.is_empty() and hexes.shots.is_empty():
 		traps.reset()
 		if g.creator: g.creator.finish("cleared")

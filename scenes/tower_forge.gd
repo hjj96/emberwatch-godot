@@ -5,6 +5,9 @@ signal cards_chosen(index: int)
 signal deployed(layout: String, id: int, alternate: bool)
 signal new_tower
 var battle_mode := false
+var battle_bonuses := {}
+var _bolt_profile := {}
+var _bonus_line: Label
 var _hand := {}
 var _offers: Array[PackedStringArray] = []
 var _rig_name := ""
@@ -21,6 +24,7 @@ const COMBAT = preload("res://scenes/forge_combat.gd")
 const HEAVY = preload("res://scenes/heavy_rigs.gd")
 const SAVE_VERSION := 2
 const DISPLAY = preload("res://assets/ember-hewn.ttf")
+const LEVEL_STATS := {"damage":"Урон", "rate":"Скорострельность", "range":"Дальность"}
 const SAVE := "user://tower_forge.cfg"
 const NAMES := {"B":"Баллиста", "K":"Катапульта", "P":"Пушка", "Y":"Яд", "M":"Магия", "L":"Молния", "F":"Огонь", "I":"Заморозка"}
 const BONUSES := {"B":"Скорострельность", "K":"Область удара", "P":"Прямой урон", "Y":"Яд", "M":"Повтор", "L":"Разряд", "F":"Поджог", "I":"Холод"}
@@ -518,21 +522,25 @@ func _refresh() -> void:
 		_update_battle_controls()
 
 func _range_text(id: int) -> String:
-	var targets := "Земля и воздух" if id in COMBAT.AIR_TARGETS else "Земля"
+	var flying: bool = id in COMBAT.AIR_TARGETS or (id == 1 and _bolt_profile.get("flying", false))
+	var targets := "Земля и воздух" if flying else "Земля"
 	var reach: float
-	if id == 1: reach = 18.0
+	if id == 1: reach = _bolt_profile.get("range", 18.0)
 	elif id <= 3: reach = HEAVY.CONFIG["catapult" if id==2 else "cannon"].range
 	else: reach = COMBAT.ATTACKS[id][3]
+	var scale_range: float = battle_bonuses.get(board[4], {}).get("range", 1.0)
+	reach = snappedf(reach * scale_range, .001)
 	var minimum := ""
 	if id == 2 or id == 3:
 		minimum = str(HEAVY.CONFIG["catapult" if id==2 else "cannon"].min).replace(".",",")+"–"
-	var rule := "базовые параметры"
+	var rule := "с усилением" if scale_range > 1.0 else "базовые параметры"
 	if id in [2,43]: rule = "от двух целей"
 	if alternate and id == 22: rule = "нужна цель на фланге"
 	if alternate and id == 18: rule = "засада по краям"
 	return "%s   ·   %s%s м   ·   %s"%[targets,minimum,str(reach).trim_suffix(".0").replace(".",","),rule]
 
-func configure_battle(inventory: Dictionary, offers: Array[PackedStringArray], rig_name: String, refitting: bool) -> void:
+func configure_battle(inventory: Dictionary, offers: Array[PackedStringArray], rig_name: String, refitting: bool, bolt_profile := {}) -> void:
+	_bolt_profile = bolt_profile
 	_rig_name = rig_name
 	_refitting = refitting
 	_battle_base = board[4]
@@ -553,6 +561,8 @@ func update_battle_hand(inventory: Dictionary, offers: Array[PackedStringArray])
 		_draw_draft()
 
 func _build_battle_controls() -> void:
+	_bonus_line = _label(_bench, Rect2(852,256,521,26), "", 16, GOLD)
+	_bonus_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_offer_button = _button(_root, Rect2(674,24,242,50), "", _show_draft)
 	_offer_button.add_theme_font_size_override("font_size", 17)
 	_progress.size.x = 346
@@ -622,10 +632,24 @@ func _update_battle_controls() -> void:
 	_progress.text = "Орудие · %s" % _rig_name if _refitting else "Карты волны · верстак"
 	_progress.tooltip_text = _progress.text
 	_status.text = "БОЕВАЯ КУЗНИЦА  ·  %02d" % active
+	_update_level_stats()
 	_guide.text = "Выбери карту и клетку. Нажми на занятую клетку, чтобы снять карту." if fits else "Для этой схемы пока не хватает карт. Выбери другие карты или дождись следующего выбора."
 	if _refitting and _hits.size() < 2:
 		_modes.text = "При улучшении можно переставить карты орудия. Снятые карты вернутся в запас."
 	_switch.disabled = _draft.visible
+
+func _update_level_stats() -> void:
+	var boosts: Dictionary = battle_bonuses.get(board[4], {})
+	var labels := PackedStringArray()
+	for stat in LEVEL_STATS:
+		var percent := roundi((float(boosts.get(stat, 1.0))-1.0)*100.0)
+		if percent > 0: labels.append("%s +%d%%" % [LEVEL_STATS[stat], percent])
+	_bonus_line.text = "   ·   ".join(labels)
+	_bonus_line.visible = not labels.is_empty()
+	_result.position.y = 68 if _bonus_line.visible else 52
+	_result.size.y = 186 if _bonus_line.visible else 238
+	if _bonus_line.visible:
+		_status.text = "ОСНОВА  ·  %s  ·  %02d" % [NAMES[board[4]].to_upper(), active]
 
 static func record_recipe(id: int, alternate_form: bool) -> void:
 	if not _can_save_collection(SAVE): return

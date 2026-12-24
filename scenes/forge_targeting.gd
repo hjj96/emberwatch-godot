@@ -15,7 +15,7 @@ func _visible(row: Dictionary, foe: Dictionary, id: int) -> bool:
 
 func choose(row: Dictionary,id: int) -> Dictionary:
 	var origin: Vector2 = c._point(row)
-	var distance := float(c.ATTACKS[id][3])
+	var distance: float = c.reach(row,id)
 	var air: bool = id in c.AIR_TARGETS
 	if row.type == "turret" and not marks.is_empty():
 		var order := marked_target(row,distance,air)
@@ -141,8 +141,8 @@ func mark(s: Dictionary, foe: Dictionary) -> void:
 			var span: float = c._point(row).distance_to(foe.at)
 			if id <= 3:
 				var profile: Dictionary = c.g.build.upgrades.profile("turret",row.get("branch",""))
-				if span > profile.range or (foe.family == "flyer" and not profile.flying): continue
-			elif span > float(c.ATTACKS[id][3]) or (foe.family == "flyer" and id not in c.AIR_TARGETS):
+				if span > c.g.build.upgrades.bolt_range(profile) or (foe.family == "flyer" and not profile.flying): continue
+			elif span > c.reach(row,id) or (foe.family == "flyer" and id not in c.AIR_TARGETS):
 				continue
 			if span < gap and _visible(row,foe,id):
 				recipient = row.id

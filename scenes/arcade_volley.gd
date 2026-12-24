@@ -48,7 +48,7 @@ func reset() -> void:
 	bolts.clear()
 	promised.clear()
 
-func launch(row: Dictionary, foe: Dictionary, muzzle: Vector3, profile: Dictionary) -> void:
+func launch(row: Dictionary, foe: Dictionary, muzzle: Vector3, damage: int) -> void:
 	var from:=Vector2(row.x,row.z)
 	var branch: String=row.get("branch","")
 	var initial: Vector3=battle._world(foe.at,.92+float(foe.lift))
@@ -66,12 +66,13 @@ func launch(row: Dictionary, foe: Dictionary, muzzle: Vector3, profile: Dictiona
 			bolts.remove_at(i)
 	var key: int=foe.node.get_instance_id()
 	var extra: String=row.get("forge_spares","")
-	var damage:=int(profile.damage)+7*extra.count("P")
+	# Keep the normal timeout but allow bolts from extended-range towers to arrive.
+	var lifetime:=maxf(1.0,muzzle.distance_to(initial)*1.3/speed)
 	promised[key]=int(promised.get(key,0))+damage
 	var next: Vector3=muzzle.move_toward(initial,0.12)
 	bolts.append({"slot":slot,"key":key,"from":from,"pos":next,"goal":initial,"foe":foe,"rig":row.id,
 		"mount":row.get("mount",""),"damage":damage,"extra":extra,"style":style,"tone":tone,
-		"life":0.0,"speed":speed,"branch":branch,"part":0 if branch=="power" else posmod(spin,3)})
+		"life":0.0,"lifetime":lifetime,"speed":speed,"branch":branch,"part":0 if branch=="power" else posmod(spin,3)})
 	_draw(slot,muzzle,next,tone,branch=="power")
 	g.events.append({"kind":"arcadeBoltLaunch","source":row.id,"target":foe.id,"at":from,"branch":branch})
 	if is_instance_valid(battle.tide_fx) and from.distance_squared_to(g.position_xz)<361.0:
@@ -97,7 +98,7 @@ func tick(dt: float) -> void:
 		shot.life+=dt
 		var reaches:=next.distance_squared_to(goal)<.0001
 		var blocked: bool=not battle.projectile_clear(from,next,shot.rig,shot.mount)
-		if blocked or reaches or shot.life>1.0:
+		if blocked or reaches or shot.life>shot.lifetime:
 			_hide(shot.slot)
 			_release(shot)
 			bolts.remove_at(i)

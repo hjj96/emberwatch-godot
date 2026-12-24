@@ -13,6 +13,14 @@ func setup(builder: Node3D,game: Node3D) -> void:
 func profile(kind: String,path := "") -> Dictionary:
 	return config[kind].get(path,config[kind].base)
 
+# Read at firing time so refits and later builds inherit the family's cards.
+# Never mutate shared branch profiles, even for an already assembled rig.
+func run_multiplier(kind: String, stat: String) -> float:
+	return g.experience.multiplier(kind,stat) if g.experience else 1.0
+
+func bolt_range(cycle: Dictionary) -> float:
+	return float(cycle.range)*run_multiplier("turret","range")
+
 func offer(row: Dictionary, path: String) -> Dictionary:
 	var info := profile(row.type,path)
 	if int(row.get("forge_id",0)) <= 3: return info

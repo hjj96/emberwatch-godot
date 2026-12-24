@@ -34,12 +34,13 @@ func closest_target(row: Dictionary) -> Dictionary:
 	var from := Vector2(row.x,row.z)
 	var profile: Dictionary=CONFIG[row.type]
 	var branch: Dictionary=g.build.upgrades.profile(row.type,row.get("branch",""))
+	var reach: float=profile.range*g.build.upgrades.run_multiplier(row.type,"range")
 	var points: Array[Vector2]=[]
 	for foe in battle.enemies:
 		if foe.hp<=0 or foe.family=="flyer": continue
 		var point: Vector2=foe.at
 		var gap := point.distance_to(from)
-		if gap<float(profile.min) or gap>float(profile.range): continue
+		if gap<float(profile.min) or gap>reach: continue
 		points.append(point)
 	var area: bool=row.type=="catapult"
 	var radius_squared:=pow((float(branch.radius)+.32*String(row.get("forge_spares","")).count("K"))*.76,2) if area else 0.0
@@ -106,6 +107,7 @@ func launch(row: Dictionary,shot: Dictionary) -> void:
 	if not g.arcade_horde: row.ammo-=1
 	row.last_shot=battle.elapsed
 	shot.extra=row.get("forge_spares","")
+	shot.damage_scale=g.build.upgrades.run_multiplier(row.type,"damage")
 	shot.src=ForgeMotion.fire(row,shot.aim-Vector2(row.x,row.z),battle.elapsed,_cycle(row))
 	shot.start=battle.elapsed
 	shot.last=shot.src
@@ -136,6 +138,7 @@ func impact(shot: Dictionary,p: Vector3,covered: bool) -> void:
 	var at := Vector2(p.x,p.z)
 	var branch: Dictionary=g.build.upgrades.profile(shot.type,shot.get("branch",""))
 	var extra: String=shot.get("extra","")
+	var damage_scale:=float(shot.get("damage_scale",1.0))
 	var radius: float=branch.radius+.32*extra.count("K")
 	var primary: Dictionary={}
 	var best := INF
@@ -151,7 +154,7 @@ func impact(shot: Dictionary,p: Vector3,covered: bool) -> void:
 			var slow: float=branch.get("slow",0)
 			var shock: float=branch.get("shock",0)
 			var damage := roundi(float(branch.base)+float(branch.impact)*weight) if is_catapult else int(branch.damage)
-			damage+=7*extra.count("P")
+			damage=roundi((damage+7*extra.count("P"))*damage_scale)
 			if not extra.is_empty() and distance<best:
 				best=distance
 				primary=foe
@@ -188,7 +191,8 @@ func impact(shot: Dictionary,p: Vector3,covered: bool) -> void:
 
 func _cycle(row: Dictionary) -> float:
 	var profile: Dictionary=g.build.upgrades.profile(row.type,row.get("branch",""))
-	return float(profile.interval)*(1.0-.09*String(row.get("forge_spares","")).count("B"))
+	var interval:=float(profile.interval)*(1.0-.09*String(row.get("forge_spares","")).count("B"))
+	return interval/g.build.upgrades.run_multiplier(row.type,"rate")
 
 func _pose(row: Dictionary,dt: float) -> void:
 	ForgeMotion.tick(row,battle.elapsed)

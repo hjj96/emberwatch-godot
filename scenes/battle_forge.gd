@@ -121,6 +121,9 @@ func open() -> void:
 	workbench.name = "CombatWorkbench"
 	workbench.process_mode = Node.PROCESS_MODE_ALWAYS
 	workbench.battle_mode = true
+	if game.experience:
+		for key in BASES:
+			workbench.battle_bonuses[key] = game.experience.bonuses.get(BASES[key], {})
 	workbench.closed.connect(close)
 	workbench.cards_chosen.connect(pick_card)
 	workbench.new_tower.connect(_new_tower)
@@ -130,7 +133,8 @@ func open() -> void:
 	workbench.board = rig.get("forge_board", "...."+center+"....")
 	workbench.active = int(rig.get("forge_id", 1))
 	workbench.alternate = rig.get("forge_alternate", false)
-	workbench.configure_battle(available(original_rig), offers, _rig_name(rig), not rig.is_empty())
+	var bolt_profile: Dictionary = game.build.upgrades.profile("turret", rig.get("branch", "")) if center == "B" else {}
+	workbench.configure_battle(available(original_rig), offers, _rig_name(rig), not rig.is_empty(), bolt_profile)
 	game.canvas.add_child(workbench)
 
 func _new_tower() -> void:

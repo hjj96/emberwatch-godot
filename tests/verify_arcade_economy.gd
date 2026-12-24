@@ -222,13 +222,13 @@ func _ordinary_tower() -> void:
 	if not _check(enemy.hp==0 and mode.drops.size()==1 and mode.drops[0].value==4 and
 		mode.drops[0].at==enemy.at and g.progress.coins==balance,"champion drop"): return
 	_check(g.experience.level==3 and g.experience.xp==g.experience.XP_PER_KILL,"ordinary tower XP once")
-	raid.opening.queue.resize(raid.spawn_index)
+	raid.elapsed=59.99
 	raid.tick(STEP)
-	_check(raid.phase=="prep" and mode.last_bonus==7 and g.progress.coins==balance+7,"separate wave bonus")
+	_check(raid.phase=="wave" and raid.wave==2 and mode.last_bonus==7 and g.progress.coins==balance+7,"separate survival bonus")
 	g.position_xz = enemy.at
 	mode.collect()
 	mode.collect()
-	_check(mode.drops.is_empty() and g.progress.coins==balance+11,"single pickup after wave")
+	_check(mode.drops.is_empty() and g.progress.coins==balance+11,"single pickup after stage")
 
 func _mouse(button: MouseButton) -> void:
 	var click := InputEventMouseButton.new()
@@ -329,12 +329,7 @@ func _cleanup(map_id: String, outcome: String) -> void:
 		_check(fort.session!=g and fort.session.arcade_horde.drops.is_empty() and
 			fort.session.progress.coins==18 and fort.session.experience.level==1,"restart")
 	else:
-		if outcome=="win":
-			mode.finale.due = g.now
-			mode.tick()
-			raid._damage(mode.finale.boss,1500,Vector2.ZERO,false)
-		else:
-			raid.fire = 0
+		raid.fire = 0
 		raid.tick(STEP)
 		_check(raid.phase==outcome and mode.drops.is_empty() and g.progress.coins==18,outcome+" cleanup")
 		await process_frame
@@ -353,7 +348,7 @@ func _run() -> void:
 		if errors==before: await _forge()
 		if errors==before: await _ordinary_tower()
 		if errors==before: await _reward_towers(map_id)
-		for result in ["lose","win","restart"]: await _cleanup(map_id,result)
+		for result in ["lose","restart"]: await _cleanup(map_id,result)
 		fort._leave_live()
 		await process_frame
 		print("ARCADE ECONOMY ",map_id," errors=",errors-before)

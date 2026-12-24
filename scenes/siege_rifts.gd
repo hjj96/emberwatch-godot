@@ -64,11 +64,14 @@ func relocate(points: Array) -> void:
 		var direction: Vector2=preload("res://scenes/orc_tide.gd").DIRECTIONS[i]
 		base.rotation.y=atan2(-direction.x,-direction.y)
 
+func schedule_changed() -> void:
+	observed_packets.clear()
+	observed_spawns=0
+
 func reset() -> void:
 	arrived.clear()
 	reinforcement_times.clear()
-	observed_packets.clear()
-	observed_spawns=0
+	schedule_changed()
 	charge_index=-1
 	for slot in slots:
 		slot.base.hide()

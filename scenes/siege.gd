@@ -183,6 +183,7 @@ func begin() -> bool:
 	warning=""
 	warning_until=0.0
 	opening=g.arcade_horde.plan(wave) if g.arcade_horde else g.creator.plan() if g.creator else g.fort_test.scenario.opening if g.fort_test else _wave_plan(wave)
+	if g.arcade_horde: elapsed=float(opening.started_at)
 	if (opening.has("packets") or g.fort_test and g.fort_test.orc_tide) and DisplayServer.get_name()!="headless":
 		tide_fx=preload("res://scenes/orc_tide_fx.gd").new()
 		add_child(tide_fx)
@@ -193,8 +194,10 @@ func begin() -> bool:
 		row.erase("forge_probe")
 		if not g.arcade_horde and not g.creator and wave==1 and first_rig=="" and row.type=="turret" and int(row.get("forge_id",0))<=3 and row.hp>0 and row.ammo>0:
 			first_rig=row.id
-	var portal := int(opening.queue[0].portal)
-	_open_portal(portal)
+	if g.arcade_horde:
+		for portal in opening.routes: _open_portal(portal)
+	else:
+		_open_portal(int(opening.queue[0].portal))
 	rifts.tick()
 	g.events.append({"kind":"waveOpen","wave":wave})
 	g._say("Орки выходят из леса" if g.arcade_horde else "Осада с четырёх сторон" if g.tactical_siege() else "Волна %d · %s"%[wave,front_label()])
@@ -224,10 +227,8 @@ func _cleared() -> void:
 	# A lab-only rehearsal may be interrupted by a kill or "clear test actors".
 	# Its empty queue is not an earned wave and must not grant rewards.
 	if is_instance_valid(g.engineering) and g.engineering.breach and g.engineering.breach.intercept_empty_wave(): return
+	if g.arcade_horde: return
 	_clear_raid_fx()
-	if g.arcade_horde:
-		g.arcade_horde.cleared()
-		return
 	var reward := _supplies(wave)
 	var before := fire
 	for key in ["wood","stone","shard"]: g.stock[key]+=int(reward[key])
@@ -398,7 +399,7 @@ func _spawn(entry: Dictionary) -> void:
 	var warlord: bool=entry.get("warlord",false)
 	if warlord:
 		stats=stats.duplicate()
-		stats.damage=42 if entry.get("arcade_finale",false) else 25
+		stats.damage=42 if entry.get("arcade_elite",false) else 25
 		stats.interval=1.8
 	var src: Node3D=cast.get(model_key)
 	if not guardian and not is_instance_valid(src):
@@ -414,7 +415,7 @@ func _spawn(entry: Dictionary) -> void:
 	if parts.is_empty() and not guardian: parts=_motion_parts(model)
 	var foe := {"id":"w%d-foe-%d"%[wave,spawn_index+1],"at":spawn,"goal":goal,
 		"hp":int(entry.get("hp",db.mage.hp if family=="mage" else stats.hp)),"type":entry.type,
-		"family":family,"warlord":warlord,"carries_bow":not guardian and model_key.ends_with("__Crest"),"thrower":entry.get("thrower",false),"shard":entry.get("shard",false),"stats":stats,"node":model,"parts":parts,"strike":-1.0,"next":0.0,
+		"family":family,"warlord":warlord,"arcade_elite":entry.get("arcade_elite",false),"max_hp":int(entry.get("hp",db.mage.hp if family=="mage" else stats.hp)),"carries_bow":not guardian and model_key.ends_with("__Crest"),"thrower":entry.get("thrower",false),"shard":entry.get("shard",false),"stats":stats,"node":model,"parts":parts,"strike":-1.0,"next":0.0,
 		"march_id":spawn_index,"stride":float(spawn_index)*.173,"lift":2.5 if family=="flyer" else 0.0,"dive":-9.0,
 		"hex_end":-1.0,"hex_next":0.0,"hex_target":{},
 		"route":PackedVector2Array(),"point":0,"stuck":0.0,"replan":0.0,"stun":0.0,"push":Vector2.ZERO}
@@ -452,7 +453,7 @@ func _spawn(entry: Dictionary) -> void:
 				tide_fx.pulse(_world(spawn,.08),Color("#8aeaf4"),.8,rank==0)
 	foe.body_radius=maxf(.44,float(stats.radius)+.045)
 	if warlord:
-		model.scale*=1.38 if entry.get("arcade_finale",false) else 1.18
+		model.scale*=1.38 if entry.get("arcade_elite",false) else 1.18
 		foe.body_radius=maxf(.82,foe.body_radius)
 		if DisplayServer.get_name()!="headless":
 			var title:=Label3D.new()
@@ -477,6 +478,7 @@ func _spawn(entry: Dictionary) -> void:
 			foe.native_gait=gait
 	enemies.append(foe)
 	if foe.get("lab",false): return
+	if foe.arcade_elite: g.events.append({"kind":"arcadeBoss","id":foe.id,"wave":wave})
 	_open_portal(portal)
 	var gate:=int(entry.get("gate",portal))
 	if entry.has("gate") and is_instance_valid(g.raid_forest):
@@ -1772,15 +1774,18 @@ func _special_attack_near(foe: Dictionary) -> bool:
 func tick(dt: float) -> void:
 	if phase!="wave": return
 	elapsed+=dt
+	if g.arcade_horde: g.arcade_horde.refresh_pressure()
 	if is_instance_valid(tide_fx): tide_fx.tick(dt)
 	var cap := int(opening.cap)
 	var remaining_burst: int=opening.get("maxBurst",1000)
 	enemies=enemies.filter(func(e): return e.hp>0)
 	while remaining_burst>0 and spawn_index<opening.queue.size() and elapsed+.000001>=float(opening.queue[spawn_index].startAt)+departure_delay:
-		if enemies.size()>=cap:
+		var scheduled: Dictionary=opening.queue[spawn_index]
+		var capacity := cap + int(scheduled.get("arcade_elite",false))
+		if enemies.size()>=capacity:
 			departure_delay+=dt
 			break
-		_spawn(opening.queue[spawn_index])
+		_spawn(scheduled)
 		spawn_index+=1
 		remaining_burst-=1
 		var flank: Dictionary=opening.get("flank",{})
@@ -1842,13 +1847,12 @@ func tick(dt: float) -> void:
 	if g.battle_forge:
 		g.battle_forge.combat.tick()
 		g.battle_forge.tick_wave()
-	if g.arcade_horde and g.arcade_horde.finale.finish(g):
-		g.arcade_horde.targets.reset()
-		g.arcade_horde.collect()
-		return
 	enemies=enemies.filter(func(e): return e.hp>0)
 	rifts.tick()
 	if spawn_index==opening.queue.size() and enemies.is_empty() and throwers.shots.is_empty() and hexes.shots.is_empty() and archers.shots.is_empty():
+		if g.arcade_horde:
+			_cleared()
+			return
 		traps.reset()
 		if g.creator: g.creator.finish("cleared")
 		elif g.fort_test: g.fort_test.end("victory")

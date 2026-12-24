@@ -3016,42 +3016,42 @@ func verify_siege_rifts() -> void:
 func verify_title_menu() -> void:
 	var bad: Array[String]=[]
 	menu.reopen()
-	if menu.selected_map!="frontier" or not menu.map_buttons["frontier"].button_pressed or menu.map_buttons["compact"].button_pressed:
+	if menu.selected_map!="frontier" or not menu.map_buttons.frontier.button_pressed:
 		bad.append("Frontier default map missing")
-	if get_viewport().gui_get_focus_owner()!=menu.mode_buttons["fort_test"] or menu.mode_buttons.size()!=4:
-		bad.append("missing keyboard focus or redundant modes")
-	if menu.find_child("replay_frontier",true,false): bad.append("debug replay exposed in menu")
+	var playable: Button=menu.mode_buttons.arcade_horde
+	var shown: Array=menu.mode_buttons.values().filter(func(button): return button.is_visible_in_tree())
+	if shown!=[playable] or get_viewport().gui_get_focus_owner()!=playable:
+		bad.append("Not exactly one visible, focused game mode")
+	for id in ["OrcTide","TowerForge"]:
+		var diagnostic: Control=menu.find_child(id,true,false)
+		if diagnostic.is_visible_in_tree() or diagnostic.focus_mode!=Control.FOCUS_NONE:
+			bad.append("Diagnostic exposed in title menu")
 	for route in menu.routes.values():
 		if route.visible or route.focus_mode!=Control.FOCUS_NONE: bad.append("hidden route focus leak")
-	menu.map_buttons["compact"].pressed.emit()
-	if not menu.map_buttons["compact"].button_pressed or menu.map_buttons["frontier"].button_pressed or not menu.map_hint.text.contains("Малая"):
-		bad.append("map selector lost exclusivity or description")
-	menu.mode_buttons["normal"].pressed.emit()
-	if not session or session.map_id!="compact" or session.creator or session.fort_test:
-		bad.append("wrong map or mode in Normal")
+	menu.map_buttons.compact.pressed.emit()
+	if not menu.map_buttons.compact.button_pressed or menu.map_buttons.frontier.button_pressed:
+		bad.append("Map selection lost exclusivity")
+	playable.pressed.emit()
+	if not is_instance_valid(session) or not session.arcade_horde or session.map_id!="compact":
+		bad.append("Compact endless session failed to open")
 	if session: _live_key(session,KEY_ESCAPE)
 	if session or not menu.visible or menu.selected_map!="compact": bad.append("Escape lost map selection")
-	menu.mode_buttons["creator"].pressed.emit()
-	if not session or not session.creator or session.map_id!="compact":
-		bad.append("wrong map or mode in Creator")
-	if session: _live_key(session,KEY_ESCAPE)
-	menu.map_buttons["frontier"].pressed.emit()
-	menu.mode_buttons["fort_test"].pressed.emit()
-	await get_tree().process_frame
-	if not session or session.map_id!="frontier" or not session.fort_test or session.siege.phase!="wave" or session.siege.opening.queue.size()!=96:
-		bad.append("visible Fort Test did not autostart Frontier and 96 enemies")
-	if session and session.fort_test:
+	menu.map_buttons.frontier.pressed.emit()
+	playable.pressed.emit()
+	if not is_instance_valid(session) or not session.arcade_horde or session.map_id!="frontier":
+		bad.append("Frontier endless session failed to open")
+	if session:
 		var prior: Node3D=session
 		_live_key(session,KEY_BACKSPACE)
 		await get_tree().process_frame
 		await get_tree().process_frame
-		if not session or session==prior or session.map_id!="frontier" or session.siege.phase!="wave":
-			bad.append("Backspace lost mode/map/autostart")
+		if not session or session==prior or session.map_id!="frontier" or not session.arcade_horde:
+			bad.append("Backspace lost mode/map")
 		if session: _live_key(session,KEY_ESCAPE)
-	if session or not menu.visible or get_viewport().gui_get_focus_owner()!=menu.mode_buttons["fort_test"]:
+	if session or not menu.visible or get_viewport().gui_get_focus_owner()!=playable:
 		bad.append("reopen did not restore visible keyboard focus")
 	for problem in bad: print("FAIL ",problem)
-	print("TITLE MENU 4 routes, Frontier default, map retention, 96-enemy quick start, restart, Escape and focus")
+	print("TITLE MENU one playable route, both maps, restart, Escape and focus")
 	get_tree().quit(0 if bad.is_empty() else 1)
 
 func verify_siege_hud() -> void:

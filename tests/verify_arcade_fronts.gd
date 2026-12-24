@@ -43,7 +43,7 @@ func test(fort: Node3D, map_id: String) -> void:
 	g.now=h.due-.8
 	var signs: Array=SIGNS.forecast(h)
 	var first: Dictionary=b.opening.queue[0]
-	check(signs.size()==1 and int(signs[0].gate)==int(first.gate) and signs[0].eta>.8 and signs[0].at==g.raid_forest.gates[first.gate].start,map_id+" early cues must use real forest gate & ETA")
+	check(signs.size()==4 and int(signs[0].gate)==int(first.gate) and signs[0].eta>.8 and signs[0].at==g.raid_forest.gates[first.gate].start,map_id+" early cues must use real forest gate & ETA")
 	sign_node.sample()
 	check(sign_node.cues==signs,map_id+" actual HUD sample")
 	b.wave=8

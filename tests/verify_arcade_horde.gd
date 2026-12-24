@@ -171,8 +171,7 @@ func _check_map(fort: Node3D, map_id: String) -> void:
 	var hud: String = (g.prompt.text+" "+g.readout.text+" "+g.preview.text).to_lower()
 	for retired in ["нанять","наём","викинги","отряд"]:
 		_check(not hud.contains(retired), label+"HUD still advertises "+retired)
-	# Do not leave an untested idle loop after the last kill. Clear remaining
-	# genuine attackers, waiting through the production intermission to the next dispatch.
+	# Keep clearing attackers while the survival clock advances to the next stage.
 	for i in 7200:
 		g.tick(STEP, Vector2.ZERO)
 		if g.siege.wave > first_wave and g.siege.phase == "wave" and g.siege.spawn_index > 0: break

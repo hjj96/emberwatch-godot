@@ -63,7 +63,8 @@ func tick_wave() -> void:
 		next_drop = 0
 	if next_drop >= DROP_TIMES.size():
 		return
-	if game.siege.elapsed < DROP_TIMES[next_drop] and game.siege.kills < DROP_KILLS[next_drop]:
+	var elapsed: float=game.siege.elapsed-float(game.siege.opening.get("started_at",0.0))
+	if elapsed < DROP_TIMES[next_drop] and game.siege.kills < DROP_KILLS[next_drop]:
 		return
 	# Lab and creator scenarios are rehearsals with their own reset rules.
 	if game.siege.enemies.is_empty() and game.siege.spawn_index >= game.siege.opening.queue.size():

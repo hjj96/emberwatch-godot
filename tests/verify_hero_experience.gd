@@ -127,25 +127,28 @@ func _combat(fort: Node3D) -> void:
 	_check(Input.mouse_mode==mouse and g.build.selected=="","mouse or construction state changed")
 
 func _next_wave(g: Node3D) -> void:
-	# Resolve the rest of the actual first roster in a synchronous batch,
-	# then enter the next wave before the next UI frame.
+	# Resolve the rest of the first roster and check that progression carries over.
 	var s: Node3D = g.siege
 	var xp: Node = g.experience
 	var count: int = s.opening.queue.size()
+	var endless: bool=is_instance_valid(g.arcade_horde)
 	for i in 1800:
 		for foe in s.enemies:
 			if foe.hp>0: s._damage(foe,foe.hp,foe.at,false)
 		s.tick(.05)
-		if s.phase!="wave": break
-	if not _check(s.kills==count and s.wave==2 and s.phase=="prep","first combat did not clear"): return
+		if s.phase!="wave" or s.wave>1: break
+	if endless:
+		if not _check(s.wave==2 and s.phase=="wave" and s.elapsed>=60.0,"continuous stage did not arrive"): return
+	else:
+		if not _check(s.kills==count and s.wave==2 and s.phase=="prep","first combat did not clear"): return
 	var earned := [xp.level,xp.xp,xp.pending,xp.bonuses.duplicate(true)]
-	if g.arcade_horde:
+	if endless:
 		_check(count==58 and xp.level==4 and xp.xp==370 and xp.pending==0,"expected three rewards for 58 kills")
 	else:
 		_check(xp.level>4 and xp.pending==xp.level-4,"discarded rewards on wave clear")
-	_check(s.begin() and s.kills==0,"second wave did not start")
-	_check(earned==[xp.level,xp.xp,xp.pending,xp.bonuses],"progress reset with wave")
-	if g.arcade_horde:
+		_check(s.begin() and s.kills==0,"second wave did not start")
+	_check(earned==[xp.level,xp.xp,xp.pending,xp.bonuses],"progress reset with stage")
+	if endless:
 		if not _kill_to(s,14): return
 		_check(xp.level==4 and xp.pending==0,"fourth reward before kill 73")
 		if not _kill_to(s,15): return

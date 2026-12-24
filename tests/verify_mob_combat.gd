@@ -157,27 +157,23 @@ func _heavy(lane: Array[Vector2]) -> void:
 	g.air=0.0
 	_clear_actors()
 
-func _finale(map_id: String) -> void:
+func _recurring_elite(map_id: String) -> void:
 	_open(map_id,"arcade_horde")
-	var arcade: Node=g.arcade_horde
 	raid.begin()
-	g.now=arcade.finale.due-.1
-	arcade.tick()
-	_check(arcade.finale.boss.is_empty(),"no boss before timer")
-	g.now+=.11
-	arcade.tick()
-	arcade.tick()
-	var arrivals: Array=g.events.filter(func(row): return row.kind=="arcadeBoss")
-	var boss: Dictionary=arcade.finale.boss
-	_check(arrivals.size()==1 and not boss.is_empty(),"one boss at the end of the timer")
-	if boss.is_empty(): return
-	_check(boss.hp==1200 and boss.warlord and raid.opening.queue.size()==raid.spawn_index,"boss owns the final slot")
-	raid._damage(boss,1500,Vector2.ZERO)
-	raid.tick(STEP)
-	_check(raid.phase=="win" and raid.fire>0 and raid.enemies.is_empty(),"boss defeat completes the run")
+	for stage in [6,11,16]:
+		raid.elapsed=(stage-1)*60.0+.19
+		raid.tick(STEP)
+		var elites: Array=raid.enemies.filter(func(foe): return foe.arcade_elite and foe.hp>0)
+		_check(elites.size()==1,"one elite reinforcement per fifth minute")
+		if elites.is_empty(): return
+		var boss: Dictionary=elites[0]
+		_check(boss.hp>=720 and boss.warlord and raid.wave==stage,"invalid elite at stage %d"%stage)
+		raid._damage(boss,2600,Vector2.ZERO)
+		raid.tick(STEP)
+		_check(raid.phase=="wave" and raid.fire>0,"elite defeat stopped the horde")
 	fort._restart_fort(false,g,map_id)
 	g=fort.session
-	_check(g.arcade_horde.finale.boss.is_empty() and g.siege.phase=="prep","restart resets the finale")
+	_check(g.siege.wave==1 and g.siege.phase=="prep","restart resets the pressure clock")
 
 func _run() -> void:
 	fort=load("res://scenes/fort.tscn").instantiate()
@@ -201,8 +197,8 @@ func _run() -> void:
 		_roster(g.creator.plan().queue,"creator")
 		_open(map_id,"arcade_horde")
 		_roster(g.arcade_horde.plan(7).queue,"arcade")
-		_finale(map_id)
+		_recurring_elite(map_id)
 		fort._leave_live()
 		await process_frame
-	print("MOB COMBAT five modes, archer, spider, guardian and finale, errors=",errors.size())
+	print("MOB COMBAT five modes, archer, spider, guardian and recurring elites, errors=",errors.size())
 	quit(int(not errors.is_empty()))

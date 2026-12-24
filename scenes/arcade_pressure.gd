@@ -1,13 +1,15 @@
 extends RefCounted
-## Endless arcade mode only. Build the route/formation queue once per assault;
-## Siege still owns spawn limits, collision, animation, and rift presentation.
+## A deterministic schedule for one minute of a running horde. The siege
+## keeps its clock, living enemies and projectiles across schedule changes.
 
 const ROSTER = preload("res://scenes/enemy_roster.gd")
 const PALETTES := ["Moss", "Crest", "Slate", "Ash", "RedAsh", "CreamCrest"]
 const STYLES := ["crest", "rush", "hook", "column"]
+const STAGE_SECONDS := 60.0
+const WARLORD_INTERVAL := 5
 const LIMITS := [42, 63, 84, 105, 121, 136, 146, 150]
 const ROSTERS := [58, 84, 112, 142, 172, 202, 230, 256]
-const LABELS := ["Разведка", "Удар с фланга", "Тиски", "Кольцо", "Море орков", "Багровая орда", "Ночь знаменосцев", "Великий натиск"]
+const LABELS := ["Разведка", "Охотники", "Тиски", "Кольцо", "Море орков", "Багровая орда", "Ночь знаменосцев", "Великий натиск"]
 const ACCENTS := ["#f1bf6d", "#8ce1d7", "#b9a3fa", "#ff9476", "#7eeec4", "#fc728c", "#e7b5ff", "#ffcf76"]
 const GATES_PER_PORTAL := 5 # RaidForest/HordeDirector: gate = route + 4 * mouth
 
@@ -27,7 +29,8 @@ static func plan(number: int, portals: Array, perimeter := true) -> Dictionary:
 	var queue: Array[Dictionary] = []
 	var packets := {}
 	var active_routes: Array[int] = []
-	var result := {"queue":queue, "packets":packets, "routes":active_routes, "fronts":fronts,
+	var started_at := (wave-1)*STAGE_SECONDS
+	var result := {"queue":queue, "packets":packets, "routes":active_routes, "fronts":fronts, "started_at":started_at,
 		"cap":cap, "maxBurst":4, "label":LABELS[chapter], "accent":Color(ACCENTS[chapter])}
 	if routes.is_empty():
 		return result
@@ -36,21 +39,19 @@ static func plan(number: int, portals: Array, perimeter := true) -> Dictionary:
 	var rift_mouths := perimeter and portals.size() == 4
 	var beat := 0
 	var clock := 1.15
-	var packet := 0
+	var packet := (wave-1) * 1000
 	while queue.size() < count:
-		var raid_routes := _beat_routes(routes, chapter, beat)
-		# Two nearby packs reinforce the first approach, then overlapping
-		# crescents hit neighboring routes. Short lulls are not build phases.
-		var packs := raid_routes.size() + (2 if chapter >= 3 else 1)
-		for index in packs:
-			var route: int = raid_routes[index % raid_routes.size()]
+		# Each beat contributes one pack from every direction. Rotate who
+		# goes first so an almost-full field keeps admitting every front.
+		for index in routes.size():
+			var route: int = routes[(index+beat)%routes.size()]
 			if not active_routes.has(route):
 				active_routes.append(route)
-			var dispatch := clock + float(index) * (.31 if chapter >= 3 else .43)
+			var dispatch := clock + float(index) * .24
 			var style: String = STYLES[posmod(packet + chapter + rng.randi_range(0, 2), STYLES.size())]
 			if beat % 3 == 2 and index == 0:
 				style = "rush"
-			var group := mini(count - queue.size(), rng.randi_range(3 if chapter < 2 else 4, 5))
+			var group := mini(count - queue.size(), rng.randi_range(1+floori(chapter/2.0),2+floori(chapter/2.0)))
 			var sign := -1.0 if (packet + route) % 2 == 0 else 1.0
 			var mouth := posmod(packet * 2 + beat + index + wave, GATES_PER_PORTAL)
 			var palette_shift := rng.randi_range(0, PALETTES.size() - 1)
@@ -89,15 +90,16 @@ static func plan(number: int, portals: Array, perimeter := true) -> Dictionary:
 			return int(a.raid_pack) * 5 + int(a.raid_slot) < int(b.raid_pack) * 5 + int(b.raid_slot)
 		return a.startAt < b.startAt)
 	ROSTER.arcade(queue,wave)
-	if active_routes.size() >= 2 and chapter <= 2:
-		var first: int = queue[0].portal
-		var second := 1
-		while second < queue.size() and int(queue[second].portal) == first:
-			second += 1
-		if second < queue.size():
-			# Announce before the first newcomer. The siege handles the visual
-			# lead, and pressure still respects the authoritative spawn clock.
-			result.flank = {"index":queue[second].portal, "warnAfter":second}
+	var first: float = queue.front().startAt
+	var span := maxf(.01,float(queue.back().startAt)-first)
+	var toughness := 1.0 + minf(1.6,maxi(0,wave-8)*.055)
+	for row in queue:
+		var fraction := (float(row.startAt)-first)/span
+		row.startAt = snappedf(started_at+lerpf(.55,STAGE_SECONDS-.35,fraction),.001)
+		row.hp = roundi(int(row.hp)*toughness)
+		row.raid_pace *= 1.0 + minf(.24,maxi(0,wave-4)*.009)
+	if wave>1 and (wave-1)%WARLORD_INTERVAL==0:
+		_add_warlord(queue, packets, fronts, wave, started_at)
 	return result
 
 static func _routes(portals: Array, wave: int) -> Array[int]:
@@ -115,27 +117,17 @@ static func _routes(portals: Array, wave: int) -> Array[int]:
 		routes.append(sorted[posmod(i + wave - 1, sorted.size())])
 	return routes
 
-static func _beat_routes(routes: Array[int], chapter: int, beat: int) -> Array[int]:
-	if routes.size() <= 1:
-		return routes
-	var order: Array[int] = []
-	if chapter == 0:
-		# The first groups arrive on the same broad frontage; rotate in the
-		# first flank before the player settles into one firing lane.
-		order.append(routes[0 if beat < 2 else (beat - 2) % 2])
-		return order
-	if chapter == 1:
-		if beat % 3 == 0:
-			order.append(routes[floori(float(beat) / 3.0) % 2])
-		else:
-			order.append(routes[0])
-			order.append(routes[mini(2, routes.size() - 1)])
-		return order
-	var direction := -1 if beat % 3 == 1 else 1
-	var n := mini(routes.size(), 3 if chapter == 2 else 4)
-	for i in n:
-		order.append(routes[posmod(beat + i * direction, routes.size())])
-	return order
+static func _add_warlord(queue: Array[Dictionary], packets: Dictionary, fronts: Array, wave: int, started_at: float) -> void:
+	var elite := queue[0].duplicate()
+	for role in ["mage","bone","thrower","shard","archer"]: elite.erase(role)
+	var pack := (wave-1)*1000+999
+	elite.merge({
+		"type":"champion", "warlord":true, "arcade_elite":true, "hp":720+mini(30,wave-6)*28,
+		"startAt":started_at+.18, "raid_pack":pack, "raid_slot":0, "raid_lane":0.0, "raid_pace":1.02
+	},true)
+	queue.push_front(elite)
+	packets[pack]=1
+	fronts[elite.portal]+=1
 
 static func _unit(chapter: int, beat: int, pack: int, slot: int, packet: int, rng: RandomNumberGenerator) -> Dictionary:
 	if slot == 0 and beat > 0:

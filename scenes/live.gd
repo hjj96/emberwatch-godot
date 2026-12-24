@@ -538,6 +538,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 	progress.tick(dt)
 	_update_effects(dt)
 	siege_audio.tick(dt)
+	if arcade_horde: arcade_horde.compact_log()
 	if is_instance_valid(watchtower): watchtower.tick(dt)
 
 func jump() -> void:

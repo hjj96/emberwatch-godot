@@ -57,34 +57,13 @@ func setup() -> void:
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	panel.offset_left=-327
 	panel.offset_right=327
-	panel.offset_top=-231
+	panel.offset_top=-252
 	panel.offset_bottom=-24
 	var stack:=VBoxContainer.new()
 	stack.add_theme_constant_override("separation",10)
 	panel.add_child(stack)
-	var modes:=HBoxContainer.new()
-	modes.add_theme_constant_override("separation",10)
-	stack.add_child(modes)
-	var options:= [
-		["Оборона","Строй и держи оборону",false],
-		["Creator","Свободное строительство",false],
-		["Тест форта","Готовый форт · 96 врагов",true],
-	]
-	for i in MODES.size():
-		var mode: String=MODES[i]
-		var item: Array=options[i]
-		var button:=_button(item[0],item[2],20)
-		button.name="Mode_"+mode
-		button.custom_minimum_size=Vector2(182,46)
-		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		button.pressed.connect(_launch.bind(mode))
-		var tile:=VBoxContainer.new()
-		tile.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		tile.add_theme_constant_override("separation",5)
-		modes.add_child(tile)
-		tile.add_child(button)
-		tile.add_child(_label(item[1],14,GOLD if item[2] else MUTED))
-		mode_buttons[mode]=button
+	stack.add_child(_label("БЕСКОНЕЧНАЯ ОРДА",24,INK))
+	stack.add_child(_label("Враги идут со всех сторон. Защищай костёр и продержись как можно дольше.",15,MUTED))
 
 	var maps:=HBoxContainer.new()
 	maps.alignment=BoxContainer.ALIGNMENT_CENTER
@@ -103,22 +82,29 @@ func setup() -> void:
 		map_buttons[id]=button
 	map_hint=_label("",14,MUTED)
 	stack.add_child(map_hint)
-	var tide:=_button("Орда · 100 врагов",true,17)
-	tide.name="OrcTide"
-	tide.tooltip_text="Защити готовый форт с четырёх сторон. Камера сверху"
-	tide.pressed.connect(func(): launch_requested.emit(selected_map,"orc_tide"))
-	var showcase:=HBoxContainer.new()
-	showcase.add_theme_constant_override("separation",10)
-	stack.add_child(showcase)
-	tide.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	showcase.add_child(tide)
-	var arcade:=_button("Орда · Выживание",true,17)
+	var arcade:=_button("Начать забег",true,20)
 	arcade.name="ArcadeHorde"
-	arcade.tooltip_text="Сдержи волны, укрепи форт и победи вождя"
-	arcade.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	arcade.custom_minimum_size.y=50
 	arcade.pressed.connect(_launch.bind("arcade_horde"))
-	showcase.add_child(arcade)
+	stack.add_child(arcade)
 	mode_buttons["arcade_horde"]=arcade
+
+	# Hidden diagnostics remain programmatically addressable for parity tests.
+	for mode in MODES:
+		var diagnostic:=Button.new()
+		diagnostic.name="Mode_"+mode
+		diagnostic.focus_mode=Control.FOCUS_NONE
+		add_child(diagnostic)
+		diagnostic.hide()
+		diagnostic.pressed.connect(_launch.bind(mode))
+		mode_buttons[mode]=diagnostic
+	var tide:=Button.new()
+	tide.name="OrcTide"
+	tide.focus_mode=Control.FOCUS_NONE
+	add_child(tide)
+	tide.hide()
+	tide.pressed.connect(func(): launch_requested.emit(selected_map,"orc_tide"))
+
 	for mode in MODES+["arcade_horde"]:
 		for id in MAPS:
 			var route:=Button.new()
@@ -131,8 +117,10 @@ func setup() -> void:
 	var forge := _button("Кузница  ·  65 башен", false, 17)
 	forge.name = "TowerForge"
 	forge.tooltip_text = "Найди пять легенд на последней строке книги башен"
-	forge.pressed.connect(_open_forge.bind(forge))
-	showcase.add_child(forge)
+	forge.focus_mode=Control.FOCUS_NONE
+	forge.pressed.connect(_open_forge)
+	add_child(forge)
+	forge.hide()
 	_setup_graphics()
 	_select_map(selected_map)
 
@@ -187,7 +175,7 @@ func _launch(mode: String) -> void:
 
 func reopen() -> void:
 	show()
-	mode_buttons["fort_test"].grab_focus()
+	mode_buttons["arcade_horde"].grab_focus()
 
 func _setup_graphics() -> void:
 	var config := ConfigFile.new()
@@ -231,7 +219,7 @@ func _set_msaa(mode: Viewport.MSAA) -> void:
 	if error != OK:
 		push_warning("Не удалось сохранить сглаживание 3D (%s)" % error_string(error))
 
-func _open_forge(button: Button) -> void:
+func _open_forge() -> void:
 	var forge := preload("res://scenes/tower_forge.gd").new()
 	forge.name = "Workshop"
 	get_parent().add_child(forge)
@@ -239,6 +227,5 @@ func _open_forge(button: Button) -> void:
 	forge.closed.connect(func():
 		forge.hide()
 		forge.queue_free()
-		show()
-		button.grab_focus()
+		reopen()
 	, CONNECT_ONE_SHOT)

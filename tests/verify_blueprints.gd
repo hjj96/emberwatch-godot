@@ -16,7 +16,8 @@ func _run() -> void:
 		var b: Node3D=g.build
 		var at:=Vector2(1,-8)
 		g.position_xz=at+Vector2.DOWN*2.35
-		g.crew.at=Vector2(0,4)
+		# A vacant second seat must not block a plan or its completion.
+		g.crew.at=at
 		var inventory: Dictionary=g.stock.duplicate()
 		var old_slots: Dictionary=b.items.duplicate()
 		var old_coll: bool=b.blocking(at+Vector2.DOWN*.6,at,.1,.33,false)

@@ -12,7 +12,6 @@ var tide_alert := 0.0
 var siege_arena: Node3D
 var overview := 51.0
 var fronts := [0,0,0,0]
-const TideArt = preload("res://scenes/orc_tide_art.gd")
 
 func setup(game: Node3D, tide := false) -> void:
 	g=game
@@ -47,7 +46,6 @@ func setup(game: Node3D, tide := false) -> void:
 		siege_arena.setup(g)
 		var points: Array=preload("res://scenes/orc_tide.gd").ORIGINS
 		s.rifts.relocate(points)
-		if DisplayServer.get_name()!="headless" and g.crew.parts.has("BodyPivot"): TideArt.shield(g.crew.parts.BodyPivot[0])
 		g.yaw=0.0
 		g.pitch=1.22
 		g.distance=31.0

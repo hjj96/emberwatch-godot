@@ -106,6 +106,12 @@ func bodies() -> void:
 	g.contacts.solve(g)
 	check(g.crew.at.x>1.4 and g.crew.hp==g.crew.MAX_HP,"enemy and P2")
 	print("CONTACT ",g.position_xz," ",foe.at," ",g.crew.at)
+	g.crew.set_local(false)
+	g.position_xz=Vector2(3,6)
+	var point:Vector2=g.position_xz
+	g.crew.at=point
+	g.contacts.solve(g)
+	check(g.position_xz==point,"a disconnected P2 left an invisible collider")
 
 func speed_test() -> void:
 	g.buckets.clear()
@@ -142,8 +148,6 @@ func passage() -> void:
 		check(current.speed==old.speed*.5 and current.interval==old.interval,"speed "+family)
 		print("SPEED ",family," ",old.speed," -> ",current.speed)
 	g.position_xz=Vector2(14,3)
-	g.crew.at=Vector2(15,4)
-	g.crew.set_local(true)
 	g.buckets.clear()
 	raid.phase="wave"
 	raid.opening.queue.clear()

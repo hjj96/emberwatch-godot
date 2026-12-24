@@ -190,7 +190,10 @@ func orc_pass(g:Node3D,line:Dictionary,reversed:bool,blocked_arm:=false,route_ai
 	# A destination beyond the actor supplies an entrance condition, not
 	# frame-by-frame steering. Normal _enemy chooses and collides the route.
 	foe.goal=Vector2(line.lane)+axis*4.2
-	for i in 113:
+	# Measure the same length of path at the campaign runner's actual speed.
+	# The fixed-step pose fixture above covers 4.22 m in 113 frames.
+	var frames := ceili(4.22/(float(foe.stats.speed)*STEP)) if route_ai else 113
+	for i in frames:
 		if route_ai:
 			g.siege.elapsed+=STEP
 			g.siege._enemy(foe,STEP)
@@ -290,7 +293,8 @@ func verify_pair(g:Node3D,map:String)->void:
 		fail(map+" live attacker AI did not traverse / honor the shared paired squeeze")
 	print("WOODLAND PAIR ",map," ",line.tree.resource.id," + ",row.id," width=",line.width,
 		" host=",a.pair,"/",reversed.pair," frames=",away.frames," yaw=",away.turn," tool tuck=",away.tuck,
-		" removed mate=",one.pair,"/",one_back.pair," orc=",foe.pair,"/",back.pair)
+		" removed mate=",one.pair,"/",one_back.pair," orc=",foe.pair,"/",back.pair,
+		" travel=",foe.travel,"/",back.travel)
 
 func verify_natural_wave(g:Node3D,map:String)->int:
 	var seen:Dictionary={}
@@ -347,7 +351,6 @@ func pair_gallery(fort:Node3D,shot:String,folder:String)->void:
 	g.woodland_walk.cancel(start,0.0)
 	g.canvas.hide()
 	var foe:=orc_setup(g,line,false) if not hero else {}
-	g.crew.model.hide()
 	if not hero:
 		g.actor.hide()
 		g.position_xz=lane+axis.orthogonal()*7.0
@@ -401,7 +404,6 @@ func gallery(fort:Node3D)->void:
 	if g.canvas: g.canvas.hide()
 	var foe:=orc_setup(g,line,flip) if not is_hero else {}
 	if not is_hero: g.actor.hide()
-	g.crew.model.hide()
 	var view:=axis*.60-(lane-(line.tree as Woodland.Trunk).at).normalized()*.80
 	if is_hero: view=axis*.84+(lane-(line.tree as Woodland.Trunk).at).normalized()*.53
 	var v:=Vector3(view.x,0,view.y)

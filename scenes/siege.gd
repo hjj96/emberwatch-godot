@@ -488,7 +488,6 @@ func _structure_hit(row: Dictionary, foe: Dictionary, spell := 0) -> void:
 	var raw:=spell if spell>0 else int(foe.stats.damage)
 	row.hp=maxi(0,int(row.hp)-incoming_damage(foe.id,"building:"+str(row.id),raw))
 	g.events.append({"kind":"raidHit","target":row.id,"source":foe.id,"hp":row.hp})
-	if spell<=0 and g.crew: g.crew.note_wall_contact(row,foe)
 	if row.hp==0:
 		_collapse_model(row)
 		g.events.append({"kind":"breach","target":row.id})

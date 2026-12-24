@@ -1,5 +1,5 @@
 extends Control
-## Stable north-up sketch of the terrain; only the assigned scouts fill threats.
+## Stable north-up sketch of the terrain and active watchtower coverage.
 const MAP_RECT := Rect2(13,40,186,133)
 const BG := Color("#18171de4")
 const EDGE := Color("#ac7844")
@@ -83,15 +83,15 @@ func _draw() -> void:
 		for p:Dictionary in g.data.meta.portals:
 			draw_circle(to_map(Vector2(p.x,p.z)),3.0,Color("#a2978798"),false,1.15,true)
 	_diamond(to_map(Vector2.ZERO),4.5,Color("#e9b470"))
+	var towers:=0
 	for r:Dictionary in g.build.records.values():
 		if r.type!="watchtower" or r.hp<=0: continue
+		towers+=1
 		var site:=Vector2(r.x,r.z)
 		var pin:=to_map(site)
-		var hired:bool=survey.scouts.has(r.id)
-		if hired: _range(site,float(survey.TIERS[survey.tier(r)-1].look))
+		_range(site,float(survey.TIERS[survey.tier(r)-1].look))
 		var tile:=Rect2(pin-Vector2.ONE*3.1,Vector2.ONE*6.2)
-		if hired: draw_rect(tile,GOLD)
-		else: draw_rect(tile,Color("#8c8179"),false,1.15)
+		draw_rect(tile,GOLD)
 	for hit:Dictionary in survey.marks.values():
 		var at:=to_map(hit.at)
 		draw_circle(at,3.8,Color("#180f12"),true,-1.0,true)
@@ -100,6 +100,7 @@ func _draw() -> void:
 	var hero:=to_map(g.position_xz)
 	var heading:=Vector2.UP.rotated(-g.yaw)
 	draw_colored_polygon(PackedVector2Array([hero+heading*6.0,hero-heading*3.4+heading.orthogonal()*3.8,hero-heading*1.65,hero-heading*3.4-heading.orthogonal()*3.8]),Color("#b9e8dc"))
-	var duty:int=survey.scouts.size()
-	var status: String="Дозорный не назначен" if duty==0 else ("Целей в поле зрения: %d"%survey.marks.size() if g.siege.phase=="wave" else "На посту: %d · обзор готов"%duty)
+	var status:="Построй дозорную башню"
+	if towers>0:
+		status="Целей в поле зрения: %d"%survey.marks.size() if g.siege.phase=="wave" else "Башен с обзором: %d"%towers
 	_label(status,Vector2(13,191),186,12,ALERT if not survey.marks.is_empty() else MUTED)

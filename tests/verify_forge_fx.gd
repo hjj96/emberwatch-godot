@@ -36,7 +36,6 @@ func _run() -> void:
 		var base := Vector2(-4,4)
 		g.position_xz = base+Vector2(-2.2,-.25)
 		g._update_view(.1,true)
-		g.companion.visible = false
 		var center: Vector3 = b._world(base+Vector2(3.9,0),1.5)
 		var cam: Camera3D = g.cam
 		cam.projection = Camera3D.PROJECTION_ORTHOGONAL

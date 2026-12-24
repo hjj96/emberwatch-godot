@@ -88,7 +88,7 @@ func _check(g: Node3D, map: String)->void:
 		if not plan.is_empty(): break
 	_expect(not plan.is_empty(),map+" could not create protected forest blueprint fixture")
 	g.position_xz=Vector2(chest.x,chest.z)
-	g.crew.at=Vector2(chest.x,chest.z)
+	g.crew.at=ore_at # An unused seat cannot prevent a resource from regrowing.
 	g.now+=58.0
 	g.siege.phase="wave"
 	forest.renew()

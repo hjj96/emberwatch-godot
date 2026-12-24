@@ -26,10 +26,6 @@ func run() -> void:
 		g.updating=false
 		g.canvas.hide()
 		g.position_xz=Vector2(4.0,-5.7)
-		g.crew.at=Vector2(-12.0,13.5)
-		for guard in g.garrison.guards:
-			guard.at=Vector2(-14.0,11.0)
-			guard.home=guard.at
 		g.yaw=0.0
 		var siege:Node3D=g.siege
 		siege.wave=2

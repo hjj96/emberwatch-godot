@@ -174,6 +174,9 @@ func _check_damage(g: Node3D, source: String, map: String) -> void:
 	for i in 400: total+=raid.incoming_damage(source,"probe",6)
 	if total!=108 or raid.incoming_damage("chest-guard","probe",6)!=6:
 		warnings.append(map+": first wave damage budget or unrelated damage changed")
+	if is_instance_valid(g.companion) or is_instance_valid(g.crew.model) or g.events.any(func(e): return e.kind in ["garrisonHit","crewCover","builderHired"]):
+		warnings.append(map+": NPC allies in campaign")
+	# Only a deliberately joined player can take damage alongside the hero.
 	g.crew.set_local(true)
 	g.hp=100
 	g.crew.hp=100
@@ -192,6 +195,9 @@ func _check_damage(g: Node3D, source: String, map: String) -> void:
 	raid._structure_hit(wall,{"id":source},6)
 	if g.hp!=99 or g.crew.hp!=99 or wall.hp!=99:
 		warnings.append(map+": lost fractional damage on heroes or projectiles")
+	g.crew.set_local(false)
+	if is_instance_valid(g.companion) or is_instance_valid(g.crew.model):
+		warnings.append(map+": disconnected player turned into an NPC")
 
 func _capture(game: Node3D) -> void:
 	var args:=OS.get_cmdline_user_args()

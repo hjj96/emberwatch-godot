@@ -1,6 +1,6 @@
 extends Node3D
-## Built by the shared blueprint pipeline. Occupants and observations are
-## ephemeral: never serialized into Creator layouts, never a new unit seat.
+## A completed watchtower provides passive vision. Use live building records
+## so blueprints stay inactive and restored Creator layouts work on their own.
 const TYPE := "watchtower"
 const ART = preload("res://scenes/watchtower_art.gd")
 const MAP = preload("res://scenes/scout_minimap.gd")
@@ -8,14 +8,13 @@ const TIERS := [
 	{"wood":5,"stone":2,"look":26.0},
 	{"wood":8,"stone":4,"look":42.0},
 ]
-const SCOUT_PRICE := 4
 const CAP := 3
 const MAX_CONTACTS := 30
 const MAX_LOS := 50
 const SCAN := .30
 var g: Node3D
 var minis: Control
-var scouts: Dictionary={}
+var sources: Array[String]=[]
 var marks: Dictionary={}
 var prototypes: Dictionary={}
 var rack: Node3D
@@ -112,45 +111,8 @@ func hint() -> String:
 	if not climb.is_empty(): return "Деревянная лестница"
 	var r:=_close_by()
 	if r.is_empty(): return ""
-	var staffed:=scouts.has(r.id)
-	var title:="%s · F %s"%[name_for(tier(r)),"спуститься" if r.id==g.floor_id else "подняться"]
-	if staffed: return title+" · Дозорный наблюдает"
-	return title+(" · K нанять (%s)"%("бесплатно" if g.creator else "%d монеты"%SCOUT_PRICE) if g.siege.phase=="prep" else " · Найм между волнами")
-
-func hire() -> bool:
-	var r:=_close_by()
-	if r.is_empty(): return false
-	if g.hp<=0 or not climb.is_empty() or g.siege.phase!="prep":
-		g._say("Дозорного нанимают между волнами")
-		return true
-	if scouts.has(r.id):
-		g._say("Дозорный уже занял башню")
-		return true
-	if not g.creator and g.progress.coins<SCOUT_PRICE:
-		g._say("Для найма дозорного нужно %d монеты"%SCOUT_PRICE)
-		return true
-	if not g.creator: g.progress.coins-=SCOUT_PRICE
-	var n:=Node3D.new()
-	n.name="TowerScout_"+r.id
-	add_child(n)
-	var npc:Node3D=g.companion.duplicate(0)
-	n.add_child(npc)
-	npc.position=Vector3.ZERO
-	npc.rotation=Vector3.ZERO
-	npc.show()
-	var look:Node3D=npc.find_child("HeadPivot*",true,false)
-	var arm:Node3D=npc.find_child("HandR*",true,false)
-	ART.scout_kit(npc)
-	var at:=point(r)-facing(r)*.38
-	n.position=Vector3(at.x,_deck_y(r),at.y)
-	n.rotation.y=atan2(-facing(r).x,-facing(r).y)
-	scouts[r.id]={"node":n,"pole":r.node,"head":look,"look_base":look.rotation if look else Vector3.ZERO,
-		"hand":arm,"hand_base":arm.rotation if arm else Vector3.ZERO,"hand_pos":arm.position if arm else Vector3.ZERO,
-		"yaw":n.rotation.y,"bearing":n.rotation.y,"born":g.now}
-	g.events.append({"kind":"watchtower_scouthired","tower":r.id,"price":0 if g.creator else SCOUT_PRICE})
-	g._say("Дозорный занял пост · Замеченные враги появятся на карте")
-	countdown=0
-	return true
+	var grade:=tier(r)
+	return "%s · F %s · Обзор %d м"%[name_for(grade),"спуститься" if r.id==g.floor_id else "подняться",TIERS[grade-1].look]
 
 func use_ladder() -> bool:
 	if not climb.is_empty(): return true
@@ -238,18 +200,6 @@ func decorate_climb() -> void:
 		joint.position.y+=beat*(.17 if key.begins_with("Hand") else .13)
 		joint.position.z-=.16 if key.begins_with("Hand") else .05
 
-func _animate(scout:Dictionary, dt:float) -> void:
-	var model:Node3D=scout.node
-	var age:float=g.now-float(scout.born)
-	var scan:=sin(age*.49)*.31+sin(age*1.13)*.035
-	model.rotation.y=lerp_angle(model.rotation.y,float(scout.bearing)+scan,1.0-exp(-5.4*dt))
-	if is_instance_valid(scout.head):
-		scout.head.rotation=Vector3(scout.look_base)+Vector3(-.12+.043*sin(age*1.9),sin(age*.91)*.19,0)
-	if is_instance_valid(scout.hand):
-		var lift:=smoothstep(.24,.81,sin(age*.77))
-		scout.hand.rotation=Vector3(scout.hand_base)+Vector3(-lift*.56,0,sin(age*1.2)*.08)
-		scout.hand.position=Vector3(scout.hand_pos)+Vector3(-lift*.12,lift*.42,-lift*.12)
-
 func _terrain_visible(a:Vector3,b:Vector3) -> bool:
 	var range2d:=Vector2(a.x-b.x,a.z-b.z).length()
 	var back:=maxi(2,ceili(range2d/.86))
@@ -286,10 +236,12 @@ func _terrain_visible(a:Vector3,b:Vector3) -> bool:
 
 func scan() -> void:
 	marks.clear()
-	if scouts.is_empty() or g.siege.phase!="wave": return
-	for id in scouts:
-		var r:=_row(id)
-		if r.is_empty() or r.node!=scouts[id].pole: continue
+	sources.clear()
+	if g.siege.phase!="wave": return
+	for r:Dictionary in g.build.records.values():
+		if r.type!=TYPE or r.hp<=0: continue
+		var id:String=r.id
+		sources.append(id)
 		var centre:=point(r)
 		var range_max:float=TIERS[tier(r)-1].look
 		var origins:=Vector3(centre.x,_deck_y(r)+1.61,centre.y)
@@ -299,31 +251,21 @@ func scan() -> void:
 			var p:Vector2=f.at
 			candidates.append({"foe":f,"priority":p.length_squared()+.17*centre.distance_squared_to(p)})
 		candidates.sort_custom(func(a:Dictionary,b:Dictionary): return a.priority<b.priority)
-		var aimed:=false
 		for i in mini(MAX_LOS,candidates.size()):
 			var f:Dictionary=candidates[i].foe
 			var p:Vector2=f.at
 			if not _terrain_visible(origins,Vector3(p.x,g.ground(p)+float(f.get("lift",0))+.92,p.y)): continue
-			if not aimed:
-				scouts[id].bearing=atan2(centre.x-p.x,centre.y-p.y)
-				aimed=true
 			if marks.has(f.id):
 				marks[f.id].observers.append(id)
 			elif marks.size()<MAX_CONTACTS:
 				marks[f.id]={"at":p,"observers":[id],"heavy":f.get("family","")=="champion"}
 
 func tick(dt:float) -> void:
-	for id in scouts.keys():
-		var r:=_row(id)
-		if r.is_empty() or r.node!=scouts[id].pole:
-			scouts[id].node.hide()
-			scouts[id].node.queue_free()
-			scouts.erase(id)
-			for k in marks.keys():
-				marks[k].observers.erase(id)
-				if marks[k].observers.is_empty(): marks.erase(k)
+	# Invalidate on collapse or trial reset immediately, even between scans.
+	for id in sources:
+		if g.siege.phase!="wave" or _row(id).is_empty():
 			countdown=0
-		else: _animate(scouts[id],dt)
+			break
 	countdown-=dt
 	if countdown<=0:
 		countdown=SCAN

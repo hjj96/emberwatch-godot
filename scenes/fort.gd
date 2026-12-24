@@ -44,8 +44,8 @@ func _ready() -> void:
 		verify_title_menu.call_deferred()
 	elif OS.get_cmdline_user_args().has("--verify-hero-rescue"):
 		verify_hero_rescue()
-	elif OS.get_cmdline_user_args().has("--verify-garrison"):
-		verify_garrison()
+	elif OS.get_cmdline_user_args().has("--verify-garrison") or OS.get_cmdline_user_args().has("--verify-crew"):
+		verify_solo_maps()
 	elif OS.get_cmdline_user_args().has("--verify-crew-repair"):
 		verify_crew_repair()
 	elif OS.get_cmdline_user_args().has("--verify-crew-focus"):
@@ -98,8 +98,6 @@ func _ready() -> void:
 		verify_storeys()
 	elif OS.get_cmdline_user_args().has("--verify-rune"):
 		verify_rune()
-	elif OS.get_cmdline_user_args().has("--verify-crew"):
-		verify_crew()
 	elif OS.get_cmdline_user_args().has("--verify-campaign"):
 		verify_campaign()
 	elif OS.get_cmdline_user_args().has("--verify-siege"):
@@ -249,6 +247,11 @@ func _open_map(id: String) -> void:
 		if ResourceLoader.exists(gltf_path):
 			path = gltf_path
 		var instance: Node = load(path).instantiate()
+		# Replay exports also include static allies. Strip those before entering the tree.
+		if part == "scene":
+			for guard in instance.find_children("Warfront guard*","Node3D",true,false): guard.free()
+		elif part == "heroes":
+			instance.find_child("Hero_guest",true,false).free()
 		arena.add_child(instance)
 		if part == "fort":
 			_index_buildings(instance)
@@ -822,89 +825,24 @@ func _verify_reinforcement_budget(g: Node3D, failures: Array) -> void:
 			failures.append("Frontier: resumed queue skipped an ID or changed portal")
 	print("LATE_CAP frontier wave=6 peak=",peak," stalled_at=",sent," resumed=",spawned," real_kills=",fallen," hold=",raid.departure_delay)
 
-func verify_crew() -> void:
-	var failures := []
+func verify_solo_maps() -> void:
+	var failures: Array[String]=[]
 	for id in ["compact","frontier"]:
+		_open_map(id)
+		for pattern in ["Hero_guest*","Warfront guard*","Camp watch*"]:
+			if arena.find_child(pattern,true,false): failures.append(id+": replay "+pattern)
+		if not arena.find_child("Hero_host",true,false): failures.append(id+": replay missing hero")
 		_open_live(id)
 		var g: Node3D=session
 		g.updating=false
-		var b: Node3D=g.build
-		var ai: Node3D=g.crew
-		var start: Vector2=ai.at
-		var leg_saw := false
-		for i in 105:
-			g.tick(.02,Vector2.LEFT)
-			var foot: Array=ai.parts.FootL
-			leg_saw=leg_saw or foot[0].position.distance_to(foot[1])>.055
-		if start.distance_to(ai.at)<1.50 or not leg_saw:
-			failures.append(id+": original guest model did not visibly follow on foot")
-		for x in [-1,1]:
-			var at := Vector2(x,-8)
-			g.position_xz=at+Vector2.DOWN*2.7
-			if b.place("fence",at,0).is_empty():
-				failures.append(id+": legal wall missing for detour")
-		# Reset only the actors to the identical preflight fixture: same
-		# ground, camera-to-command input, and mandatory collision path.
-		ai.at=Vector2(1,-5.35)
-		ai.pace=Vector2.ZERO
-		g.position_xz=Vector2(3.9,-4.9)
-		g.pace=Vector2.ZERO
-		var post := Vector2(1,-10)
-		cam.position=Vector3(3.0,6.1,-3.9)
-		cam.look_at(Vector3(post.x,g.ground(post),post.y))
-		_live_key(g,KEY_B)
-		if ai.order.is_empty() or post.distance_to(ai.order.point)>.32 or ai.route.size()<2:
-			failures.append(id+": in-game guard command did not route around wall")
-		var overlap := false
-		for i in 280:
-			g.tick(.02,Vector2.ZERO)
-			overlap=overlap or b.blocking(ai.at,ai.at,0.0,.29,false)
-			if ai.mode=="holding": break
-		if overlap or ai.mode!="holding" or ai.at.distance_to(post)>.66:
-			failures.append(id+": guard did not visibly reach the post without clipping")
-		_live_key(g,KEY_B)
-		if not ai.order.is_empty(): failures.append(id+": repeated B did not release a manual order")
-		# Scale remaining HP for this breach fixture to the reduced damage
-		# of the northern attackers. The real wave must still open the gap.
-		for panel in b.records.values():
-			if panel.type=="fence": panel.hp=3
-		g.position_xz=Vector2(3.3,1.9)
-		ai.at=Vector2(2.7,-4.6)
-		ai.pace=Vector2.ZERO
-		_live_key(g,KEY_ENTER)
-		for i in 4800:
-			g.tick(.02,Vector2.ZERO)
-			if g.siege.phase!="wave": break
-		var log: Array=g.events
-		var auto: Array=log.filter(func(e): return e.kind=="crewPost" and e.auto and e.breach!="")
-		var hits: Array=log.filter(func(e): return e.kind=="crewCover")
-		if hits.is_empty() or not hits.all(func(e):return e.after>=1 and e.before-e.after<=10) or not hits.any(func(e):return e.shove):
-			failures.append(id+": companion cover did not connect, shove or respect nonlethal rule")
-		if auto.is_empty() or not log.any(func(e): return e.kind=="breach" and e.target==auto[0].breach):
-			failures.append(id+": real breached wall did not dispatch companion")
-		print("CREW ",id," moving_foot=",leg_saw," intact_wall_overlap=",overlap," support=",hits.size()," auto_breach_orders=",auto.size())
+		if g.crew.local_player or is_instance_valid(g.companion) or not g.actor.is_inside_tree():
+			failures.append(id+": wrong player count")
+		for pattern in ["Hero_guest*","Warfront guard*","Camp watch*"]:
+			if g.find_child(pattern,true,false): failures.append(id+": live "+pattern)
+		print("SOLO MAP ",id," live + replay, one hero")
 		_leave_live()
-		_verify_crew_flank(id,failures)
 	for failure in failures: push_error(failure)
 	get_tree().quit(0 if failures.is_empty() else 1)
-
-func _verify_crew_flank(id: String, failures: Array) -> void:
-	_open_live(id)
-	var g: Node3D=session
-	g.updating=false
-	g.siege.wave=2
-	g.position_xz=Vector2(2.5,-4.75)
-	_live_key(g,KEY_ENTER)
-	var warned := -1
-	var sent := -1
-	for i in 1800:
-		g.tick(.02,Vector2.ZERO)
-		warned=g.events.find_custom(func(e): return e.kind=="flankWarning" and e.portal=="west")
-		sent=g.events.find_custom(func(e): return e.kind=="crewPost" and e.auto and e.front==1)
-		if sent>=0 and warned>=0: break
-	if warned<0 or sent<=warned: failures.append(id+": companion did not respond to actual second front warning")
-	print("CREW_FRONT ",id," warning_event=",warned," followed=",sent)
-	_leave_live()
 
 func _rune_fixture(g: Node3D, at: Vector2, kind := "champion") -> Dictionary:
 	g.siege._spawn({"type":kind,"portal":0})
@@ -1621,24 +1559,28 @@ func verify_fort_test() -> void:
 		if s.spawn_index!=0: bad.append(id+": wave starts too early")
 		s.tick(.01)
 		if s.spawn_index!=1 or s.enemies.size()!=1: bad.append(id+": wave not live at source opening")
-		# Let unmodified AI, spells, and projectiles run. To finish the
-		# verification of the full queue, retire foes only near exhaustion.
+		# The longer Frontier approach outlasts the old cleanup timer.
+		# Wait for real defensive fire before making room for the rest of the queue.
 		var sampled := {}
 		var peak := 0
+		var shots := 0
+		var next_event: int = g.events.size()
 		for i in range(1200):
 			s.tick(.05)
 			peak=maxi(peak,s.enemies.size())
 			for foe in s.enemies: sampled[foe.family]=true
+			while next_event < g.events.size():
+				if g.events[next_event].kind in ["shoot","artilleryImpact"]: shots+=1
+				next_event+=1
+			if s.phase=="done": break
+			if shots<2: continue
 			if i>494 and s.spawn_index<96 and s.enemies.size()>=49:
 				for j in range(10): s._damage(s.enemies[j],9999,Vector2.ZERO,false)
 			if i>610 and s.spawn_index>=96 and s.phase=="wave":
 				for foe in s.enemies: s._damage(foe,9999,Vector2.ZERO,false)
-			if s.phase=="done": break
 		if s.spawn_index!=96 or f.status!="victory": bad.append(id+": live 96 queue did not resolve: "+str(s.spawn_index)+" "+f.status)
-		var shots := 0
 		var portals := {}
 		for e in g.events:
-			if e.kind in ["shoot","artilleryImpact"]: shots+=1
 			if e.kind=="spawn": portals[e.portal]=true
 		if shots<2 or portals.size()<3 or not sampled.has("mage") or not sampled.has("flyer"):
 			bad.append(id+": siege lacked real shots, spellcasters, flyers or fronts")
@@ -1966,81 +1908,6 @@ func verify_throwers() -> void:
 	for failure in bad: print("FAIL ",failure)
 	get_tree().quit(0 if bad.is_empty() else 1)
 
-func verify_garrison() -> void:
-	var bad:Array=[]
-	for id in ["compact","frontier"]:
-		for mode in ["normal","fort_test"]:
-			_open_live(id,mode)
-			var g: Node3D=session
-			g.updating=false
-			var watch: Node3D=g.garrison
-			var s: Node3D=g.siege
-			var b: Node3D=g.build
-			if watch.guards.size()!=3: bad.append(id+": live crew"); continue
-			var a: Dictionary=watch.guards[0]
-			var names: Array=watch.guards.map(func(e):return e.id)
-			if names!=(["harth","bruna","oskar"] if mode=="normal" else ["roald","sigrun","ulf"]):
-				bad.append(id+": source roster")
-			var starts: Array=watch.guards.map(func(e):return e.at)
-			for i in range(60): g.tick(.025,Vector2.ZERO)
-			var moved:=0
-			for i in range(3):
-				var row: Dictionary=watch.guards[i]
-				if (row.at as Vector2).distance_to(starts[i])>.35: moved+=1
-				if g._blocked(row.at,row.at,0.0,.22,"",false): bad.append(id+": watch clipped a structure")
-				if not row.node.visible or not row.parts.has("HandR") or not row.parts.has("FootL"): bad.append(id+": original guard missing procedural pivots")
-			if moved<2: bad.append(id+": patrol didn't move")
-			var origin:=Vector2(INF,INF)
-			var target_at:=Vector2.ZERO
-			for x in range(-14,15):
-				for z in range(-14,15):
-					var p:=Vector2(x,z)
-					var q:=p+Vector2.RIGHT*1.41
-					if g._blocked(p,p,0.0,.32,"",false) or g._blocked(q,q,0.0,.32,"",false) or not watch._hit_clear(p,q): continue
-					origin=p
-					target_at=q
-					break
-				if origin.x!=INF: break
-			if origin.x==INF: bad.append(id+": fixture lane"); continue
-			a.at=origin
-			# Isolate one roster member at a legal fixture post.
-			a.post=origin
-			watch.guards=[a]
-			_live_key(g,KEY_ENTER)
-			s._spawn({"portal":0,"type":"runner","mage":true,"hp":8,"x":target_at.x,"z":target_at.y})
-			var foe: Dictionary=s.enemies[0]
-			foe.hex_end=5.0
-			var cover:=origin.lerp(target_at,.5)
-			b.records["watch-cover"]={"id":"watch-cover","x":cover.x,"z":cover.y,"yaw":PI/2,"type":"wall","hp":220}
-			var row_target:Dictionary=watch._choose(a,{})
-			# No attack/contact is allowed through newly placed cover.
-			a.target=foe
-			a.look=Vector2.RIGHT
-			watch._land(a)
-			if foe.hp!=8 or foe.hex_end!=5.0 or not row_target.is_empty(): bad.append(id+": through-cover support")
-			b.records.erase("watch-cover")
-			a.target={}
-			a.scan=0.0
-			g.now=3.0
-			watch.tick(.025)
-			if a.swing.is_empty() or foe.hp!=8: bad.append(id+": no telegraph or early damage"); continue
-			g.now=3.20
-			watch.tick(.025)
-			var expected:=2 if mode=="normal" else 1
-			if foe.hp!=expected or foe.hex_end>=0: bad.append(id+": original nonlethal guard damage and interrupt "+str(foe.hp))
-			g.now=6.0
-			a.scan=0.0
-			watch.tick(.025)
-			g.now=6.20
-			watch.tick(.025)
-			if foe.hp!=1 or s.kills!=0: bad.append(id+": guard stole final hit")
-			print("GARRISON ",id," ",mode," named=",names," moving=",moved," retainedHP=",foe.hp)
-		_open_live(id,"creator")
-		if not session.garrison.guards.is_empty(): bad.append(id+": creator has unwanted patrols")
-	for failure in bad: print("FAIL ",failure)
-	get_tree().quit(0 if bad.is_empty() else 1)
-
-
 func verify_hero_rescue() -> void:
 	var failures: Array[String]=[]
 	for id in ["compact","frontier"]:
@@ -2070,7 +1937,6 @@ func verify_hero_rescue() -> void:
 		if g.hero_melee_reachable(foe.at,1.8):
 			failures.append(id+": melee hit across levels")
 		g.air=0.0
-		g.crew.at=foe.at+Vector2(12,0)
 		foe.next=0.0
 		raid._enemy(foe,.02)
 		if not foe.has("hero_swing") or g.hp!=100:
@@ -2127,26 +1993,20 @@ func verify_hero_rescue() -> void:
 		g.jump()
 		if g.jump_buffer>0.0 or g.attack(""):
 			failures.append(id+": downed hero can act")
-		var here: Vector2=g.position_xz
-		g.crew.at=here
+		# A vacant second seat cannot rescue the player, even at zero distance.
+		g.crew.at=g.position_xz
 		g._update_rescue()
-		g.now+=.70
+		g.now+=1.2
 		g._update_rescue()
-		if g.hp!=0: failures.append(id+": rescue finished too early")
-		g.now+=.27
-		g._update_rescue()
-		if g.hp!=55 or g.hurt_hero(1,"recover"):
-			failures.append(id+": companion rescue or short protection")
-		g.now+=1.3
-		g.hurt_hero(100,"fixture")
-		g.crew.at=here+Vector2(16,0)
-		g.now+=9.9
+		if g.hp!=0 or g.rescue_since>=0.0 or not g.revive_hint().contains("костру"):
+			failures.append(id+": empty seat started a rescue")
+		g.now+=8.7
 		g._update_rescue()
 		if g.hp!=0: failures.append(id+": fallback finished too early")
 		g.now+=.2
 		g._update_rescue()
 		var res: Array=g.events.filter(func(e): return e.kind=="heroRevived")
-		if g.hp!=55 or g._blocked(g.position_xz,g.position_xz,0.0,.32,"",false) or res.size()!=2 or res.back().method!="camp":
+		if g.hp!=55 or g._blocked(g.position_xz,g.position_xz,0.0,.32,"",false) or res.size()!=1 or res.back().method!="camp" or g.hurt_hero(1,"recover"):
 			failures.append(id+": safe camp fallback")
 		print("HERO RESCUE ",id," health=",g.hp," revives=",res.size()," position=",g.position_xz)
 		_leave_live()
@@ -2550,53 +2410,24 @@ func verify_wall_support() -> void:
 		var panel: Dictionary=b.records[key]
 		_live_key(g,KEY_ENTER)
 		g.position_xz=Vector2(0,4)
-		buddy.at=Vector2(1,-3.6)
-		buddy.tick(.02)
 		for i in 2:
 			raid.spawn_index=i
 			raid._spawn({"portal":0,"type":"runner","x":at.x+float(i)*.45,"z":at.y-.64})
 			raid.enemies.back().goal=Vector2(at.x+float(i)*.45,0)
-		var first: Dictionary=raid.enemies[0]
-		var second: Dictionary=raid.enemies[1]
 		var hp: int=panel.hp
-		raid._enemy(first,.02)
-		g.now+=.31
-		buddy.tick(.02)
-		if panel.hp>=hp or not buddy.order.is_empty():
-			failures.append(id+": one contact did not deal damage or triggered support prematurely")
-		var post:=Vector2(1,-3)
-		if not buddy.guard(post): failures.append(id+": legal manual order")
-		raid.elapsed=.48
-		raid._enemy(second,.02)
-		g.now+=.31
-		buddy.tick(.02)
-		if buddy.order.is_empty() or buddy.order.auto:
-			failures.append(id+": manual order overwritten under pressure")
-		buddy.release()
-		var overlapped:=false
-		for j in 85:
-			g.now+=.02
-			buddy.tick(.02)
-			if b.blocking(buddy.at,buddy.at,0,.26,false): overlapped=true
-		var held: bool=buddy.order.get("wall","")==key and buddy.mode=="holding" and buddy.at.y>at.y+.8
-		if not held or overlapped: failures.append(id+": did not hold protected position inside the wall or overlapped")
-		if raid.enemies.any(func(e): return e.hp<int(raid.db.stats.runner.hp)):
-			failures.append(id+": companion attacked through intact wall")
-		g.now+=2.5
-		buddy.tick(.02)
-		if not buddy.order.is_empty() or buddy.mode!="follow": failures.append(id+": stale contact did not release companion")
-		for foe in [first,second]:
-			foe.next=0.0
-			raid._enemy(foe,.02)
-		g.now+=.32
-		buddy.tick(.02)
-		if buddy.order.get("wall","")!=key: failures.append(id+": could not respond again")
-		g.hp=0
-		buddy.tick(.02)
-		if not buddy.order.is_empty(): failures.append(id+": guarding overrode hero rescue")
-		print("WALL SUPPORT ",id," held=",held," clipped=",overlapped," damage=",hp-int(panel.hp)," released_for_rescue=",buddy.order.is_empty())
+		raid.opening.queue=[]
+		var initial: Array=raid.enemies.map(func(f):return f.hp)
+		_live_key(g,KEY_B)
+		for step in 90:
+			g.tick(.025,Vector2.ZERO)
+		if panel.hp>=hp: failures.append(id+": enemy attacks did not damage the wall")
+		if is_instance_valid(buddy.model) or g.events.any(func(e): return e.kind in ["crewPost","crewCover","garrisonHit"]):
+			failures.append(id+": wall pressure summoned a defender")
+		if raid.enemies.map(func(f):return f.hp)!=initial:
+			failures.append(id+": unaided wall damaged enemies")
+		print("WALL SOLO ",id," wall damage=",hp-int(panel.hp)," enemies=",initial.size())
 		_leave_live()
-	for failure in failures: print("FAIL ",failure)
+	for failure in failures: push_error(failure)
 	get_tree().quit(0 if failures.is_empty() else 1)
 
 func verify_creator_reset() -> void:
@@ -2622,18 +2453,13 @@ func verify_creator_reset() -> void:
 		var arc:=Node3D.new()
 		arc.set_meta("trial_effect",true)
 		s.add_child(arc)
-		g.crew.next_swing=g.now+90
-		g.crew.wound_at=g.now
-		g.crew.impact_at=g.now+.12
-		g.crew.observed_flank=2
-		g.crew.observed_breach="fixture"
 		_live_key(g,KEY_BACKSPACE)
 		if s.phase!="prep" or g.creator.report.result!="stopped" or not arc.is_queued_for_deletion() or arc.visible:
 			failures.append(id+": stopped trial left active visuals")
 		if r.rune or not r.equipped or not r.carried.visible or r.thrown.visible or not r.flight.is_empty() or not r.feedback.trail.is_empty():
 			failures.append(id+": stopped trial leaked hammer or previous path")
-		if g.crew.next_swing>0 or g.crew.impact_at>=0 or g.crew.observed_flank>=0 or g.crew.observed_breach!="":
-			failures.append(id+": stopped trial left companion timers")
+		if is_instance_valid(g.crew.model) or g.crew.local_player:
+			failures.append(id+": stopped trial spawned another character")
 		if not g.attack(""): failures.append(id+": workshop input still on cooldown")
 		_live_key(g,KEY_U)
 		r.charge=31
@@ -2773,8 +2599,8 @@ func verify_local_two() -> void:
 		if g.hp!=55 or not buddy.local_player:
 			failures.append(id+": nearby second player did not rescue")
 		_live_key(g,KEY_F2)
-		if buddy.local_player or not buddy.local_axes.is_zero_approx() or buddy.impact_at>=0:
-			failures.append(id+": bot did not take control cleanly")
+		if buddy.local_player or is_instance_valid(buddy.model) or not buddy.local_axes.is_zero_approx() or buddy.impact_at>=0:
+			failures.append(id+": second player remained after leaving")
 		_live_key(g,KEY_F2)
 		g.recover_at=-1.0
 		buddy.recover_at=-1.0
@@ -2942,11 +2768,11 @@ func verify_crew_focus() -> void:
 		if not b.local_player: failures.append(id+": unrelated pad stole current seat")
 		b._local_device_changed(12,false)
 		b._local_device_changed(12,true)
-		if b.local_player or b.hp!=hp or b.at!=at or not is_same(b.model,model) or b.local_strike or b.impact_at>=0.0:
-			failures.append(id+": unplug/reconnect replaced Viking, lost state or auto-rejoined")
+		if b.local_player or b.hp!=hp or b.at!=at or is_instance_valid(model) or is_instance_valid(b.model) or b.local_strike or b.impact_at>=0.0:
+			failures.append(id+": unplug/reconnect retained a body, lost state or auto-rejoined")
 		_live_key(g,KEY_F2)
-		if not b.local_player or not is_same(b.model,model): failures.append(id+": deliberate retake failed")
-		print("CREW FOCUS ",id," same_viking=",is_same(b.model,model)," health=",b.hp)
+		if not b.local_player or not is_instance_valid(b.model) or b.hp!=hp: failures.append(id+": deliberate retake failed")
+		print("CREW FOCUS ",id," reconnected=",b.local_player," health=",b.hp)
 		_leave_live()
 	for failure in failures: print("FAIL ",failure)
 	get_tree().quit(0 if failures.is_empty() else 1)

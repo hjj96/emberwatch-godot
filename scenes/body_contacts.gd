@@ -66,7 +66,7 @@ func solve(g: Node3D) -> void:
 	limit=g.data.meta.limit
 	if g.hp>0 and (not is_instance_valid(g.watchtower) or g.watchtower.climb.is_empty()):
 		add_body(g.position_xz,.46,g.air,HOST)
-	if g.crew.hp>0: add_body(g.crew.at,.46,0,ALLY)
+	if g.crew.local_player and g.crew.hp>0: add_body(g.crew.at,.46,0,ALLY)
 	if is_instance_valid(g.guarded_treasure) and g.guarded_treasure._phase_open():
 		for site: Dictionary in g.guarded_treasure.sites:
 			for guard: Dictionary in site.guards:

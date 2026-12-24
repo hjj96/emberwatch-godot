@@ -135,7 +135,6 @@ func _run() -> void:
 			var cell:=Vector2.INF
 			for at in [Vector2(1,-8),Vector2(-7,-6),Vector2(-7,4),Vector2(3,8),Vector2(9,8),Vector2(-11,6),Vector2(-11,-6)]:
 				g.position_xz=at+Vector2(0,2.4)
-				g.crew.at=at+Vector2(2.5,0)
 				var row:Dictionary=b.snap("wall",at,0)
 				if b._blueprint_reason(row)=="": cell=at; break
 			check(cell.is_finite(),tag+" test site available")

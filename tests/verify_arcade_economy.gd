@@ -246,9 +246,15 @@ func _forge() -> void:
 	var row: Dictionary = g.build.records.values().back()
 	# Seed funds only after testing the ordinary kill / wall / repair balance.
 	g.progress.coins = 100
-	g.position_xz = SITE + Vector2.DOWN*1.7
+	g.position_xz = Vector2(row.x,row.z) + Vector2.DOWN*2
+	g.yaw = 0.0
+	g.pitch = .68
+	g._update_view(STEP,true)
+	g._update_hud()
+	_check(g.build.focused_id==row.id and g.crosshair.hint.visible and g.crosshair.hint.text.contains("Z") and
+		g.crosshair.hint.text.contains("+7"),"forge upgrade hint at crosshair")
 	_key(KEY_Z)
-	_check(row.get("branch","")=="power","forge branch")
+	_check(row.get("branch","")=="power" and g.progress.coins==100-mode.UPGRADE[row.type],"forge branch")
 	var hand: Dictionary = forge.hand.duplicate()
 	var bonuses: Dictionary = g.experience.bonuses.duplicate(true)
 	await _repair(row,"forge")
@@ -422,6 +428,8 @@ func _infinite_gold(map_id: String) -> void:
 	_check(not g.build.repair_hint().contains("Не хватает"),"infinite gold repair hint")
 	_key(KEY_E)
 	_check(rig.hp==rig.max_hp and g.progress.coins==0,"repair with empty wallet")
+	g._update_hud()
+	_check(g.build.focused_id==id and g.crosshair.hint.visible and g.crosshair.hint.text.contains("X"),"upgrade target after repair")
 	_key(KEY_X)
 	_check(rig.get("branch","")=="control" and g.progress.coins==0,"upgrade with empty wallet")
 

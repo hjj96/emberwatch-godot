@@ -26,6 +26,7 @@ func _run() -> void:
 			game._open_live(map,mode)
 			g=game.session
 			g.updating=false
+			g._set_play_focus(true)
 			g.position_xz=Vector2(2,4)
 			forge=g.battle_forge
 			g.siege.wave=4
@@ -37,6 +38,7 @@ func _run() -> void:
 					_try_branch(layout,pattern.row.id,pattern.alternate,branch)
 				if count%16==0:await process_frame
 			_spacing()
+			_adjacent_upgrades(game)
 			_base_cards()
 			contexts+=1
 			game._leave_live()
@@ -65,14 +67,26 @@ func _retire() -> void:
 func _buy(branch:String) -> bool:
 	return g.arcade_horde.upgrade(branch) if g.arcade_horde else g.build.upgrades.buy(branch)
 
+func _aim(at:Vector2,yaw:=0.0,pitch:=.68) -> void:
+	g.position_xz=at
+	g.yaw=yaw
+	g.pitch=pitch
+	g._update_view(.025,true)
+	g._update_hud()
+
 func _try_branch(layout:String,id:int,alt:bool,branch:String) -> void:
 	if not _deploy(layout,id,alt):return
 	var info:Dictionary=g.build.upgrades.offer(rig,branch)
 	var price:=int(g.arcade_horde.UPGRADE[rig.type]) if g.arcade_horde else int(info.late)
 	var original:Dictionary=g.stock.duplicate()
 	g.progress.coins=price-1
+	_aim(Vector2(rig.x,rig.z)+Vector2.DOWN*2)
+	_check(g.build.focused_id==rig.id,"wrong upgrade target")
 	_check(not _buy(branch) and g.progress.coins==price-1 and g.stock==original and rig.get("branch","")=="","insufficient funds")
 	g.progress.coins=price+30
+	g._update_hud()
+	var hint:String=g.crosshair.hint.text
+	_check(g.crosshair.hint.visible and hint.contains("Z") and hint.contains("X") and hint.contains("%d мон."%price),"missing upgrade keys or price")
 	_check(_buy(branch) and g.progress.coins==30 and rig.branch==branch,"charged once")
 	var applied:Dictionary=g.stock.duplicate()
 	for key in info.cost:
@@ -100,6 +114,41 @@ func _spacing() -> void:
 	forge.place(Vector2(6,4),0)
 	_check(g.build.records.size()==1 and not forge.pending.is_empty() and forge.hand.B==1 and forge.hand.Y==1,"overlap charged or accepted")
 	_check(forge.swing_clear({"x":8,"z":4},4),"free clearance")
+	_retire()
+
+func _adjacent_upgrades(game:Node3D) -> void:
+	var mode:Node=g.arcade_horde
+	var other:=location+Vector2.RIGHT*4
+	var midpoint:=(location+other)*.5+Vector2.DOWN*1.5
+	g.position_xz=midpoint
+	g.progress.coins=100
+	var left:String=mode.place("turret",location)
+	var right:String=mode.place("turret",other)
+	_check(left!="" and right!="","place adjacent ballistas")
+	if left=="" or right=="":
+		_retire()
+		return
+	var before:float=g.progress.coins
+	_aim(midpoint)
+	_check(g.build.focused_id=="" and not g.crosshair.hint.visible,"gap should not offer upgrades")
+	game._live_key(g,KEY_Z)
+	game._live_key(g,KEY_X)
+	_check(g.progress.coins==before and not g.build.records[left].has("branch") and
+		not g.build.records[right].has("branch"),"upgrade through empty space")
+	for i in 2:
+		# Stand closer to the unselected gun, then aim at the farther one.
+		var hero:=midpoint+Vector2.RIGHT*(.35 if i==0 else -.35)
+		var target:=location if i==0 else other
+		var delta:=target-hero
+		var expected:=left if i==0 else right
+		var branch:="power" if i==0 else "control"
+		_aim(hero,-atan2(delta.x,-delta.y),atan2(1.6,delta.length()))
+		_check(g.build.focused_id==expected,"did not aim at farther ballista")
+		game._live_key(g,KEY_Z if i==0 else KEY_X)
+		_check(g.build.records[expected].get("branch","")==branch and
+			g.progress.coins==before-(i+1)*mode.UPGRADE.turret,"wrong targeted upgrade or charge")
+	_check(g.build.records[left].get("branch","")=="power" and g.build.records[right].get("branch","")=="control",
+		"adjacent upgrades did not remain independent")
 	_retire()
 
 func _base_cards() -> void:

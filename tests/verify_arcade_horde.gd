@@ -97,6 +97,7 @@ func _check_map(fort: Node3D) -> void:
 	var g: Node3D = fort.session
 	if not _check(is_instance_valid(g) and is_instance_valid(g.get("arcade_horde")), label+"menu missed arcade session"): return
 	g.updating = false
+	g._set_play_focus(true)
 	if not _check(is_instance_valid(g.get("siege")) and is_instance_valid(g.get("progress")), label+"session setup incomplete"): return
 	_check(g.map_id == MAP_ID and g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE and not g.arcade_horde.auto_spawn, label+"wrong map or starting camera")
 	_check(g.progress.coins == 18, label+"starting wallet is not 18")
@@ -119,7 +120,7 @@ func _check_map(fort: Node3D) -> void:
 	var first_count: int = g.siege.opening.queue.size()
 	_check(first_count==58, label+"unexpected first wave size")
 	var phase_count: int = g.build.records.size()
-	var gold: int = g.progress.coins
+	var gold: float = g.progress.coins
 	var slot := _first_slot(g, "turret")
 	if not _check(slot.is_finite(), label+"no valid opening ballista slot"): return
 	# This scenario exercises the coin fallback after the last base is spent.
@@ -139,7 +140,7 @@ func _check_map(fort: Node3D) -> void:
 	_check(repeat.is_empty() and g.progress.coins == gold, label+"occupied slot spent coins / overlapped")
 	_check(g.bag == bag and g.stock == stock, label+"building consumed or granted forest resources")
 	# Earn the upgrade and keep enough coins to detect accidental hiring.
-	var earned_from: int = g.progress.coins
+	var earned_from: float = g.progress.coins
 	var killed := 0
 	var peak := 0
 
@@ -156,11 +157,16 @@ func _check_map(fort: Node3D) -> void:
 		if g.progress.coins >= 24 and killed >= 3: break
 		if i%30 == 29: await process_frame
 	_check(killed >= 3 and g.progress.coins > earned_from, label+"live kills yielded no purchasing power")
-	g.position_xz = slot + Vector2.DOWN*1.65
+	g.position_xz = Vector2(rig.x,rig.z) + Vector2.DOWN*2
+	g.yaw = 0.0
+	g.pitch = .68
+	g._update_view(.025,true)
+	g._update_hud()
+	_check(g.build.focused_id==rig.id and g.crosshair.hint.visible and g.crosshair.hint.text.contains("X"),label+"ballista control upgrade hint")
 	var branch := "control"
 	gold = g.progress.coins
 	fort._live_key(g, KEY_X)
-	_check(rig.get("branch","") == branch and g.progress.coins < gold, label+"reachable paid "+branch+" upgrade failed")
+	_check(rig.get("branch","") == branch and g.progress.coins == gold-g.arcade_horde.UPGRADE[rig.type], label+"targeted paid "+branch+" upgrade failed")
 	var part: Node3D = rig.node.find_child("Upgrade_"+branch+"*", true, false)
 	_check(is_instance_valid(part) and part.visible, label+"bought branch is not visible on model")
 	# The old recruit key at camp must not spend any coins or spawn allies.

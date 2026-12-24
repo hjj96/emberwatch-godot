@@ -54,7 +54,7 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 	approaches=preload("res://scenes/arcade_approaches.gd").new()
 	g.canvas.add_child(approaches)
 	approaches.setup(self)
-	g.preview.text="WASD движение · Space прыжок · ЛКМ топор\n2 забор · 3 стена · поворот колесом\n4 баллиста · 6 катапульта · 7 пушка\nСначала тратится карта, без неё — монеты\nЛКМ поставить · R поворот · ПКМ отмена\nF3 инженер и спавн · Tab карты и верстак\nУ (E) ремонт · Й (Q) разобрать\nZ мощь / X контроль у орудия\nПодойди к монете за %d с, чтобы её забрать\nBackspace заново · Esc меню"%int(coin_lifetime)
+	g.preview.text="WASD движение · Space прыжок · ЛКМ топор\n2 забор · 3 стена · поворот колесом\n4 баллиста · 6 катапульта · 7 пушка\nСначала тратится карта, без неё — монеты\nЛКМ поставить · R поворот · ПКМ отмена\nF3 инженер и спавн · Tab карты и верстак\nУ (E) ремонт · Й (Q) держать 0,5 с для сноса\nZ мощь / X контроль у орудия\nПодойди к монете за %d с, чтобы её забрать\nBackspace заново · Esc меню"%int(coin_lifetime)
 	banner=Label.new()
 	banner.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	g.canvas.add_child(banner)
@@ -315,11 +315,20 @@ func place(kind: String, p: Vector2, turns := 0) -> String:
 		if not g.build.is_barrier(kind): g.build.hide_selection()
 	return id
 
+func upgrade_hint(row: Dictionary) -> String:
+	if not UPGRADE.has(row.type): return ""
+	if row.get("branch","") != "": return g.build.upgrades.label(row)
+	var options := "Z  Мощь   /   X  Контроль"
+	if int(row.get("forge_id",0)) > 3:
+		options = "Z  Мощь (+7 урона)   /   X  Контроль (−11 % перезарядки)"
+	return options + "   ·   " + coin_label(UPGRADE[row.type])
+
 func upgrade(path: String) -> bool:
 	if path not in ["power","control"] or g.hp<=0 or g.siege.phase=="lose": return false
-	var row: Dictionary=g.build._serviceable("bolt")
+	g.build.cancel_dismantle()
+	var row: Dictionary=g.build._selected_target()
 	if row.is_empty() or not UPGRADE.has(row.type):
-		g._say("Подойди к орудию, чтобы его улучшить")
+		g._say("Подойди и наведи точку на орудие")
 		return false
 	if row.get("branch","")!="":
 		g._say("Ветка этого орудия уже выбрана")
@@ -330,7 +339,9 @@ func upgrade(path: String) -> bool:
 		return false
 	row.branch=path
 	g.progress.coins-=fee
+	updated=-10.0
 	g.build.upgrades.set_visual(row)
+	g.build.update_focus()
 	var profile: Dictionary=g.build.upgrades.offer(row,path)
 	g._say(str(profile.name)+": "+str(profile.description))
 	g.events.append({"kind":"arcadeUpgrade","target":row.id,"branch":path,"cost":fee})
@@ -390,15 +401,4 @@ func hud() -> void:
 		if g.now<g.message_until:
 			g.prompt.text=g.message
 			return
-		var arm: Dictionary=g.build._serviceable("bolt")
-		var hint:=""
-		if int(arm.get("forge_id",0))>3:
-			if arm.get("branch","")!="":
-				hint=g.build.upgrades.label(arm)
-			else:
-				hint="Z · Мощь (+7 урона) / X · Контроль (−11 %% перезарядки)   ·   %s"%coin_label(UPGRADE[arm.type])
-		elif not arm.is_empty() and UPGRADE.has(arm.type) and arm.get("branch","")=="":
-			hint="Z · Мощь / X · Контроль   ·   %s"%coin_label(UPGRADE[arm.type])
-		if hint=="":
-			hint="2  Забор %s   ·   3  Стена %s   ·   4  Баллиста %s   ·   6  Катапульта %s   ·   7  Пушка %s"%[coin_label(PRICES.fence),coin_label(PRICES.wall),_rig_price("turret"),_rig_price("catapult"),_rig_price("cannon")]
-		g.prompt.text=hint
+		g.prompt.text="2  Забор %s   ·   3  Стена %s   ·   4  Баллиста %s   ·   6  Катапульта %s   ·   7  Пушка %s"%[coin_label(PRICES.fence),coin_label(PRICES.wall),_rig_price("turret"),_rig_price("catapult"),_rig_price("cannon")]

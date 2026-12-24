@@ -421,7 +421,7 @@ func _set_play_focus(focused: bool) -> void:
 	if is_instance_valid(siege_audio): siege_audio.set_focused(focused)
 
 func _offer_level_reward() -> bool:
-	if not experience or experience.pending == 0 or not experience.overlay or siege.phase == "lose": return false
+	if not experience or experience.pending == 0 or not experience.overlay or siege.phase in ["lose","win"]: return false
 	experience.overlay.present()
 	return true
 
@@ -878,6 +878,7 @@ func _update_view(dt: float,snap := false) -> void:
 		cam.look_at(cam.position-angle,Vector3.UP)
 		if is_instance_valid(damage_type): damage_type.draw_at(now,cam)
 		return
+	if arcade_horde: cam.projection=Camera3D.PROJECTION_PERSPECTIVE
 	var spread: Vector2=crew.at-position_xz if crew.local_player else Vector2.ZERO
 	var smoothing:=1.0 if snap else 1.0-exp(-6.0*dt)
 	local_framing=local_framing.lerp((spread*.48).limit_length(5.2),smoothing)
@@ -898,7 +899,7 @@ func _update_view(dt: float,snap := false) -> void:
 	if is_instance_valid(damage_type): damage_type.draw_at(now,cam)
 
 func tactical_siege() -> bool:
-	return is_instance_valid(arcade_horde) or (is_instance_valid(fort_test) and fort_test.orc_tide)
+	return (is_instance_valid(arcade_horde) and arcade_horde.top_view) or (is_instance_valid(fort_test) and fort_test.orc_tide)
 
 func aim_pixel() -> Vector2:
 	return get_viewport().get_mouse_position() if tactical_siege() else get_viewport().get_visible_rect().size*.5
@@ -1335,6 +1336,7 @@ func _arcade_input(event: InputEvent) -> bool:
 		return true
 	if event is InputEventMouseButton and event.pressed:
 		if siege.phase in ["lose","win"]: return true
+		if not arcade_horde.top_view: return false
 		if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			arcade_horde.overview=clampf(float(arcade_horde.overview)+(2.8 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -2.8),22.0,53.0)
 			return true

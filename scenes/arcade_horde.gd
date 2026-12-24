@@ -15,6 +15,7 @@ var total_kills := 0
 var common_credit := 0
 var last_bonus := 0
 var overview := 31.0
+var top_view := true
 var approaches: Control
 var banner: Label
 var emblem: Label

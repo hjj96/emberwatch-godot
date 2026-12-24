@@ -42,7 +42,7 @@ static func verify(fort: Node3D) -> void:
 	prior._update_hud()
 	if prior.siege.phase!="wave" or prior.siege.enemies.is_empty() or prior.siege.opening.queue.size()!=58:
 		failures.append("First wave")
-	if not prior.tactical_siege() or prior.arcade_horde.finale.due!=900 or prior.progress.coins!=18:
+	if not prior.tactical_siege() or prior.arcade_horde.warlord.due!=305 or prior.progress.coins!=18:
 		failures.append("Main mode defaults")
 	await _capture(fort,"frontier")
 	fort._open_live("compact")

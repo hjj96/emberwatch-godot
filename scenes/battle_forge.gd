@@ -63,7 +63,7 @@ func tick_wave() -> void:
 		next_drop = 0
 	if next_drop >= DROP_TIMES.size():
 		return
-	if game.siege.elapsed < DROP_TIMES[next_drop] and game.siege.kills < DROP_KILLS[next_drop]:
+	if game.siege.assault_time() - game.siege.opening.get("started_at", 0.0) < DROP_TIMES[next_drop] and game.siege.kills < DROP_KILLS[next_drop]:
 		return
 	# Do not issue new offers after the last enemy falls.
 	if game.siege.enemies.is_empty() and game.siege.spawn_index >= game.siege.opening.queue.size():
@@ -107,7 +107,7 @@ func _aimed_rig() -> String:
 	return result
 
 func open() -> void:
-	if is_instance_valid(workbench) or get_tree().paused or game.hp <= 0 or game.siege.phase in ["lose","win"]:
+	if is_instance_valid(workbench) or get_tree().paused or game.hp <= 0 or game.siege.phase=="lose":
 		return
 	if is_instance_valid(game.build_wheel) and game.build_wheel.opened:
 		game.build_wheel.close_wheel(false, false)

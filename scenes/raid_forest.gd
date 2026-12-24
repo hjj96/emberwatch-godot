@@ -482,13 +482,18 @@ func _prepare_gates() -> void:
 func departure(entry: Dictionary) -> Dictionary:
 	var index:=int(entry.portal)
 	var gate:=int(entry.get("gate",-1))
-	if gate>=0 and gate<gates.size() and gate%4==index:
-		var site:=gates[gate]
-		if not site.is_empty() and _clear(site.start,WIDTH): return site
-		var alternate:=_approach(gate)
-		if not alternate.is_empty():
-			gates[gate]=alternate
-			return alternate
+	if gate>=0 and gate<gates.size() and gate%SIDES.size()==index:
+		# A blocked mouth may switch to another mouth on the same side.
+		# Reserve the nearby grove pockets for entries without an edge gate.
+		for mouth in OFFSETS.size():
+			var alternative := index+SIDES.size()*posmod(gate/SIDES.size()+mouth,OFFSETS.size())
+			var site := gates[alternative]
+			if site.is_empty() or not _link(site.start,site.leave,WIDTH):
+				site=_approach(alternative)
+				if site.is_empty(): continue
+				gates[alternative]=site
+			return site.merged({"gate":alternative})
+		return {}
 	if index<0 or index>=groves.size(): return {}
 	var pockets:Array=groves[index].pockets
 	var slot:=int(entry.raid_slot)

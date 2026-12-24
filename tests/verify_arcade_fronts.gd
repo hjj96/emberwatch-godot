@@ -1,5 +1,5 @@
 extends SceneTree
-## Menu -> Arcade, both maps. Stable evidence for warning accuracy and two-bolt discipline.
+## Main mode on Frontier. Stable evidence for warning accuracy and two-bolt discipline.
 const SIGNS = preload("res://scenes/arcade_approaches.gd")
 var failures: PackedStringArray=[]
 func _initialize() -> void: _run.call_deferred()
@@ -38,11 +38,19 @@ func test(fort: Node3D, map_id: String) -> void:
 	var sign_node: Control=h.approaches
 	check(is_instance_valid(sign_node) and sign_node.mouse_filter==Control.MOUSE_FILTER_IGNORE,map_id+" interactive HUD path")
 	check(b.opening.queue.size()==58,map_id+" prep plan matches Arcade")
+	check(g.raid_forest.gates.size()==20,map_id+" five gates per side")
+	var edge: float=g.data.meta.limit-7.5
+	for gate in g.raid_forest.gates.size():
+		var site: Dictionary=g.raid_forest.gates[gate]
+		var side: Vector2=g.raid_forest.SIDES[gate%4]
+		var mouth: Vector2=site.get("start",Vector2.ZERO)
+		check(mouth.dot(side)>=edge and g.raid_forest._link(mouth,site.get("leave",mouth),.88),
+			map_id+" gate %d near its boundary, with a dry departure" % gate)
 	# Enter the forecast horizon without dispatching the first pack.
 	g.now=h.due-.8
 	var signs: Array=SIGNS.forecast(h)
 	var first: Dictionary=b.opening.queue[0]
-	check(signs.size()==1 and int(signs[0].gate)==int(first.gate) and signs[0].eta>.8 and signs[0].at==g.raid_forest.gates[first.gate].start,map_id+" early cues must use real forest gate & ETA")
+	check(signs.size()==4 and int(signs[0].gate)==int(first.gate) and signs[0].eta>.8 and signs[0].at==g.raid_forest.gates[first.gate].start,map_id+" early cues must use real forest gate & ETA")
 	sign_node.sample()
 	check(sign_node.cues==signs,map_id+" actual HUD sample")
 	b.wave=8

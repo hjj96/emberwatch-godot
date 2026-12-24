@@ -20,14 +20,12 @@ var campaign: Dictionary
 var opening: Dictionary
 var wave := 1
 var departure_delay := 0.0
+var held_spawns := 0.0
 var active_portals := {}
 var perimeter_sources := {}
 var damage_remainders := {}
 var last_clear := {}
 var latest_breach := {}
-var flank_order := {}
-var warning := ""
-var warning_until := 0.0
 var cast := {}
 var horde_render: Node3D
 var horde_kernel: RefCounted
@@ -119,13 +117,8 @@ func incoming_damage(source: String, victim: String, amount: int) -> int:
 	damage_remainders[victim]=units%DAMAGE_UNITS
 	return units/DAMAGE_UNITS
 
-func _portal_name(index: int) -> String:
-	match String(g.data.meta.portals[index].id):
-		"north": return "Север"
-		"south": return "Юг"
-		"west": return "Запад"
-		"east": return "Восток"
-	return "Портал"
+func assault_time() -> float:
+	return elapsed-held_spawns
 
 func begin() -> bool:
 	if phase!="prep": return false
@@ -138,7 +131,8 @@ func begin() -> bool:
 	roller.prepare()
 	throwers.reset()
 	hexes.reset()
-	elapsed=0.0
+	elapsed=(wave-1)*g.arcade_horde.PRESSURE.STAGE_SECONDS
+	held_spawns=0.0
 	departure_delay=0.0
 	spawn_index=0
 	kills=0
@@ -147,9 +141,6 @@ func begin() -> bool:
 	damage_remainders.clear()
 	rifts.reset()
 	latest_breach.clear()
-	flank_order.clear()
-	warning=""
-	warning_until=0.0
 	opening=g.arcade_horde.plan(wave)
 	if opening.has("packets") and DisplayServer.get_name()!="headless":
 		tide_fx=preload("res://scenes/orc_tide_fx.gd").new()
@@ -159,8 +150,7 @@ func begin() -> bool:
 		row.erase("last_shot")
 		row.erase("aim_again")
 		row.erase("forge_probe")
-	var portal := int(opening.queue[0].portal)
-	_open_portal(portal)
+	for portal in opening.routes: _open_portal(portal)
 	rifts.tick()
 	g.events.append({"kind":"waveOpen","wave":wave})
 	g._say("Орки выходят из леса")
@@ -184,9 +174,8 @@ func _clear_raid_fx() -> void:
 func _cleared() -> void:
 	# A lab-only rehearsal may be interrupted by a kill or "clear test actors".
 	# Its empty queue is not an earned wave and must not grant rewards.
-	if is_instance_valid(g.engineering) and g.engineering.breach and g.engineering.breach.intercept_empty_wave(): return
-	_clear_raid_fx()
-	g.arcade_horde.cleared()
+	if is_instance_valid(g.engineering) and g.engineering.breach:
+		g.engineering.breach.intercept_empty_wave()
 
 func _point(row: Dictionary) -> Vector2:
 	return Vector2(row.x,row.z)
@@ -293,7 +282,9 @@ func _spawn(entry: Dictionary) -> void:
 			spawn-=to_center*.42
 		if is_instance_valid(g.raid_forest):
 			forest=g.raid_forest.departure(entry)
+			if forest.is_empty() and entry.has("gate"): return
 			if not forest.is_empty():
+				if forest.has("gate"): entry.gate=forest.gate
 				spawn=forest.start
 				# Start packs in loose shoulders, not a row along one nav point.
 				var bias:=clampf(float(entry.raid_lane),-2.2,2.2)*.61
@@ -330,7 +321,7 @@ func _spawn(entry: Dictionary) -> void:
 	var warlord: bool=entry.get("warlord",false)
 	if warlord:
 		stats=stats.duplicate()
-		stats.damage=42 if entry.get("arcade_finale",false) else 25
+		stats.damage=42 if entry.get("arcade_elite",false) else 25
 		stats.interval=1.8
 	var src: Node3D=cast.get(model_key)
 	if not guardian and not is_instance_valid(src):
@@ -350,13 +341,18 @@ func _spawn(entry: Dictionary) -> void:
 		"march_id":spawn_index,"stride":float(spawn_index)*.173,"lift":2.5 if family=="flyer" else 0.0,"dive":-9.0,
 		"hex_end":-1.0,"hex_next":0.0,"hex_target":{},
 		"route":PackedVector2Array(),"point":0,"stuck":0.0,"replan":0.0,"stun":0.0,"push":Vector2.ZERO}
+	if entry.get("arcade_elite",false):
+		foe.id="warlord-%d" % int(entry.elite_number)
+		foe.arcade_elite=true
+		foe.max_hp=foe.hp
 	if entry.has("lab_tag"):
 		foe.lab=true
 		foe.id="lab-%d"%int(entry.lab_tag)
 		foe.march_id=1000000+int(entry.lab_tag)
 		foe.stride=fposmod(int(entry.lab_tag)*2.399963,TAU)
 	if entry.has("raid_pack"):
-		foe.raid=entry
+		foe.raid=entry.duplicate()
+		foe.raid_base_pace=entry.raid_pace
 		foe.raid_link=family!="flyer"
 		foe.raid_axis=to_center
 		if not forest.is_empty() and family!="flyer":
@@ -368,7 +364,7 @@ func _spawn(entry: Dictionary) -> void:
 			model.scale*=Vector3(scale_step,scale_step,scale_step)
 	foe.body_radius=maxf(.44,float(stats.radius)+.045)
 	if warlord:
-		model.scale*=1.38 if entry.get("arcade_finale",false) else 1.18
+		model.scale*=1.38 if entry.get("arcade_elite",false) else 1.18
 		foe.body_radius=maxf(.82,foe.body_radius)
 		if DisplayServer.get_name()!="headless":
 			var title:=Label3D.new()
@@ -394,7 +390,7 @@ func _spawn(entry: Dictionary) -> void:
 	enemies.append(foe)
 	if foe.get("lab",false): return
 	_open_portal(portal)
-	var gate:=int(entry.get("gate",portal))
+	var gate:=int(forest.get("gate",entry.get("gate",portal)))
 	if entry.has("gate") and is_instance_valid(g.raid_forest):
 		perimeter_sources[foe.id]=true
 		if gate%4!=portal: gate=portal
@@ -1532,6 +1528,8 @@ func _special_attack_near(foe: Dictionary) -> bool:
 func tick(dt: float) -> void:
 	if phase!="wave": return
 	elapsed+=dt
+	if not g.arcade_horde.auto_spawn: held_spawns+=dt
+	g.arcade_horde.refresh_pressure()
 	if is_instance_valid(tide_fx): tide_fx.tick(dt)
 	var cap := int(opening.cap)
 	var remaining_burst: int=opening.get("maxBurst",1000)
@@ -1547,12 +1545,6 @@ func tick(dt: float) -> void:
 		_spawn(opening.queue[spawn_index])
 		spawn_index+=1
 		remaining_burst-=1
-		var flank: Dictionary=opening.get("flank",{})
-		if not flank.is_empty() and spawn_index==int(flank.warnAfter) and not active_portals.has(int(flank.index)):
-			warning="Следующий натиск: "+_portal_name(int(flank.index))
-			warning_until=elapsed+3.8
-			flank_order={"portal":int(flank.index),"time":g.now,"wave":wave}
-			g.events.append({"kind":"flankWarning","portal":String(g.data.meta.portals[int(flank.index)].id),"wave":wave})
 	_sample_crowd()
 	raid_path_budget=3
 	if horde_kernel:
@@ -1562,6 +1554,11 @@ func tick(dt: float) -> void:
 		if foe.hp<=0 or fire<=0: continue
 		if foe.has("forge_time"): _slow_attack(foe,dt)
 		if foe.has("forge_sheep") and _flee_as_sheep(foe,dt): continue
+		if foe.get("raid_link",false):
+			# Keep the approach brisk across Frontier, easing back to combat
+			# speed before the formation reaches the player's defenses.
+			var distance: float=foe.at.length()
+			foe.raid.raid_pace=foe.raid_base_pace*(1.0+.65*smoothstep(23.0,70.0,distance))
 		_guide(foe)
 		if horde_kernel and foe.has("native_gait") and not foe.has("siege_target") and not foe.has("arcade_detour") and not _special_attack_near(foe) and (not has_rocks or g.battle_forge.combat.blocking_stone(foe.at,1.8).is_empty()):
 			var target: Vector2=foe.goal
@@ -1597,12 +1594,7 @@ func tick(dt: float) -> void:
 	if g.battle_forge:
 		g.battle_forge.combat.tick()
 		g.battle_forge.tick_wave()
-	if g.arcade_horde.finale.finish(g):
-		g.arcade_horde.targets.reset()
-		g.arcade_horde.collect()
-		return
 	enemies=enemies.filter(func(e): return e.hp>0)
 	rifts.tick()
 	if spawn_index==opening.queue.size() and enemies.is_empty() and throwers.shots.is_empty() and hexes.shots.is_empty() and archers.shots.is_empty():
-		traps.reset()
 		_cleared()

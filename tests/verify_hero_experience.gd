@@ -128,8 +128,7 @@ func _combat(fort: Node3D) -> void:
 	_check(Input.mouse_mode==mouse and g.build.selected=="","mouse or construction state changed")
 
 func _next_wave(g: Node3D) -> void:
-	# Resolve the rest of the actual first roster in a synchronous batch,
-	# then enter the next wave before the next UI frame.
+	# Resolve the first roster, then keep the same session through the minute boundary.
 	var s: Node3D = g.siege
 	var xp: Node = g.experience
 	var count: int = s.opening.queue.size()
@@ -137,11 +136,10 @@ func _next_wave(g: Node3D) -> void:
 		for foe in s.enemies:
 			if foe.hp>0: s._damage(foe,foe.hp,foe.at,false)
 		s.tick(.05)
-		if s.phase!="wave": break
-	if not _check(s.kills==count and s.wave==2 and s.phase=="prep","first combat did not clear"): return
+		if s.wave==2 or s.phase!="wave": break
+	if not _check(s.kills==0 and s.wave==2 and s.phase=="wave","second stage did not start"): return
 	var earned := [xp.level,xp.xp,xp.pending,xp.bonuses.duplicate(true)]
 	_check(count==58 and xp.level==4 and xp.xp==370 and xp.pending==0,"expected three rewards for 58 kills")
-	_check(s.begin() and s.kills==0,"second wave did not start")
 	_check(earned==[xp.level,xp.xp,xp.pending,xp.bonuses],"progress reset with wave")
 	if not _kill_to(s,14): return
 	_check(xp.level==4 and xp.pending==0,"fourth reward before kill 73")

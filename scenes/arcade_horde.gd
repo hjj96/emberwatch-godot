@@ -8,6 +8,7 @@ const CAMP_MAX := 420
 const UPGRADE := {"turret": 14, "catapult": 18, "cannon": 22}
 const INTRO := 5.0
 const REST := 3.0
+var finale := preload("res://scenes/arcade_finale.gd").new()
 var g: Node3D
 var due := INTRO
 var total_kills := 0
@@ -95,6 +96,7 @@ func tick() -> void:
 			g.build.records.erase(id)
 			g.build.invalidate_index()
 		scrap.erase(id)
+	finale.tick(g,self)
 	if g.siege.phase=="prep" and g.now>=due and g.hp>0: g.siege.begin()
 
 func cleared() -> void:
@@ -182,7 +184,7 @@ func award(foe: Dictionary) -> void:
 		g.events.append({"kind":"arcadeCoin","value":value,"cash":g.progress.coins})
 
 func reason(row: Dictionary) -> String:
-	if g.hp<=0 or g.siege.phase=="lose": return "Забег окончен"
+	if g.hp<=0 or g.siege.phase in ["lose","win"]: return "Забег окончен"
 	var kind: String=row.type
 	if not PRICES.has(kind): return "Недоступно в этом режиме"
 	if g.progress.coins<int(PRICES[kind]): return "Не хватает монет"
@@ -207,7 +209,7 @@ func place(kind: String, p: Vector2, turns := 0) -> String:
 	return id
 
 func upgrade(path: String) -> bool:
-	if path not in ["power","control"] or g.hp<=0 or g.siege.phase=="lose": return false
+	if path not in ["power","control"] or g.hp<=0 or g.siege.phase in ["lose","win"]: return false
 	var row: Dictionary=g.build._serviceable("bolt")
 	if row.is_empty() or not UPGRADE.has(row.type):
 		g._say("Подойди к орудию, чтобы его улучшить")
@@ -229,7 +231,7 @@ func upgrade(path: String) -> bool:
 
 func hud() -> void:
 	var battle: Node3D=g.siege
-	if g.now-updated>=.09 or g.now<updated or (battle.phase=="lose" and not prior_cue.begins_with("lose/")):
+	if g.now-updated>=.09 or g.now<updated or (battle.phase in ["lose","win"] and not prior_cue.begins_with(battle.phase+"/")):
 		updated=g.now
 		if is_instance_valid(approaches): approaches.sample()
 		g.readout.text="◈  %d монет    ·    ♥  %d/%d\nКостёр  %d/%d\nПобеждено  %d    ·    На поле  %d"%[g.progress.coins,g.hp,g.HERO_MAX_HP,battle.fire,CAMP_MAX,total_kills,battle.enemies.size()]
@@ -252,8 +254,12 @@ func hud() -> void:
 				"wave":
 					banner.text="НАТИСК %02d   ·   %d / %d"%[battle.wave,battle.kills,battle.opening.queue.size()]
 					if battle.elapsed<battle.warning_until: banner.text+="   /   "+battle.warning
+					if not finale.boss.is_empty(): banner.text="ВОЖДЬ ОРДЫ   ·   %d / %d" % [finale.boss.hp,finale.HP]
+				"win": banner.text="ПОБЕДА   ·   ВОЖДЬ ПОВЕРЖЕН"
 				_: banner.text="КОСТЁР ПОГАС   ·   %d ОРКОВ ОТБИТО"%total_kills
-	if battle.phase=="lose":
+			if battle.phase in ["prep","wave"]:
+				emblem.text=finale.remaining(g.now)+("   ·   "+emblem.text if emblem.text!="" else "") if finale.boss.is_empty() else "ФИНАЛЬНЫЙ БОЙ"
+	if battle.phase in ["lose","win"]:
 		g.prompt.text="Backspace — новый забег   ·   Esc — меню"
 		return
 	if g.hp<=0:

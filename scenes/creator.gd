@@ -1,8 +1,8 @@
 extends Node
 ## A live, repeatable native sandbox. Every battle starts from a snapshot
 ## of player construction and uses an original, bounded v430 enemy queue.
-const MODES := ["rush","split","breaker"]
-const LABELS := ["Фронтальный натиск","Два фронта","Таран"]
+const MODES := ["rush","split","breaker","mixed"]
+const LABELS := ["Фронтальный натиск","Два фронта","Таран","Смешанная орда"]
 const LIMIT := 144
 const HISTORY := 24
 var g: Node3D
@@ -20,6 +20,7 @@ var layout_dirty := false
 func setup(game: Node3D) -> void:
 	g=game
 	profiles=JSON.parse_string(FileAccess.get_file_as_string("res://data/creator-trials.json")).maps[g.map_id]
+	profiles.mixed=preload("res://scenes/enemy_roster.gd").creator(profiles.split)
 	g.progress.camp_level=3
 	g.rune_hammer.made=true
 	for row in g.resources.values():
@@ -200,6 +201,8 @@ func finish(result: String) -> void:
 	s.phase="prep"
 	s.rifts.reset()
 	s.heavy.reset()
+	s.archers.reset()
+	s.heavy_attacks.reset()
 	s.throwers.reset()
 	s.hexes.reset()
 	s.traps.reset()

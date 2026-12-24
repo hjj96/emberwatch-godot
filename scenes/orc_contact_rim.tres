@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Shader_rim"]
+code = "shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, shadows_disabled;
+void fragment() {
+	float edge = 1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+	ALBEDO = vec3(1.0, 0.56, 0.22);
+	ALPHA = 0.06 + 0.36 * smoothstep(0.35, 0.9, edge);
+}"
+
+[resource]
+shader = SubResource("Shader_rim")

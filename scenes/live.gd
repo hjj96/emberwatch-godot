@@ -32,7 +32,7 @@ var down_pose := 0.0
 var map_id := ""
 var data: Dictionary
 var cam: Camera3D
-var crosshair: Label
+var crosshair: Control
 var actor: Node3D
 var companion: Node3D
 var terrain: Node3D
@@ -191,7 +191,6 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 	experience = preload("res://scenes/hero_experience.gd").new()
 	add_child(experience)
 	experience.setup(self, ui)
-	if is_instance_valid(crosshair): crosshair.visible=not tactical_siege()
 	_update_view(0.0,true)
 	if ui: _update_hud()
 
@@ -235,18 +234,12 @@ func _create_ui() -> void:
 	preview.add_theme_font_size_override("font_size",15)
 	preview.hide()
 	var help_key:=Label.new()
-	help_key.text="F1 · Управление    /    F3 · Инженер    /    J · Ремонт"
+	help_key.text="F1 · Управление    /    F3 · Инженер    /    F4 · Верстак"
 	help_key.add_theme_color_override("font_color",Color("#b9b3c0"))
 	help_key.add_theme_font_size_override("font_size",13)
 	rows.add_child(help_key)
-	crosshair=Label.new()
-	crosshair.text="+"
-	crosshair.add_theme_font_size_override("font_size",22)
-	crosshair.add_theme_constant_override("outline_size",4)
-	crosshair.add_theme_color_override("font_outline_color",Color("#160f19"))
-	crosshair.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	crosshair=preload("res://scenes/building_focus.gd").new()
 	canvas.add_child(crosshair)
-	crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	prompt.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	prompt.offset_top = -145
 	prompt.offset_bottom = -87
@@ -797,7 +790,8 @@ func _update_view(dt: float,snap := false) -> void:
 	if tactical_siege():
 		cam.projection=Camera3D.PROJECTION_ORTHOGONAL
 		var blend:=1.0 if snap else 1.0-exp(-4.2*dt)
-		var focus:=Vector3(position_xz.x,ground(position_xz),position_xz.y)
+		# The center ray must clear the hero and reach buildings ahead of their feet.
+		var focus:=Vector3(position_xz.x,ground(position_xz),position_xz.y-2.35)
 		cam.size=lerpf(cam.size,arcade_horde.overview,blend)
 		var angle:=Vector3(0,26,21)
 		var desired:=focus+angle
@@ -984,6 +978,7 @@ func _say(what: String) -> void:
 
 func _update_hud() -> void:
 	preview.visible=shortcuts_open
+	if is_instance_valid(crosshair): build.update_focus()
 	arcade_horde.hud()
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1018,6 +1013,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					KEY_R: build.rotate_piece()
 					KEY_SPACE: jump()
 					KEY_J: build.repair_action()
+					KEY_DELETE: build.dismantle_action()
 					KEY_Z: arcade_horde.upgrade("power")
 					KEY_X: arcade_horde.upgrade("control")
 	if event is InputEventMouseButton and event.pressed:

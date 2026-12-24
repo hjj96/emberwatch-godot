@@ -56,7 +56,7 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 	approaches=preload("res://scenes/arcade_approaches.gd").new()
 	g.canvas.add_child(approaches)
 	approaches.setup(self)
-	g.preview.text="WASD движение · Space прыжок · ЛКМ топор\n2 забор · 3 стена · поворот колесом\n4 баллиста · 6 катапульта · 7 пушка\nСначала тратится карта, без неё — монеты\nЛКМ поставить · R поворот · ПКМ отмена\nF3 инженер и камера · F4 карты и верстак\nJ ремонт · Z мощь / X контроль у орудия\nПодойди к монете за %d с, чтобы её забрать\nBackspace заново · Esc меню"%int(coin_lifetime)
+	g.preview.text="WASD движение · Space прыжок · ЛКМ топор\n2 забор · 3 стена · поворот колесом\n4 баллиста · 6 катапульта · 7 пушка\nСначала тратится карта, без неё — монеты\nЛКМ поставить · R поворот · ПКМ отмена\nF3 инженер и камера · F4 карты и верстак\nТочка в центре · J ремонт · Del разобрать\nZ мощь / X контроль у орудия\nПодойди к монете за %d с, чтобы её забрать\nBackspace заново · Esc меню"%int(coin_lifetime)
 	banner=Label.new()
 	banner.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	g.canvas.add_child(banner)
@@ -382,8 +382,7 @@ func hud() -> void:
 		if g.build.is_barrier(kind): title+="  %d°   ·   Колесо / R — поворот"%(g.build.rotation_index*90)
 		g.prompt.text="%s   ·   %s   ·   %s"%[title,coin_label(PRICES[kind]),g.build.last_hint if g.build.last_hint!="" else "ЛКМ поставить · ПКМ отмена"]
 	else:
-		var repair:String=g.build.repair_hint()
-		if repair.is_empty() and g.now<g.message_until:
+		if g.now<g.message_until:
 			g.prompt.text=g.message
 			return
 		var arm: Dictionary=g.build._serviceable("bolt")
@@ -395,7 +394,6 @@ func hud() -> void:
 				hint="Z · Мощь (+7 урона) / X · Контроль (−11 %% перезарядки)   ·   %s"%coin_label(UPGRADE[arm.type])
 		elif not arm.is_empty() and UPGRADE.has(arm.type) and arm.get("branch","")=="":
 			hint="Z · Мощь / X · Контроль   ·   %s"%coin_label(UPGRADE[arm.type])
-		if not repair.is_empty(): hint=repair+("\n"+hint if hint!="" else "")
 		if hint=="":
 			hint="2  Забор %s   ·   3  Стена %s   ·   4  Баллиста %s   ·   6  Катапульта %s   ·   7  Пушка %s"%[coin_label(PRICES.fence),coin_label(PRICES.wall),_rig_price("turret"),_rig_price("catapult"),_rig_price("cannon")]
 		g.prompt.text=hint

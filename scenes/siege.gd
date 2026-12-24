@@ -443,37 +443,50 @@ func _structure_hit(row: Dictionary, foe: Dictionary, spell := 0) -> void:
 	row.hp=maxi(0,int(row.hp)-incoming_damage(foe.id,"building:"+str(row.id),raw))
 	g.events.append({"kind":"raidHit","target":row.id,"source":foe.id,"hp":row.hp})
 	if row.hp==0:
-		_collapse_model(row)
 		g.events.append({"kind":"breach","target":row.id})
-		g.arcade_horde.retire(row.id)
-		if is_instance_valid(tide_fx):
-			tide_fx.pulse(_world(_point(row),.56),Color("#ffb76d"),1.2,true)
-			tide_fx.pulse(_world(_point(row),.12),Color("#e79a57"),.84,true)
-		if g.build.storeys.KITS.has(row.type):
-			g.build.storeys.collapse()
-			for rail in g.build.records.values():
-				if not rail.has("rail_deck") or rail.hp<=0: continue
-				if g.build.records[rail.rail_deck].hp<=0:
-					rail.hp=0
-					_collapse_model(rail)
-		if g.build.is_panel(row.type):
-			latest_breach={"id":row.id,"at":_point(row),"time":g.now,"yaw":row.yaw}
-			# Retire pre-breach detours only at this front; the usual collision
-			# check still guards surviving panels and any newly placed walls.
-			for nearby in enemies:
-				if nearby.family=="flyer" or nearby.at.distance_squared_to(latest_breach.at)>28.0: continue
-				nearby.erase("arcade_detour")
-				nearby.erase("fence_probe")
-				nearby.probe_at=0.0
-				if nearby.has("attackers"): nearby.choose_at=0.0
-				nearby.route=PackedVector2Array()
-				nearby.point=0
-				nearby.stuck=0.0
-				nearby.replan=elapsed+.24
+		_destroy_structure(row)
 		g._say("Пролом! Орки идут к костру")
-		g._chips(_point(row),"wood" if row.type=="fence" else "stone")
 	else:
 		g._chips(_point(row),"wood" if row.type=="fence" else "stone")
+
+func dismantle(row: Dictionary) -> bool:
+	if g.hp<=0 or phase not in ["prep","wave"] or get_tree().paused: return false
+	if not is_same(g.build.records.get(row.get("id","")),row): return false
+	if row.hp<=0 or not g.arcade_horde.PRICES.has(row.type): return false
+	row.hp=0
+	g.events.append({"kind":"dismantled","target":row.id})
+	_destroy_structure(row)
+	return true
+
+func _destroy_structure(row: Dictionary) -> void:
+	_collapse_model(row)
+	g.arcade_horde.retire(row.id)
+	g.build.last_grid=""
+	if is_instance_valid(tide_fx):
+		tide_fx.pulse(_world(_point(row),.56),Color("#ffb76d"),1.2,true)
+		tide_fx.pulse(_world(_point(row),.12),Color("#e79a57"),.84,true)
+	if g.build.storeys.KITS.has(row.type):
+		g.build.storeys.collapse()
+		for rail in g.build.records.values():
+			if not rail.has("rail_deck") or rail.hp<=0: continue
+			if g.build.records[rail.rail_deck].hp<=0:
+				rail.hp=0
+				_collapse_model(rail)
+	if g.build.is_panel(row.type):
+		latest_breach={"id":row.id,"at":_point(row),"time":g.now,"yaw":row.yaw}
+		# Retire pre-breach detours only at this front; the usual collision
+		# check still guards surviving panels and any newly placed walls.
+		for nearby in enemies:
+			if nearby.family=="flyer" or nearby.at.distance_squared_to(latest_breach.at)>28.0: continue
+			nearby.erase("arcade_detour")
+			nearby.erase("fence_probe")
+			nearby.probe_at=0.0
+			if nearby.has("attackers"): nearby.choose_at=0.0
+			nearby.route=PackedVector2Array()
+			nearby.point=0
+			nearby.stuck=0.0
+			nearby.replan=elapsed+.24
+	g._chips(_point(row),"wood" if row.type=="fence" else "stone")
 
 func _move(foe: Dictionary, want: Vector2) -> bool:
 	var at: Vector2=foe.at

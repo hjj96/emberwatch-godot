@@ -51,7 +51,7 @@ godot --headless --path . --script res://tests/verify_arcade_horde.gd
 | Запуск и игровой процесс | `verify_mode_parity.gd`, `verify_arcade_horde.gd` |
 | F3, камера, повторные встречи с вождём | `verify_engineering_panel.gd`, `verify_arcade_endless.gd` |
 | Враги, выбор целей и прорыв стен | `verify_mob_combat.gd`, `verify_arcade_targets.gd`, `verify_arcade_fences.gd`, `verify_arcade_fronts.gd` |
-| Строительство, монеты и ремонт | `verify_arcade_economy.gd` |
+| Строительство, монеты, ремонт и разборка | `verify_arcade_economy.gd`, `verify_building_focus.gd` |
 | Опыт, карточки и усиления | `verify_hero_experience.gd`, `verify_xp_workbench.gd`, `verify_xp_towers.gd` |
 | Кузница и огонь орудий | `verify_tower_forge.gd`, `verify_battle_forge.gd`, `verify_arcade_volley.gd` |
 

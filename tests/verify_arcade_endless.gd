@@ -44,7 +44,7 @@ func switch_view(g:Node3D,index:int) -> void:
 	check(not graphical or Input.mouse_mode==Input.MOUSE_MODE_VISIBLE,"cursor in F3")
 	if index==1 and raid.wave==1 and g.arcade_horde.warlord.boss.is_empty(): await capture(g.map_id+"-panel")
 	key(KEY_F3)
-	check(not paused and not panel.opened and g.tactical_siege()==(index==0) and g.crosshair.visible==(index==1),"camera")
+	check(not paused and not panel.opened and g.tactical_siege()==(index==0) and g.crosshair.visible,"camera")
 	check(g.cam.projection==(Camera3D.PROJECTION_PERSPECTIVE if index else Camera3D.PROJECTION_ORTHOGONAL),"projection")
 	check(not graphical or Input.mouse_mode==(Input.MOUSE_MODE_CAPTURED if index else Input.MOUSE_MODE_VISIBLE),"cursor after F3")
 	check(state==[g.now,raid.elapsed,raid.wave,g.hp,raid.fire,raid.enemies.size(),g.build.records.size(),g.arcade_horde.warlord.due],"F3 changed run")

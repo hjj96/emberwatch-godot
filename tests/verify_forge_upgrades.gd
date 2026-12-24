@@ -1,0 +1,119 @@
+extends SceneTree
+## Both economies, both branches and the same refit path as the F4 workbench.
+var errors:=PackedStringArray()
+var contexts:=0
+var count:=0
+var g:Node3D
+var forge:Node
+var rig:Dictionary
+var location:=Vector2(4,4)
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func _check(condition:bool,what:String) -> void:
+	if condition:return
+	var label:="%s / %s / %s / %s"%[g.map_id,"arcade" if g.arcade_horde else "normal",rig.get("forge_id","?"),what]
+	errors.append(label)
+	push_error(label)
+
+func _run() -> void:
+	var game:Node3D=load("res://scenes/fort.tscn").instantiate()
+	root.add_child(game)
+	await process_frame
+	for map in ["compact","frontier"]:
+		for mode in ["arcade_horde","normal"]:
+			game._open_live(map,mode)
+			g=game.session
+			g.updating=false
+			g.position_xz=Vector2(2,4)
+			forge=g.battle_forge
+			g.siege.wave=4
+			g.progress.camp_level=3
+			g.stock.merge({"wood":10000,"stone":10000,"shard":10000},true)
+			for pattern in forge.combat.rules.patterns:
+				var layout:String=pattern.row.grid.replace("*","P")
+				for branch in ["control","power"]:
+					_try_branch(layout,pattern.row.id,pattern.alternate,branch)
+				if count%16==0:await process_frame
+			_spacing()
+			_base_cards()
+			contexts+=1
+			game._leave_live()
+			await process_frame
+	print("FORGE ECONOMY contexts=",contexts," upgrades=",count," errors=",errors.size())
+	quit(0 if errors.is_empty() and count==544 else 1)
+
+func _deploy(layout:String,id:int,alt:=false) -> bool:
+	forge.original_rig=""
+	forge.hand=forge._count(layout)
+	forge._submit(layout,id,alt)
+	forge.place(location,0)
+	_check(not g.build.records.is_empty(),"placement")
+	if g.build.records.is_empty():return false
+	rig=g.build.records.values()[0]
+	_check(rig.forge_id==id and rig.forge_alternate==alt,"scheme")
+	return true
+
+func _retire() -> void:
+	forge.combat.reset()
+	for item in g.build.records.values(): item.node.queue_free()
+	g.build.records.clear()
+	g.build.invalidate_index()
+	g.build.hide_selection()
+
+func _buy(branch:String) -> bool:
+	return g.arcade_horde.upgrade(branch) if g.arcade_horde else g.build.upgrades.buy(branch)
+
+func _try_branch(layout:String,id:int,alt:bool,branch:String) -> void:
+	if not _deploy(layout,id,alt):return
+	var info:Dictionary=g.build.upgrades.offer(rig,branch)
+	var price:=int(g.arcade_horde.UPGRADE[rig.type]) if g.arcade_horde else int(info.late)
+	var original:Dictionary=g.stock.duplicate()
+	g.progress.coins=price-1
+	_check(not _buy(branch) and g.progress.coins==price-1 and g.stock==original and rig.get("branch","")=="","insufficient funds")
+	g.progress.coins=price+30
+	_check(_buy(branch) and g.progress.coins==30 and rig.branch==branch,"charged once")
+	var applied:Dictionary=g.stock.duplicate()
+	for key in info.cost:
+		_check(applied[key]==original[key]-(0 if g.arcade_horde else int(info.cost[key])),"wrong material bill")
+	var part:Node3D=rig.node.find_child("Upgrade_"+branch+"*",true,false)
+	_check(is_instance_valid(part) and part.visible,"missing branch visual")
+	_check(not _buy("power" if branch=="control" else "control") and g.progress.coins==30 and g.stock==applied,"second charge")
+	if id>3:
+		var cycle:float=forge.combat.ATTACKS[id][2]
+		_check(is_equal_approx(forge.combat._cooldown(rig,id),cycle*(.89 if branch=="control" else 1.0)),"interval")
+	if id==4:
+		forge.original_rig=rig.id
+		forge._submit("....B....",1,false)
+		_check(rig.forge_id==1 and rig.branch==branch and rig.node.find_child("Upgrade_"+branch+"*",true,false).visible,"refit to standard")
+		forge._submit(layout,id,alt)
+		_check(rig.forge_id==id and rig.branch==branch and rig.node.find_child("Upgrade_"+branch+"*",true,false).visible,"refit to forge")
+		_check(g.progress.coins==30 and g.stock==applied,"refit duplicated payment")
+	count+=1
+	_retire()
+
+func _spacing() -> void:
+	if not _deploy(".Y..B....",4):return
+	forge.hand={"B":1,"Y":1}
+	forge._submit(".Y..B....",4,false)
+	forge.place(Vector2(6,4),0)
+	_check(g.build.records.size()==1 and not forge.pending.is_empty() and forge.hand.B==1 and forge.hand.Y==1,"overlap charged or accepted")
+	_check(forge.swing_clear({"x":8,"z":4},4),"free clearance")
+	_retire()
+
+func _base_cards() -> void:
+	if not _deploy("...PB....",1):return
+	_check(rig.forge_spares=="P","spare missing")
+	g.siege.begin()
+	g.siege._spawn({"portal":0,"type":"orc","x":9.0,"z":4.0,"hp":1000})
+	var foe:Dictionary=g.siege.enemies.back()
+	g.siege._shot(rig,foe,false)
+	if g.arcade_horde:
+		for i in 16:g.siege.arcade_volley.tick(.025)
+	_check(foe.hp==957,"expected 36+7 damage")
+	g.siege._spawn({"portal":0,"type":"orc","x":9.7,"z":4.0,"hp":1000})
+	var secondary:Dictionary=g.siege.enemies.back()
+	forge.bolt_contact("K",foe,location,36)
+	_check(secondary.hp<1000,"K splash missing")
+	_retire()

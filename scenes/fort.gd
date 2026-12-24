@@ -1207,10 +1207,12 @@ func verify_mounts() -> void:
 		var deck: Dictionary=b.records[matched[claim.mountId]]
 		var info: Dictionary=g.data.meta.workbench
 		g.position_xz=Vector2(info.x,info.z)
+		# This fixture tests the legacy kit path. F now funds nearby
+		# blueprints, covered separately by verify_forge_mounts.gd.
 		_live_key(g,KEY_F7)
-		_live_key(g,KEY_F)
+		if b.selected!="cannon" or not b.craft(b.selected): failures.append(id+": craft cannon")
 		_live_key(g,KEY_F6)
-		_live_key(g,KEY_F)
+		if b.selected!="catapult" or not b.craft(b.selected): failures.append(id+": craft catapult")
 		_live_key(g,KEY_F7)
 		_live_key(g,KEY_M)
 		v.story=1

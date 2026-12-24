@@ -267,6 +267,8 @@ func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := fa
 	if mounts.RIGS.has(type):
 		if not from_cards and game.progress.camp_level<mounts.level(type): return "Нужен костёр уровня %d (P)"%mounts.level(type)
 		if row.get("planned_mount",mounts.enabled): return mounts.reason(row,mounts.deck(row),needs_kit,ignore_reach)
+		if game.battle_forge and not game.battle_forge.swing_clear(row,int(row.get("forge_id",game.battle_forge.CHASSIS[type]))):
+			return "Не хватает места для поворота орудий"
 	if traps.has(type):
 		if game.progress.camp_level<int(traps[type].camp): return "Нужен костёр уровня %d (P)"%int(traps[type].camp)
 		if game.siege.phase!="prep": return "Ловушки ставятся между волнами"
@@ -488,6 +490,10 @@ func _create_model(row: Dictionary) -> Node3D:
 	return node
 
 func blocking(from: Vector2,to: Vector2,height: float,pad: float,escape: bool) -> bool:
+	if height<1.8 and game.battle_forge and not game.battle_forge.combat.stones.is_empty():
+		var stone: Dictionary=game.battle_forge.combat.blocking_stone(to,pad)
+		if not stone.is_empty() and (not escape or to.distance_squared_to(stone.at)<=from.distance_squared_to(stone.at)):
+			return true
 	if not storeys.slots.is_empty() and storeys.blocking(from,to,game.ground(from)+height,pad,1.39 if escape else .06): return true
 	# Dynamic colliders never exceed this radius in live character calls.
 	var local: Array=nearby(to) if .58+pad<=QUERY_PAD else records.values()

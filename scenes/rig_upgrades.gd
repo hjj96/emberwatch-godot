@@ -13,6 +13,16 @@ func setup(builder: Node3D,game: Node3D) -> void:
 func profile(kind: String,path := "") -> Dictionary:
 	return config[kind].get(path,config[kind].base)
 
+func offer(row: Dictionary, path: String) -> Dictionary:
+	var info := profile(row.type,path)
+	if int(row.get("forge_id",0)) <= 3: return info
+	# Keep the cost and capacity of the chassis. Forged weapons have their
+	# own fire cycle, so the base artillery's tooltip would be misleading.
+	var forged := info.duplicate()
+	forged.name = "Мощь" if path == "power" else "Контроль"
+	forged.description = "+7 к базовому урону" if path == "power" else "Перезарядка короче на 11 %"
+	return forged
+
 func _reason(row: Dictionary,info: Dictionary) -> String:
 	if g.siege.phase!="prep": return "Улучшай орудия между волнами"
 	if row.get("branch","")!="": return "У этого орудия уже выбрана ветка"
@@ -22,9 +32,42 @@ func _reason(row: Dictionary,info: Dictionary) -> String:
 	return ""
 
 func set_visual(row: Dictionary) -> void:
+	if int(row.get("forge_id",0)) > 3:
+		_forge_badge(row.node, row.get("branch",""))
+		return
 	for path in ["power","control"]:
 		var part: Node3D=row.node.find_child("Upgrade_"+path+"*",true,false)
 		if is_instance_valid(part): part.visible=path==row.get("branch","")
+
+func _forge_badge(model: Node3D, path: String) -> void:
+	# A gold single band or twin ice-blue bands, readable from either camera.
+	for kind in ["power","control"]:
+		var badge: Node3D = model.get_node_or_null("Upgrade_"+kind)
+		if badge:
+			badge.visible = path == kind
+			continue
+		if path != kind: continue
+		badge = Node3D.new()
+		badge.name = "Upgrade_"+kind
+		model.add_child(badge)
+		var metal := StandardMaterial3D.new()
+		metal.albedo_color = Color("#ffb03d") if kind=="power" else Color("#65e6fc")
+		metal.metallic = .38
+		metal.roughness = .33
+		metal.emission_enabled = true
+		metal.emission = metal.albedo_color * .55
+		var ring := TorusMesh.new()
+		ring.outer_radius = 1.14
+		ring.inner_radius = 1.03 if kind=="power" else 1.08
+		ring.rings = 12
+		ring.ring_segments = 5
+		ring.material = metal
+		for i in (1 if kind=="power" else 2):
+			var band := MeshInstance3D.new()
+			band.mesh = ring
+			band.position.y = .16 + .14*i
+			band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			badge.add_child(band)
 
 func buy(path: String) -> bool:
 	if path not in ["power","control"]: return false
@@ -32,13 +75,11 @@ func buy(path: String) -> bool:
 	if row.is_empty():
 		g._say("Подойди к орудию на его уровне")
 		return false
-	var info := profile(row.type,path)
+	var info := offer(row,path)
 	var why:=_reason(row,info)
 	if why!="":
 		g._say(why)
 		return false
-	var detail: Node3D=row.node.find_child("Upgrade_"+path+"*",true,false)
-	if not is_instance_valid(detail): return false
 	var coins:=int(info.late) if g.siege.wave>=4 else 0
 	b._apply_cost(info.cost)
 	g.progress.coins-=coins
@@ -52,12 +93,12 @@ func label(row: Dictionary) -> String:
 	if row.is_empty(): return ""
 	var path: String=row.get("branch","")
 	if path!="":
-		var chosen:=profile(row.type,path)
+		var chosen:=offer(row,path)
 		return "%s  ·  %s"%[chosen.name,chosen.description]
 	if g.siege.phase!="prep": return ""
 	var text: Array[String]=[]
 	for p in ["power","control"]:
-		var info:=profile(row.type,p)
+		var info:=offer(row,p)
 		var tail: String=" / %d монет"%int(info.late) if g.siege.wave>=4 else ""
 		text.append("%s %s (%d дер. / %d кам. / %d оск.%s)"%["Z" if p=="power" else "X",info.name,int(info.cost.wood),int(info.cost.stone),int(info.cost.shard),tail])
 	return "    ·    ".join(text)

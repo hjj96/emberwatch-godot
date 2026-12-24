@@ -65,10 +65,12 @@ func launch(row: Dictionary, foe: Dictionary, muzzle: Vector3, profile: Dictiona
 			_release(bolts[i])
 			bolts.remove_at(i)
 	var key: int=foe.node.get_instance_id()
-	promised[key]=int(promised.get(key,0))+int(profile.damage)
+	var extra: String=row.get("forge_spares","")
+	var damage:=int(profile.damage)+7*extra.count("P")
+	promised[key]=int(promised.get(key,0))+damage
 	var next: Vector3=muzzle.move_toward(initial,0.12)
 	bolts.append({"slot":slot,"key":key,"from":from,"pos":next,"goal":initial,"foe":foe,"rig":row.id,
-		"mount":row.get("mount",""),"damage":int(profile.damage),"style":style,"tone":tone,
+		"mount":row.get("mount",""),"damage":damage,"extra":extra,"style":style,"tone":tone,
 		"life":0.0,"speed":speed,"branch":branch,"part":0 if branch=="power" else posmod(spin,3)})
 	_draw(slot,muzzle,next,tone,branch=="power")
 	g.events.append({"kind":"arcadeBoltLaunch","source":row.id,"target":foe.id,"at":from,"branch":branch})
@@ -102,6 +104,8 @@ func tick(dt: float) -> void:
 			if not blocked and reaches and foe.hp>0:
 				var prior: int=foe.hp
 				battle._damage(foe,shot.damage,shot.from,true,shot.style,shot.part)
+				if not shot.extra.is_empty() and g.battle_forge:
+					g.battle_forge.bolt_contact(shot.extra,foe,shot.from,shot.damage)
 				g.events.append({"kind":"arcadeBoltHit","source":shot.rig,"target":foe.id,"at":foe.at,
 					"damage":prior-int(foe.hp),"style":shot.style,"branch":shot.branch})
 			if is_instance_valid(battle.tide_fx) and Vector2(next.x,next.z).distance_squared_to(g.position_xz)<529.0:

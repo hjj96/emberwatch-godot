@@ -940,9 +940,9 @@ func repair_hint() -> String:
 	if game.arcade_horde:
 		var price:int=game.arcade_horde.repair_cost(row)
 		if price==0: return ""
-		var available:bool=game.progress.coins>=price
+		var available:bool=game.progress.coins>=game.arcade_horde.coin_cost(price)
 		var title:String=game.battle_forge._rig_name(row) if row.has("forge_id") else NAMES[row.type]
-		return "J · Ремонт · %s · %d/%d HP · %d мон. · %s"%[title,row.hp,row.max_hp,price,"Доступно" if available else "Не хватает монет"]
+		return "J · Ремонт · %s · %d/%d HP · %s · %s"%[title,row.hp,row.max_hp,game.arcade_horde.coin_label(price),"Доступно" if available else "Не хватает монет"]
 	if row.is_empty(): return ""
 	if _rebuildable(row):
 		var cost:=_rebuild_cost(row)
@@ -980,6 +980,7 @@ func repair_action() -> bool:
 	if game.arcade_horde:
 		var price:int=game.arcade_horde.repair_cost(row)
 		if price<=0 or game.hp<=0 or game.siege.phase not in ["prep","wave"]: return false
+		price=game.arcade_horde.coin_cost(price)
 		if game.progress.coins<price:
 			game._say(repair_hint())
 			return false
@@ -987,7 +988,7 @@ func repair_action() -> bool:
 		game.progress.coins-=price
 		game.events.append({"kind":"repaired","id":row.id,"hp":row.hp,"crew":false,"cost":price})
 		var title:String=game.battle_forge._rig_name(row) if row.has("forge_id") else NAMES[row.type]
-		game._say("Починено · %s · −%d мон."%[title,price])
+		game._say("Починено · %s · %s"%[title,"−%d мон."%price if price>0 else "бесплатно"])
 		return true
 	return _repair_row(row)
 

@@ -18,6 +18,8 @@ var common_credit := 0
 var last_bonus := 0
 var overview := 31.0
 var top_view := true
+var infinite_gold := false
+var auto_spawn := true
 var approaches: Control
 var banner: Label
 var emblem: Label
@@ -53,7 +55,7 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 	approaches=preload("res://scenes/arcade_approaches.gd").new()
 	g.canvas.add_child(approaches)
 	approaches.setup(self)
-	g.preview.text="WASD движение · Space прыжок · ЛКМ топор\n2 забор · 3 стена\n4 баллиста · 6 катапульта · 7 пушка\nСначала тратится карта, без неё — монеты\nЛКМ поставить · R поворот · ПКМ отмена\nF3 камера · F4 выбор карт и верстак\nJ ремонт · Z мощь / X контроль у орудия\nПодойди к монете за %d с, чтобы её забрать\nBackspace заново · Esc меню"%int(coin_lifetime)
+	g.preview.text="WASD движение · Space прыжок · ЛКМ топор\n2 забор · 3 стена\n4 баллиста · 6 катапульта · 7 пушка\nСначала тратится карта, без неё — монеты\nЛКМ поставить · R поворот · ПКМ отмена\nF3 инженер и камера · F4 карты и верстак\nJ ремонт · Z мощь / X контроль у орудия\nПодойди к монете за %d с, чтобы её забрать\nBackspace заново · Esc меню"%int(coin_lifetime)
 	banner=Label.new()
 	banner.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	g.canvas.add_child(banner)
@@ -92,7 +94,7 @@ func restore_light() -> void:
 func plan(number: int) -> Dictionary:
 	return PRESSURE.plan(number,g.data.meta.portals,is_instance_valid(g.raid_forest))
 
-func tick() -> void:
+func tick(dt := 0.0) -> void:
 	targets.budget=targets.DECISIONS
 	for id in scrap.keys():
 		if g.now<float(scrap[id]): continue
@@ -102,6 +104,11 @@ func tick() -> void:
 			g.build.records.erase(id)
 			g.build.invalidate_index()
 		scrap.erase(id)
+	# Only the arrival clocks stop. Movement, projectiles and pickups keep running.
+	if not auto_spawn:
+		if g.siege.phase=="prep": due+=dt
+		if finale.boss.is_empty(): finale.due+=dt
+		return
 	finale.tick(g,self)
 	if g.siege.phase=="prep" and g.now>=due and g.hp>0: g.siege.begin()
 
@@ -236,6 +243,12 @@ func collect() -> void:
 			drop.node.queue_free()
 		drops.remove_at(i)
 
+func coin_cost(price: int) -> int:
+	return 0 if infinite_gold else price
+
+func coin_label(price: int) -> String:
+	return "бесплатно" if infinite_gold else "%d мон."%price
+
 func repair_cost(row:Dictionary) -> int:
 	if row.is_empty() or not PRICES.has(row.type) or row.hp<=0 or row.hp>=row.max_hp: return 0
 	return ceili(float(PRICES[row.type]) * (row.max_hp - row.hp) / (2.0 * row.max_hp))
@@ -244,7 +257,7 @@ func reason(row: Dictionary) -> String:
 	if g.hp<=0 or g.siege.phase in ["lose","win"]: return "Забег окончен"
 	var kind: String=row.type
 	if not PRICES.has(kind): return "Недоступно в этом режиме"
-	if g.progress.coins<int(PRICES[kind]): return "Не хватает монет"
+	if g.progress.coins<coin_cost(PRICES[kind]): return "Не хватает монет"
 	var same:=0
 	for entry in g.build.records.values():
 		if entry.hp>0 and (UPGRADE.has(entry.type) if UPGRADE.has(kind) else entry.type==kind): same+=1
@@ -260,8 +273,9 @@ func place(kind: String, p: Vector2, turns := 0) -> String:
 		return ""
 	var id: String=g.build._finish_ground(row,false)
 	if id!="":
-		g.progress.coins-=int(PRICES[kind])
-		g.events.append({"kind":"arcadeBuild","type":kind,"id":id,"cost":PRICES[kind]})
+		var paid:=coin_cost(PRICES[kind])
+		g.progress.coins-=paid
+		g.events.append({"kind":"arcadeBuild","type":kind,"id":id,"cost":paid})
 		g.build.hide_selection()
 	return id
 
@@ -274,7 +288,7 @@ func upgrade(path: String) -> bool:
 	if row.get("branch","")!="":
 		g._say("Ветка этого орудия уже выбрана")
 		return false
-	var fee:=int(UPGRADE[row.type])
+	var fee:=coin_cost(UPGRADE[row.type])
 	if g.progress.coins<fee:
 		g._say("Нужно %d монет"%fee)
 		return false
@@ -288,14 +302,15 @@ func upgrade(path: String) -> bool:
 
 func _rig_price(kind: String) -> String:
 	var cards: int = g.battle_forge.base_count(kind)
-	return "карта ×%d" % cards if cards > 0 else "%d мон." % PRICES[kind]
+	return "карта ×%d" % cards if cards > 0 else coin_label(PRICES[kind])
 
 func hud() -> void:
 	var battle: Node3D=g.siege
 	if g.now-updated>=.09 or g.now<updated or (battle.phase in ["lose","win"] and not prior_cue.begins_with(battle.phase+"/")):
 		updated=g.now
 		if is_instance_valid(approaches): approaches.sample()
-		g.readout.text="◈  %d монет    ·    ♥  %d/%d\nКостёр  %d/%d\nПобеждено  %d    ·    На поле  %d"%[g.progress.coins,g.hp,g.HERO_MAX_HP,battle.fire,CAMP_MAX,total_kills,battle.enemies.size()]
+		var wallet: String="∞" if infinite_gold else str(g.progress.coins)
+		g.readout.text="◈  %s монет    ·    ♥  %d/%d\nКостёр  %d/%d\nПобеждено  %d    ·    На поле  %d"%[wallet,g.hp,g.HERO_MAX_HP,battle.fire,CAMP_MAX,total_kills,battle.enemies.size()]
 		if is_instance_valid(banner):
 			var accent: Color=battle.opening.get("accent",Color("#ffe3a2"))
 			emblem.add_theme_color_override("font_color",accent)
@@ -320,6 +335,9 @@ func hud() -> void:
 				_: banner.text="КОСТЁР ПОГАС   ·   %d ОРКОВ ОТБИТО"%total_kills
 			if battle.phase in ["prep","wave"]:
 				emblem.text=finale.remaining(g.now)+("   ·   "+emblem.text if emblem.text!="" else "") if finale.boss.is_empty() else "ФИНАЛЬНЫЙ БОЙ"
+				if not auto_spawn:
+					if battle.phase=="prep": banner.text="ПОДГОТОВКА"
+					emblem.text="Автоспавн выключен  ·  F3"
 	if battle.phase in ["lose","win"]:
 		g.prompt.text="Backspace — новый забег   ·   Esc — меню"
 		return
@@ -331,7 +349,7 @@ func hud() -> void:
 		return
 	var kind: String=g.build.selected
 	if PRICES.has(kind):
-		g.prompt.text="%s   ·   %d монет   ·   %s"%[g.build.NAMES[kind],PRICES[kind],g.build.last_hint if g.build.last_hint!="" else "ЛКМ поставить · ПКМ отмена"]
+		g.prompt.text="%s   ·   %s   ·   %s"%[g.build.NAMES[kind],coin_label(PRICES[kind]),g.build.last_hint if g.build.last_hint!="" else "ЛКМ поставить · ПКМ отмена"]
 	else:
 		var repair:String=g.build.repair_hint()
 		if repair.is_empty() and g.now<g.message_until:
@@ -343,10 +361,10 @@ func hud() -> void:
 			if arm.get("branch","")!="":
 				hint=g.build.upgrades.label(arm)
 			else:
-				hint="Z · Мощь (+7 урона) / X · Контроль (−11 %% перезарядки)   ·   %d монет"%UPGRADE[arm.type]
+				hint="Z · Мощь (+7 урона) / X · Контроль (−11 %% перезарядки)   ·   %s"%coin_label(UPGRADE[arm.type])
 		elif not arm.is_empty() and UPGRADE.has(arm.type) and arm.get("branch","")=="":
-			hint="Z · Мощь / X · Контроль   ·   %d монет"%UPGRADE[arm.type]
+			hint="Z · Мощь / X · Контроль   ·   %s"%coin_label(UPGRADE[arm.type])
 		if not repair.is_empty(): hint=repair+("\n"+hint if hint!="" else "")
 		if hint=="":
-			hint="2  Забор %d мон.   ·   3  Стена %d мон.   ·   4  Баллиста %s   ·   6  Катапульта %s   ·   7  Пушка %s"%[PRICES.fence,PRICES.wall,_rig_price("turret"),_rig_price("catapult"),_rig_price("cannon")]
+			hint="2  Забор %s   ·   3  Стена %s   ·   4  Баллиста %s   ·   6  Катапульта %s   ·   7  Пушка %s"%[coin_label(PRICES.fence),coin_label(PRICES.wall),_rig_price("turret"),_rig_price("catapult"),_rig_price("cannon")]
 		g.prompt.text=hint

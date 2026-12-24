@@ -1535,6 +1535,10 @@ func tick(dt: float) -> void:
 	if is_instance_valid(tide_fx): tide_fx.tick(dt)
 	var cap := int(opening.cap)
 	var remaining_burst: int=opening.get("maxBurst",1000)
+	if not g.arcade_horde.auto_spawn:
+		# Preserve time to the next dispatch, without a backlog when resuming.
+		departure_delay+=dt
+		remaining_burst=0
 	enemies=enemies.filter(func(e): return e.hp>0)
 	while remaining_burst>0 and spawn_index<opening.queue.size() and elapsed+.000001>=float(opening.queue[spawn_index].startAt)+departure_delay:
 		if enemies.size()>=cap:

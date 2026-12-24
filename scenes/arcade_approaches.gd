@@ -19,7 +19,7 @@ static func forecast(mode: Node) -> Array[Dictionary]:
 	var found: Array[Dictionary]=[]
 	var g: Node3D=mode.g
 	var b: Node3D=g.siege
-	if b.phase not in ["wave","prep"] or b.opening.is_empty(): return found
+	if not mode.auto_spawn or b.phase not in ["wave","prep"] or b.opening.is_empty(): return found
 	var prep: bool=b.phase=="prep"
 	if not prep and b.enemies.size()>=int(b.opening.cap): return found
 	var queue: Array=b.opening.queue

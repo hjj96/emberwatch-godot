@@ -9,6 +9,103 @@ func press(key:Key)->void:
 	var e:=InputEventKey.new();e.physical_keycode=key;e.pressed=true
 	root.push_input(e,true)
 	e=InputEventKey.new();e.physical_keycode=key;e.pressed=false;root.push_input(e,true)
+
+func click(control:Control)->void:
+	for down in [true,false]:
+		var event:=InputEventMouseButton.new()
+		event.button_index=MOUSE_BUTTON_LEFT
+		event.position=control.get_global_rect().get_center()
+		event.pressed=down
+		root.push_input(event,true)
+
+func capture(tag:String)->void:
+	var dir:=OS.get_environment("EMBERWATCH_CAPTURE_DIR")
+	if dir.is_empty() or DisplayServer.get_name()=="headless": return
+	await RenderingServer.frame_post_draw
+	ok(root.get_texture().get_image().save_png(dir.path_join(tag+".png"))==OK,"save "+tag)
+
+func switches(fort:Node3D)->void:
+	fort._open_live()
+	var g:Node3D=fort.session
+	g.set_physics_process(false)
+	g._set_play_focus(true)
+	var mode:Node=g.arcade_horde
+	var raid:Node3D=g.siege
+	var p:Control=g.engineering
+	g.tick(.5,Vector2.ZERO)
+	g._update_view(.025,true)
+	press(KEY_F3)
+	await process_frame
+	await process_frame
+	ok(p.spawn_switch.button_pressed and not p.gold_switch.button_pressed,"switch defaults")
+	click(p.spawn_switch)
+	click(p.gold_switch)
+	ok(paused and not mode.auto_spawn and mode.infinite_gold and p.lab.edited,"F3 switch clicks")
+	await capture("engineering")
+	press(KEY_F3)
+	var prep:float=mode.due-g.now
+	var boss_left:float=mode.finale.due-g.now
+	for i in 80: g.tick(.1,Vector2.ZERO)
+	g._update_hud()
+	ok(not paused and raid.phase=="prep" and raid.enemies.is_empty() and raid.spawn_index==0,"no automatic wave")
+	ok(is_equal_approx(mode.due-g.now,prep) and is_equal_approx(mode.finale.due-g.now,boss_left),"both countdowns held")
+	ok(mode.approaches.cues.is_empty() and mode.emblem.text.contains("выключен") and g.readout.text.contains("∞"),"quiet HUD")
+	await capture("quiet-frontier")
+	press(KEY_F3)
+	ok(not p.spawn_switch.button_pressed and p.gold_switch.button_pressed,"F3 state survives reopening")
+	p.spawn_switch.button_pressed=true
+	press(KEY_F3)
+	g.tick(prep-.1,Vector2.ZERO)
+	ok(raid.phase=="prep" and mode.infinite_gold,"no missed wave or coupled switches")
+	g.tick(.15,Vector2.ZERO)
+	ok(raid.phase=="wave","resume prep")
+	for i in 70:
+		g.tick(.025,Vector2.ZERO)
+		if raid.spawn_index>0: break
+	if raid.enemies.is_empty():
+		ok(false,"missing initial enemy")
+		return
+	var first:Dictionary=raid.enemies.front()
+	var at:Vector2=first.at
+	var index:int=raid.spawn_index
+	var clock:float=raid.elapsed-raid.departure_delay
+	mode.finale.due=g.now+.35
+	press(KEY_F3)
+	p.spawn_switch.button_pressed=false
+	ok(p.lab.spawn(0,0,1)==1 and raid.spawn_index==index,"manual test unit allowed")
+	ok(p.lab.clear_spawns()==1 and raid.enemies.has(first),"manual clear preserves wave")
+	press(KEY_F3)
+	for i in 60: g.tick(.025,Vector2.ZERO)
+	g._update_hud()
+	ok(raid.spawn_index==index and is_equal_approx(raid.elapsed-raid.departure_delay,clock),"dispatch frozen")
+	ok(first.at!=at and mode.finale.boss.is_empty() and is_equal_approx(mode.finale.due-g.now,.35),"live actors, delayed boss")
+	ok(mode.approaches.cues.is_empty() and raid.rifts.charge_index==-1,"no false arrival cues")
+	press(KEY_F3)
+	p.spawn_switch.button_pressed=true
+	press(KEY_F3)
+	g.tick(.025,Vector2.ZERO)
+	ok(raid.spawn_index==index and mode.finale.boss.is_empty(),"no catch-up burst")
+	for i in 16: g.tick(.025,Vector2.ZERO)
+	ok(not mode.finale.boss.is_empty() and g.events.filter(func(e): return e.kind=="arcadeBoss").size()==1,"single boss on resume")
+	press(KEY_F3)
+	p.spawn_switch.button_pressed=false
+	press(KEY_F3)
+	press(KEY_BACKSPACE)
+	await process_frame
+	await process_frame
+	var fresh:Node3D=fort.session
+	ok(fresh!=g and fresh.arcade_horde.auto_spawn and not fresh.arcade_horde.infinite_gold and fresh.progress.coins==18,"restart clears overrides")
+	fresh.set_physics_process(false)
+	fresh._set_play_focus(true)
+	press(KEY_F3)
+	fresh.engineering.spawn_switch.button_pressed=false
+	ok(fresh.engineering.lab.spawn(0,1,2)==2,"manual squad during quiet prep")
+	press(KEY_F3)
+	for i in 80: fresh.tick(.025,Vector2.ZERO)
+	ok(fresh.siege.spawn_index==0 and fresh.engineering.lab.clear_spawns()==2 and fresh.siege.enemies.is_empty(),"no automatic escorts")
+	fort._leave_live()
+	await process_frame
+
 func run()->void:
 	var fort:Node3D=load("res://scenes/fort.tscn").instantiate();root.add_child(fort);await process_frame
 	var id:=preload("res://scenes/main_mode.gd").MAP_ID
@@ -64,5 +161,6 @@ func run()->void:
 	p.reset();ok(lab.hero_speed==1. and g.siege.db.stats.runner.speed==normal_speed and not lab.weighted and lab.knockback==1.,id+" reset")
 	fort._leave_live();await process_frame
 	ok(not paused,id+" exit releases pause")
+	await switches(fort)
 	print("engineering map=%s ok=%s checks=%d"%[id,errors==0,checks])
 	fort.queue_free();await process_frame;await process_frame;quit(1 if errors else 0)

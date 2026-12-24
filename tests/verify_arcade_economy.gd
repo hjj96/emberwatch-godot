@@ -316,6 +316,63 @@ func _reward_towers(map_id: String) -> void:
 		keys.erase(kind)
 	_check(keys.is_empty(),"missing base card types")
 
+func _infinite_gold(map_id: String) -> void:
+	_open(map_id)
+	g.progress.coins = 0
+	g.position_xz = SITE + Vector2.DOWN*2
+	var toggle: CheckButton = g.engineering.gold_switch
+	_check(not mode.infinite_gold and not toggle.button_pressed,"infinite gold default")
+	_key(KEY_3)
+	g.build.preview()
+	_check(g.build.last_hint.contains("Не хватает монет"),"wall preview before F3")
+	_key(KEY_F3)
+	_check(paused and g.engineering.opened,"F3 gold panel")
+	toggle.button_pressed = true
+	_key(KEY_F3)
+	g.tick(.1,Vector2.ZERO)
+	g.build.preview()
+	await _show("infinite-gold")
+	_check(not paused and mode.infinite_gold and g.readout.text.contains("∞"),"infinite gold HUD")
+	_check(g.build.selected=="wall" and not g.build.last_hint.contains("Не хватает монет"),"stale price after F3")
+	var wall: String = mode.place("wall",SITE)
+	if not _check(wall!="" and g.progress.coins==0,"wall with empty wallet"): return
+	_check(mode.place("wall",SITE)=="" and g.build.records.size()==1,"infinite gold bypassed occupancy")
+	var pos := Vector2(-4,4)
+	g.position_xz = pos + Vector2.DOWN*2
+	var id: String = mode.place("turret",pos)
+	if not _check(id!="" and g.progress.coins==0,"ballista with empty wallet"): return
+	var rig: Dictionary = g.build.records[id]
+	rig.hp -= 1
+	_check(not g.build.repair_hint().contains("Не хватает"),"infinite gold repair hint")
+	_key(KEY_J)
+	_check(rig.hp==rig.max_hp and g.progress.coins==0,"repair with empty wallet")
+	_key(KEY_X)
+	_check(rig.get("branch","")=="control" and g.progress.coins==0,"upgrade with empty wallet")
+
+	# Real credits must still be there after disabling the expenditure override.
+	var foe := _victim("champion",SITE+Vector2.DOWN*4)
+	raid._damage(foe,5,Vector2.ZERO,false)
+	_check(mode.drops.size()==1 and g.progress.coins==0,"gold override credited a kill directly")
+	g.position_xz = foe.at
+	mode.collect()
+	_check(mode.drops.is_empty() and g.progress.coins==4,"pickup under infinite gold")
+	_key(KEY_F3)
+	_check(toggle.button_pressed,"gold toggle lost across panel openings")
+	_check(g.engineering.lab.grant("coins",2)==2 and g.progress.coins==6,"F3 credit under infinite gold")
+	toggle.button_pressed = false
+	_key(KEY_F3)
+	g.tick(.1,Vector2.ZERO)
+	g._update_hud()
+	_check(not mode.infinite_gold and g.readout.text.contains("6 монет") and g.progress.coins==6,"normal wallet restored")
+	_key(KEY_3)
+	g.build.preview()
+	_check(g.build.last_hint.contains("Не хватает монет"),"normal price check after F3")
+	_key(KEY_1)
+	g.position_xz = pos + Vector2.DOWN*2
+	rig.hp -= 1
+	_key(KEY_J)
+	_check(rig.hp==rig.max_hp and g.progress.coins==5,"paid repair after F3")
+
 func _cleanup(map_id: String, outcome: String) -> void:
 	_open(map_id)
 	var enemy := _victim("champion",SITE)
@@ -353,6 +410,7 @@ func _run() -> void:
 		if errors==before: await _forge()
 		if errors==before: await _ordinary_tower()
 		if errors==before: await _reward_towers(map_id)
+		await _infinite_gold(map_id)
 		for result in ["lose","win","restart"]: await _cleanup(map_id,result)
 		fort._leave_live()
 		await process_frame

@@ -62,7 +62,7 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 		"F   Колесо строительства",
 		"1   Забор     2   Стена     3   Баллиста",
 		"4   Катапульта     5   Пушка",
-		"Колесо мыши или R   Повернуть секцию",
+		"Колесо мыши или R   Повернуть постройку",
 		"Левая кнопка   Поставить",
 		"Правая кнопка   Отменить",
 		"У (E)   Починить      Й (Q)   Разобрать",
@@ -402,9 +402,7 @@ func hud() -> void:
 		return
 	var kind: String=g.build.selected
 	if PRICES.has(kind):
-		var title: String=g.build.NAMES[kind]
-		if g.build.is_barrier(kind): title+="  %d°   ·   Колесо мыши / R — поворот"%(g.build.rotation_index*90)
-		g.prompt.text="%s   ·   %s   ·   %s"%[title,coin_label(PRICES[kind]),g.build.last_hint if g.build.last_hint!="" else "Левая кнопка — поставить   ·   Правая — отменить"]
+		g.prompt.text=g.build.placement_hint(g.build.NAMES[kind], coin_label(PRICES[kind]))
 	else:
 		if g.now<g.message_until:
 			g.prompt.text=g.message

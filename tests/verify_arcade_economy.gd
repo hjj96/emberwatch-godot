@@ -242,9 +242,20 @@ func _forge() -> void:
 	bench._cells[1].pressed.emit()
 	bench._build_button.pressed.emit()
 	if not _check(not paused and forge.pending.get("id",0)==7,"forge fire ballista"): return
-	forge.place(SITE,0)
+	g.position_xz = SITE + Vector2.DOWN*5.3
+	g.yaw = 0.0
+	g.pitch = .43
+	g._update_view(STEP,true)
+	var zoom: float = g.distance
+	_mouse(MOUSE_BUTTON_WHEEL_UP)
+	g.build.preview()
+	await _show("forge-turn")
+	_check(g.distance==zoom and g.prompt.text.contains("270°") and g.build.last_hint=="","rotate forge preview")
+	var facing: float = g.build.ghost.rotation.y
+	_mouse(MOUSE_BUTTON_LEFT)
 	if not _check(forge.pending.is_empty() and g.build.records.size()==2 and g.progress.coins==7,"forge placement"): return
 	var row: Dictionary = g.build.records.values().back()
+	_check(is_zero_approx(angle_difference(facing, PI*.5)) and is_zero_approx(angle_difference(row.node.rotation.y, facing)), "forge kept preview yaw")
 	# Seed funds only after testing the ordinary kill / wall / repair balance.
 	g.progress.coins = 100
 	g.position_xz = Vector2(row.x,row.z) + Vector2.DOWN*2
@@ -288,10 +299,26 @@ func _forge() -> void:
 
 func _ordinary_tower() -> void:
 	var pos := Vector2(-4,4)
-	g.position_xz = pos + Vector2.DOWN*2
-	var id: String = mode.place("turret",pos)
-	if not _check(id!="","ordinary ballista"): return
-	var row: Dictionary = g.build.records[id]
+	g.position_xz = pos + Vector2.DOWN*5.3
+	g.yaw = 0.0
+	g.pitch = .43
+	g._update_view(STEP,true)
+	g.battle_forge.hand.erase("B")
+	var before: float = g.progress.coins
+	var count: int = g.build.records.size()
+	var zoom: float = g.distance
+	_key(KEY_3)
+	_mouse(MOUSE_BUTTON_WHEEL_UP)
+	g.build.preview()
+	await _show("paid-turn")
+	_check(g.battle_forge.pending.is_empty() and g.distance==zoom and g.prompt.text.contains("180°"),"rotate paid preview")
+	_mouse(MOUSE_BUTTON_LEFT)
+	if not _check(g.build.records.size()==count+1 and g.progress.coins==before-mode.PRICES.turret,"ordinary ballista"): return
+	var row: Dictionary = g.build.records.values().back()
+	_check(row.type=="turret" and is_zero_approx(angle_difference(row.node.rotation.y,PI)),"paid placement yaw")
+	_mouse(MOUSE_BUTTON_WHEEL_DOWN)
+	_check(g.distance>zoom and g.build.selected=="","placement restores zoom")
+	_mouse(MOUSE_BUTTON_WHEEL_UP)
 	await _repair(row,"ballista")
 	var balance: float = g.progress.coins
 	var enemy := _victim("champion",pos+Vector2.DOWN*3)
@@ -374,11 +401,16 @@ func _reward_towers(map_id: String) -> void:
 		_mouse(MOUSE_BUTTON_RIGHT)
 		_check(forge.pending.is_empty() and forge.hand[card]==1,"cancel used reward")
 		_key(hotkey)
+		_mouse(MOUSE_BUTTON_WHEEL_DOWN)
+		g.build.preview()
+		var facing: float = g.build.ghost.rotation.y
 		_mouse(MOUSE_BUTTON_LEFT)
 		placed += 1
 		if not _check(g.build.records.size()==placed and forge.hand[card]==0 and forge.pending.is_empty()
 			and g.progress.coins==0 and g.build.records.values().back().forge_board=="...."+card+"....",
 			"free placement of "+kind): return
+		_check(is_zero_approx(angle_difference(facing, -placed*PI*.5)) and
+			is_zero_approx(angle_difference(g.build.records.values().back().node.rotation.y,facing)),kind+" card kept preview yaw")
 		_key(hotkey)
 		g.build.preview()
 		_check(forge.pending.is_empty() and g.build.last_hint.contains("Не хватает монет"),"spent card reused")

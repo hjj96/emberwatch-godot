@@ -177,7 +177,11 @@ func tick() -> void:
 func _cooldown(row: Dictionary,id: int) -> float:
 	var backup := 1.0 if row.get("branch","") != "control" else 0.89
 	var rhythm := 1.0 - String(row.get("forge_spares","")).count("B") * .09
-	return float(ATTACKS[id][2])*rhythm*backup*(1.0-.12*int(row.get("forge_heat",0)))
+	var interval := float(ATTACKS[id][2])*rhythm*backup*(1.0-.12*int(row.get("forge_heat",0)))
+	return interval/g.build.upgrades.run_multiplier(row.type,"rate")
+
+func reach(row: Dictionary,id: int) -> float:
+	return float(ATTACKS[id][3])*g.build.upgrades.run_multiplier(row.type,"range")
 
 func _point(row: Dictionary) -> Vector2:
 	return Vector2(row.x,row.z)
@@ -207,7 +211,8 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 	var heading := origin.direction_to(aim)
 	var extra: String = row.forge_spares
 	var s := {"id":id,"source":row.id,"origin":origin,"aim":aim,"direction":heading,
-		"target":target,"range":float(profile[3]),"radius":float(profile[4]) + extra.count("K")*.32,
+		"target":target,"range":reach(row,id),"radius":float(profile[4]) + extra.count("K")*.32,
+		"damage_scale":g.build.upgrades.run_multiplier(row.type,"damage"),
 		"damage":int(profile[1])+extra.count("P")*7+(7 if row.get("branch","") == "power" else 0),
 		"extra":extra,"alternate":row.forge_alternate,"air":id in AIR_TARGETS}
 	row.forge_cycle = int(row.get("forge_cycle",0))+1
@@ -443,14 +448,14 @@ func _impact(s: Dictionary) -> void:
 			if mode in ["frost","ice_shell"]: rune = "I"
 		if id in [12,15,53] and n > 0: rune = ""
 		if id == 52 and foe.family == "champion": rune = ""
-		var damage: int = s.damage
+		var stored_poison := 0
 		if mode == "ignite_poison":
 			var key := str(foe.id)+"Y"
 			if dots.has(key):
-				damage += int(dots[key].power)*int(dots[key].left)
+				stored_poison = int(dots[key].power)*int(dots[key].left)
 				dots.erase(key)
 				foe.forge_poison = 0.0
-		_hurt(s,foe,damage,rune,n == 0 and mode != "field")
+		_hurt(s,foe,s.damage,rune,n == 0 and mode != "field",stored_poison)
 		if foe.hp <= 0: continue
 		match mode:
 			"sheep":
@@ -500,7 +505,8 @@ func _victims(s: Dictionary, aim: Vector2) -> Array[Dictionary]:
 	return result
 
 func _intercept_stone(row: Dictionary) -> void:
-	var s := {"id":20,"origin":_point(row),"range":ATTACKS[20][3],"tone":Color("#d493ff"),
+	var s := {"id":20,"origin":_point(row),"range":reach(row,20),"tone":Color("#d493ff"),
+		"damage_scale":g.build.upgrades.run_multiplier(row.type,"damage"),
 		"source":row.id,"extra":"","mode":"intercept","air":true,"radius":0.0}
 	var shots: Array = battle.throwers.shots
 	for i in range(shots.size()-1,-1,-1):
@@ -510,7 +516,7 @@ func _intercept_stone(row: Dictionary) -> void:
 		var spot: Vector3 = shot.model.position
 		if s.origin.distance_to(Vector2(spot.x,spot.z)) > s.range:
 			continue
-		row.forge_crows = battle.elapsed+2.35
+		row.forge_crows = battle.elapsed+2.35/g.build.upgrades.run_multiplier(row.type,"rate")
 		if is_instance_valid(shot.mark): shot.mark.queue_free()
 		shot.model.queue_free()
 		battle.throwers.reservations.erase(shot.slot)
@@ -586,9 +592,12 @@ func spare_hit(extra:String,foe:Dictionary,source:Vector2,damage:int) -> void:
 		_queue(s,"echo_minor",.45,foe.at).damage = maxi(4,damage/3)
 		fx.projectile(_world(source,1.5),_world(foe.at,.75),.36,.09,s.tone,.14,.4,s)
 
-func _hurt(s: Dictionary, foe: Dictionary, damage: int, rune: String, primary: bool) -> void:
+func _hurt(s: Dictionary, foe: Dictionary, damage: int, rune: String, primary: bool, stored_poison := 0) -> void:
 	var id: int = s.id
 	if foe.hp <= 0: return
+	# Snapshot once per launch, scale once per hit. Poison already includes the
+	# original tower's bonus, as do spare effects on ordinary artillery.
+	damage = roundi(damage*float(s.get("damage_scale",1.0))) + stored_poison
 	var direct: bool = s.mode != "field"
 	battle._damage(foe,damage,s.origin,id in SHOVE and foe.family != "champion",&"",0,&"support",direct)
 	if foe.hp <= 0: return

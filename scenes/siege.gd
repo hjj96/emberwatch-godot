@@ -1417,15 +1417,16 @@ func _can_shoot(row: Dictionary,at: Vector2,foe: Dictionary) -> bool:
 
 func _target(row: Dictionary) -> Dictionary:
 	var cycle: Dictionary=g.build.upgrades.profile("turret",row.get("branch",""))
+	var reach: float=g.build.upgrades.bolt_range(cycle)
 	var nearest := INF
 	var target := {}
 	var at := _point(row)
 	if g.battle_forge:
-		var marked: Dictionary=g.battle_forge.combat.marked_target(row,cycle.range,cycle.flying)
+		var marked: Dictionary=g.battle_forge.combat.marked_target(row,reach,cycle.flying)
 		if not marked.is_empty() and (not arcade_volley or not arcade_volley.covered(marked)) and _can_shoot(row,at,marked):
 			return marked
 	if horde_kernel:
-		var ranked: PackedInt32Array=horde_kernel.ranked_enemies(enemies,at,cycle.range,cycle.flying)
+		var ranked: PackedInt32Array=horde_kernel.ranked_enemies(enemies,at,reach,cycle.flying)
 		for i in ranked:
 			if arcade_volley and arcade_volley.covered(enemies[i]): continue
 			if _can_shoot(row,at,enemies[i]): return enemies[i]
@@ -1435,7 +1436,7 @@ func _target(row: Dictionary) -> Dictionary:
 		if foe.hp<=0 or flying and not cycle.flying: continue
 		var distance := at.distance_to(foe.at)
 		var score:=distance-(20.0 if flying else 0.0)
-		if distance>=float(cycle.range) or score>=nearest: continue
+		if distance>=reach or score>=nearest: continue
 		if arcade_volley and arcade_volley.covered(foe): continue
 		if _can_shoot(row,at,foe):
 			nearest=score
@@ -1445,7 +1446,8 @@ func _target(row: Dictionary) -> Dictionary:
 func _bolt_cycle(row: Dictionary, cycle: Dictionary) -> float:
 	var rhythm:=1.0
 	if arcade_volley: rhythm=.87 if row.get("branch","")=="power" else .80
-	return float(cycle.interval)*rhythm*(1.0-.09*String(row.get("forge_spares","")).count("B"))
+	var interval:=float(cycle.interval)*rhythm*(1.0-.09*String(row.get("forge_spares","")).count("B"))
+	return interval/g.build.upgrades.run_multiplier("turret","rate")
 
 func _shot(row: Dictionary, target: Dictionary, manual: bool) -> void:
 	var from := _point(row)
@@ -1455,12 +1457,12 @@ func _shot(row: Dictionary, target: Dictionary, manual: bool) -> void:
 	var cycle: Dictionary=g.build.upgrades.profile("turret",row.get("branch",""))
 	var muzzle := ForgeMotion.fire(row,to-from,elapsed,_bolt_cycle(row,cycle))
 	if g.battle_forge: g.battle_forge.combat.consume_mark(row,target)
+	var extra: String=row.get("forge_spares","")
+	var damage:=roundi((int(cycle.damage)+7*extra.count("P"))*g.build.upgrades.run_multiplier("turret","damage"))
 	if arcade_volley:
-		arcade_volley.launch(row,target,muzzle,cycle)
+		arcade_volley.launch(row,target,muzzle,damage)
 		return
 	row.ammo-=1
-	var extra: String=row.get("forge_spares","")
-	var damage:=int(cycle.damage)+7*extra.count("P")
 	_damage(target,damage,from,true,&"",0,DamageType.STRIKE if manual else DamageType.SUPPORT)
 	if not extra.is_empty() and g.battle_forge: g.battle_forge.bolt_contact(extra,target,from,damage)
 	g.events.append({"kind":"shoot","source":row.id,"target":target.id,"hp_before":hp,
@@ -1566,6 +1568,7 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 		if g.battle_forge: g.battle_forge.combat.foe_down(foe)
 		if not foe.get("lab",false):
 			kills+=1
+			if g.experience: g.experience.award_kill()
 			if g.arcade_horde: g.arcade_horde.award(foe)
 			else: g.progress.award(foe)
 		g.events.append({"kind":"foeDown","id":foe.id})

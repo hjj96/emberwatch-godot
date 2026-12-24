@@ -104,6 +104,7 @@ var raid_forest: Node3D
 var day_cycle: Node
 var arcade_horde: Node
 var battle_forge: Node
+var experience: Node
 
 func open(id: String, camera: Camera3D, ui := true, mode := "normal", sun: DirectionalLight3D=null, light: Environment=null) -> void:
 	map_id = id
@@ -223,6 +224,10 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal", sun: Direc
 		engineering=preload("res://scenes/engineering_panel.gd").new()
 		canvas.add_child(engineering)
 		engineering.setup(self)
+	if battle_forge:
+		experience = preload("res://scenes/hero_experience.gd").new()
+		add_child(experience)
+		experience.setup(self, ui)
 	if is_instance_valid(crosshair): crosshair.visible=not tactical_siege()
 	_update_view(0.0,true)
 	if ui: _update_hud()
@@ -306,6 +311,9 @@ func _create_ui(mode: String) -> void:
 	prompt.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	prompt.offset_top = -76
 	prompt.offset_bottom = -18
+	if mode != "creator":
+		prompt.offset_top -= 69
+		prompt.offset_bottom -= 69
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prompt.add_theme_font_size_override("font_size",20)
 	prompt.add_theme_color_override("font_shadow_color",Color.BLACK)
@@ -412,8 +420,14 @@ func _set_play_focus(focused: bool) -> void:
 	if is_instance_valid(crew): crew.set_local_focus(focused)
 	if is_instance_valid(siege_audio): siege_audio.set_focused(focused)
 
+func _offer_level_reward() -> bool:
+	if not experience or experience.pending == 0 or not experience.overlay or siege.phase == "lose": return false
+	experience.overlay.present()
+	return true
+
 func _physics_process(dt: float) -> void:
 	if not updating or not play_focused: return
+	if _offer_level_reward(): return
 	var keys := Vector2(
 		float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
@@ -425,6 +439,8 @@ func _physics_process(dt: float) -> void:
 	_update_view(dt)
 	if not picking_plan: build.preview()
 	_update_hud()
+	# Finish the damage pass first, even if a single hit earns several levels.
+	_offer_level_reward()
 
 func tick(dt: float, input: Vector2, run := false) -> void:
 	now += dt

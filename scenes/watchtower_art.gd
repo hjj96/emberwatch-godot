@@ -101,26 +101,3 @@ static func make(tier:int) -> Node3D:
 	tally.rotation.z=PI*.25
 	if tier==2: block(root,Vector3(.66,H-.55,-1.043),Vector3(.14,.041,.022),gold)
 	return root
-
-static func scout_kit(parent: Node3D) -> Node3D:
-	# A sea-green round shield and a short brass spyglass distinguish the scout
-	# from the field crew, without replacing the existing Viking face/rig.
-	var sash:=Node3D.new()
-	parent.add_child(sash)
-	var shield:=CylinderMesh.new()
-	shield.top_radius=.355
-	shield.bottom_radius=.355
-	shield.height=.10
-	shield.radial_segments=12
-	var prop:=MeshInstance3D.new()
-	prop.mesh=shield
-	prop.material_override=_mat(PANEL)
-	sash.add_child(prop)
-	prop.rotation.x=PI*.5
-	prop.position=Vector3(0,.84,.39)
-	block(sash,Vector3(0,.84,.454),Vector3(.12,.12,.07),_mat(LIGHT,.35))
-	var hand:Node3D=parent.find_child("HandR*",true,false)
-	if hand:
-		var scope:=block(hand,Vector3(.0,.06,-.18),Vector3(.16,.16,.34),_mat(LIGHT,.38))
-		block(scope,Vector3(0,0,-.17),Vector3(.195,.194,.08),_mat(IRON,.4))
-	return sash

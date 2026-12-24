@@ -17,7 +17,7 @@ func _check(condition: bool, message: String) -> bool:
 	return condition
 
 func _first_slot(g: Node3D, kind: String) -> Vector2:
-	# Ask the production placement validator; do not bypass terrain, crew or reach.
+	# Ask the production placement validator; do not bypass terrain or reach.
 	for radius in [4, 6, 8, 10, 12]:
 		for z in range(-radius, radius+1, 2):
 			for x in range(-radius, radius+1, 2):
@@ -132,8 +132,7 @@ func _check_map(fort: Node3D, map_id: String) -> void:
 	var repeat: String = g.arcade_horde.place("turret", slot, 0)
 	_check(repeat.is_empty() and g.progress.coins == gold, label+"occupied slot spent coins / overlapped")
 	_check(g.bag == bag and g.stock == stock, label+"building consumed or granted forest resources")
-	# Resolve three naturally spawned enemies via normal damage, then more for
-	# both purchases. Resolve at most one front, keeping the simulation inexpensive.
+	# Earn the upgrade and keep enough coins to detect accidental hiring.
 	var earned_from: int = g.progress.coins
 	var killed := 0
 	var peak := 0
@@ -155,14 +154,18 @@ func _check_map(fort: Node3D, map_id: String) -> void:
 	_check(rig.get("branch","") == branch and g.progress.coins < gold, label+"reachable paid "+branch+" upgrade failed")
 	var part: Node3D = rig.node.find_child("Upgrade_"+branch+"*", true, false)
 	_check(is_instance_valid(part) and part.visible, label+"bought branch is not visible on model")
-	# K hires a fighting guard, not a resource hauler.
+	# The old recruit key at camp must not spend any coins or spawn allies.
 	var camp: Dictionary = g.data.meta.camp
 	g.position_xz = Vector2(camp.x, camp.z) + Vector2.RIGHT*1.4
-	var guards: int = g.garrison.guards.size()
 	gold = g.progress.coins
 	fort._live_key(g, KEY_K)
-	var hired: int = g.garrison.guards.size()-guards
-	_check(hired == 1 and g.progress.coins < gold, label+"K did not hire a paid defender at camp")
+	_check(gold >= 10 and g.progress.coins == gold, label+"retired K command changed the wallet")
+	_check(not is_instance_valid(g.get("garrison")) and not is_instance_valid(g.companion), label+"friendly actor in solo arcade")
+	g.message_until = -1
+	g.arcade_horde.hud()
+	var hud: String = (g.prompt.text+" "+g.readout.text+" "+g.preview.text).to_lower()
+	for retired in ["нанять","наём","викинги","отряд"]:
+		_check(not hud.contains(retired), label+"HUD still advertises "+retired)
 	# Do not leave an untested idle loop after the last kill. Clear remaining
 	# genuine attackers, waiting through the production intermission to the next dispatch.
 	for i in 7200:
@@ -172,10 +175,19 @@ func _check_map(fort: Node3D, map_id: String) -> void:
 		if i%30 == 29: await process_frame
 	_check(g.siege.wave > first_wave and g.siege.phase == "wave" and g.siege.spawn_index > 0, label+"no next attack without Enter")
 	_check(g.bag == bag and g.stock == stock, label+"arcade loop granted or consumed materials")
+	# A solo defeat has a real countdown, with no rescue from an absent player.
+	g.hurt_hero(g.HERO_MAX_HP,"solo-test")
+	g.arcade_horde.hud()
+	_check(g.hp==0 and g.prompt.text.contains("костру") and not g.prompt.text.contains("напарник"), label+"incorrect solo revival hint")
+	for i in ceili(g.RESPAWN_SECONDS/STEP)+2:
+		g.tick(STEP,Vector2.ZERO)
+		if g.hp>0: break
+	_check(g.hp>0 and g.events.any(func(e): return e.kind=="heroRevived" and e.method=="camp"), label+"no solo respawn at camp")
 	# A broken hearth ends this run. Delay past the prep window to catch phantom restarts.
 	g.siege.fire = 0
 	for i in 360: g.tick(STEP, Vector2.ZERO)
 	_check(g.siege.phase == "lose", label+"lost camp relaunched instead of ending run")
+	_check(not g.events.any(func(e): return e.kind in ["arcadeHire","garrisonHit","crewCover","builderHired"]),label+"solo arcade generated a friendly NPC event")
 	var final_gold: int = g.progress.coins
 	var old_session_id := g.get_instance_id()
 	fort._live_key(g, KEY_BACKSPACE)
@@ -184,7 +196,8 @@ func _check_map(fort: Node3D, map_id: String) -> void:
 	if not _check(is_instance_valid(fort.session) and fort.session.get_instance_id()!=old_session_id and is_instance_valid(fort.session.get("arcade_horde")), label+"Backspace did not start a fresh run"): return
 	g = fort.session
 	g.updating = false
-	_check(g.progress.coins==18 and g.siege.wave==1 and g.garrison.guards.is_empty() and g.build.records.is_empty(), label+"restart kept old economy or fort")
+	_check(g.progress.coins==18 and g.siege.wave==1 and g.build.records.is_empty(), label+"restart kept old economy or fort")
+	_check(not is_instance_valid(g.get("garrison")) and not is_instance_valid(g.companion),label+"restart spawned allies")
 	for i in 3:
 		if fort.session: fort._live_key(g, KEY_ESCAPE)
 	if not _check(fort.session == null and fort.menu.visible, label+"cannot return to menu"): return
@@ -200,7 +213,7 @@ func _check_map(fort: Node3D, map_id: String) -> void:
 	await process_frame
 	completed_maps += 1
 	print("ARCADE E2E ",map_id," first_wave_enemies=",first_count," observed_active=",peak,
-		" final_coins=",final_gold," guard_delta=",hired," ok=",before==failures.size())
+		" final_coins=",final_gold," ok=",before==failures.size())
 
 func _stress(fort: Node3D, map_id: String) -> void:
 	# User hardware FPS is NOT measured. Only the wave index and survivability

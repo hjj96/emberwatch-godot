@@ -316,7 +316,7 @@ func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := fa
 	if not restoring and _point_gap(game.position_xz,a,b)<radius+.48: return "Отойди от места постройки"
 	var partner: Node3D = game.companion
 	if not restoring and is_instance_valid(partner) and _point_gap(game.crew.at if for_crew else Vector2(partner.position.x,partner.position.z),a,b)<radius+.48:
-		return "Напарник стоит на месте стройки"
+		return "Второй игрок стоит на месте стройки"
 	var spacing := radius if mounts.RIGS.has(type) or type==WATCHTOWER.TYPE else .28
 	var heights: Array = []
 	for v in [a,b,p,p+Vector2.RIGHT*spacing,p+Vector2.LEFT*spacing,p+Vector2.UP*spacing,p+Vector2.DOWN*spacing]:

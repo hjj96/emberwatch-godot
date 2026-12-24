@@ -28,7 +28,6 @@ func clear_course(g:Node3D)->Vector2:
 
 func test_chain(fort:Node3D,g:Node3D,map:String)->void:
 	g.position_xz=clear_course(g)
-	g.crew.set_local(true)
 	g.siege.phase="wave"
 	g.siege.wave=2
 	g.siege.spawn_index=g.siege.opening.queue.size()

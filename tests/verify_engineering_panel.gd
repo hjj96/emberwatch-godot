@@ -29,8 +29,9 @@ func run()->void:
 		ok(lab.grant("stock:unknown",20)==0 and lab.grant("coins",-2)==0,id+" reject invalid resource/count")
 		var normal_speed:float=g.siege.db.stats.runner.speed
 		p.sliders.hero_speed[0].value=2.;p.sliders.orc_speed[0].value=1.5
-		p.sliders.ally_speed[0].value=1.75;p.sliders.monster_speed[0].value=2.0
-		ok(lab.ally_speed==1.75 and g.siege.db.stats.bone.speed==lab.base_speeds.bone*2.0,id+" allied and other faction tuning")
+		ok(not p.sliders.has("ally_speed"),id+" obsolete ally control")
+		p.sliders.monster_speed[0].value=2.0
+		ok(g.siege.db.stats.bone.speed==lab.base_speeds.bone*2.0,id+" monster tuning")
 		p.sliders.orc_mass[0].value=2.;p.sliders.hero_mass[0].value=3.;p.sliders.knockback[0].value=3.
 		ok(lab.hero_speed==2. and lab.mass(1,{})==3.,id+" hero speed/mass")
 		var queue_cursor:int=g.siege.spawn_index

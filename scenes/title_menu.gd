@@ -105,7 +105,7 @@ func setup() -> void:
 	stack.add_child(map_hint)
 	var tide:=_button("Орда · 100 орков",true,17)
 	tide.name="OrcTide"
-	tide.tooltip_text="Четыре фронта, боевой гарнизон и тактическая камера сверху"
+	tide.tooltip_text="Защити готовый форт с четырёх сторон. Камера сверху"
 	tide.pressed.connect(func(): launch_requested.emit(selected_map,"orc_tide"))
 	var showcase:=HBoxContainer.new()
 	showcase.add_theme_constant_override("separation",10)
@@ -114,7 +114,7 @@ func setup() -> void:
 	showcase.add_child(tide)
 	var arcade:=_button("Орда · Выживание",true,17)
 	arcade.name="ArcadeHorde"
-	arcade.tooltip_text="Без добычи: пробеги, строй и нанимай за монеты прямо под натиском"
+	arcade.tooltip_text="Отбивай волны и трать монеты на постройки и улучшения прямо в бою"
 	arcade.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	arcade.pressed.connect(_launch.bind("arcade_horde"))
 	showcase.add_child(arcade)

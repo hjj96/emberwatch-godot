@@ -10,6 +10,12 @@ func check(ok: bool, message: String) -> void:
 		failures.append(message)
 		push_error(message)
 
+func _check_solo(g: Node3D,tag: String) -> void:
+	check(not is_instance_valid(g.get("garrison")) and not is_instance_valid(g.get("hired_builders")),tag+"NPC controllers loaded")
+	check(not is_instance_valid(g.crew.model) and not is_instance_valid(g.companion),tag+"guest actor loaded in single player")
+	for node in g.terrain.find_children("Camp watch*","Node3D",true,false):
+		check(not node.is_visible_in_tree(),tag+"a baked camp guard is visible")
+
 func _legal_basket(g: Node3D) -> Vector2:
 	for z in range(-12,13,2):
 		for x in range(-12,13,2):
@@ -49,7 +55,6 @@ func _run() -> void:
 		var old_errors:=failures.size()
 		fort.menu.map_buttons[map_id].pressed.emit()
 		prior_graphics=[]
-		var guard_count:=0
 		var field_baseline:=0
 		for mode: String in ["normal","creator","fort_test"]:
 			var tag:=map_id+"/"+mode+": "
@@ -69,17 +74,16 @@ func _run() -> void:
 			var b: Node3D=g.build
 			var stones: Node3D=g.field_stones
 			var before_stock: Dictionary=g.stock.duplicate()
-			var n:=g.garrison.guards.size() as int
+			_check_solo(g,tag)
 			var rocks:=stones.sources.size() as int
 			check(rocks>0,tag+"no throwable stone sources")
 			if mode=="normal":
-				guard_count=n
 				field_baseline=rocks
-				check(not g.creator and not g.fort_test and b.records.is_empty() and guard_count>0,tag+"bad campaign start")
+				check(not g.creator and not g.fort_test and b.records.is_empty(),tag+"bad campaign start")
 			elif mode=="creator":
-				check(g.creator and not g.fort_test and n==0 and b.records.is_empty() and rocks==field_baseline,tag+"unclear editing space or missing fields")
+				check(g.creator and not g.fort_test and b.records.is_empty() and rocks==field_baseline,tag+"unclear editing space or missing fields")
 			else:
-				check(g.fort_test and not g.creator and b.records.size()>=70 and n>0,tag+"missing test fortress")
+				check(g.fort_test and not g.creator and b.records.size()>=70,tag+"missing test fortress")
 			fort._live_key(g,KEY_F11)
 			check(b.selected=="stoneBasket",tag+"F11 did not select basket")
 			var basket: Dictionary={}
@@ -123,10 +127,8 @@ func _run() -> void:
 					check(int(basket.ammo)==2 and slot!=null and not slot.visible,tag+"basket model stock after load")
 			fort._live_key(g,KEY_ENTER)
 			check(g.siege.phase=="wave",tag+"wave didn't start")
-			if mode=="creator":
-				check(g.garrison.guards.size()==guard_count,tag+"trial has no campaign watch")
-				for guard in g.garrison.guards: check(guard.parts.size()==6 and guard.node.is_visible_in_tree(),tag+"garrison animation rig missing")
-			elif mode=="fort_test":
+			_check_solo(g,tag+"wave ")
+			if mode=="fort_test":
 				check(g.siege.opening.queue.size()>=90,tag+"lost mass siege")
 			if not stones.sources.is_empty():
 				var source: Dictionary=stones.sources[0]
@@ -144,11 +146,12 @@ func _run() -> void:
 				check(stones.carried==0 and g.events.filter(func(e): return e.kind=="crewStoneLaunch").size()==launches_before+1,tag+"Y didn't release a projectile")
 				if mode=="creator":
 					fort._live_key(g,KEY_BACKSPACE)
-					check(g.siege.phase=="prep" and g.garrison.guards.is_empty() and source.ready and source.mesh.visible and stones.carried==0 and stones.projectiles.is_empty(),tag+"sandbox trial leaked stock, guards or objects")
+					check(g.siege.phase=="prep" and source.ready and source.mesh.visible and stones.carried==0 and stones.projectiles.is_empty(),tag+"sandbox trial leaked stock or objects")
+					_check_solo(g,tag+"after trial ")
 					fort._live_key(g,KEY_ENTER)
-					check(g.garrison.guards.size()==guard_count,tag+"second trial doubled watch")
+					_check_solo(g,tag+"second trial ")
 			await _capture(g,map_id,mode)
 			fort._live_key(g,KEY_ESCAPE)
 			await process_frame
-		print("MODE PARITY ",map_id," grass/rig/camera/shared controls/menu+trial checked, field stones=",field_baseline,", campaign watch=",guard_count,", ok=",failures.size()==old_errors)
+		print("MODE PARITY ",map_id," solo/grass/rig/camera/shared controls/menu+trial checked, field stones=",field_baseline,", ok=",failures.size()==old_errors)
 	quit(0 if failures.is_empty() else 1)

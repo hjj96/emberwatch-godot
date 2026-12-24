@@ -15,11 +15,6 @@ func _layout(game: Node3D) -> Node3D:
 	g.updating=false
 	g.canvas.hide()
 	g.position_xz=Vector2(4.0,-5.7)
-	g.crew.at=Vector2(-12.0,13.5)
-	# Leave nodes alive and merely move test actors outside the action.
-	for row in g.garrison.guards:
-		row.at=Vector2(-14.0,11.0)
-		row.home=row.at
 	g.yaw=0.0
 	g.siege.wave=2
 	g.siege.begin()

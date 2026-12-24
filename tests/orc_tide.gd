@@ -14,10 +14,12 @@ static func run(root: Node3D,capture: bool) -> void:
 		var s: Node3D=g.siege
 		g.updating=false
 		await root.get_tree().process_frame
-		if s.phase!="wave" or not g.tactical_siege() or root.cam.projection!=Camera3D.PROJECTION_ORTHOGONAL or g.garrison.guards.size()!=4 or g.build.records.size()!=88:
-			issues.append(map+": incomplete test scenario/camera/fort/garrison")
+		if s.phase!="wave" or not g.tactical_siege() or root.cam.projection!=Camera3D.PROJECTION_ORTHOGONAL or g.build.records.size()!=88:
+			issues.append(map+": incomplete test scenario/camera/fort")
 			root._leave_live()
 			continue
+		if is_instance_valid(g.get("garrison")) or is_instance_valid(g.companion) or is_instance_valid(g.crew.model):
+			issues.append(map+": the siege started with friendly actors")
 		var point := Vector2(6.6,-5.7)
 		var aim: Vector2=root.cam.unproject_position(Vector3(point.x,g.ground(point),point.y))
 		g._tactical_aim(aim)
@@ -99,7 +101,6 @@ static func run(root: Node3D,capture: bool) -> void:
 		var positions := {}
 		var stationed := {}
 		var artillery := {}
-		var guards := {}
 		var towers:=0
 		var magic := {}
 		for row in g.build.records.values():
@@ -123,19 +124,19 @@ static func run(root: Node3D,capture: bool) -> void:
 				var hit: Vector2=event.get("target",Vector2.ZERO) if event.get("target") is Vector2 else Vector2.ZERO
 				var sector: int=0 if hit.y<-5 else 3 if hit.y>10 else 1 if hit.x<-7 else 2 if hit.x>7 else -1
 				if sector>=0: artillery[sector]=int(artillery.get(sector,0))+1
-			elif event.kind=="garrisonHit":
-				guards[event.guard]=int(guards.get(event.guard,0))+1
+			elif event.kind in ["garrisonHit","crewCover","arcadeHire","builderHired"]:
+				issues.append(map+": friendly NPC event during solo siege")
 			elif event.kind=="portalOpen": stationed[event.portal]=true
 			elif event.kind in ["thunderBegin","runeLaunch","runeHit","runeCatch"]:
 				magic[event.kind]=int(magic.get(event.kind,0))+1
 		if spawned!=[28,24,24,24] or positions.size()!=100 or stationed.size()!=4 or s.opening.routes.size()!=4 or towers!=8 or peak<72:
 			issues.append(map+": full four fronts or eight-piece arsenal was not verified")
-		if not capture and (advanced.min()<13 or wall_hits.min()<1 or s.phase!="done" or s.kills<55 or artillery.size()<3 or guards.size()<1):
+		if not capture and (advanced.min()<13 or wall_hits.min()<1 or s.phase!="done" or s.kills<55 or artillery.size()<3):
 			issues.append(map+": four fronts did not physically advance/fight/resolve")
 		if active and (not magic.has("thunderBegin") or not magic.has("runeLaunch") or not magic.has("runeCatch")):
 			issues.append(map+": active smoke did not trigger storm and hammer cycle")
 		print("FOUR FRONTS ",map," spawn=",spawned," peak=",peak," by portal=",peaks," advanced=",advanced,
-			" wall hits=",wall_hits," artillery sectors=",artillery," guard hits=",guards," magic=",magic," result=",g.fort_test.status," kills=",s.kills," at ",snappedf(s.elapsed,.1))
+			" wall hits=",wall_hits," artillery sectors=",artillery," magic=",magic," result=",g.fort_test.status," kills=",s.kills," at ",snappedf(s.elapsed,.1))
 		root._leave_live()
 		await root.get_tree().process_frame
 	for issue in issues: print("FAIL ",issue)

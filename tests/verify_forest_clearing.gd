@@ -69,7 +69,6 @@ func _test(g:Node3D,map:String)->void:
 	var view:Vector2=work.view
 	var before_num:int=g.resources.size()
 	g.position_xz=host
-	g.crew.at=Vector2.ZERO
 	g.bag.wood=0
 	g.bag.stone=2 # fixed material fixture; the frame/roof wood must come from the felled trees.
 	var frame:Dictionary=g.build.snap("frame",at,0)
@@ -114,7 +113,6 @@ func _test(g:Node3D,map:String)->void:
 	# not a visual-only clear. The unrelated peripheral resources still regrow.
 	var chest:Dictionary=g.data.meta.chest
 	g.position_xz=Vector2(chest.x,chest.z)
-	g.crew.at=g.position_xz
 	g.now+=180.0
 	for i in 12: g.tick(.025,Vector2.ZERO)
 	var started:bool=g.siege.begin()

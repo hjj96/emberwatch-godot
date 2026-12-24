@@ -97,8 +97,6 @@ var play_focused := true
 var creator: Node
 var fort_test: Node
 var field_stones: Node3D
-var garrison: Node3D
-var hired_builders: Node3D
 var siege_audio: Node3D
 const CampLife = preload("res://scenes/camp_life.gd")
 var camp_life: Node3D
@@ -120,11 +118,13 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal", sun: Direc
 	if not ResourceLoader.exists(terrain_path):
 		terrain_path = "res://assets/%s-live.glb" % id
 	terrain = load(terrain_path).instantiate()
+	for guard in terrain.find_children("Camp watch*","Node3D",true,false): guard.free()
 	add_child(terrain)
 	var heroes: Node3D = load("res://assets/%s-live-heroes.glb" % id).instantiate()
+	# The exported pair shares one scene. Only a connected human can add P2.
+	heroes.find_child("Hero_guest",true,false).free()
 	add_child(heroes)
 	actor = heroes.find_child("Hero_host", true, false)
-	companion = heroes.find_child("Hero_guest", true, false)
 	for key in ["FootL","FootR","HandL","HandR","BodyPivot","HeadPivot"]:
 		var part: Node3D = actor.find_child(key,true,false)
 		if part:
@@ -175,14 +175,11 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal", sun: Direc
 		melee_fx.setup()
 	crew=CREW.new()
 	add_child(crew)
-	crew.setup(self,companion)
+	crew.setup(self)
 	if not play_focused: crew.set_local_focus(false)
 	progress=PROGRESS.new()
 	add_child(progress)
 	progress.setup(self)
-	hired_builders=preload("res://scenes/hired_builders.gd").new()
-	add_child(hired_builders)
-	hired_builders.setup(self)
 	rune_hammer=RUNE.new()
 	add_child(rune_hammer)
 	rune_hammer.setup(self)
@@ -197,9 +194,6 @@ func open(id: String, camera: Camera3D, ui := true, mode := "normal", sun: Direc
 	field_stones=preload("res://scenes/field_stones.gd").new()
 	add_child(field_stones)
 	field_stones.setup(self)
-	garrison=preload("res://scenes/garrison.gd").new()
-	add_child(garrison)
-	garrison.setup(self)
 	if not creator and not fort_test and not arcade_horde:
 		guarded_treasure=preload("res://scenes/guarded_treasure.gd").new()
 		add_child(guarded_treasure)
@@ -265,7 +259,7 @@ func _create_ui(mode: String) -> void:
 	rows.add_theme_constant_override("separation",7)
 	panel.add_child(rows)
 	var heading := Label.new()
-	heading.text = ("ОРДА" if arcade_horde else "ОТРЯД")+"   /   "+map_id.capitalize()
+	heading.text = ("ОРДА" if arcade_horde else "ФОРТ")+"   /   "+map_id.capitalize()
 	heading.add_theme_color_override("font_color",Color("#ffcc8b"))
 	heading.add_theme_font_size_override("font_size",18)
 	rows.add_child(heading)
@@ -277,7 +271,7 @@ func _create_ui(mode: String) -> void:
 	siege_reward.add_theme_color_override("font_color",Color("#ffd596"))
 	siege_reward.add_theme_font_size_override("font_size",17)
 	preview.reparent(rows,false)
-	preview.text = "WASD ходьба · Shift бег · Space прыжок\nЛКМ атака · F внести / сложить · Esc меню\nK найм у костра · Delete отменить чертёж\n1–5 снаряжение · 6–9 форт · V этаж\nF6–F9 орудия и ловушки · M монтаж\nF11 корзина · N взять камень · Y бросить · I пополнить\nF2 второй игрок · F4 верстак · F5 звук\nВикинг 2: стрелки и точка / стик и A\nВнести ресурс, починить, зарядить: / или X"
+	preview.text = "WASD ходьба · Shift бег · Space прыжок\nЛКМ атака · F внести / сложить · Esc меню\nDelete отменить чертёж\n1–5 снаряжение · 6–9 форт · V этаж\nF6–F9 орудия и ловушки · M монтаж\nF11 корзина · N взять камень · Y бросить · I пополнить\nF4 верстак · F5 звук"
 	if mode=="creator": preview.text+="\nTab испытание · Enter начать · Backspace закончить"
 	elif mode in ["fort_test","orc_tide"]: preview.text+="\nO ворота · Backspace повторить тест"
 	preview.add_theme_color_override("font_color",Color("#b9b3c0"))
@@ -285,7 +279,8 @@ func _create_ui(mode: String) -> void:
 	preview.hide()
 	var help_key:=Label.new()
 	help_key.text="F1 · Управление   /   Без добычи" if arcade_horde else "E · Чертежи    /    F1 · Управление"
-	preview.text+="\nБашня: E → Ярусы · V высота · F лестница · K дозорный\nE · колесо мыши · ЛКМ выбор / чертёж · ПКМ выход\nОдин игрок: LB + правый стик · RB поставить"
+	preview.text+="\nБашня · E → Ярусы · V высота · F лестница · обзор автоматически\nE · колесо мыши · ЛКМ выбор / чертёж · ПКМ выход\nОдин игрок: LB + правый стик · RB поставить"
+	if mode!="creator" and not arcade_horde: preview.text+="\nF2 · подключить или отключить второго игрока"
 	help_key.add_theme_color_override("font_color",Color("#b9b3c0"))
 	help_key.add_theme_font_size_override("font_size",13)
 	rows.add_child(help_key)
@@ -422,7 +417,7 @@ func _physics_process(dt: float) -> void:
 	var keys := Vector2(
 		float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
-	crew.sample_local_input()
+	if crew.local_player: crew.sample_local_input()
 	var picking_plan:bool=is_instance_valid(build_wheel) and build_wheel.opened
 	if picking_plan: keys=Vector2.ZERO
 	elif tactical_siege(): _tactical_aim()
@@ -512,11 +507,9 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 		if is_instance_valid(day_cycle): day_cycle.tick(slice)
 		if arcade_horde: arcade_horde.tick()
 		siege.tick(slice)
-		crew.tick(slice)
+		if crew.local_player: crew.tick(slice)
 		contacts.solve(self)
 		rune_hammer.tick(slice)
-	garrison.tick(dt)
-	hired_builders.tick(dt)
 	if is_instance_valid(raid_forest): raid_forest.renew()
 	field_stones.tick(dt)
 	progress.tick(dt)
@@ -560,7 +553,7 @@ func hurt_hero(amount: int, source: String, impact_from := Vector2.INF, impact_s
 		rune_hammer.thunder_end=-1.0
 		build.hide_selection()
 		events.append({"kind":"heroDown","source":source})
-		_say("Ты упал! Напарник может поднять тебя")
+		_say(revive_hint())
 	return true
 
 # Called only by an accepted, line-tested blow, after HP is committed.
@@ -586,18 +579,23 @@ func _enemy_contact(from: Vector2, style: StringName, damage: int, source: Strin
 		else:
 			hero_motion.call("receive_hit",away,strength,now,planted,style==&"overhead")
 
+const RESPAWN_SECONDS := 10.0
+
+func revive_hint() -> String:
+	if crew.local_player and rescue_since>=0.0: return "Второй игрок поднимает тебя…"
+	return "Возврат к костру через %d с"%ceili(maxf(0,RESPAWN_SECONDS-(now-down_at)))
+
 func _update_rescue() -> void:
 	if hp>0 or not siege.phase in ["wave","prep"]: return
 	var ally: Vector2=crew.at
-	var eligible: bool = crew.hp>0 and air<.24 and ground(position_xz)-ground(ally)<.45 and ground(ally)-ground(position_xz)<.45 and ally.distance_to(position_xz)<RESCUE_DISTANCE and crew._clear(ally,position_xz)
+	var eligible: bool = crew.local_player and crew.hp>0 and air<.24 and ground(position_xz)-ground(ally)<.45 and ground(ally)-ground(position_xz)<.45 and ally.distance_to(position_xz)<RESCUE_DISTANCE and crew._clear(ally,position_xz)
 	if eligible:
 		if rescue_since<0.0: rescue_since=now
 		elif now-rescue_since>=RESCUE_SECONDS:
 			_revive_hero(false)
 			return
 	else: rescue_since=-1.0
-	# Native fallback prevents a soft lock when the bot cannot reach the hero.
-	if now-down_at>=10.0: _revive_hero(true)
+	if now-down_at>=RESPAWN_SECONDS: _revive_hero(true)
 
 func _revive_hero(fallback: bool) -> void:
 	if fallback:
@@ -616,7 +614,7 @@ func _revive_hero(fallback: bool) -> void:
 	rescue_since=-1.0
 	recover_at=now+1.25
 	events.append({"kind":"heroRevived","method":"camp" if fallback else "companion","hp":hp})
-	_say("Костёр вернул тебя в бой" if fallback else "Напарник поставил тебя на ноги")
+	_say("Костёр вернул тебя в бой" if fallback else "Второй игрок поставил тебя на ноги")
 
 func _step_length() -> float:
 	return .88+1.71*clampf(stride_speed/8.5,0,1)
@@ -1100,11 +1098,11 @@ func _update_hud() -> void:
 	if battle_forge and not battle_forge.pending.is_empty():
 		prompt.text = battle_forge.placement_hint()
 		return
-	var ally: String=crew.label()
-	if crew.local_player and crew.hp>0: ally="Викинг 2  %d/%d"%[crew.hp,crew.MAX_HP]+build.crew_service_hint()
-	readout.text="Сундук  %d дерева · %d камня\nСумка  %d / %d · Камни %d/2\nЗдоровье  %d/%d · Монеты %d\n%s"%[stock.wood,stock.stone,bag.wood,bag.stone,field_stones.carried,hp,HERO_MAX_HP,int(progress.coins),ally]
-	if creator: readout.text="Ресурсы ∞ · Костёр III · Камни %d/2\n"%field_stones.carried+creator.label()+"\n"+ally
-	if not hired_builders.team.is_empty(): readout.text+="\nСтроители  %d/%d"%[hired_builders.team.size(),hired_builders.CAP]
+	readout.text="Сундук  %d дерева · %d камня\nСумка  %d / %d · Камни %d/2\nЗдоровье  %d/%d · Монеты %d"%[stock.wood,stock.stone,bag.wood,bag.stone,field_stones.carried,hp,HERO_MAX_HP,int(progress.coins)]
+	if creator: readout.text="Ресурсы ∞ · Костёр III · Камни %d/2\n"%field_stones.carried+creator.label()
+	if crew.local_player:
+		readout.text+="\nИгрок 2  %d/%d"%[crew.hp,crew.MAX_HP]
+		readout.text+=build.crew_service_hint() if crew.hp>0 else " · Подойди, чтобы поднять"
 	if is_instance_valid(storm_status) and storm_status.is_inside_tree():
 		var hammer: Node3D=rune_hammer
 		var charge_ready: bool=hammer.rune and hammer.charge>=int(hammer.cfg.thunder.max)
@@ -1117,7 +1115,7 @@ func _update_hud() -> void:
 	storm_meter.visible=rune_hammer.rune
 	storm_meter.value=clampf(float(rune_hammer.thunder_end-now)/maxf(.01,float(rune_hammer.cfg.thunder.seconds))*100.0,0,100) if rune_hammer.empowered() else 100.0*float(rune_hammer.charge)/maxf(1.0,float(rune_hammer.cfg.thunder.max))
 	if hp<=0:
-		prompt.text="Напарник поднимает тебя…" if rescue_since>=0.0 else "Ты сбит с ног · Возврат через %d с"%ceili(maxf(0,10.0-(now-down_at)))
+		prompt.text=revive_hint()
 		return
 	if build.selected!="":
 		var build_near: String=build.blueprint_hint(position_xz)
@@ -1142,7 +1140,6 @@ func _update_hud() -> void:
 	var blueprint: String=build.blueprint_hint(position_xz)
 	var treasure_hint: String=guarded_treasure.hint(position_xz) if is_instance_valid(guarded_treasure) else ""
 	var watch_hint: String=watchtower.hint() if is_instance_valid(watchtower) else ""
-	var hire_hint: String=hired_builders.hint()
 	var stone: Dictionary=siege.roller.nearby()
 	var pickup: Dictionary=field_stones.near()
 	var repair: String=build.repair_hint()
@@ -1154,9 +1151,6 @@ func _update_hud() -> void:
 		prompt.text=treasure_hint
 	elif watch_hint!="":
 		prompt.text=watch_hint
-	elif hire_hint!="":
-		var camp_tip: String=progress.camp_hint()
-		prompt.text=hire_hint+("\n"+camp_tip if camp_tip!="" else "")
 	elif repair.begins_with("J · Закрыть пролом"):
 		prompt.text=repair
 	elif not stone.is_empty():
@@ -1204,7 +1198,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F2:
 				if not creator:
 					crew.set_local(not crew.local_player)
-					_say("Викинг 2: стрелки и точка или левый стик и A" if crew.local_player else "Напарник снова под управлением игры")
+					_say("Игрок 2 · стрелки и точка или стик и A · помощь / или X" if crew.local_player else "Второй игрок отключён")
 			KEY_PERIOD:
 				crew.local_key(true)
 			KEY_SLASH:
@@ -1269,23 +1263,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_T:
 				if build.bolts_action() and creator and siege.phase=="prep": creator.save_edit()
 			KEY_H: rune_hammer.activate()
-			KEY_K:
-				if is_instance_valid(watchtower) and watchtower.hire(): return
-				if not hired_builders.in_range() or siege.phase!="prep": _say("Найм у костра доступен между волнами")
-				else: hired_builders.hire()
 			KEY_DELETE:
 				build.cancel_near_blueprint(position_xz)
 			KEY_J:
 				if build.repair_action() and creator and siege.phase=="prep": creator.save_edit()
 			KEY_Z: _creator_action(func(): return build.upgrades.buy("power"))
 			KEY_X: _creator_action(func(): return build.upgrades.buy("control"))
-			KEY_B:
-				if crew.local_player: return
-				if not crew.order.is_empty() and not crew.order.auto:
-					crew.release()
-					_say("Напарник снова следует за тобой")
-				elif not crew.guard(build.aim_point()):
-					_say("Выбери доступную точку рядом — B")
 			KEY_F:
 				if event.shift_pressed:
 					if not build.blueprint_action(position_xz,stock): _say("Подойди к чертежу")
@@ -1331,7 +1314,6 @@ func _arcade_input(event: InputEvent) -> bool:
 			KEY_7: build.choose("cannon")
 			KEY_R: build.rotate_piece()
 			KEY_SPACE: jump()
-			KEY_K: garrison.hire_arcade()
 			KEY_Z: arcade_horde.upgrade("power")
 			KEY_X: arcade_horde.upgrade("control")
 		return true

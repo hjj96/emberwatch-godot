@@ -47,8 +47,6 @@ func pick_spot(g:Node3D,tier:int,skip:Array) -> Vector2:
 	for p in [Vector2(8,4),Vector2(-8,4),Vector2(8,0),Vector2(-8,0),Vector2(8,-4),Vector2(-8,-4),Vector2(6,-6),Vector2(-6,-6),Vector2(5,-9),Vector2(-10,-8),Vector2(-10,6)]:
 		if skip.any(func(old): return p.distance_squared_to(old)<17.0): continue
 		g.position_xz=p+Vector2.DOWN*3.5
-		g.crew.at=Vector2(0,4)
-		g.companion.position=Vector3(0,0,4)
 		var row:Dictionary=g.build.snap("watchtower",p,0)
 		if g.build._blueprint_reason(row)=="": return p
 	return Vector2.INF
@@ -133,7 +131,7 @@ func test_natural_clear(g:Node3D,tower:Dictionary,label:String) -> void:
 		run(g,.49)
 	check(tree.hp<=0,label+" player chops same innate spruce by ordinary LMB")
 	s.scan()
-	check(s.marks.has(foe.id),label+" scout immediately sees same stationary foe after tree fall")
+	check(s.marks.has(foe.id),label+" tower immediately spots same stationary foe after tree fall")
 
 func portrait(g:Node3D,row:Dictionary) -> void:
 	var pos:=Vector3(row.x,g.ground(Vector2(row.x,row.z)),row.z)
@@ -182,28 +180,21 @@ func _main() -> void:
 		g.bag.wood=6
 		g.bag.stone=3
 		for i in range(7): key(KEY_F)
-		check(b.records.size()==1 and g.bag.wood==1 and g.bag.stone==1 and g.stock.wood==8,label+" exact cost through E")
+		check(b.records.size()==1 and g.bag.wood==1 and g.bag.stone==1 and g.stock.wood==8,label+" exact cost through F")
 		if b.records.is_empty(): continue
 		var lower:Dictionary=b.records.values()[0]
 		check(lower.story==1 and lower.node.is_visible_in_tree() and is_equal_approx(s.height(lower),4.1),label+" genuine tier I geometry")
 		b.hide_selection()
-		g.progress.coins=3
-		at_base(g,lower)
-		key(KEY_K)
-		check(s.scouts.is_empty() and g.progress.coins==3,label+" can't hire with 3c")
-		check(s.marks.is_empty(),label+" unstaffed reveals nothing")
-		check(s.hint().contains("нанять"),label+" contextual station hint")
-		if captures!="":
-			portrait(g,lower)
-			await capture(label+"-02-empty")
 		g.progress.coins=9
+		at_base(g,lower)
+		check(not s.has_method("hire") and s.hint().contains("26 м") and not s.hint().contains(" K "),label+" passive tier I vision hint")
 		key(KEY_K)
-		check(g.progress.coins==5 and s.scouts.size()==1 and g.hired_builders.team.is_empty(),label+" scout is separate paid NPC")
 		key(KEY_K)
-		check(g.progress.coins==5 and s.scouts.size()==1,label+" repeated hire does not charge")
+		check(g.progress.coins==9 and s.find_child("TowerScout_*",true,false)==null,label+" no NPC or coin charge on K")
+		check(s.marks.is_empty(),label+" no contacts before assault")
 		if captures!="":
 			portrait(g,lower)
-			await capture(label+"-03-staffed")
+			await capture(label+"-02-tier-I")
 		key(KEY_F)
 		run(g,.63)
 		check(not s.climb.is_empty() and g.air>.3 and g.floor_id=="",label+" ascending over time")
@@ -227,9 +218,13 @@ func _main() -> void:
 		check(b.records.size()==2 and high_bill.wood==0 and high_bill.stone==0,label+" raising/lowering V doesn't change submitted bill")
 		var taller:Dictionary=b.records.values()[-1]
 		check(taller.story==2 and taller.node.is_visible_in_tree() and is_equal_approx(s.height(taller),6.45),label+" real tier II geometry")
+		var unfinished_at:=pick_spot(g,1,[ground_i,ground_ii,s._climb_spot(taller,false)])
+		check(unfinished_at.is_finite(),label+" dry site for partial tower")
+		if unfinished_at.is_finite():
+			var plan:String=b.stake_blueprint("watchtower",unfinished_at,0)
+			check(plan!="" and b.contribute_blueprint(plan,{"wood":1},1)==1 and b.blueprints.has(plan),label+" leave an unfinished watchtower")
 		at_base(g,taller)
-		key(KEY_K)
-		check(s.scouts.has(taller.id) and g.progress.coins==1,label+" second post hired")
+		check(s.hint().contains("42 м") and g.progress.coins==9,label+" automatic tier II coverage without fee")
 		var aim_point:=in_view(g,taller,33.0,41.0,s.point(lower))
 		check(aim_point.is_finite(),label+" open site from taller tier")
 		if aim_point.is_finite():
@@ -241,8 +236,9 @@ func _main() -> void:
 			g.siege._spawn({"portal":0,"type":"runner","x":aim_point.x,"z":aim_point.y})
 			var f:Dictionary=g.siege.enemies[-1]
 			var id:String=f.id
-			s.scan()
-			check(s.marks.has(id) and s.marks[id].observers.has(taller.id) and s.marks.size()<=s.MAX_CONTACTS,label+" long range is visible on staff minimap")
+			s.tick(s.SCAN)
+			check(s.sources.size()==2 and s.sources.has(lower.id) and s.sources.has(taller.id),label+" only completed towers provide coverage")
+			check(s.marks.has(id) and s.marks[id].observers==[taller.id] and s.marks.size()<=s.MAX_CONTACTS,label+" long range is visible on the minimap without hiring")
 			at_base(g,taller)
 			if captures!="":
 				portrait(g,taller)
@@ -270,7 +266,7 @@ func _main() -> void:
 			check(not s.climb.is_empty() and g.air>.0,label+" climbing when tower fails")
 			taller.hp=0
 			s.tick(.01)
-			check(not s.marks.has(id) and not s.scouts.has(taller.id),label+" collapsed tower removes NPC and its last known contacts")
+			check(not s.marks.has(id) and s.sources==[lower.id],label+" collapsed tower immediately removes its last known contacts")
 			run(g,1.1)
 			check(s.climb.is_empty() and g.floor_id=="" and g.air<.01,label+" tower collapse interrupts climb and lands safely")
 			test_natural_clear(g,lower,label)
@@ -291,24 +287,27 @@ func _main() -> void:
 		if made!="":
 			var layout:Dictionary=g.creator.storage.capture()
 			var creator_tower:Dictionary=b.records[made]
-			var scout:Node3D=g.watchtower
+			var survey:Node3D=g.watchtower
 			at_base(g,creator_tower)
 			var coins:int=g.progress.coins
-			check(scout.scouts.is_empty() and scout.marks.is_empty(),label+" Creator tower starts unstaffed")
 			key(KEY_K)
-			key(KEY_K)
-			check(scout.scouts.size()==1 and g.progress.coins==coins,label+" Creator scout explicitly hires once at no coin cost")
+			check(survey.marks.is_empty() and survey.find_child("TowerScout_*",true,false)==null and g.progress.coins==coins,label+" Creator tower has no NPC")
 			key(KEY_ENTER)
-			check(g.siege.phase=="wave",label+" staffed Creator tower enters a real trial")
+			survey.scan()
+			check(g.siege.phase=="wave" and survey.sources==[made],label+" Creator tower enters trial with automatic vision")
 			key(KEY_F)
 			run(g,.71)
-			check(not scout.climb.is_empty() and g.air>.3,label+" real climb in flight when trial stops")
+			check(not survey.climb.is_empty() and g.air>.3,label+" real climb in flight when trial stops")
 			key(KEY_BACKSPACE)
 			run(g,.07)
 			var reset_row:Dictionary=b.records.get(made,{})
-			check(g.siege.phase=="prep" and scout.scouts.is_empty() and g.progress.coins==coins and reset_row.get("story",0)==2,label+" trial reset discards the scout but retains tier II")
-			check(scout.climb.is_empty() and g.floor_id=="" and g.air<.03,label+" restored tower cannot resume pre-reset climb")
+			check(g.siege.phase=="prep" and survey.marks.is_empty() and survey.sources.is_empty() and g.progress.coins==coins and reset_row.get("story",0)==2,label+" trial reset clears contacts but retains tier II")
+			check(survey.climb.is_empty() and g.floor_id=="" and g.air<.03,label+" restored tower cannot resume pre-reset climb")
 			check(layout.pieces[0].story==2 and g.creator.storage.apply(layout),label+" Creator saves/replays two-tier tower")
+			key(KEY_ENTER)
+			survey.tick(survey.SCAN)
+			check(survey.sources.size()==1 and survey.find_child("TowerScout_*",true,false)==null,label+" reloaded tower automatically active without NPC")
+			key(KEY_BACKSPACE)
 		fort._leave_live()
 		await process_frame
 	print("WATCHTOWER SUMMARY ok=",failures.is_empty()," checks=",completed)

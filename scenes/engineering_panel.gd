@@ -98,7 +98,7 @@ func setup(live:Node3D)->void:
 	amount=number(pages[1],"Количество",50,9999)
 	var tools:=row(pages[1]);tools.add_child(button("Добавить",supply,true));tools.add_child(button("Вылечить героя и костёр",heal))
 	label(pages[1],"Монеты идут в кошелёк. Склад и сумка учитываются отдельно.",14)
-	for info in [["hero_speed","Скорость героя",.25,3.],["ally_speed","Скорость союзников",.25,3.],["orc_speed","Скорость орков",.25,3.],["monster_speed","Скорость прочих врагов",.25,3.],["hero_mass","Масса героя в толпе",.25,4.],["orc_mass","Масса орков в толпе",.25,4.],["knockback","Импульс от удара",0.,3.]]:
+	for info in [["hero_speed","Скорость героя",.25,3.],["orc_speed","Скорость орков",.25,3.],["monster_speed","Скорость прочих врагов",.25,3.],["hero_mass","Масса героя в толпе",.25,4.],["orc_mass","Масса орков в толпе",.25,4.],["knockback","Импульс от удара",0.,3.]]:
 		var h:=row(pages[2]);var t:=label(h,info[1],15);t.custom_minimum_size.x=204
 		var bar:=HSlider.new();bar.min_value=info[2];bar.max_value=info[3];bar.step=.05;bar.value=1.;grow(bar);h.add_child(bar)
 		var value:=label(h,"1.00×",15,CREAM);value.custom_minimum_size.x=60;sliders[info[0]]=[bar,value]

@@ -243,8 +243,6 @@ func render_damage(fort:Node3D)->void:
 	var alternate:=unit(g,focus+Vector2(.35,-2.53),76,23)
 	alternate.next=200.0
 	g._update_hud()
-	g.crew.model.hide()
-	for guard:Dictionary in g.garrison.guards: (guard.node as Node3D).hide()
 	var output:=OS.get_environment("DAMAGE_CAPTURE")
 	for i in 140:
 		var dt:=1.0/30.0

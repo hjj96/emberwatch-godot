@@ -78,7 +78,7 @@ func ordered_contact(land: Vector2) -> void:
 	var foe:=mob(enemy_at)
 	g.hp=100
 	g.position_xz=land
-	g.crew.set_local(false)
+	check(not g.crew.local_player,"unexpected player two at spawn")
 	g.recover_at=-1.0
 	var styles: Dictionary={}
 	for style in [&"side",&"overhead",&"rising"]:
@@ -139,6 +139,7 @@ func rejected_contact(land: Vector2) -> void:
 	if wind(foe,&"rising",true): contact(foe)
 	check(g.crew.hp==100-int(foe.stats.damage) and g.hp==hp and event_count("crewHit")==1,"local guest target failed")
 	g.crew.set_local(false)
+	check(not wind(foe,&"side",false,false),"enemy targeted a disconnected player")
 	check(event_count("heroContact")==events and cue_count()==cues and g.hero_motion.received.size()==calls,"miss, immunity or P2 leaked host feedback")
 	# Generic damage (dive/range/script) remains authorized but is no melee cue.
 	check(g.hurt_hero(4,"generic") and g.hp==hp-4 and event_count("heroContact")==events,"generic source incorrectly played melee")

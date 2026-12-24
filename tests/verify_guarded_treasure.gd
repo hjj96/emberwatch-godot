@@ -59,7 +59,6 @@ func look(g:Node3D,site:Dictionary,dir:Vector2) -> void:
 	g.cam.position=eye
 	g.cam.look_at(target,Vector3.UP)
 	g.actor.position=ground_vec(g,g.position_xz)
-	g.garrison.tick(.01)
 	g._update_hud()
 
 func ground_vec(g:Node3D,at:Vector2) -> Vector3:

@@ -175,7 +175,6 @@ func start() -> void:
 	before.field_stock={}
 	for source in g.field_stones.sources:
 		before.field_stock[source.id]=[source.ready,source.used]
-	g.garrison.muster()
 	var hammer: Node3D=g.rune_hammer
 	before.hammer={"equipped":hammer.equipped,"made":hammer.made,"rune":hammer.rune,"charge":hammer.charge}
 	_clear_actions()
@@ -229,7 +228,6 @@ func finish(result: String) -> void:
 	g.stock=before.stock
 	g.bag=before.bag
 	g.hp=before.hero_hp
-	g.garrison.dismiss()
 	g.field_stones.carried=before.stones
 	for source in g.field_stones.sources:
 		var snapshot: Array=before.field_stock[source.id]

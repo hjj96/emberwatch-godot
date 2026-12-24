@@ -445,9 +445,8 @@ func renew() -> void:
 		if game.now<float(depleted_at[id]): continue
 		var row:Dictionary=game.resources[id]
 		var at:=Vector2(row.x,row.z)
-		# Don't regrow in front of a player, on an NPC, or through their
-		# buildings. Deferred deposits keep their place; nothing respawns mid-wave.
-		if game.position_xz.distance_squared_to(at)<64.0 or game.crew.at.distance_squared_to(at)<64.0 or not _clear(at,.94) or _reserved_for_building(at): continue
+		# Only connected players and actual buildings reserve space.
+		if game.position_xz.distance_squared_to(at)<64.0 or (game.crew.local_player and game.crew.at.distance_squared_to(at)<64.0) or not _clear(at,.94) or _reserved_for_building(at): continue
 		row.hp=row.maxHp
 		game._restore_resource(id)
 		depleted_at.erase(id)

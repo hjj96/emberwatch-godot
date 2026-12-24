@@ -47,7 +47,7 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 	approaches=preload("res://scenes/arcade_approaches.gd").new()
 	g.canvas.add_child(approaches)
 	approaches.setup(self)
-	g.preview.text="WASD движение · Space прыжок · ЛКМ топор\n2 забор · 4 баллиста · 6 катапульта · 7 пушка\nЛКМ поставить · R поворот · ПКМ отмена\nF4 выбор карт и верстак\nZ мощь / X контроль у орудия · K наём у костра\nBackspace заново · Esc меню"
+	g.preview.text="WASD движение · Space прыжок · ЛКМ топор\n2 забор · 4 баллиста · 6 катапульта · 7 пушка\nЛКМ поставить · R поворот · ПКМ отмена\nF4 выбор карт и верстак\nZ мощь / X контроль у орудия\nBackspace заново · Esc меню"
 	banner=Label.new()
 	banner.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	g.canvas.add_child(banner)
@@ -232,7 +232,7 @@ func hud() -> void:
 	if g.now-updated>=.09 or g.now<updated or (battle.phase=="lose" and not prior_cue.begins_with("lose/")):
 		updated=g.now
 		if is_instance_valid(approaches): approaches.sample()
-		g.readout.text="◈  %d монет    ·    ♥  %d/%d\nКостёр  %d/%d    ·    Викинги  %d/3\nПобеждено  %d    ·    На поле  %d"%[g.progress.coins,g.hp,g.HERO_MAX_HP,battle.fire,CAMP_MAX,g.garrison.guards.size(),total_kills,battle.enemies.size()]
+		g.readout.text="◈  %d монет    ·    ♥  %d/%d\nКостёр  %d/%d\nПобеждено  %d    ·    На поле  %d"%[g.progress.coins,g.hp,g.HERO_MAX_HP,battle.fire,CAMP_MAX,total_kills,battle.enemies.size()]
 		if is_instance_valid(banner):
 			var accent: Color=battle.opening.get("accent",Color("#ffe3a2"))
 			emblem.add_theme_color_override("font_color",accent)
@@ -257,7 +257,7 @@ func hud() -> void:
 		g.prompt.text="Backspace — новый забег   ·   Esc — меню"
 		return
 	if g.hp<=0:
-		g.prompt.text="Викинг сбит с ног — напарник может поднять его"
+		g.prompt.text=g.revive_hint()
 		return
 	if g.now<g.message_until:
 		g.prompt.text=g.message
@@ -268,9 +268,6 @@ func hud() -> void:
 	var kind: String=g.build.selected
 	if PRICES.has(kind):
 		g.prompt.text="%s   ·   %d монет   ·   %s"%[g.build.NAMES[kind],PRICES[kind],g.build.last_hint if g.build.last_hint!="" else "ЛКМ поставить · ПКМ отмена"]
-	elif g.hired_builders.in_range():
-		var price: int=g.garrison.arcade_price()
-		g.prompt.text="K · Нанять викинга за %d монет"%price if price>=0 else "Отряд в сборе"
 	else:
 		var arm: Dictionary=g.build._serviceable("bolt")
 		if int(arm.get("forge_id",0))>3:

@@ -8,7 +8,6 @@ var g:Node3D
 var sequence:=0
 var hero_speed:=1.0
 var orc_speed:=1.0
-var ally_speed:=1.0
 var monster_speed:=1.0
 var hero_mass:=1.0
 var orc_mass:=1.0
@@ -30,7 +29,6 @@ func physics(key:String,value:float)->void:
 			# Native and script movement both read this session's shared stats dictionary.
 			for key_name in ["runner","orc","champion","mage"]:
 				if base_speeds.has(key_name): g.siege.db.stats[key_name].speed=base_speeds[key_name]*orc_speed
-		"ally_speed": ally_speed=clampf(value,.25,3.)
 		"monster_speed":
 			monster_speed=clampf(value,.25,3.)
 			for key_name in ["bone","brute","flyer"]:
@@ -43,7 +41,7 @@ func physics(key:String,value:float)->void:
 	edited=true
 
 func reset_physics()->void:
-	for key in ["hero_speed","ally_speed","orc_speed","monster_speed","hero_mass","orc_mass","knockback"]: physics(key,1.)
+	for key in ["hero_speed","orc_speed","monster_speed","hero_mass","orc_mass","knockback"]: physics(key,1.)
 
 func mass(kind:int,actor:Dictionary)->float:
 	if kind==1: return hero_mass

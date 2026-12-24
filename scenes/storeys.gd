@@ -132,8 +132,9 @@ func reason(row: Dictionary, needs_resources := true, ignore_reach := false) -> 
 	if restoring: return ""
 	var merged:=row.merged(geometry)
 	if _body(merged,game.position_xz,game.position_xz,game.ground(game.position_xz)+game.air,.35): return "Отойди от детали"
-	var buddy: Vector2=game.crew.at
-	if _body(merged,buddy,buddy,game.ground(buddy),.35): return "Напарник стоит на месте стройки"
+	if game.crew.local_player:
+		var buddy: Vector2=game.crew.at
+		if _body(merged,buddy,buddy,game.ground(buddy),.35): return "Второй игрок стоит на месте стройки"
 	if kind in ["deck","stairs"] and at.distance_to(game.position_xz)<1.02:
 		var y: float=game.ground(game.position_xz)+game.air
 		var plank: float=geometry.top if kind=="deck" else geometry.bottom+.3

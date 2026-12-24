@@ -3,7 +3,7 @@ extends RefCounted
 const FOES:=["Рядовой","Вожак","Метатель","Маг","Скелет","Паук","Летучая мышь"]
 const POINTS:=["Вокруг героя","Перед героем","Из северного леса","Из западного леса","Из восточного леса","Из южного леса"]
 const LIMIT:=150
-const NAMES:={"coins":"Монеты","wood":"Дерево","stone":"Камень","shard":"Осколки","bolts":"Болты","firebolts":"Огненные болты","repair":"Ремкомплект","upgradeTurret":"Комплект усиления","slingstones":"Снаряды","acorns":"Жёлуди","deck":"Настил","stairs":"Лестница","spring":"Пружина","lobber":"Метатель","cannonballs":"Ядра","boulders":"Валуны","support":"Опора"}
+const NAMES:={"coins":"Монеты","wood":"Дерево","stone":"Камень","shard":"Осколки","bolts":"Болты","firebolts":"Огненные болты","repair":"Набор для ремонта","upgradeTurret":"Комплект усиления","slingstones":"Снаряды","acorns":"Жёлуди","deck":"Настил","stairs":"Лестница","spring":"Пружина","lobber":"Метатель","cannonballs":"Ядра","boulders":"Валуны","support":"Опора"}
 var g:Node3D
 var sequence:=0
 var hero_speed:=1.0

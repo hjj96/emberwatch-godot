@@ -1,5 +1,6 @@
 extends SceneTree
 ## Both branches and the same refit path as the in-game workbench.
+const UI = preload("res://scenes/ember_ui.gd")
 var errors:=PackedStringArray()
 var contexts:=0
 var count:=0
@@ -86,7 +87,7 @@ func _try_branch(layout:String,id:int,alt:bool,branch:String) -> void:
 	g.progress.coins=price+30
 	g._update_hud()
 	var hint:String=g.crosshair.hint.text
-	_check(g.crosshair.hint.visible and hint.contains("Z") and hint.contains("X") and hint.contains("%d мон."%price),"missing upgrade keys or price")
+	_check(g.crosshair.hint.visible and hint.contains("Z") and hint.contains("X") and hint.contains(UI.coins(price)),"missing upgrade keys or price")
 	_check(_buy(branch) and g.progress.coins==30 and rig.branch==branch,"charged once")
 	var applied:Dictionary=g.stock.duplicate()
 	for key in info.cost:

@@ -1,6 +1,7 @@
 extends SceneTree
 ## --script res://tests/verify_building_focus.gd
 ## Set EMBERWATCH_CAPTURE_DIR to capture the wall, fence and mid-hold indicator.
+const UI = preload("res://scenes/ember_ui.gd")
 const STEP := .025
 const WALL := Vector2(1,4)
 const FENCE := Vector2(3,4)
@@ -37,8 +38,7 @@ func _hold(seconds: float, echo := false) -> void:
 	_button(KEY_Q,false)
 
 func _refund_text(row: Dictionary) -> String:
-	var amount := ("%.1f"%REFUNDS[row.type]).trim_suffix(".0").replace(".",",")
-	return "+%s мон."%amount
+	return "+" + UI.coins(REFUNDS[row.type])
 
 func _look(at: Vector2, id: String) -> void:
 	g.position_xz = at
@@ -54,7 +54,7 @@ func _look(at: Vector2, id: String) -> void:
 	var row: Dictionary = g.build.records[id]
 	var title: String = g.battle_forge._rig_name(row)
 	_check(hint.text.contains(title) and hint.text.contains("Й (Q)") and hint.text.contains("Разобрать")
-		and hint.text.contains("0,5 с") and hint.text.contains(_refund_text(row)),
+		and hint.text.to_lower().contains("прочность") and hint.text.contains("0,5 секунды") and hint.text.contains(_refund_text(row)),
 		"%s not identified in hint '%s'"%[title,hint.text])
 	if row.hp<row.max_hp: _check(hint.text.contains("У (E)"),"missing repair action for "+title)
 
@@ -124,7 +124,7 @@ func _sections() -> void:
 	_hold(.5)
 	_check(wall.hp==wall.max_hp and fence.hp==fence.max_hp-10,"stale selection")
 	_look(FENCE+Vector2.DOWN*2,b)
-	_check(g.readout.text.contains("%d монет"%(balance-1)),"wallet after repair")
+	_check(g.readout.text.contains(UI.coins(balance-1)),"wallet after repair")
 	# Moving the center ray off the fence for one frame must cancel the hold,
 	# even if the hero faces the original target again before the deadline.
 	_button(KEY_Q,true)
@@ -193,7 +193,7 @@ func _sections() -> void:
 	_check(g.prompt.text.contains(_refund_text(fence)),"missing visible refund on the HUD")
 	_hold(.5)
 	_check(g.progress.coins==balance+1.5,"repeated hold refunded the rubble")
-	_check(g.readout.text.contains("%d,5 монет"%int(balance+1)),"fractional refund not visible in wallet")
+	_check(g.readout.text.contains(UI.coins(balance+1.5)),"fractional refund not visible in wallet")
 	var replacement: String = g.arcade_horde.place("fence",FENCE)
 	if not _check(replacement!="" and replacement!=b,"rebuild before rubble cleanup"): return
 	g.now += .7

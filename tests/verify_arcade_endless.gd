@@ -59,7 +59,8 @@ func exercise(g:Node3D) -> void:
 	mouse(g,MOUSE_BUTTON_WHEEL_DOWN)
 	check(is_equal_approx(g.distance,zoom),"wheel did not restore zoom")
 	var count:int=g.build.records.size()
-	key(KEY_2)
+	key(KEY_1)
+	check(g.build.selected=="fence","1 selects fence")
 	for x in range(-9,10,2):
 		g.position_xz=Vector2(x,7)
 		g.yaw=0

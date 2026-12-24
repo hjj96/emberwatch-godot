@@ -1,6 +1,7 @@
 extends SceneTree
 ## --script res://tests/verify_arcade_economy.gd
 ## In a graphical run set EMBERWATCH_CAPTURE_DIR to an existing folder for screenshots.
+const UI = preload("res://scenes/ember_ui.gd")
 const SITE := Vector2(4,4)
 const STEP := .025
 var fort: Node3D
@@ -84,7 +85,7 @@ func _axe_and_pickup() -> void:
 	if not _check(paused and xp.overlay.opened,"level draft"): return
 	await _frozen("XP")
 	_key(KEY_3)
-	_check(not paused and xp.pending==0 and g.build.selected=="","3 selected reward, not wall: %s %d %s focus=%s"%[paused,xp.pending,g.build.selected,g.play_focused])
+	_check(not paused and xp.pending==0 and g.build.selected=="","3 selected reward, not ballista: %s %d %s focus=%s"%[paused,xp.pending,g.build.selected,g.play_focused])
 	_key(KEY_F3)
 	await _frozen("F3")
 	_key(KEY_F3)
@@ -124,7 +125,7 @@ func _repair(row: Dictionary, label: String) -> void:
 	if label=="forge":
 		_check(hint.contains(g.battle_forge._rig_name(row)),"forge weapon name in repair hint")
 	_check(g.crosshair.hint.visible and hint.contains("У (E)") and not hint.contains("Не хватает") and hint.contains(str(hp)) and hint.contains(str(row.max_hp))
-		and hint.contains("%d мон"%fee),label+" HUD: "+hint)
+		and hint.to_lower().contains("прочность") and hint.contains(UI.coins(fee)),label+" HUD: "+hint)
 	_key(KEY_E)
 	_key(KEY_E)
 	_check(row.hp==row.max_hp and g.progress.coins==balance-fee,label+" repeat repair")
@@ -138,11 +139,11 @@ func _wall() -> void:
 	g.yaw = 0.0
 	g.pitch = .43
 	g.message_until = g.now
-	_key(KEY_3)
+	_key(KEY_2)
 	g._update_view(STEP,true)
 	g.build.preview()
 	await _show("wall")
-	_check(g.build.selected=="wall" and g.prompt.text.contains("9 мон"),"3 selects wall priced at 9")
+	_check(g.build.selected=="wall" and g.prompt.text.contains("9 монет"),"2 selects wall priced at 9")
 	g.progress.coins = 8
 	_check(mode.place("wall",g.build.aim_point())=="" and g.progress.coins==8 and g.build.records.is_empty(),"unaffordable wall")
 	g.progress.coins = 19
@@ -208,7 +209,7 @@ func _barrier_chain(map_id: String, kind: String, key: Key, price: int) -> void:
 	g._update_view(STEP,true)
 	b.preview()
 	await _show(kind+"-chain")
-	_check(b.last_hint=="" and g.readout.text.contains("%d монет"%price) and g.prompt.text.contains("%d мон."%price),kind+" preview resumed after grant")
+	_check(b.last_hint=="" and g.readout.text.contains(UI.coins(price)) and g.prompt.text.contains(UI.coins(price)),kind+" preview resumed after grant")
 	_mouse(MOUSE_BUTTON_RIGHT)
 	_check(b.selected=="" and not b.ghost.visible and b.records.size()==3,"right click keeps placed sections")
 	_mouse(MOUSE_BUTTON_WHEEL_DOWN)
@@ -226,9 +227,9 @@ func _barrier_chain(map_id: String, kind: String, key: Key, price: int) -> void:
 	var corner: Dictionary = b.records.values().back()
 	_check(b.records.size()==4 and g.progress.coins==0 and b.selected==kind and
 		b.shape(corner).slice(0,4)==[6.0,4.0,6.0,6.0],"fourth section snapped perpendicular at corner")
-	_key(KEY_ESCAPE)
+	_mouse(MOUSE_BUTTON_RIGHT)
 	_mouse(MOUSE_BUTTON_WHEEL_UP)
-	_check(fort.session==g and b.selected=="" and is_equal_approx(g.distance,distance),"Escape cancels and restores zoom")
+	_check(fort.session==g and not paused and b.selected=="" and is_equal_approx(g.distance,distance),"right click cancels and restores zoom")
 
 func _forge() -> void:
 	# The first wave offer contains fire. Equip it in the actual workbench.
@@ -274,7 +275,7 @@ func _forge() -> void:
 	g._physics_process(STEP)
 	await _frozen("forge kill level")
 	_key(KEY_2)
-	_check(not paused and g.build.selected=="","2 selected reward, not fence: %s %d %s focus=%s"%[paused,g.experience.pending,g.build.selected,g.play_focused])
+	_check(not paused and g.build.selected=="","2 selected reward, not wall: %s %d %s focus=%s"%[paused,g.experience.pending,g.build.selected,g.play_focused])
 	# Expiry wins even when the hero reaches the coin on its last tick.
 	var expiry: float = mode.drops[0].expires
 	g.now = expiry-.01
@@ -321,12 +322,12 @@ func _reward_towers(map_id: String) -> void:
 	_open(map_id)
 	var forge: Node = g.battle_forge
 	var xp: Node = g.experience
-	var keys := {"turret":KEY_4, "catapult":KEY_6, "cannon":KEY_7}
+	var keys := {"turret":KEY_3, "catapult":KEY_4, "cannon":KEY_5}
 	g.progress.coins = 0
 	g.tick(.1,Vector2.ZERO)
 	g._update_hud()
 	_check(g.readout.text.contains("0 монет"),"empty wallet on HUD")
-	_key(KEY_4)
+	_key(KEY_3)
 	_check(forge.pending.get("id")==1,"initial ballista card")
 	_mouse(MOUSE_BUTTON_RIGHT)
 	_check(forge.hand==forge.START_HAND,"cancel spent starter")
@@ -390,7 +391,8 @@ func _reward_towers(map_id: String) -> void:
 		_mouse(MOUSE_BUTTON_LEFT)
 		_check(g.build.records.size()==placed and forge.hand[card]==1 and g.progress.coins==0
 			and not forge.pending.is_empty(),"occupied space spent "+kind)
-		_key(KEY_1)
+		_mouse(MOUSE_BUTTON_RIGHT)
+		_check(g.build.selected=="" and forge.pending.is_empty() and forge.hand[card]==1,"cancel occupied preview of "+kind)
 		keys.erase(kind)
 	_check(keys.is_empty(),"missing base card types")
 
@@ -400,7 +402,7 @@ func _infinite_gold(map_id: String) -> void:
 	g.position_xz = SITE + Vector2.DOWN*2
 	var toggle: CheckButton = g.engineering.gold_switch
 	_check(not mode.infinite_gold and not toggle.button_pressed,"infinite gold default")
-	_key(KEY_3)
+	_key(KEY_2)
 	g.build.preview()
 	_check(g.build.last_hint.contains("Не хватает монет"),"wall preview before F3")
 	_key(KEY_F3)
@@ -448,10 +450,10 @@ func _infinite_gold(map_id: String) -> void:
 	g.tick(.1,Vector2.ZERO)
 	g._update_hud()
 	_check(not mode.infinite_gold and g.readout.text.contains("6 монет") and g.progress.coins==6,"normal wallet restored")
-	_key(KEY_3)
+	_key(KEY_2)
 	g.build.preview()
 	_check(g.build.last_hint.contains("Не хватает монет"),"normal price check after F3")
-	_key(KEY_1)
+	_mouse(MOUSE_BUTTON_RIGHT)
 	g.position_xz = pos + Vector2.DOWN*2
 	rig.hp -= 1
 	g._update_view(STEP,true)
@@ -491,8 +493,8 @@ func _run() -> void:
 		if errors==before: await _forge()
 		if errors==before: await _ordinary_tower()
 		if errors==before: await _reward_towers(map_id)
-		await _barrier_chain(map_id,"wall",KEY_3,9)
-		await _barrier_chain(map_id,"fence",KEY_2,5)
+		await _barrier_chain(map_id,"wall",KEY_2,9)
+		await _barrier_chain(map_id,"fence",KEY_1,5)
 		await _infinite_gold(map_id)
 		for result in ["lose","restart"]: await _cleanup(map_id,result)
 		fort._leave_live()

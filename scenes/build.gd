@@ -2,6 +2,7 @@ extends Node3D
 ## Ground opening for Normal. One validation path is shared by the chalk,
 ## ghost and the click, and failed actions never spend resources.
 
+const UI = preload("res://scenes/ember_ui.gd")
 const NAMES := {"fence":"Забор","wall":"Каменная стена","turret":"Баллиста","catapult":"Катапульта","cannon":"Тяжёлая пушка","spikes":"Шипы","gustplate":"Вихревая плита","gate":"Ворота","parapet":"Парапет","snare":"Колючий ковёр","stoneBasket":"Корзина","watchtower":"Дозорная башня","rollstone":"Валун"}
 const SPECS := {"fence":[100,.15,1.05,2],"wall":[220,.27,1.89,1],"turret":[140,.92,100.0,1],"catapult":[146,1.04,100.0,1],"cannon":[230,1.10,100.0,1],"spikes":[80,.82,0.0,1],"gustplate":[82,.83,0.0,1],"rollstone":[126,.79,1.55,1],"stoneBasket":[72,.63,.58,1],"watchtower":[185,1.23,4.1,1]}
 const MATERIALS := ["wood","stone","shard"]
@@ -302,7 +303,7 @@ func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := fa
 	if not ignore_reach:
 		var hero: Vector2=game.crew.at if for_crew else game.position_xz
 		var reach:=_point_gap(hero,a,b) if barrier else p.distance_to(hero)
-		if reach>12.0: return "Подойди ближе · до участка не больше 12 м" if barrier else "Подойди ближе"
+		if reach>12.0: return "Подойди ближе · до участка не больше 12 метров" if barrier else "Подойди ближе"
 	if game.map_id=="frontier":
 		if game._surface(p,game.data.wet)>.25 or boardwalk.has(Vector2i(p)): return "Оставь ручей и мост свободными"
 		if _point_gap(_point(db.tower),a,b)<1.76+radius: return "Оставь место вокруг башни"
@@ -1008,15 +1009,15 @@ func _selected_target() -> Dictionary:
 
 func _focus_hint(row: Dictionary) -> String:
 	if row.is_empty(): return ""
-	var title := "%s   ·   %d/%d HP" % [game.battle_forge._rig_name(row), row.hp, row.max_hp]
+	var title := "%s   ·   Прочность %d/%d" % [game.battle_forge._rig_name(row), row.hp, row.max_hp]
 	var price: int = game.arcade_horde.repair_cost(row)
 	var repair := "Полная прочность"
 	if price > 0:
 		var enough: bool = game.progress.coins >= game.arcade_horde.coin_cost(price)
-		repair = "У (E)  Ремонт за %s" % game.arcade_horde.coin_label(price) if not game.arcade_horde.infinite_gold else "У (E)  Бесплатный ремонт"
+		repair = "У (E)  Ремонт  ·  %s" % game.arcade_horde.coin_label(price) if not game.arcade_horde.infinite_gold else "У (E)  Бесплатный ремонт"
 		if not enough: repair += "  ·  Не хватает монет"
 	var refund: float = game.arcade_horde.dismantle_refund(row)
-	var actions := repair + "     |     Й (Q)  Разобрать  +%s мон.  ·  держать 0,5 с" % game.arcade_horde.gold_text(refund)
+	var actions := repair + "     |     Й (Q)  Разобрать  +%s  ·  держать 0,5 секунды" % UI.coins(refund)
 	var upgrade: String = game.arcade_horde.upgrade_hint(row)
 	return title + "\n" + actions + ("\n" + upgrade if not upgrade.is_empty() else "")
 
@@ -1109,7 +1110,7 @@ func repair_action() -> bool:
 		game.arcade_horde.updated=-10.0
 		game.events.append({"kind":"repaired","id":row.id,"hp":row.hp,"crew":false,"cost":price})
 		game.crosshair.show_target(_focus_hint(row))
-		game._say("Починено · %s · %s"%[game.battle_forge._rig_name(row),"−%d мон."%price if price>0 else "бесплатно"])
+		game._say("Починено · %s · %s"%[game.battle_forge._rig_name(row),"−" + UI.coins(price) if price>0 else "бесплатно"])
 		return true
 	return _repair_row(row)
 

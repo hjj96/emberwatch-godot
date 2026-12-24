@@ -1,10 +1,8 @@
 extends Control
 ## The gauge ignores input. Only the draft owns pause, focus and mouse capture.
 const CARD = preload("res://scenes/experience_card.gd")
-const FACE: Font = preload("res://assets/ember-hewn.ttf")
-const GOLD := Color("#ffd389")
-const PALE := Color("#fff2db")
-const JADE := Color("#73f7d4")
+const UI = preload("res://scenes/ember_ui.gd")
+const GAUGE_SIZE := Vector2(890, 52)
 const CARD_SIZE := Vector2(296, 408)
 const GAP := 26.0
 const ARM_MS := 180
@@ -105,7 +103,7 @@ func after_choice(item: Dictionary) -> void:
 	game.prompt.show()
 	var title: String = CARD.NAMES[item.kind]
 	if item.stat == "base":
-		game._say("%s · %s — поставить без монет   /   Tab — верстак" % [title, CARD.BUILD_KEYS[item.kind]])
+		game._say("%s   ·   %s — поставить бесплатно   ·   Tab — верстак" % [title, CARD.BUILD_KEYS[item.kind]])
 	else:
 		game._say("%s  ·  %s +%d%%" % [title, CARD.TRAIT[item.stat], track.BONUS_PERCENT[item.stat]])
 	Input.mouse_mode = _old_mouse
@@ -140,19 +138,10 @@ func _input(event: InputEvent) -> void:
 			JOY_BUTTON_A: _pick(_selected)
 	if step: _select(posmod(_selected+step,3) if _selected >= 0 else (0 if step>0 else 2))
 
-func _box(rect: Rect2, color: Color, radius: int, border := Color.TRANSPARENT) -> void:
-	var box := StyleBoxFlat.new()
-	box.bg_color = color
-	box.set_corner_radius_all(radius)
-	if border.a > 0:
-		box.border_color = border
-		box.set_border_width_all(2)
-	draw_style_box(box, rect)
-
 func _text(label: String, center: Vector2, width: float, px: int, ink: Color, font: Font = null) -> void:
 	if not font: font = ThemeDB.fallback_font
-	var start := center - Vector2(width*.5, 0)
-	draw_string_outline(font, start, label, HORIZONTAL_ALIGNMENT_CENTER, width, px, 4, Color(Color("#0e101a"), ink.a * .8))
+	var start := (center + Vector2(-width*.5, (font.get_ascent(px) - font.get_descent(px))*.5)).round()
+	draw_string_outline(font, start, label, HORIZONTAL_ALIGNMENT_CENTER, width, px, 4, Color(UI.INK, ink.a * .82))
 	draw_string(font, start, label, HORIZONTAL_ALIGNMENT_CENTER, width, px, ink)
 
 func _draw() -> void:
@@ -161,39 +150,40 @@ func _draw() -> void:
 	else: _draw_gauge()
 
 func _draw_gauge() -> void:
-	var corner := Vector2(size.x*.5-420, size.y-75)
-	_box(Rect2(corner+Vector2(0,3), Vector2(840,58)), Color("#0b0a1077"), 12)
-	_box(Rect2(corner, Vector2(840,58)), Color("#19151ef5"), 12, Color("#b78751"))
-	_text("УРОВЕНЬ", corner+Vector2(64,36), 108, 19, GOLD, FACE)
-	_text(str(track.level), corner+Vector2(146,40), 72, 31, PALE, FACE)
-	var bar := Rect2(corner+Vector2(187,11), Vector2(637,36))
-	_box(bar, Color("#0b111c"), 7, Color("#41615d").lerp(JADE, _flash*.7))
-	var fill := bar.grow(-4)
+	var corner := Vector2((size.x-GAUGE_SIZE.x)*.5, size.y-67)
+	var frame := Rect2(corner, GAUGE_SIZE)
+	draw_style_box(UI.box(Color(UI.INK,.97), UI.LINE.lerp(UI.GOLD,.35), 8), frame)
+	draw_style_box(UI.box(UI.PANEL, UI.LINE, 5), Rect2(corner+Vector2(6,6), Vector2(173,40)))
+	_text("УРОВЕНЬ", corner+Vector2(62,26), 106, 17, UI.GOLD, UI.DISPLAY)
+	_text(str(track.level), corner+Vector2(142,26), 68, 27, UI.TEXT, UI.DISPLAY)
+	var bar := Rect2(corner+Vector2(187,8), Vector2(GAUGE_SIZE.x-197,36))
+	draw_style_box(UI.box(UI.PANEL.darkened(.42), UI.LINE.lerp(UI.MINT, _flash*.8), 6), bar)
+	var fill := bar.grow(-3)
 	var required: int = track.required()
-	var share := float(track.xp)/required
-	fill.size.x *= share
-	if share > 0:
-		_box(fill, Color("#098f80").lerp(Color("#1fcbb0"),_flash), 4)
-		draw_line(fill.position+Vector2(0,2), fill.position+Vector2(fill.size.x,2), JADE, 2)
-		draw_line(Vector2(fill.end.x,fill.position.y),fill.end,JADE,3)
+	fill.size.x *= clampf(float(track.xp)/required, 0, 1)
+	if fill.size.x > 0:
+		draw_style_box(UI.box(UI.MINT.darkened(.39-_flash*.18), Color.TRANSPARENT, 4), fill)
+		draw_line(fill.position+Vector2(0,2), fill.position+Vector2(fill.size.x,2), UI.MINT, 2)
+		draw_line(Vector2(fill.end.x,fill.position.y),fill.end,UI.MINT,2)
 	for segment in range(1,10):
-		var x := bar.position.x+4+(bar.size.x-8)*segment/10.0
-		draw_line(Vector2(x,bar.position.y+4),Vector2(x,bar.end.y-4), Color("#ffffff24"), 1)
-	_text("ОПЫТ    %d / %d" % [track.xp,required],bar.get_center()+Vector2(0,7),330,19,Color.WHITE,FACE)
+		var x := roundf(bar.position.x+3+(bar.size.x-6)*segment/10.0)
+		draw_line(Vector2(x,bar.position.y+3),Vector2(x,bar.end.y-3), Color(UI.MUTED,.19), 1)
+	_text("ОПЫТ    %d / %d" % [track.xp,required],bar.get_center(),330,19,UI.TEXT,UI.DISPLAY)
 	if _flash > 0:
-		_text("+%d" % _last_gain, bar.end-Vector2(60,11),108,18,Color(JADE,minf(1,_flash*3)),FACE)
+		_text("+%d" % _last_gain, bar.end-Vector2(60,18),108,18,Color(UI.MINT,minf(1,_flash*3)),UI.DISPLAY)
 
 func _draw_draft() -> void:
 	var mid := size * .5
 	var earning: int = track.level - track.pending + 1
-	draw_rect(Rect2(Vector2.ZERO, size),Color("#080912cf"))
-	_text("УРОВЕНЬ  %d" % earning, mid-Vector2(0,245), 440, 44, GOLD, FACE)
+	draw_rect(Rect2(Vector2.ZERO, size),Color("#050d16d9"))
+	_text("УРОВЕНЬ  %d" % earning, mid-Vector2(0,272), 384, 44, UI.GOLD, UI.DISPLAY)
 	for side in [-1,1]:
-		var origin := mid + Vector2(side*193,-260)
-		draw_line(origin,origin+Vector2(side*163,0),Color(GOLD,.62),1.6,true)
-		draw_colored_polygon(PackedVector2Array([origin+Vector2.UP*6, origin+Vector2.RIGHT*6, origin+Vector2.DOWN*6, origin+Vector2.LEFT*6]),GOLD)
-	var hint := "Выбери одну карту"
-	if track.pending > 1: hint += "   ·   Осталось выборов  %d" % track.pending
-	_text(hint, mid-Vector2(0,211), 850, 22, PALE)
-	_text("Усиления действуют на все башни с этой основой до конца забега.", mid+Vector2(0,263), 1000, 18, PALE)
-	_text("ПАУЗА    ·    Выбор мышью или клавишами 1, 2, 3", mid+Vector2(0,295), 800, 16, GOLD)
+		var origin := mid + Vector2(side*193,-272)
+		draw_line(origin,origin+Vector2(side*163,0),Color(UI.GOLD,.62),1.6,true)
+		draw_colored_polygon(PackedVector2Array([origin+Vector2.UP*6, origin+Vector2.RIGHT*6, origin+Vector2.DOWN*6, origin+Vector2.LEFT*6]),UI.GOLD)
+	var hint := "Выбери одну из трёх карт"
+	if track.pending > 1:
+		hint += "   ·   Осталось выбрать %d %s" % [track.pending, UI.form(track.pending, "награду", "награды", "наград")]
+	_text(hint, mid-Vector2(0,222), 850, 22, UI.TEXT)
+	_text("Усиление действует до конца забега на все башни с этой основой.", mid+Vector2(0,258), 1000, 18, UI.TEXT)
+	_text("Игра на паузе   ·   Выбери карту мышью или клавишами 1, 2, 3", mid+Vector2(0,292), 800, 17, UI.GOLD)

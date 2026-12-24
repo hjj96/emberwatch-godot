@@ -23,21 +23,21 @@ const DEMO = preload("res://scenes/forge_demo.gd")
 const COMBAT = preload("res://scenes/forge_combat.gd")
 const HEAVY = preload("res://scenes/heavy_rigs.gd")
 const SAVE_VERSION := 2
-const DISPLAY = preload("res://assets/ember-hewn.ttf")
+const UI = preload("res://scenes/ember_ui.gd")
 const LEVEL_STATS := {"damage":"Урон", "rate":"Скорострельность", "range":"Дальность"}
 const SAVE := "user://tower_forge.cfg"
 const NAMES := {"B":"Баллиста", "K":"Катапульта", "P":"Пушка", "Y":"Яд", "M":"Магия", "L":"Молния", "F":"Огонь", "I":"Заморозка"}
 const BONUSES := {"B":"Скорострельность", "K":"Область удара", "P":"Прямой урон", "Y":"Яд", "M":"Повтор", "L":"Разряд", "F":"Поджог", "I":"Холод"}
 const HUES := {"B":"ffd093", "K":"ffb778", "P":"ffcf96", "Y":"baef72", "M":"ce9aff", "L":"74dcff", "F":"ff9164", "I":"bdefff"}
-const INK := Color("#fff1d2")
-const MUTED := Color("#afc3d6")
-const GOLD := Color("#ffc276")
-const MINT := Color("#7de9bf")
-const LINE := Color("#35506a")
-const PAPER := Color("#11243a")
-const RAISED := Color("#192f47")
-const BRASS := Color("#513724")
-const DARK := Color("#0b192a")
+const INK := UI.TEXT
+const MUTED := UI.MUTED
+const GOLD := UI.GOLD
+const MINT := UI.MINT
+const LINE := UI.LINE
+const PAPER := UI.PANEL
+const RAISED := UI.RAISED
+const BRASS := Color("#523b26")
+const DARK := UI.INK
 
 var rules := RULES.new()
 var board := "....B...."
@@ -65,6 +65,7 @@ var _tiles: Array[Button] = []
 var _legends: Label
 var _choices: Array[Button] = []
 var _result: TextureRect
+var _dial: Control
 var _targets: Label
 var _heading: Label
 var _role: Label
@@ -114,8 +115,9 @@ func _ready() -> void:
 	for key in RULES.DECK:
 		var i := RULES.WEAPONS.find(key)
 		_textures[key] = _textures[i+1] if i >= 0 else load("res://assets/forge/%s.webp" % key)
-	_label(_root, Rect2(48,24,280,52), "EMBERWATCH", 30, GOLD, true)
-	_progress = _label(_root, Rect2(322,25,530,50), "", 19, MUTED)
+	_label(_root, Rect2(48,22,248,52), "КУЗНИЦА", 36, GOLD, true)
+	_rule(_root, Rect2(275,28,2,40), LINE)
+	_progress = _label(_root, Rect2(304,24,550,50), "", 20, MUTED)
 	_switch = _button(_root, Rect2(929,24,259,50), "Книга башен", _toggle_book)
 	_button(_root, Rect2(1203,24,188,50), "Назад   ·   Esc", _back)
 	_bench = _place(_root, Control.new(), Rect2(0,90,1440,710))
@@ -143,12 +145,30 @@ func _place(parent: Control, item: Control, rect: Rect2) -> Control:
 	return item
 
 func _style(bg: Color, edge: Color, wide := 1) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = bg
-	s.border_color = edge
-	s.set_border_width_all(wide)
-	s.set_corner_radius_all(12)
-	return s
+	return UI.box(bg, edge, 7, 0, 0, wide)
+
+func _rule(parent: Control, rect: Rect2, tint: Color) -> void:
+	var line := ColorRect.new()
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.color = tint
+	_place(parent, line, rect)
+
+func _draw_compass(dial: Control) -> void:
+	var center := dial.size * 0.5
+	var color := Color(MINT, 0.23)
+	dial.draw_circle(center, 95, Color(DARK, 0.32))
+	for radius in [83, 95]:
+		dial.draw_arc(center, radius, 0, TAU, 96, color, 1.0, true)
+	for i in 24:
+		var ray := Vector2.RIGHT.rotated(TAU * i / 24.0)
+		if i % 6 == 0:
+			var tip := center + ray * 95
+			var side := ray.orthogonal() * 4
+			dial.draw_colored_polygon(PackedVector2Array([tip - ray * 9, tip + side, tip + ray * 9, tip - side]), Color(GOLD, 0.7))
+		else:
+			dial.draw_line(center + ray * 89, center + ray * 95, color, 1.5, true)
+	for direction in [-1, 1]:
+		dial.draw_line(center + Vector2(direction * 111,0), center + Vector2(direction * 215,0), color)
 
 func _panel(rect: Rect2) -> void:
 	var p := Panel.new()
@@ -163,23 +183,26 @@ func _label(parent: Control, rect: Rect2, value: String, px: int, ink: Color, di
 	l.add_theme_font_size_override("font_size", px)
 	l.add_theme_color_override("font_color", ink)
 	if display:
-		l.add_theme_font_override("font", DISPLAY)
+		l.add_theme_font_override("font", UI.heading())
 	_place(parent, l, rect)
 	l.text = value
 	return l
 
+func _fit_line(label: Label, px: int) -> void:
+	var font := label.get_theme_font("font")
+	while px > 15 and font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > label.size.x - 2:
+		px -= 1
+	label.add_theme_font_size_override("font_size", px)
+
 func _button(parent: Control, rect: Rect2, value: String, action: Callable) -> Button:
 	var b := Button.new()
-	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	UI.button(b, false, 19)
 	b.text = value
-	b.add_theme_font_size_override("font_size", 19)
-	b.add_theme_color_override("font_color", INK)
 	b.add_theme_stylebox_override("normal", _style(RAISED, LINE))
-	b.add_theme_stylebox_override("hover", _style(Color("#25435f"), GOLD))
+	b.add_theme_color_override("font_disabled_color", MUTED)
+	b.add_theme_stylebox_override("hover", _style(RAISED.lightened(0.1), GOLD))
+	b.add_theme_stylebox_override("disabled", _style(DARK, LINE))
 	b.add_theme_stylebox_override("pressed", _style(BRASS, GOLD))
-	var focus := _style(Color.TRANSPARENT, GOLD, 2)
-	focus.draw_center = false
-	b.add_theme_stylebox_override("focus", focus)
 	b.pressed.connect(action)
 	_place(parent, b, rect)
 	return b
@@ -195,21 +218,23 @@ func _picture(parent: Control, rect: Rect2, icon: Texture2D = null) -> TextureRe
 
 func _build_bench() -> void:
 	_panel(Rect2(48,10,261,635))
-	_label(_bench, Rect2(72,29,216,40), "КАРТЫ", 23, INK, true)
+	_label(_bench, Rect2(67,23,222,40), "КАРТЫ", 25, GOLD, true)
+	_rule(_bench, Rect2(65,67,227,1), LINE)
 	for i in RULES.DECK.length():
 		var key := RULES.DECK[i]
-		var b := _button(_bench, Rect2(65,77+i*70,227,61), "", _select.bind(key))
+		var b := _button(_bench, Rect2(65,80+i*69,227,61), "", _select.bind(key))
 		b.name = "Card_" + key
-		_picture(b, Rect2(8,2,57,57), _textures[key])
-		_label(b, Rect2(76,0,147,61), NAMES[key], 17 if battle_mode else 20, Color(HUES[key]))
+		_picture(b, Rect2(6,4,53,53), _textures[key])
+		_label(b, Rect2(65,0,116 if battle_mode else 154,61), NAMES[key], 18 if battle_mode else 20, Color(HUES[key]))
 		if battle_mode:
-			var count := _label(b, Rect2(178,0,40,61), "", 17, MUTED)
+			var count := _label(b, Rect2(177,0,41,61), "", 17, INK)
 			count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_cards[key] = b
 
 	_panel(Rect2(327,10,489,635))
-	_label(_bench, Rect2(353,29,292,40), "ВЕРСТАК", 23, INK, true)
-	_limit = _label(_bench, Rect2(698,29,90,40), "", 20, GOLD)
+	_label(_bench, Rect2(355,23,292,40), "ВЕРСТАК", 25, GOLD, true)
+	_rule(_bench, Rect2(355,67,433,1), LINE)
+	_limit = _label(_bench, Rect2(603,23,185,40), "", 19, MUTED)
 	_limit.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	for i in 9:
 		var pos := Vector2(365+(i%3)*142, 84+floori(i/3.0)*142)
@@ -219,7 +244,8 @@ func _build_bench() -> void:
 		b.add_theme_color_override("font_color", MUTED)
 		_picture(b, Rect2(7,7,115,115))
 		_cells.append(b)
-	_guide = _label(_bench, Rect2(354,502,440,76), "", 17, MUTED)
+	_guide = _label(_bench, Rect2(355,501,433,76), "", 18, MUTED)
+	_guide.add_theme_constant_override("line_spacing", 0)
 	if battle_mode:
 		_button(_bench, Rect2(355,584,208,44), "Новое орудие", func(): new_tower.emit())
 	else:
@@ -227,19 +253,28 @@ func _build_bench() -> void:
 	_button(_bench, Rect2(576,584,211,44), "Очистить", _clear)
 
 	_panel(Rect2(834,10,557,635))
-	_status = _label(_bench, Rect2(861,29,285,34), "", 18, MINT)
+	_status = _label(_bench, Rect2(860,25,291,40), "", 18, MINT)
 	_demo_button = _button(_bench, Rect2(1164,22,208,46), "Показать атаку", _show_attack)
 	_demo_button.name = "PreviewAttack"
-	_demo_button.add_theme_font_size_override("font_size", 17)
-	_result = _picture(_bench, Rect2(962,52,300,238))
-	_targets = _label(_bench, Rect2(860,282,505,28), "", 16, MINT)
+	UI.button(_demo_button, true, 18)
+	_dial = _place(_bench, Control.new(), Rect2(860,68,505,212))
+	_dial.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dial.pivot_offset.x = _dial.size.x * 0.5
+	_dial.draw.connect(_draw_compass.bind(_dial))
+	_result = _picture(_bench, Rect2(962,68,300,212))
+	_targets = _label(_bench, Rect2(860,280,505,28), "", 17, MINT)
 	_targets.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_role = _label(_bench, Rect2(860,310,505,32), "", 19, GOLD)
-	_heading = _label(_bench, Rect2(859,344,511,46), "", 30, INK, true)
-	_effect = _label(_bench, Rect2(860,397,505,106), "", 18, INK)
+	_rule(_bench, Rect2(860,316,505,1), LINE)
+	_heading = _label(_bench, Rect2(860,324,505,43), "", 30, INK, true)
+	_role = _label(_bench, Rect2(860,366,505,28), "", 19, GOLD)
+	_effect = _label(_bench, Rect2(860,401,505,104), "", 18, INK)
+	_effect.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	_effect.add_theme_constant_override("line_spacing", 0)
-	_tip = _label(_bench, Rect2(860,508,505,85), "", 17, MUTED)
-	_extras = _label(_bench, Rect2(860,593,505,41), "", 16, GOLD)
+	_rule(_bench, Rect2(860,511,3,72), LINE)
+	_tip = _label(_bench, Rect2(878,506,487,82), "", 17, MUTED)
+	_tip.add_theme_constant_override("line_spacing", 0)
+	_extras = _label(_bench, Rect2(860,590,505,46), "", 17, GOLD)
+	_extras.add_theme_constant_override("line_spacing", 0)
 	_modes = _label(_bench, Rect2(53,653,1330,52), "", 18, MUTED)
 	_variant = _button(_bench, Rect2(1100,658,290,44), "Другая раскладка", _swap)
 	for i in 4:
@@ -248,7 +283,7 @@ func _build_bench() -> void:
 		_choices.append(b)
 
 func _build_book() -> void:
-	_label(_book, Rect2(49,4,511,52), "КНИГА БАШЕН", 32, INK, true)
+	_label(_book, Rect2(49,4,511,52), "КНИГА БАШЕН", 29, INK, true)
 	_legends = _label(_book, Rect2(544,4,500,52), "", 19, GOLD)
 	_legends.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_spoilers = _button(_book, Rect2(1072,4,318,48), "Показать все рецепты", _toggle_reveal)
@@ -269,11 +304,13 @@ func _build_book() -> void:
 			_label(b, Rect2(14,31,158,50), "", 17, INK)
 		else:
 			_picture(b, Rect2(25,1,86,71))
-			_label(b, Rect2(7,2,35,23), "%02d" % id, 14, GOLD)
+			_label(b, Rect2(8,3,35,23), "%02d" % id, 16, GOLD)
 		b.mouse_entered.connect(_describe.bind(i+1))
 		b.focus_entered.connect(_describe.bind(i+1))
 		_tiles.append(b)
-	_clue = _label(_book, Rect2(50,638,1334,59), "", 20, MUTED)
+	_rule(_book, Rect2(48,644,1341,52), PAPER)
+	_rule(_book, Rect2(48,644,3,52), GOLD)
+	_clue = _label(_book, Rect2(66,644,1308,52), "", 19, INK)
 
 func _describe(id: int) -> void:
 	var r: Dictionary = rules.catalog[id]
@@ -298,9 +335,9 @@ func _draw_book() -> void:
 				unlocked += 1
 			b.get_child(2).text = rules.catalog[id].name if known else "Пять карт"
 		b.add_theme_color_override("font_color", GOLD if legendary else LINE.lightened(0.35))
-		var bg := Color("#392c2a") if legendary else RAISED if known else PAPER
+		var bg := BRASS if legendary else RAISED if known else PAPER
 		var edge := GOLD if active == id else Color("#92633b") if legendary else LINE
-		b.add_theme_stylebox_override("normal", _style(bg, edge))
+		b.add_theme_stylebox_override("normal", _style(bg, edge, 2 if active == id else 1))
 	_legends.text = "Легенды   %d / %d" % [unlocked, rules.catalog.size()-RULES.FIRST_LEGEND+1]
 	_spoilers.text = "Скрыть неоткрытые" if reveal else "Показать все рецепты"
 	_clue.text = "Выбери башню для сборки. За знаком вопроса спрятана подсказка." if not reveal else "Просмотр схем не открывает рецепты. Собери их самостоятельно, чтобы пополнить книгу."
@@ -439,7 +476,7 @@ func _refresh() -> void:
 	if active == target:
 		target = 0
 	_progress.text = "Башни   %d / %d       ·       Схемы   %d / %d" % [seen.size(), rules.catalog.size(), learned.size(), rules.patterns.size()]
-	_limit.text = "%d / 5" % (9-board.count("."))
+	_limit.text = "Карты   %d / %d" % [9-board.count("."), RULES.LIMIT]
 	var hints := rules.suggestions(board, held, target)
 	for key in _cards:
 		var pick: bool = key == held
@@ -485,13 +522,14 @@ func _refresh() -> void:
 		_status.text = "№ %02d   /   " % active + ("Просмотр легенды" if preview_id == active else "Новая легенда!" if fresh else "Легенда")
 	_status.add_theme_color_override("font_color", GOLD if active >= RULES.FIRST_LEGEND else MINT)
 	_heading.text = row.name.to_upper()
-	_heading.add_theme_font_size_override("font_size", 26 if _heading.text.length() > 21 else 30)
+	_fit_line(_heading, 30)
 	_role.text = row.role
 	_targets.text = _range_text(active)
+	_fit_line(_targets, 17)
 	_effect.text = row.effect
 	_tip.text = row.detail
-	_extras.text = "Доп. усиление   ·   " + ", ".join(spare) if spare else ""
-	_extras.add_theme_font_size_override("font_size", 14 if spare.size() >= 3 else 16)
+	_extras.text = "Дополнительное усиление   ·   " + ", ".join(spare) if spare else ""
+	_extras.add_theme_font_size_override("font_size", 16 if spare.size() >= 3 else 17)
 	if spare.size() >= 3:
 		_extras.text = " + ".join(spare)
 	var switchable := reveal or (learned.has(active) and learned.has(-active))
@@ -537,7 +575,10 @@ func _range_text(id: int) -> String:
 	if id in [2,43]: rule = "от двух целей"
 	if alternate and id == 22: rule = "нужна цель на фланге"
 	if alternate and id == 18: rule = "засада по краям"
-	return "%s   ·   %s%s м   ·   %s"%[targets,minimum,str(reach).trim_suffix(".0").replace(".",","),rule]
+	var unit := "метра"
+	if is_equal_approx(reach, roundf(reach)):
+		unit = UI.form(roundi(reach), "метр", "метра", "метров")
+	return "%s  ·  %s%s %s  ·  %s" % [targets,minimum,str(reach).trim_suffix(".0").replace(".",","),unit,rule]
 
 func configure_battle(inventory: Dictionary, offers: Array[PackedStringArray], rig_name: String, refitting: bool, bolt_profile := {}) -> void:
 	_bolt_profile = bolt_profile
@@ -565,26 +606,29 @@ func _build_battle_controls() -> void:
 	_bonus_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_offer_button = _button(_root, Rect2(674,24,242,50), "", _show_draft)
 	_offer_button.add_theme_font_size_override("font_size", 17)
-	_progress.size.x = 346
-	_progress.add_theme_font_size_override("font_size", 16)
+	_progress.size.x = 354
+	_progress.add_theme_font_size_override("font_size", 18)
 	_build_button = _button(_bench, Rect2(1164,22,208,46), "", func(): deployed.emit(board,active,alternate))
-	_build_button.add_theme_font_size_override("font_size", 17)
+	UI.button(_build_button, true, 19)
 	_draft = _place(_root, Control.new(), Rect2(0,90,1440,710))
 	var panel := Panel.new()
-	_place(_draft, panel, Rect2(240,58,960,575))
+	_place(_draft, panel, Rect2(240,42,960,606))
 	panel.add_theme_stylebox_override("panel", _style(PAPER, LINE))
-	_offer_title = _label(_draft, Rect2(275,86,890,65), "Выбери карту", 38, GOLD, true)
+	_offer_title = _label(_draft, Rect2(275,68,890,65), "Выбери карту", 38, GOLD, true)
 	_offer_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for i in 3:
-		var b := _button(_draft, Rect2(283+i*302,217,270,275), "", func(): cards_chosen.emit(i))
+		var b := _button(_draft, Rect2(283+i*302,208,270,304), "", func(): cards_chosen.emit(i))
 		b.name = "DraftCard%d" % i
-		_picture(b, Rect2(32,10,206,206))
-		var caption := _label(b, Rect2(8,210,254,51), "", 25, INK)
+		_picture(b, Rect2(35,12,200,200))
+		var caption := _label(b, Rect2(8,212,254,44), "", 25, INK)
 		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var stock := _label(b, Rect2(8,254,254,30), "", 17, MUTED)
+		stock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_rule(b, Rect2(30,209,210,1), LINE)
 		_offer_cards.append(b)
-	var tip := _label(_draft, Rect2(280,153,880,52), "Одна карта из трёх отправится в запас верстака.", 22, MUTED)
+	var tip := _label(_draft, Rect2(280,137,880,52), "Выбранная карта пополнит запас верстака.", 21, MUTED)
 	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_button(_draft, Rect2(587,535,266,52), "Отложить выбор", _leave_draft)
+	_button(_draft, Rect2(587,552,266,52), "Отложить выбор", _leave_draft)
 	_draft.hide()
 
 func _show_draft() -> void:
@@ -605,7 +649,9 @@ func _draw_draft() -> void:
 		var b := _offer_cards[i]
 		b.get_child(0).texture = _textures[key]
 		b.get_child(1).text = NAMES[key]
-		b.add_theme_stylebox_override("normal", _style(RAISED, Color(HUES[key])))
+		b.get_child(1).add_theme_color_override("font_color", Color(HUES[key]))
+		b.get_child(2).text = "В запасе   ×%d" % int(_hand.get(key, 0))
+		b.add_theme_stylebox_override("normal", _style(DARK, Color(HUES[key])))
 
 func _leave_draft() -> void:
 	_draft.hide()
@@ -622,6 +668,9 @@ func _update_battle_controls() -> void:
 		var b: Button = _cards[key]
 		b.get_child(2).text = "×%d" % maxi(0,left)
 		b.disabled = int(_hand.get(key, 0)) <= 0
+		b.get_child(0).modulate.a = 0.45 if b.disabled else 1.0
+		b.get_child(1).add_theme_color_override("font_color", MUTED if b.disabled else Color(HUES[key]))
+		b.get_child(2).add_theme_color_override("font_color", UI.DANGER if left < 0 else MUTED if left == 0 else MINT)
 		if left < 0:
 			fits = false
 	_offer_button.text = "Выбор карты  (%d)" % _offers.size()
@@ -645,9 +694,10 @@ func _update_level_stats() -> void:
 		var percent := roundi((float(boosts.get(stat, 1.0))-1.0)*100.0)
 		if percent > 0: labels.append("%s +%d%%" % [LEVEL_STATS[stat], percent])
 	_bonus_line.text = "   ·   ".join(labels)
+	_fit_line(_bonus_line, 17)
 	_bonus_line.visible = not labels.is_empty()
-	_result.position.y = 68 if _bonus_line.visible else 52
-	_result.size.y = 186 if _bonus_line.visible else 238
+	_result.size.y = 186 if _bonus_line.visible else 212
+	_dial.scale = Vector2.ONE * (_result.size.y / _dial.size.y)
 	if _bonus_line.visible:
 		_status.text = "ОСНОВА  ·  %s  ·  %02d" % [NAMES[board[4]].to_upper(), active]
 
@@ -701,6 +751,6 @@ func _back() -> void:
 		closed.emit()
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel"):
+	if is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		_back()

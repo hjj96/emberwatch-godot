@@ -57,12 +57,21 @@ static func verify(fort: Node3D) -> void:
 	if not fort.session or fort.session==prior or fort.session.map_id!=MAIN.MAP_ID or fort.session.siege.wave!=1 or fort.session.cam.projection!=Camera3D.PROJECTION_PERSPECTIVE or fort.session.arcade_horde.auto_spawn:
 		failures.append("Restart")
 	if fort.session:
-		fort.session._set_play_focus(true)
-		fort._live_key(fort.session,KEY_BACKSPACE)
-		fort._live_key(fort.session,KEY_ESCAPE)
+		var current: Node3D = fort.session
+		current._set_play_focus(true)
+		fort._live_key(current,KEY_BACKSPACE)
+		fort._live_key(current,KEY_ESCAPE)
+		if fort.session!=current or not current.pause_menu.opened or not fort.get_tree().paused:
+			failures.append("Escape did not open pause menu")
+		else:
+			current.pause_menu.menu_button.pressed.emit()
+			if fort.session!=current or not current.pause_menu.confirm_button.is_visible_in_tree():
+				failures.append("Missing return confirmation")
+			else:
+				current.pause_menu.confirm_button.pressed.emit()
 	await fort.get_tree().process_frame
 	await fort.get_tree().process_frame
-	if fort.session or not menu.visible or fort.get_viewport().gui_get_focus_owner()!=start:
+	if fort.session or fort.get_tree().paused or not menu.visible or fort.get_viewport().gui_get_focus_owner()!=start:
 		failures.append("Return to menu or stale restart")
 	for issue in failures: push_error(issue)
 	print("MAIN Frontier 1 mode, 1 map, quiet start, enabled wave, restart and Escape ok=",failures.is_empty())

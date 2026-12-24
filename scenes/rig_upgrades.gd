@@ -108,5 +108,5 @@ func label(row: Dictionary) -> String:
 	for p in ["power","control"]:
 		var info:=offer(row,p)
 		var tail: String=" / %d монет"%int(info.late) if g.siege.wave>=4 else ""
-		text.append("%s %s (%d дер. / %d кам. / %d оск.%s)"%["Z" if p=="power" else "X",info.name,int(info.cost.wood),int(info.cost.stone),int(info.cost.shard),tail])
+		text.append("%s %s (дерево ×%d / камень ×%d / осколки ×%d%s)"%["Z" if p=="power" else "X",info.name,int(info.cost.wood),int(info.cost.stone),int(info.cost.shard),tail])
 	return "    ·    ".join(text)

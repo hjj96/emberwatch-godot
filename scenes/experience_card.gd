@@ -1,16 +1,15 @@
 extends Button
 ## One reusable reward card. The three illustrations are the actual forge bases.
-const FACE: Font = preload("res://assets/ember-hewn.ttf")
+const UI = preload("res://scenes/ember_ui.gd")
 const ART := {
 	"turret":preload("res://assets/forge/1.webp"),
 	"catapult":preload("res://assets/forge/2.webp"),
 	"cannon":preload("res://assets/forge/3.webp"),
 }
 const NAMES := {"turret":"Баллиста", "catapult":"Катапульта", "cannon":"Пушка"}
-const BUILD_KEYS := {"turret":"4", "catapult":"6", "cannon":"7"}
-const TRAIT := {"damage":"Урон", "rate":"Скорострельность", "range":"Дальность"}
-const INK := Color("#fff1d5")
-const TONES := {"base":Color("#ffd28a"), "damage":Color("#ff966e"), "rate":Color("#73e5ce"), "range":Color("#90c5ff")}
+const BUILD_KEYS := {"turret":"3", "catapult":"4", "cannon":"5"}
+const TRAIT := {"damage":"Урон", "rate":"Скорострельность", "range":"Дальность выстрела"}
+const TONES := {"base":UI.GOLD, "damage":UI.DANGER, "rate":UI.MINT, "range":Color("#99d3ff")}
 
 var index: int
 var highlight := false
@@ -31,8 +30,8 @@ func configure(slot: int, track: Node) -> void:
 	kind = item.kind
 	stat = item.stat
 	if stat == "base":
-		reward = "Бесплатная установка"
-		detail = "%s · Поставить   /   Tab · Верстак" % BUILD_KEYS[kind]
+		reward = "Одна башня бесплатно"
+		detail = "Карта подходит для верстака"
 	else:
 		var step: int = track.BONUS_PERCENT[stat]
 		var current := roundi(track.multiplier(kind, stat) * 100.0)
@@ -48,46 +47,43 @@ func select(active: bool) -> void:
 
 func _line(value: String, y: float, px: int, ink: Color, font: Font = null) -> void:
 	if not font: font = ThemeDB.fallback_font
-	draw_string(font, Vector2(0, y), value, HORIZONTAL_ALIGNMENT_CENTER, size.x, px, ink)
-
-func _panel(rect: Rect2, fill: Color, edge: Color, width: int) -> void:
-	var box := StyleBoxFlat.new()
-	box.bg_color = fill
-	box.border_color = edge
-	box.set_border_width_all(width)
-	box.set_corner_radius_all(13)
-	draw_style_box(box, rect)
+	var width := size.x - 32
+	while px > 14 and font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > width:
+		px -= 1
+	var baseline := roundf(y + (font.get_ascent(px) - font.get_descent(px)) * .5)
+	draw_string(font, Vector2(16, baseline), value, HORIZONTAL_ALIGNMENT_CENTER, width, px, ink)
 
 func _draw() -> void:
 	if kind.is_empty(): return
 	var tone: Color = TONES[stat]
-	var dark := Color("#14121d")
-	var center := Vector2(size.x * .5, 139)
+	var center := Vector2(size.x * .5, 135)
 	var card := Rect2(Vector2.ZERO, size)
-	var edge := tone if highlight else tone.darkened(.37)
-	_panel(card.grow(5), Color("#080810c4"), Color(tone, .22 if highlight else .05), 4)
-	_panel(card, dark.lerp(tone, .125 if highlight else .05), edge, 3 if highlight else 2)
-	_panel(card.grow(-8), Color.TRANSPARENT, Color(tone,.23), 1)
-	# A graduated halo and etched sights frame the transparent render.
+	var edge := tone if highlight else UI.LINE.lerp(tone, .4)
+	var metal := UI.RAISED if highlight else UI.PANEL
+	draw_style_box(UI.box(Color("#050c1280"), Color(tone, .3 if highlight else .05), 15, 0, 0, 4), card.grow(5))
+	draw_style_box(UI.box(metal, edge, 11, 0, 0, 3 if highlight else 2), card)
+	draw_style_box(UI.box(UI.INK.lerp(metal, .4), Color(tone,.19), 7), Rect2(8, 226, size.x-16, size.y-234))
+	# Etched compass on the steel backing. The transparent model extends past it.
 	for ring in range(10, 0, -1):
-		draw_circle(center, ring * 9.0, Color(tone,.033), true, -1, true)
+		draw_circle(center, ring * 9.0, Color(tone,.035), true, -1, true)
 	for radius in [83, 89]:
-		draw_arc(center, radius, 0, TAU, 96, Color(tone,.27), 1.0, true)
+		draw_arc(center, radius, 0, TAU, 96, Color(tone,.34), 1.0, true)
 	for i in 32:
 		var d := Vector2.UP.rotated(i * TAU / 32.0)
-		draw_line(center+d*86, center+d*(94 if i%4==0 else 89), Color(tone,.6), 1.6, true)
+		draw_line(center+d*86, center+d*(95 if i%4==0 else 89), Color(tone,.7), 1.6, true)
 	var art: Texture2D = ART[kind]
 	var bounds := Rect2(center-Vector2(101,101), Vector2(202,202))
 	draw_texture_rect(art, Rect2(bounds.position+Vector2(0,6), bounds.size), false, Color(0,0,0,.4))
 	draw_texture_rect(art, bounds, false)
-	_line("БАЗОВАЯ БАШНЯ" if stat=="base" else "УСИЛЕНИЕ", 34, 16, tone, FACE)
-	_line(NAMES[kind].to_upper(), 264, 28, INK, FACE)
-	for sign_x in [-1,1]:
-		var origin := Vector2(center.x, 280)
-		draw_line(origin+Vector2(sign_x*9,0),origin+Vector2(sign_x*99,0),Color(tone,.5),1.0)
-	draw_colored_polygon(PackedVector2Array([Vector2(center.x,275), Vector2(center.x+5,280), Vector2(center.x,285), Vector2(center.x-5,280)]),tone)
-	_line(reward, 313, 19 if stat=="rate" else 22, tone)
-	_line(detail, 342, 17, Color("#dfd9d4"))
-	var key := Rect2(center.x-25,360,50,31)
-	_panel(key, tone if highlight else dark, edge, 1)
-	_line(str(index+1), 382, 19, dark if highlight else INK, FACE)
+
+	_line("ОСНОВА БАШНИ" if stat=="base" else "УСИЛЕНИЕ", 25, 16, tone, UI.DISPLAY)
+	for side in [-1,1]:
+		var origin := Vector2(center.x+side*119,25)
+		draw_line(origin,origin+Vector2(-side*24,0),Color(tone,.6),1.0)
+		draw_colored_polygon(PackedVector2Array([origin+Vector2.UP*4,origin+Vector2.RIGHT*4,origin+Vector2.DOWN*4,origin+Vector2.LEFT*4]),tone)
+	_line(NAMES[kind].to_upper(), 254, 27, UI.TEXT, UI.DISPLAY)
+	_line(reward, 292, 20, tone)
+	_line(detail, 321, 17, UI.MUTED)
+	var key := Rect2(24,349,size.x-48,38)
+	draw_style_box(UI.box(tone if highlight else metal,edge,6),key)
+	_line("%d    Выбрать" % (index+1), key.get_center().y, 17, UI.INK if highlight else UI.TEXT)

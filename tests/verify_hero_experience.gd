@@ -110,18 +110,22 @@ func _combat(fort: Node3D) -> void:
 	var mouse := Input.mouse_mode
 	await physics_frame
 	await physics_frame
-	if not _check(paused and Input.mouse_mode==Input.MOUSE_MODE_VISIBLE,"missing pause or cursor"): return
+	if not _check(paused and xp.overlay.is_visible_in_tree() and not g.field_hud.visible and Input.mouse_mode==Input.MOUSE_MODE_VISIBLE,"missing pause or cursor"): return
 	var clock: float = g.now
 	var battle: float = s.elapsed
-	for key in [KEY_F3,KEY_TAB,KEY_E,KEY_Q,KEY_4,KEY_ESCAPE]:
+	for key in [KEY_F3,KEY_TAB,KEY_F,KEY_E,KEY_Q,KEY_4,KEY_5,KEY_ESCAPE]:
 		_press(key)
 		if not _check(fort.session==g and paused and xp.pending==3,"escaped reward screen"): return
-		_check(not g.engineering.opened and not is_instance_valid(g.battle_forge.workbench),"another menu opened")
+		_check(not g.engineering.opened and not g.pause_menu.opened and not is_instance_valid(g.battle_forge.workbench),"another menu opened")
 	_check(g.build.selected=="" and g.battle_forge.pending.is_empty(),"build input leaked through")
 	for i in 3:
 		var armed := Time.get_ticks_msec()+350
 		while Time.get_ticks_msec()<armed: await process_frame
 		_check(g.now==clock and s.elapsed==battle,"player or combat clock ran during selection")
+		var dir := OS.get_environment("EMBERWATCH_CAPTURE_DIR")
+		if i == 0 and not dir.is_empty() and DisplayServer.get_name() != "headless":
+			await RenderingServer.frame_post_draw
+			_check(root.get_texture().get_image().save_png(dir.path_join("level-rewards.png")) == OK, "reward screenshot")
 		_pick(g,i)
 	await physics_frame
 	await physics_frame

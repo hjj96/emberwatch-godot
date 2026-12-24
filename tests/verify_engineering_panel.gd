@@ -38,6 +38,7 @@ func switches(fort:Node3D)->void:
 	await process_frame
 	await process_frame
 	ok(not p.spawn_switch.button_pressed and not p.gold_switch.button_pressed,"switch defaults")
+	ok(p.spawn_switch.text=="Автоматические волны","automatic wave toggle title")
 	click(p.gold_switch)
 	ok(paused and not mode.auto_spawn and mode.infinite_gold and p.lab.edited,"F3 switch clicks")
 	await capture("engineering")

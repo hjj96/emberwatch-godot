@@ -51,11 +51,11 @@ func inputs() -> void:
 	var coins:int=g.progress.coins
 	for down in [true,false]:
 		var key:=InputEventKey.new()
-		key.physical_keycode=KEY_2
+		key.physical_keycode=KEY_1
 		key.pressed=down
 		root.push_input(key,true)
 	b.preview()
-	check(b.selected=="fence" and is_instance_valid(b.ghost) and b.ghost.visible,"2 previews a fence")
+	check(b.selected=="fence" and is_instance_valid(b.ghost) and b.ghost.visible,"1 previews a fence")
 	mouse(MOUSE_BUTTON_RIGHT)
 	mouse(MOUSE_BUTTON_RIGHT,false)
 	steps(4)

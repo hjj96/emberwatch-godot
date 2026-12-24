@@ -27,6 +27,7 @@ var hand := START_HAND.duplicate()
 var offers: Array[PackedStringArray] = []
 var pending := {}
 var workbench: Control
+const UI = preload("res://scenes/ember_ui.gd")
 var shortcut: Button
 var current_wave := 0
 var next_drop := 0
@@ -49,14 +50,15 @@ func setup(live: Node3D, ui: bool) -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	shortcut = Button.new()
 	shortcut.name = "BattleForge"
-	shortcut.text = "Tab · Верстак"
+	shortcut.text = "Верстак  ·  Tab"
 	shortcut.focus_mode = Control.FOCUS_NONE
-	game.canvas.add_child(shortcut)
-	shortcut.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	shortcut.offset_top = -78
-	shortcut.offset_bottom = -39
-	shortcut.offset_left = -260
-	shortcut.offset_right = -24
+	game.field_hud.add_child(shortcut)
+	UI.button(shortcut, false, 16)
+	shortcut.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	shortcut.offset_top = 22
+	shortcut.offset_bottom = 64
+	shortcut.offset_left = -378
+	shortcut.offset_right = -198
 	shortcut.pressed.connect(open)
 
 func tick_wave() -> void:
@@ -83,7 +85,7 @@ func tick_wave() -> void:
 func _update_shortcut() -> void:
 	if not is_instance_valid(shortcut):
 		return
-	shortcut.text = "Tab · Выбор карты  (%d)" % offers.size() if not offers.is_empty() else "Tab · Верстак"
+	shortcut.text = "Карты (%d)  ·  Tab" % offers.size() if not offers.is_empty() else "Верстак  ·  Tab"
 	shortcut.modulate = Color("#ffcf82") if not offers.is_empty() else Color.WHITE
 
 func pick_card(index: int) -> void:
@@ -249,7 +251,7 @@ func _submit(layout: String, id: int, alternate: bool) -> void:
 	game.build.choose(kit.type)
 	pending = kit
 	close()
-	game._say("ЛКМ · поставить %s   |   ПКМ · отмена" % combat.rules.catalog[id].name)
+	game._say("%s   ·   Левая кнопка — поставить   ·   Правая — отменить" % combat.rules.catalog[id].name)
 
 func swing_clear(row: Dictionary, id: int) -> bool:
 	var at := Vector2(row.x,row.z)
@@ -293,7 +295,7 @@ func placement_hint() -> String:
 	if game.arcade_horde:
 		name += "   ·   По карте · 0 монет"
 	var hint: String = game.build.last_hint
-	return "%s   ·   %s" % [name, hint if hint != "" else "ЛКМ поставить · ПКМ отмена"]
+	return "%s   ·   %s" % [name, hint if hint != "" else "Левая кнопка — поставить   ·   Правая — отменить"]
 
 func place(at: Vector2, turns: int) -> bool:
 	if pending.is_empty():

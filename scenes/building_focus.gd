@@ -1,24 +1,17 @@
 extends Control
 ## Fixed center reticle with one contextual hint for the selected building.
 
+const UI = preload("res://scenes/ember_ui.gd")
 var hint := Label.new()
 var hold := 0.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	var panel := StyleBoxFlat.new()
-	panel.bg_color = Color("#18171df0")
-	panel.border_color = Color("#c79554")
-	panel.set_border_width_all(1)
-	panel.set_corner_radius_all(8)
-	panel.content_margin_left = 16
-	panel.content_margin_right = 16
-	panel.content_margin_top = 8
-	panel.content_margin_bottom = 8
+	var panel := UI.box(Color(UI.INK, .95), UI.GOLD.darkened(.3), 9, 18, 11)
 	hint.add_theme_stylebox_override("normal", panel)
 	hint.add_theme_font_size_override("font_size", 17)
-	hint.add_theme_color_override("font_color", Color("#fff1d2"))
+	hint.add_theme_color_override("font_color", UI.TEXT)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hint.hide()
@@ -43,8 +36,8 @@ func _notification(what: int) -> void:
 		show_target("")
 
 func _draw() -> void:
-	var ink := Color("#17111be6")
-	var gold := Color("#ffd079")
+	var ink := Color(UI.INK, .9)
+	var gold := UI.GOLD
 	if hint.visible:
 		draw_circle(Vector2.ZERO, 9.0, ink, false, 4.0, true)
 		draw_circle(Vector2.ZERO, 9.0, gold, false, 2.0, true)

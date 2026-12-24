@@ -112,7 +112,8 @@ func hint() -> String:
 	var r:=_close_by()
 	if r.is_empty(): return ""
 	var grade:=tier(r)
-	return "%s · F %s · Обзор %d м"%[name_for(grade),"спуститься" if r.id==g.floor_id else "подняться",TIERS[grade-1].look]
+	var meters := int(TIERS[grade-1].look)
+	return "%s · F %s · Обзор %d %s"%[name_for(grade),"спуститься" if r.id==g.floor_id else "подняться",meters,g.UI.form(meters,"метр","метра","метров")]
 
 func use_ladder() -> bool:
 	if not climb.is_empty(): return true

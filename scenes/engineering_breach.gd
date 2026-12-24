@@ -2,6 +2,7 @@ extends RefCounted
 ## Rehearsal director. Only the positions, test funds and timing are staged.
 ## Pathing, damage, prices, placement, collisions and the paid rebuild stay live.
 ## No persistent progress is written by this test.
+const UI = preload("res://scenes/ember_ui.gd")
 const TITLE := "Пролом и перестройка"
 const COST := 5
 var panel: Control
@@ -30,17 +31,17 @@ func setup(ui: Control, column: Control) -> void:
 	panel=ui
 	g=panel.g
 	var toolbar: HBoxContainer=panel.row(column)
-	panel.grow(panel.label(toolbar,TITLE,17,panel.CREAM))
+	panel.grow(panel.label(toolbar,TITLE,17,UI.TEXT))
 	start_button=panel.button("Репетиция…",start_pressed,true)
 	toolbar.add_child(start_button)
-	warning=panel.label(column,"Короткий обход, закрытый фланг, новый забор за 5 монет.",13,panel.SOFT)
+	warning=panel.label(column,"Короткий обход, закрытый фланг, новый забор за 5 монет.",16,UI.MUTED)
 	warning.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 
 func disarm() -> void:
 	confirm=false
 	if is_instance_valid(start_button):
 		start_button.text="Повторить…" if phase!=0 else "Репетиция…"
-		warning.text="Отдельный тест: один орк, затем группа из четырёх."
+		warning.text="Сначала выйдет один орк, затем отряд из четырёх."
 
 func start_pressed() -> void:
 	if pending or not panel.opened: return
@@ -97,7 +98,7 @@ func begin() -> void:
 		return
 	_mark_slot()
 	phase=1
-	_view("Наблюдай: разведчик ищет свободный край.")
+	_view("Разведчик ищет свободный край забора.")
 
 func _foe(at: Vector2, order: int) -> Dictionary:
 	# Lab and scripted actors share a serial namespace; don't advance the
@@ -141,7 +142,7 @@ func observe() -> void:
 					# Both 0° and 180° close the same horizontal edge.
 					if not row.is_empty() and Vector2(row.x,row.z).is_equal_approx(spot) and is_zero_approx(sin(float(row.yaw))):
 						phase=4;done=3
-						_view("Тот же участок снова защищён. F3: повтор. Backspace — новый забег.")
+						_view("Участок снова защищён. Повтори испытание через F3.")
 						g.get("arcade_horde").updated=-10.0
 						g._update_hud()
 						panel.set_physics_process(false)
@@ -171,7 +172,7 @@ func _close_sides() -> void:
 	_retire_drill_foes({scout.id:true})
 	var a: Node=g.get("arcade_horde")
 	if a.place("fence",spot-Vector2(2,0))=="" or a.place("fence",spot+Vector2(2,0))=="":
-		_fail("Фланг занят: боковые секции не встали.")
+		_fail("Нет места для боковых секций.")
 		return
 	for i in 4:
 		var foe:=_foe(spot+out*(1.9+float(i)*.78)+Vector2((i%2)*.42,0),i+1)
@@ -186,7 +187,7 @@ func rebuild() -> void:
 	if phase!=3 or panel.opened or g.get_tree().paused: return
 	var a: Node=g.get("arcade_horde")
 	var id: String=a.place("fence",spot)
-	if id=="": _view("Пока нельзя построить: "+str(g.message))
+	if id=="": _view("Пока нельзя построить. "+str(g.message))
 	else: observe()
 
 func intercept_empty_wave() -> bool:
@@ -198,21 +199,22 @@ func _fail(reason: String) -> void:
 	phase=-1
 	g.siege.phase="rehearsal"
 	panel.set_physics_process(false)
-	_view(reason+"  Повтор: F3.")
+	_view(reason+"  Повтори через F3.")
 
 func _make_card() -> void:
 	card=PanelContainer.new()
 	panel.add_child(card)
 	panel.move_child(card,0) # underneath the pause shade
-	card.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	card.offset_left=-364;card.offset_right=-22;card.offset_top=-204;card.offset_bottom=-28
-	card.add_theme_stylebox_override("panel",panel.box(Color("#241f2af3"),panel.GOLD,14))
+	card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	card.offset_left=-366;card.offset_right=-24;card.offset_top=-96;card.offset_bottom=96
+	card.add_theme_stylebox_override("panel",UI.box(Color(UI.INK,.97),UI.GOLD,9,16,14))
 	card.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var col:=VBoxContainer.new()
 	col.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	col.add_theme_constant_override("separation",8)
 	card.add_child(col)
-	panel.label(col,"ПОЛИГОН   /   ПРОЛОМ",14,panel.GOLD)
-	checklist=panel.label(col,"",15,panel.CREAM)
+	panel.label(col,"ПОЛИГОН   /   ПРОЛОМ",16,UI.GOLD)
+	checklist=panel.label(col,"",16,UI.TEXT)
 	checklist.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	next_action=panel.button("",rebuild,true)
 	col.add_child(next_action);next_action.hide()

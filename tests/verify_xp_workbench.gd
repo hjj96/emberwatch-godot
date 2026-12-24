@@ -47,7 +47,7 @@ func _run() -> void:
 		bench._cards[key].pressed.emit()
 		bench._cells[4].pressed.emit()
 		_check(not bench._build_button.disabled and bench.board[4] == key, "unusable base "+key)
-		var reach := {"B":"18,9 м", "K":"4,7–19,8 м", "P":"0,85–15,5 м"}
+		var reach := {"B":"18,9 метра", "K":"4,7–19,8 метра", "P":"0,85–15,5 метра"}
 		_check(bench._targets.text.contains(reach[key]), "range "+key+": "+bench._targets.text)
 		if key == "B":
 			for bonus in ["+12%", "+8%", "+5%"]:

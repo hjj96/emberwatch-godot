@@ -459,7 +459,7 @@ func dismantle(row: Dictionary) -> bool:
 	g.arcade_horde.updated=-10.0
 	g.events.append({"kind":"dismantled","target":row.id,"refund":refund})
 	_destroy_structure(row)
-	g._say("Разобрано · %s · +%s мон." % [g.battle_forge._rig_name(row),g.arcade_horde.gold_text(refund)])
+	g._say("Разобрано · %s · +%s" % [g.battle_forge._rig_name(row),g.UI.coins(refund)])
 	return true
 
 func _destroy_structure(row: Dictionary) -> void:
@@ -1597,7 +1597,7 @@ func tick(dt: float) -> void:
 		throwers.reset()
 		hexes.reset()
 		traps.reset()
-		g._say("Костёр погас. Esc — вернуться в меню")
+		g._say("Костёр погас. Esc — пауза")
 		return
 	traps.tick()
 	roller.tick()

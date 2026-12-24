@@ -1,0 +1,62 @@
+extends RefCounted
+## Shared palette and typography for the menus, in-world hints and HUD.
+const INK := Color("#101b24")
+const PANEL := Color("#172b35")
+const RAISED := Color("#223e47")
+const LINE := Color("#425b60")
+const GOLD := Color("#ffcb77")
+const TEXT := Color("#fff2d8")
+const MUTED := Color("#b9cccb")
+const MINT := Color("#72dcc2")
+const DANGER := Color("#ff8d72")
+const DISPLAY: Font = preload("res://assets/ember-hewn.ttf")
+
+# The carved typeface has only a subset of punctuation. Preserve readable
+# timers and fractional amounts even when the OS offers no fallback font.
+static var _heading: FontVariation
+
+static func heading() -> Font:
+	if not _heading:
+		_heading = FontVariation.new()
+		_heading.base_font = DISPLAY
+		_heading.fallbacks = [ThemeDB.fallback_font]
+	return _heading
+
+static func box(fill: Color, stroke: Color, radius := 8, x := 0, y := 0, weight := 1) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = stroke
+	style.set_border_width_all(weight)
+	style.set_corner_radius_all(radius)
+	style.content_margin_left = x
+	style.content_margin_right = x
+	style.content_margin_top = y
+	style.content_margin_bottom = y
+	return style
+
+static func button(control: Button, primary := false, px := 17) -> void:
+	control.custom_minimum_size.y = 42
+	control.add_theme_font_size_override("font_size", px)
+	control.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	control.add_theme_stylebox_override("normal", box(GOLD if primary else Color(INK,.95), GOLD if primary else LINE, 7, 12, 6))
+	control.add_theme_stylebox_override("hover", box(GOLD.lightened(.18) if primary else RAISED, GOLD, 7, 12, 6))
+	control.add_theme_stylebox_override("pressed", box(GOLD.darkened(.13) if primary else PANEL, MINT, 7, 12, 6))
+	control.add_theme_stylebox_override("focus", box(Color.TRANSPARENT, MINT, 7, 0, 0, 2))
+	control.add_theme_color_override("font_color", INK if primary else TEXT)
+	control.add_theme_color_override("font_hover_color", INK if primary else GOLD)
+	control.add_theme_color_override("font_pressed_color", INK if primary else MINT)
+	control.add_theme_color_override("font_focus_color", INK if primary else TEXT)
+
+static func form(count: int, one: String, few: String, many: String) -> String:
+	var n := absi(count)
+	if n%100 in [11,12,13,14]: return many
+	if n%10 == 1: return one
+	return few if n%10 in [2,3,4] else many
+
+static func coins(amount: float) -> String:
+	var value := ("%.1f" % amount).trim_suffix(".0").replace(".", ",")
+	var unit := "монеты" if amount != floorf(amount) else form(int(amount), "монета", "монеты", "монет")
+	return value + " " + unit
+
+static func seconds(count: int) -> String:
+	return "%d %s" % [count, form(count, "секунда", "секунды", "секунд")]

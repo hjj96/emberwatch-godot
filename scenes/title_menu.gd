@@ -2,9 +2,7 @@ extends Control
 ## A single run, plus the tower reference and graphics settings.
 signal launch_requested(map_id: String, mode: String)
 const MAIN = preload("res://scenes/main_mode.gd")
-const INK := Color("#fff2db")
-const MUTED := Color("#b7b2ac")
-const GOLD := Color("#e6bc7e")
+const UI = preload("res://scenes/ember_ui.gd")
 const GRAPHICS_PATH := "user://graphics.cfg"
 const MSAA_MODES := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X]
 var mode_buttons := {}
@@ -20,8 +18,8 @@ func setup() -> void:
 	poster.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var grad:=Gradient.new()
-	grad.offsets=PackedFloat32Array([0.0,.38,.56,1.0])
-	grad.colors=PackedColorArray([Color("#111820ef"),Color("#14111c00"),Color("#14111c14"),Color("#100e15f7")])
+	grad.offsets=PackedFloat32Array([0.0,.25,.5,.75,1.0])
+	grad.colors=PackedColorArray([Color("#06151fce"),Color("#08192261"),Color("#08192200"),Color("#08192230"),Color("#06141ef2")])
 	var ramp:=GradientTexture2D.new()
 	ramp.gradient=grad
 	ramp.fill_from=Vector2(0,0)
@@ -33,46 +31,73 @@ func setup() -> void:
 	add_child(wash)
 	wash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
+	# The two crowds meet in the middle of the illustration. Leave that band clear.
 	var brand:=VBoxContainer.new()
-	brand.add_theme_constant_override("separation",1)
+	brand.add_theme_constant_override("separation",0)
 	add_child(brand)
 	brand.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	brand.offset_left=-290
-	brand.offset_right=290
+	brand.grow_horizontal=Control.GROW_DIRECTION_BOTH
+	brand.offset_left=-400
+	brand.offset_right=400
 	brand.offset_top=28
-	brand.add_child(_label("ЗАЩИТИ ОГОНЬ",14,GOLD))
-	var logo:=_label("EMBERWATCH",66,INK)
-	logo.add_theme_color_override("font_shadow_color",Color("#160d13"))
-	logo.add_theme_constant_override("shadow_offset_y",3)
+	var crest:=Control.new()
+	crest.custom_minimum_size.y=54
+	crest.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	crest.draw.connect(_crest.bind(crest))
+	brand.add_child(crest)
+	var logo:=_label("EMBERWATCH",88,UI.TEXT)
+	logo.add_theme_font_override("font",UI.DISPLAY)
+	logo.add_theme_color_override("font_shadow_color",UI.INK)
+	logo.add_theme_constant_override("shadow_offset_y",5)
 	brand.add_child(logo)
+	var motto:=_label("ЗАЩИТИ ОГОНЬ",18,UI.GOLD)
+	var spaced:=FontVariation.new()
+	spaced.base_font=motto.get_theme_font("font")
+	spaced.spacing_glyph=4
+	motto.add_theme_font_override("font",spaced)
+	brand.add_child(motto)
 
-	var panel:=PanelContainer.new()
-	panel.add_theme_stylebox_override("panel",_box(Color("#150f19ee"),Color("#826348"),12,16,12))
-	add_child(panel)
-	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	panel.offset_left=-249
-	panel.offset_right=249
-	panel.offset_top=-202
-	panel.offset_bottom=-28
 	var stack:=VBoxContainer.new()
-	stack.add_theme_constant_override("separation",10)
-	panel.add_child(stack)
-	stack.add_child(_label("FRONTIER    ·    Защити костёр и повергни вождя",16,GOLD))
-
+	stack.add_theme_constant_override("separation",12)
+	add_child(stack)
+	stack.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	stack.offset_left=-194
+	stack.offset_right=194
+	stack.offset_top=-214
+	stack.offset_bottom=-40
+	stack.grow_vertical=Control.GROW_DIRECTION_BEGIN
+	var place:=_label("FRONTIER",17,UI.TEXT)
+	place.add_theme_constant_override("outline_size",6)
+	place.add_theme_color_override("font_outline_color",UI.INK)
+	place.add_theme_font_override("font",spaced)
+	stack.add_child(place)
 	var start:=_button(MAIN.TITLE,true,25)
 	start.name="MainMode"
-	start.custom_minimum_size=Vector2(0,58)
+	start.tooltip_text="Защити костёр и повергни вождя"
+	start.custom_minimum_size.y=64
 	start.pressed.connect(func(): launch_requested.emit(MAIN.MAP_ID,MAIN.ID))
 	stack.add_child(start)
 	mode_buttons[MAIN.ID]=start
 
-	var forge:=_button("Кузница  ·  65 башен",false,17)
+	var forge:=_button("Кузница   ·   65 башен",false,19)
 	forge.name="TowerForge"
-	forge.custom_minimum_size=Vector2(0,40)
+	forge.custom_minimum_size.y=52
 	forge.tooltip_text="Книга башен и испытание рецептов"
 	forge.pressed.connect(_open_forge.bind(forge))
 	stack.add_child(forge)
 	_setup_graphics()
+
+func _crest(canvas: Control) -> void:
+	# Two facets of fire above a pair of crossed logs.
+	canvas.draw_set_transform(canvas.size*.5)
+	for sign_x in [-1,1]:
+		var dir:=Vector2(sign_x,0)
+		canvas.draw_line(dir*33,dir*160,Color(UI.GOLD,.65),1.5,true)
+		for p in [dir*34,dir*161]:
+			canvas.draw_colored_polygon(PackedVector2Array([p+Vector2.UP*4,p+Vector2.RIGHT*4,p+Vector2.DOWN*4,p+Vector2.LEFT*4]),UI.GOLD)
+		canvas.draw_line(Vector2(sign_x*16,13),Vector2(-sign_x*15,23),UI.GOLD,3,true)
+	canvas.draw_colored_polygon(PackedVector2Array([Vector2(-12,3),Vector2(-11,-9),Vector2(-6,-5),Vector2(1,-25),Vector2(13,-3),Vector2(9,8),Vector2(0,12),Vector2(-7,9)]),Color("#f17c48"))
+	canvas.draw_colored_polygon(PackedVector2Array([Vector2(-6,4),Vector2(2,-11),Vector2(6,5),Vector2(0,12)]),UI.GOLD)
 
 func _label(words: String, font_size: int, color: Color) -> Label:
 	var label:=Label.new()
@@ -83,33 +108,10 @@ func _label(words: String, font_size: int, color: Color) -> Label:
 	label.add_theme_color_override("font_color",color)
 	return label
 
-func _box(fill: Color,border: Color,radius: int,inset_x: int,inset_y: int,width := 1) -> StyleBoxFlat:
-	var style:=StyleBoxFlat.new()
-	style.bg_color=fill
-	style.border_color=border
-	style.set_border_width_all(width)
-	style.set_corner_radius_all(radius)
-	style.content_margin_top=inset_y
-	style.content_margin_bottom=inset_y
-	style.content_margin_left=inset_x
-	style.content_margin_right=inset_x
-	return style
-
 func _button(words: String, highlighted: bool, font_size: int) -> Button:
 	var button:=Button.new()
 	button.text=words
-	button.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
-	button.add_theme_font_size_override("font_size",font_size)
-	button.add_theme_color_override("font_color",INK)
-	button.add_theme_color_override("font_focus_color",INK)
-	button.add_theme_color_override("font_hover_color",Color.WHITE)
-	button.add_theme_color_override("font_pressed_color",INK)
-	button.add_theme_stylebox_override("normal",_box(Color("#713e2c") if highlighted else Color("#211d27"),GOLD if highlighted else Color("#695660"),7,11,4))
-	button.add_theme_stylebox_override("hover",_box(Color("#8d5134") if highlighted else Color("#41323e"),GOLD,7,11,4))
-	button.add_theme_stylebox_override("pressed",_box(Color("#653e30"),GOLD,7,11,4))
-	var outline:=_box(Color.TRANSPARENT,Color("#fff0b0"),7,0,0,2)
-	outline.draw_center=false
-	button.add_theme_stylebox_override("focus",outline)
+	UI.button(button,highlighted,font_size)
 	return button
 
 func reopen() -> void:
@@ -127,22 +129,28 @@ func _setup_graphics() -> void:
 
 	var panel := PanelContainer.new()
 	panel.name = "Graphics"
-	panel.add_theme_stylebox_override("panel", _box(Color("#150f19ee"), Color("#826348"), 12, 16, 12))
+	panel.add_theme_stylebox_override("panel",UI.box(Color(UI.INK,.93),UI.LINE,9,14,10))
 	add_child(panel)
-	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	panel.offset_right = -28
-	panel.offset_top = 28
+	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	panel.offset_right = -34
+	panel.offset_bottom = -42
 	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation",7)
 	panel.add_child(stack)
-	stack.add_child(_label("ГРАФИКА", 14, GOLD))
-	stack.add_child(_label("Сглаживание 3D", 17, INK))
+	stack.add_child(_label("Сглаживание",16,UI.MUTED))
 	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation",6)
 	stack.add_child(row)
 	var group := ButtonGroup.new()
-	var labels := ["Выкл.", "MSAA 2×", "MSAA 4×"]
+	var labels := ["Нет", "2×", "4×"]
 	for i in MSAA_MODES.size():
-		var button := _button(labels[i], false, 15)
+		var button := _button(labels[i], false, 16)
+		button.custom_minimum_size=Vector2(62,34)
+		for state in ["pressed","hover_pressed"]:
+			button.add_theme_stylebox_override(state,UI.box(UI.GOLD,UI.GOLD,5,10,5))
+			button.add_theme_color_override("font_"+state+"_color",UI.INK)
 		button.name = "MSAA%d" % i
 		button.toggle_mode = true
 		button.button_group = group

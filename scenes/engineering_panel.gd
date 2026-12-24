@@ -1,10 +1,7 @@
 extends Control
 ## A pause-safe, session-only QA console. No global input mappings or cheat flags.
 const Lab=preload("res://scenes/engineering_lab.gd")
-const GOLD:=Color("#eab777")
-const CREAM:=Color("#fff0d3")
-const SOFT:=Color("#d4c3b2")
-const MOSS:=Color("#acd2a4")
+const UI = preload("res://scenes/ember_ui.gd")
 var lab:=Lab.new()
 var breach: RefCounted
 var g:Node3D
@@ -26,22 +23,14 @@ var old_mouse:Input.MouseMode
 var old_pause:=false
 var alt_cursor:=false
 
-func box(bg:Color,edge:Color,margin:int=8)->StyleBoxFlat:
-	var b:=StyleBoxFlat.new()
-	b.bg_color=bg;b.border_color=edge;b.set_border_width_all(1);b.set_corner_radius_all(7)
-	b.content_margin_left=margin;b.content_margin_right=margin;b.content_margin_top=margin/2.;b.content_margin_bottom=margin/2.
-	return b
-
 func button(title:String,cb:Callable,primary:=false)->Button:
-	var b:=Button.new();b.text=title;b.custom_minimum_size.y=38
-	b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
-	b.add_theme_stylebox_override("normal",box(Color("#67432f") if primary else Color("#302c33"),Color("#c18d54") if primary else Color("#60535a"),12))
-	b.add_theme_stylebox_override("hover",box(Color("#5a4140"),GOLD,12))
-	b.add_theme_color_override("font_color",CREAM)
+	var b:=Button.new()
+	b.text=title
+	UI.button(b,primary,17)
 	b.pressed.connect(cb)
 	return b
 
-func label(parent:Control,title:String,px:int=16,tint:Color=SOFT)->Label:
+func label(parent:Control,title:String,px:int=17,tint:Color=UI.MUTED)->Label:
 	var l:=Label.new();l.text=title;l.add_theme_font_size_override("font_size",px);l.add_theme_color_override("font_color",tint)
 	parent.add_child(l);return l
 
@@ -52,20 +41,15 @@ func grow(c:Control)->void: c.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 
 func _switch(parent:Control,title:String,tip:String,enabled:bool,change_setting:Callable)->CheckButton:
 	var control:=CheckButton.new()
-	var caption:=func(on:bool): control.text=title+("  ·  Вкл" if on else "  ·  Выкл")
-	caption.call(enabled)
+	control.text=title
 	control.tooltip_text=tip
 	control.button_pressed=enabled
-	control.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
-	control.custom_minimum_size.y=36
-	control.add_theme_stylebox_override("normal",box(Color("#27242d"),Color("#504751"),12))
-	control.add_theme_stylebox_override("pressed",box(Color("#30392e"),Color("#73886b"),12))
-	control.add_theme_stylebox_override("hover",box(Color("#413136"),GOLD,12))
-	control.add_theme_stylebox_override("hover_pressed",box(Color("#354633"),MOSS,12))
-	control.add_theme_color_override("font_color",SOFT)
-	control.add_theme_color_override("font_pressed_color",MOSS)
-	control.add_theme_color_override("button_checked_color",MOSS)
-	control.toggled.connect(caption)
+	UI.button(control,false,17)
+	control.custom_minimum_size.y=48
+	control.add_theme_stylebox_override("pressed",UI.box(UI.RAISED,UI.MINT,7,12,6))
+	control.add_theme_stylebox_override("hover_pressed",UI.box(UI.RAISED,UI.GOLD,7,12,6))
+	control.add_theme_color_override("font_hover_pressed_color",UI.MINT)
+	control.add_theme_color_override("button_checked_color",UI.MINT)
 	control.toggled.connect(change_setting)
 	grow(control)
 	parent.add_child(control)
@@ -73,81 +57,131 @@ func _switch(parent:Control,title:String,tip:String,enabled:bool,change_setting:
 
 func choose(parent:Control,key:String,title:String,items:Array)->OptionButton:
 	var h:=row(parent);grow(label(h,title))
-	var opt:=OptionButton.new();opt.custom_minimum_size=Vector2(265,34)
+	var opt:=OptionButton.new()
+	UI.button(opt)
+	opt.custom_minimum_size.x=344
+	var popup:=opt.get_popup()
+	popup.add_theme_font_size_override("font_size",17)
+	popup.add_theme_color_override("font_color",UI.TEXT)
+	popup.add_theme_color_override("font_hover_color",UI.GOLD)
+	popup.add_theme_constant_override("v_separation",10)
+	popup.add_theme_stylebox_override("panel",UI.box(UI.INK,UI.LINE,7,10,8))
+	popup.add_theme_stylebox_override("hover",UI.box(UI.RAISED,UI.RAISED,4))
 	for s in items: opt.add_item(str(s))
 	h.add_child(opt);picks[key]=opt;return opt
 
 func number(parent:Control,title:String,initial:int,maximum:int)->SpinBox:
 	var h:=row(parent);grow(label(h,title))
-	var n:=SpinBox.new();n.min_value=1;n.max_value=maximum;n.step=1;n.value=initial;n.custom_minimum_size=Vector2(130,34)
+	var n:=SpinBox.new();n.min_value=1;n.max_value=maximum;n.step=1;n.value=initial;n.custom_minimum_size=Vector2(152,42)
+	var field:=n.get_line_edit()
+	field.add_theme_font_size_override("font_size",17)
+	field.add_theme_color_override("font_color",UI.TEXT)
+	field.add_theme_color_override("caret_color",UI.GOLD)
+	field.add_theme_stylebox_override("normal",UI.box(UI.INK,UI.LINE,7,12,6))
+	field.add_theme_stylebox_override("focus",UI.box(Color.TRANSPARENT,UI.MINT,7))
 	h.add_child(n);return n
 
 func setup(live:Node3D)->void:
 	set_physics_process(false) # Only a running rehearsal needs event observations.
 	g=live;lab.setup(g);name="EngineeringPanel";process_mode=Node.PROCESS_MODE_ALWAYS
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);mouse_filter=Control.MOUSE_FILTER_IGNORE
-	launcher=button("Инженер  ·  F3",toggle)
-	add_child(launcher);launcher.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	launcher.offset_left=-400;launcher.offset_right=-249;launcher.offset_top=23;launcher.offset_bottom=62
-	launcher.tooltip_text="F3: открыть панель. Alt: показать курсор."
-	shade=ColorRect.new();shade.color=Color("#100e149a");add_child(shade);shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);shade.hide()
-	shell=PanelContainer.new();shade.add_child(shell);shell.add_theme_stylebox_override("panel",box(Color("#211e28fa"),Color("#a57950"),22))
+	launcher=Button.new()
+	launcher.text="Инженер  ·  F3"
+	UI.button(launcher,false,16)
+	launcher.pressed.connect(toggle)
+	g.field_hud.add_child(launcher)
+	launcher.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	launcher.offset_left=-188
+	launcher.offset_right=-24
+	launcher.offset_top=22
+	launcher.offset_bottom=64
+	launcher.tooltip_text="Открой панель по F3. Чтобы показать курсор, удерживай Alt."
+
+	shade=ColorRect.new()
+	shade.color=Color(UI.INK,.78)
+	add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.hide()
+	shell=PanelContainer.new()
+	shade.add_child(shell)
+	var frame:=UI.box(UI.PANEL,UI.LINE,12,26,20)
+	frame.shadow_color=Color(Color.BLACK,.42)
+	frame.shadow_size=20
+	shell.add_theme_stylebox_override("panel",frame)
 	shell.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	shell.offset_left=-365;shell.offset_right=365;shell.offset_top=-244;shell.offset_bottom=244
-	var col:=VBoxContainer.new();col.add_theme_constant_override("separation",11);shell.add_child(col)
-	var cap:=row(col);grow(label(cap,"EMBERWATCH   /   ПОЛИГОН",13,GOLD));label(cap,"●   НА ПАУЗЕ",13,MOSS)
-	var title:=row(col);grow(label(title,"Инженерная панель",30,CREAM));title.add_child(button("Закрыть  ·  F3",toggle))
-	headline=label(col,"",15,SOFT)
+	shell.offset_left=-420
+	shell.offset_right=420
+	shell.offset_top=-340
+	shell.offset_bottom=340
+	var col:=VBoxContainer.new()
+	col.add_theme_constant_override("separation",12)
+	shell.add_child(col)
+	var cap:=row(col)
+	grow(label(cap,"EMBERWATCH   /   ПОЛИГОН",15,UI.GOLD))
+	label(cap,"●   НА ПАУЗЕ",15,UI.MINT)
+	var title:=row(col)
+	var heading:=label(title,"ИНЖЕНЕРНАЯ ПАНЕЛЬ",32,UI.TEXT)
+	heading.add_theme_font_override("font",UI.DISPLAY)
+	grow(heading)
+	title.add_child(button("Закрыть  ·  F3",toggle))
+	headline=label(col,"",17,UI.MUTED)
 	var switches:=row(col)
-	switches.add_theme_constant_override("separation",36)
 	gold_switch=_switch(switches,"Бесконечное золото","Строительство, улучшения и ремонт без списания монет.",g.arcade_horde.infinite_gold,_toggle_gold)
-	spawn_switch=_switch(switches,"Автоспавн врагов","Включи для запуска волн и таймера вождя. При отключении враги на поле продолжат бой.",g.arcade_horde.auto_spawn,_toggle_spawn)
+	spawn_switch=_switch(switches,"Автоматические волны","Запускает волны врагов и таймер вождя. При отключении враги на поле продолжат бой.",g.arcade_horde.auto_spawn,_toggle_spawn)
 	var nav:=row(col)
 	var names:=["01   Враги","02   Снабжение","03   Физика"]
 	for i in names.size():
 		var tab:=button(names[i],switch_page.bind(i));grow(tab);nav.add_child(tab);tabs.append(tab)
-	var sep:=HSeparator.new();col.add_child(sep)
+	var sep:=ColorRect.new()
+	sep.color=UI.LINE
+	sep.custom_minimum_size.y=1
+	col.add_child(sep)
 	var scroll:=ScrollContainer.new();scroll.custom_minimum_size.y=214;scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;col.add_child(scroll)
 	var stack:=VBoxContainer.new();grow(stack);scroll.add_child(stack)
 	for i in 3:
-		var page:=VBoxContainer.new();page.add_theme_constant_override("separation",7);grow(page);stack.add_child(page);pages.append(page)
+		var page:=VBoxContainer.new();page.add_theme_constant_override("separation",10);grow(page);stack.add_child(page);pages.append(page)
 	if is_instance_valid(g.get("arcade_horde")):
-		shell.offset_top-=62
-		shell.offset_bottom+=62
 		breach=preload("res://scenes/engineering_breach.gd").new()
 		breach.setup(self,pages[0])
-	choose(pages[0],"foe","Кого вывести",Lab.FOES);choose(pages[0],"point","Откуда появятся",Lab.POINTS)
-	nfoes=number(pages[0],"Число бойцов  ·  до 100 за раз",10,100)
-	var actions:=row(pages[0]);actions.add_child(button("Выпустить отряд",spawn,true));actions.add_child(button("Убрать тестовых",clear))
-	label(pages[0],"Ручной вызов работает и без автоспавна. На поле может быть до 150 врагов.",14)
+	choose(pages[0],"foe","Тип противника",Lab.FOES);choose(pages[0],"point","Место появления",Lab.POINTS)
+	nfoes=number(pages[0],"Число бойцов  ·  от 1 до 100",10,100)
+	var actions:=row(pages[0]);actions.add_child(button("Выпустить отряд",spawn,true));actions.add_child(button("Убрать тестовый отряд",clear))
+	label(pages[0],"Отряд можно вызвать и без волн. На поле помещается до 150 врагов.",16)
 	var keys:=lab.supply_keys();var names_list:Array=[]
 	for key in keys: names_list.append(lab.supply_name(key))
-	var list:=choose(pages[1],"supply","Куда и что добавить",names_list)
+	var list:=choose(pages[1],"supply","Запасы и снаряжение",names_list)
 	for i in keys.size(): list.set_item_metadata(i,keys[i])
 	amount=number(pages[1],"Количество",50,9999)
-	var tools:=row(pages[1]);tools.add_child(button("Добавить",supply,true));tools.add_child(button("Вылечить героя и костёр",heal))
-	label(pages[1],"Монеты идут в кошелёк. Склад и сумка учитываются отдельно.",14)
+	var tools:=row(pages[1]);tools.add_child(button("Добавить",supply,true));tools.add_child(button("Восстановить здоровье героя и костра",heal))
+	label(pages[1],"Монеты идут в кошелёк. Склад и сумка учитываются отдельно.",16)
 	for info in [["hero_speed","Скорость героя",.25,3.],["orc_speed","Скорость орков",.25,3.],["monster_speed","Скорость прочих врагов",.25,3.],["hero_mass","Масса героя в толпе",.25,4.],["orc_mass","Масса орков в толпе",.25,4.],["knockback","Импульс от удара",0.,3.]]:
-		var h:=row(pages[2]);var t:=label(h,info[1],15);t.custom_minimum_size.x=204
+		var h:=row(pages[2]);var t:=label(h,info[1],17);t.custom_minimum_size.x=246
 		var bar:=HSlider.new();bar.min_value=info[2];bar.max_value=info[3];bar.step=.05;bar.value=1.;grow(bar);h.add_child(bar)
-		var value:=label(h,"1.00×",15,CREAM);value.custom_minimum_size.x=60;sliders[info[0]]=[bar,value]
+		bar.add_theme_stylebox_override("slider",UI.box(UI.INK,UI.LINE,3,0,3))
+		bar.add_theme_stylebox_override("grabber_area",UI.box(UI.MINT,UI.MINT,3,0,3))
+		bar.add_theme_stylebox_override("grabber_area_highlight",UI.box(UI.GOLD,UI.GOLD,3,0,3))
+		var value:=label(h,"1,00×",17,UI.TEXT);value.custom_minimum_size.x=60;sliders[info[0]]=[bar,value]
 		bar.value_changed.connect(change.bind(info[0],value))
 	pages[2].add_child(button("Вернуть обычную физику",reset))
-	status=label(col,"Изменения действуют только в текущем забеге.",14,MOSS)
+	status=label(col,"Изменения действуют только в текущем забеге.",16,UI.MINT)
 	switch_page(0)
 
 func switch_page(idx:int)->void:
 	for i in pages.size():
-		pages[i].visible=i==idx;tabs[i].modulate=Color.WHITE if i==idx else Color("#b1a39d")
-		tabs[i].add_theme_color_override("font_color",GOLD if i==idx else CREAM)
+		var active:=i==idx
+		pages[i].visible=active
+		var tab:=tabs[i]
+		tab.add_theme_stylebox_override("normal",UI.box(UI.RAISED if active else UI.INK,UI.GOLD if active else UI.LINE,7,12,6))
+		tab.add_theme_color_override("font_color",UI.GOLD if active else UI.MUTED)
+		tab.add_theme_color_override("font_focus_color",UI.GOLD if active else UI.TEXT)
 
 func change(v:float,key:String,readout:Label)->void:
-	lab.physics(key,v);readout.text="%.2f×"%v
+	lab.physics(key,v);readout.text=("%.2f×"%v).replace(".",",")
 
 func refresh()->void:
 	var wallet: String=g.arcade_horde.gold_text(g.progress.coins)
 	if g.arcade_horde.infinite_gold: wallet="∞  (в запасе %s)"%wallet
-	headline.text="%s   ·   Волна %d   ·   Врагов: %d   ·   Монеты: %s"%[str(g.map_id).capitalize(),int(g.siege.wave),g.siege.enemies.size(),wallet]
+	headline.text="%s   ·   Волна %d   ·   Враги  %d   ·   Монеты  %s"%[str(g.map_id).capitalize(),int(g.siege.wave),g.siege.enemies.size(),wallet]
 
 func _toggle_gold(enabled:bool)->void:
 	g.arcade_horde.infinite_gold=enabled
@@ -158,7 +192,7 @@ func _toggle_gold(enabled:bool)->void:
 
 func _toggle_spawn(enabled:bool)->void:
 	g.arcade_horde.auto_spawn=enabled
-	status.text="Автоспавн включён." if enabled else "Новые враги и вождь не появятся. Враги на поле продолжат бой."
+	status.text="Автоматические волны включены." if enabled else "Новые враги и вождь не появятся. Враги на поле продолжат бой."
 	_refresh_settings()
 
 func _refresh_settings()->void:
@@ -169,24 +203,30 @@ func _refresh_settings()->void:
 
 func spawn()->void:
 	var n:=lab.spawn(picks.foe.selected,picks.point.selected,roundi(nfoes.value))
-	status.text="Вышли на поле: %d. Закрой панель, чтобы продолжить."%n if n else "Никого не добавлено: нет места, достигнут лимит или бой завершён."
+	status.text="В отряде %d %s. Закрой панель, чтобы продолжить."%[n,UI.form(n,"боец","бойца","бойцов")] if n else "Отряд не вышел. Нет места, достигнут предел или бой завершён."
 	refresh()
 
 func clear()->void:
-	var n:=lab.clear_spawns();status.text="Убрано тестовых бойцов: %d. Бойцы волны остались."%n;refresh()
+	var n:=lab.clear_spawns();status.text="Тестовых бойцов убрано — %d. Бойцы волны остались."%n;refresh()
 
 func supply()->void:
 	var p:OptionButton=picks.supply;var key:=str(p.get_item_metadata(p.selected))
-	var n:=lab.grant(key,roundi(amount.value));status.text="%s: +%d."%[lab.supply_name(key),n];refresh()
+	var n:=lab.grant(key,roundi(amount.value));status.text="%s   +%d"%[lab.supply_name(key),n];refresh()
 
 func heal()->void:
-	lab.heal();status.text="Герой: %d ОЗ. Костёр: %d ОЗ."%[g.hp,g.siege.fire];refresh()
+	lab.heal();status.text="Здоровье героя  %d   ·   Здоровье костра  %d"%[g.hp,g.siege.fire];refresh()
 
 func reset()->void:
 	lab.reset_physics()
 	for i in sliders.values():
-		i[0].set_value_no_signal(1.0);i[1].text="1.00×"
+		i[0].set_value_no_signal(1.0);i[1].text="1,00×"
 	status.text="Скорости, массы и импульс снова стандартные."
+
+func _another_menu_open()->bool:
+	if is_instance_valid(g.pause_menu) and g.pause_menu.opened: return true
+	if is_instance_valid(g.build_wheel) and g.build_wheel.opened: return true
+	if g.experience and g.experience.overlay and g.experience.overlay.opened: return true
+	return g.battle_forge != null and is_instance_valid(g.battle_forge.workbench)
 
 func toggle()->void:
 	if opened:
@@ -194,17 +234,15 @@ func toggle()->void:
 		opened=false;shade.hide();launcher.show();get_tree().paused=old_pause;Input.mouse_mode=old_mouse
 		g.cancel_melee_input();get_viewport().gui_release_focus()
 	else:
-		if not g.play_focused: return
+		if not g.play_focused or _another_menu_open(): return
 		old_pause=get_tree().paused;old_mouse=Input.MOUSE_MODE_CAPTURED if alt_cursor else Input.mouse_mode
 		alt_cursor=false
-		if is_instance_valid(g.build_wheel): g.build_wheel.close_wheel(false,false)
 		g.cancel_melee_input();opened=true;get_tree().paused=true;shade.show();launcher.hide()
 		Input.mouse_mode=Input.MOUSE_MODE_VISIBLE;refresh()
 
 func _input(e:InputEvent)->void:
-	if g.experience and g.experience.overlay and g.experience.overlay.opened: return
-	if not opened and g.battle_forge and is_instance_valid(g.battle_forge.workbench): return
 	if not e is InputEventKey or e.echo: return
+	if not opened and _another_menu_open(): return
 	if e.physical_keycode==KEY_ALT and not opened:
 		if e.pressed and g.play_focused and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
 			alt_cursor=true;Input.mouse_mode=Input.MOUSE_MODE_VISIBLE

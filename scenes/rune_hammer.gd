@@ -398,7 +398,7 @@ func pose() -> void:
 
 func status() -> String:
 	if not made: return "Костёр %s · P улучшить · 5 Мьёльнир"%["I" if g.progress.camp_level==1 else "II"]
-	if empowered(): return "Режим бога  %d с"%ceili(thunder_end-g.now)
+	if empowered(): return "Режим бога  ·  " + g.UI.seconds(ceili(thunder_end-g.now))
 	if not flight.is_empty(): return "Мьёльнир: C вернуть" if flight.phase=="out" else "Мьёльнир возвращается"
 	if not rune: return "Мьёльнир · C бросок · U руна у верстака"
 	return "Гром: %d%%  ·  %s"%[charge,"H активировать" if charge>=100 else "C бросок"]

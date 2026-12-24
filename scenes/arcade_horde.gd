@@ -1,5 +1,6 @@
 extends Node
 ## A session-local arcade economy. Nothing here touches campaign inventories.
+const UI = preload("res://scenes/ember_ui.gd")
 const PRESSURE = preload("res://scenes/arcade_pressure.gd")
 const PRICES := {"fence": 5, "wall": 9, "turret": 12, "catapult": 19, "cannon": 26}
 const PICKUP_RADIUS:=.95
@@ -52,30 +53,43 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 		g.bag[k]=0
 	if not ui: return
 	approaches=preload("res://scenes/arcade_approaches.gd").new()
-	g.canvas.add_child(approaches)
+	g.field_hud.add_child(approaches)
 	approaches.setup(self)
-	g.preview.text="WASD движение · Space прыжок · ЛКМ топор\n2 забор · 3 стена · поворот колесом\n4 баллиста · 6 катапульта · 7 пушка\nСначала тратится карта, без неё — монеты\nЛКМ поставить · R поворот · ПКМ отмена\nF3 инженер и спавн · Tab карты и верстак\nУ (E) ремонт · Й (Q) держать 0,5 с для сноса\nZ мощь / X контроль у орудия\nПодойди к монете за %d с, чтобы её забрать\nBackspace заново · Esc меню"%int(coin_lifetime)
-	banner=Label.new()
-	banner.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	g.canvas.add_child(banner)
-	banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	banner.grow_horizontal=Control.GROW_DIRECTION_BOTH
-	banner.offset_top=23
-	banner.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	banner.add_theme_font_size_override("font_size",29)
-	banner.add_theme_color_override("font_color",Color("#ffe3a2"))
-	banner.add_theme_color_override("font_outline_color",Color("#2b1721"))
-	banner.add_theme_constant_override("outline_size",9)
-	emblem=Label.new()
-	emblem.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	g.canvas.add_child(emblem)
-	emblem.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	emblem.grow_horizontal=Control.GROW_DIRECTION_BOTH
-	emblem.offset_top=61
-	emblem.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	emblem.add_theme_font_size_override("font_size",16)
-	emblem.add_theme_color_override("font_outline_color",Color("#291a25"))
-	emblem.add_theme_constant_override("outline_size",6)
+	g.preview.text = "\n".join([
+		"УПРАВЛЕНИЕ     ·     F1",
+		"WASD   Движение      Shift   Бег",
+		"Пробел   Прыжок      Левая кнопка   Удар",
+		"F   Колесо строительства",
+		"1   Забор     2   Стена     3   Баллиста",
+		"4   Катапульта     5   Пушка",
+		"Колесо мыши или R   Повернуть секцию",
+		"Левая кнопка   Поставить",
+		"Правая кнопка   Отменить",
+		"У (E)   Починить      Й (Q)   Разобрать",
+		"Для разборки удерживай 0,5 секунды",
+		"Z   Мощь      X   Контроль",
+		"Tab   Верстак      F3   Инженерное меню",
+		"F2   Второй игрок      F5   Звук",
+		"Backspace   Начать заново     Esc   Пауза",
+		"Монеты лежат на земле " + UI.seconds(int(coin_lifetime)),
+	])
+	banner = _top_label(29, 25, UI.GOLD)
+	banner.add_theme_font_override("font", UI.heading())
+	emblem = _top_label(65, 16, UI.TEXT)
+
+func _top_label(top: int, px: int, tint: Color) -> Label:
+	var line := Label.new()
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	g.field_hud.add_child(line)
+	line.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	line.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	line.offset_top = top
+	line.offset_left = -241
+	line.offset_right = 241
+	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	line.add_theme_font_size_override("font_size", px)
+	line.add_theme_color_override("font_color", tint)
+	return line
 
 func restore_light() -> void:
 	if light_backup.is_empty(): return
@@ -274,7 +288,7 @@ func coin_cost(price: int) -> int:
 	return 0 if infinite_gold else price
 
 func coin_label(price: int) -> String:
-	return "бесплатно" if infinite_gold else "%d мон."%price
+	return "бесплатно" if infinite_gold else UI.coins(price)
 
 func gold_text(amount: float) -> String:
 	return ("%.1f" % amount).trim_suffix(".0").replace(".", ",")
@@ -335,7 +349,7 @@ func upgrade(path: String) -> bool:
 		return false
 	var fee:=coin_cost(UPGRADE[row.type])
 	if g.progress.coins<fee:
-		g._say("Нужно %d монет"%fee)
+		g._say("Нужно " + UI.coins(fee))
 		return false
 	row.branch=path
 	g.progress.coins-=fee
@@ -347,27 +361,21 @@ func upgrade(path: String) -> bool:
 	g.events.append({"kind":"arcadeUpgrade","target":row.id,"branch":path,"cost":fee})
 	return true
 
-func _rig_price(kind: String) -> String:
-	var cards: int = g.battle_forge.base_count(kind)
-	return "карта ×%d" % cards if cards > 0 else coin_label(PRICES[kind])
-
 func hud() -> void:
 	var battle: Node3D=g.siege
 	if g.now-updated>=.09 or g.now<updated or (battle.phase=="lose" and not prior_cue.begins_with(battle.phase+"/")):
 		updated=g.now
 		if is_instance_valid(approaches): approaches.sample()
-		var wallet: String="∞" if infinite_gold else gold_text(g.progress.coins)
-		g.readout.text="◈  %s монет    ·    ♥  %d/%d\nКостёр  %d/%d\nПобеждено  %d    ·    На поле  %d"%[wallet,g.hp,g.HERO_MAX_HP,battle.fire,CAMP_MAX,total_kills,battle.enemies.size()]
+		g.readout.text = "∞ монет" if infinite_gold else UI.coins(g.progress.coins)
+		if is_instance_valid(g.field_hud): g.field_hud.refresh()
 		if is_instance_valid(banner):
-			var accent: Color=battle.opening.get("accent",Color("#ffe3a2"))
-			emblem.add_theme_color_override("font_color",accent)
 			var cue:="%s/%d"%[battle.phase,battle.wave]
 			if cue!=prior_cue:
 				prior_cue=cue
-				banner.add_theme_color_override("font_color",accent.lightened(.20))
+				banner.add_theme_color_override("font_color", UI.DANGER if battle.phase == "lose" else UI.GOLD)
 				if cue_animation: cue_animation.kill()
 				banner.pivot_offset=banner.size*.5
-				banner.scale=Vector2.ONE*1.12
+				banner.scale=Vector2.ONE*1.05
 				cue_animation=create_tween()
 				cue_animation.tween_property(banner,"scale",Vector2.ONE,.48).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 			match battle.phase:
@@ -382,9 +390,9 @@ func hud() -> void:
 					emblem.text="ПОВЕРЖЕНО  %d" % total_kills
 			if battle.phase in ["prep","wave"] and not auto_spawn:
 				if battle.phase=="prep": banner.text="ПОДГОТОВКА"
-				emblem.text="Автоспавн выключен  ·  F3"
+				emblem.text="Автоматические волны выключены  ·  F3"
 	if battle.phase=="lose":
-		g.prompt.text="Backspace — новый забег   ·   Esc — меню"
+		g.prompt.text="Backspace — новый забег   ·   Esc — пауза"
 		return
 	if g.hp<=0:
 		g.prompt.text=g.revive_hint()
@@ -395,10 +403,10 @@ func hud() -> void:
 	var kind: String=g.build.selected
 	if PRICES.has(kind):
 		var title: String=g.build.NAMES[kind]
-		if g.build.is_barrier(kind): title+="  %d°   ·   Колесо / R — поворот"%(g.build.rotation_index*90)
-		g.prompt.text="%s   ·   %s   ·   %s"%[title,coin_label(PRICES[kind]),g.build.last_hint if g.build.last_hint!="" else "ЛКМ поставить · ПКМ отмена"]
+		if g.build.is_barrier(kind): title+="  %d°   ·   Колесо мыши / R — поворот"%(g.build.rotation_index*90)
+		g.prompt.text="%s   ·   %s   ·   %s"%[title,coin_label(PRICES[kind]),g.build.last_hint if g.build.last_hint!="" else "Левая кнопка — поставить   ·   Правая — отменить"]
 	else:
 		if g.now<g.message_until:
 			g.prompt.text=g.message
 			return
-		g.prompt.text="2  Забор %s   ·   3  Стена %s   ·   4  Баллиста %s   ·   6  Катапульта %s   ·   7  Пушка %s"%[coin_label(PRICES.fence),coin_label(PRICES.wall),_rig_price("turret"),_rig_price("catapult"),_rig_price("cannon")]
+		g.prompt.text=""

@@ -84,7 +84,11 @@ var readout := Label.new()
 var prompt := Label.new()
 var preview := Label.new()
 var shortcuts_open := false
+const UI = preload("res://scenes/ember_ui.gd")
+const BUILD_SLOTS := ["fence", "wall", "turret", "catapult", "cannon"]
 var build_wheel: Control
+var pause_menu: Control
+var field_hud: Control
 var random := RandomNumberGenerator.new()
 var debris: Node3D
 var updating := false
@@ -191,6 +195,13 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 	experience = preload("res://scenes/hero_experience.gd").new()
 	add_child(experience)
 	experience.setup(self, ui)
+	if ui:
+		build_wheel = preload("res://scenes/build_wheel.gd").new()
+		canvas.add_child(build_wheel)
+		build_wheel.setup(self)
+		pause_menu = preload("res://scenes/pause_menu.gd").new()
+		canvas.add_child(pause_menu)
+		pause_menu.setup(self)
 	_update_view(0.0,true)
 	if ui: _update_hud()
 
@@ -205,48 +216,30 @@ func show_damage(target: StringName, at: Vector3, dealt: int, kind: StringName) 
 	if is_instance_valid(damage_type): damage_type.push(target,at,dealt,kind,now,position_xz,cam)
 
 func _create_ui() -> void:
-	var panel := PanelContainer.new()
-	panel.position = Vector2(26,24)
-	var frame := StyleBoxFlat.new()
-	frame.bg_color = Color("#18171ddf")
-	frame.border_color = Color("#ac7844")
-	frame.set_border_width_all(2)
-	frame.set_corner_radius_all(10)
-	frame.content_margin_left = 18
-	frame.content_margin_right = 18
-	frame.content_margin_top = 12
-	frame.content_margin_bottom = 12
-	panel.add_theme_stylebox_override("panel",frame)
-	canvas.add_child(panel)
-	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation",7)
-	panel.add_child(rows)
-	var heading := Label.new()
-	heading.text = MAIN.TITLE+"   /   "+map_id.capitalize()
-	heading.add_theme_color_override("font_color",Color("#ffcc8b"))
-	heading.add_theme_font_size_override("font_size",18)
-	rows.add_child(heading)
-	readout.reparent(rows,false)
-	readout.custom_minimum_size.x=310
-	readout.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	preview.reparent(rows,false)
-	preview.add_theme_color_override("font_color",Color("#b9b3c0"))
-	preview.add_theme_font_size_override("font_size",15)
-	preview.hide()
-	var help_key:=Label.new()
-	help_key.text="F1 · Управление    /    F3 · Инженер    /    Tab · Верстак"
-	help_key.add_theme_color_override("font_color",Color("#b9b3c0"))
-	help_key.add_theme_font_size_override("font_size",13)
-	rows.add_child(help_key)
-	crosshair=preload("res://scenes/building_focus.gd").new()
-	canvas.add_child(crosshair)
-	prompt.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	prompt.offset_top = -145
-	prompt.offset_bottom = -87
-	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	prompt.add_theme_font_size_override("font_size",20)
-	prompt.add_theme_color_override("font_shadow_color",Color.BLACK)
-	prompt.add_theme_constant_override("shadow_offset_y",2)
+	field_hud = preload("res://scenes/game_hud.gd").new()
+	canvas.add_child(field_hud)
+	canvas.move_child(field_hud, 0)
+	field_hud.setup(self)
+	crosshair = preload("res://scenes/building_focus.gd").new()
+	field_hud.add_child(crosshair)
+
+func build_slot_price(index: int) -> String:
+	var kind: String = BUILD_SLOTS[index]
+	if index >= 2:
+		var count: int = battle_forge.base_count(kind)
+		if count > 0: return "Карта ×%d" % count
+	return "Бесплатно" if arcade_horde.infinite_gold else UI.coins(arcade_horde.PRICES[kind])
+
+func select_build_slot(index: int) -> void:
+	if index < 0 or index >= BUILD_SLOTS.size() or hp <= 0 or siege.phase == "lose": return
+	build.cancel_dismantle()
+	build.last_hint = ""
+	var kind: String = BUILD_SLOTS[index]
+	if build.is_barrier(kind): build.choose(kind)
+	else: battle_forge.select_arcade_rig(kind)
+	if is_instance_valid(field_hud):
+		arcade_horde.updated = -10.0
+		_update_hud()
 
 var batch_matrices := {}
 
@@ -526,7 +519,7 @@ const RESPAWN_SECONDS := 10.0
 
 func revive_hint() -> String:
 	if crew.local_player and rescue_since>=0.0: return "Второй игрок поднимает тебя…"
-	return "Возврат к костру через %d с"%ceili(maxf(0,RESPAWN_SECONDS-(now-down_at)))
+	return "До возвращения к костру  ·  " + UI.seconds(ceili(maxf(0,RESPAWN_SECONDS-(now-down_at))))
 
 func _update_rescue() -> void:
 	if hp>0 or not siege.phase in ["wave","prep"]: return
@@ -956,15 +949,14 @@ func _update_hud() -> void:
 	preview.visible=shortcuts_open
 	if is_instance_valid(crosshair): build.update_focus()
 	arcade_horde.hud()
+	prompt.visible = not prompt.text.is_empty()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not updating or not play_focused: return
+	if not updating or not play_focused or get_tree().paused: return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
 			KEY_BACKSPACE: restart_fort.emit(false)
-			KEY_ESCAPE:
-				if build.selected!="": build.hide_selection()
-				else: return_to_menu.emit()
+			KEY_ESCAPE: pause_menu.open_menu()
 			KEY_F1:
 				shortcuts_open=not shortcuts_open
 				_update_hud()
@@ -977,12 +969,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_:
 				if hp<=0 or siege.phase=="lose": return
 				match event.physical_keycode:
-					KEY_1: build.hide_selection()
-					KEY_2: build.choose("fence")
-					KEY_3: build.choose("wall")
-					KEY_4: battle_forge.select_arcade_rig("turret")
-					KEY_6: battle_forge.select_arcade_rig("catapult")
-					KEY_7: battle_forge.select_arcade_rig("cannon")
+					KEY_F: build_wheel.open_wheel()
+					KEY_1, KEY_2, KEY_3, KEY_4, KEY_5: select_build_slot(event.physical_keycode - KEY_1)
 					KEY_R: build.rotate_piece()
 					KEY_SPACE: jump()
 					KEY_E: build.repair_action()
@@ -998,7 +986,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				if now<hero_motion.strike_end: melee_queued=true
 				else: _try_melee()
 			MOUSE_BUTTON_RIGHT:
-				if build.selected!="": build.hide_selection()
+				if build.selected!="":
+					build.hide_selection()
+					arcade_horde.updated = -10.0
+					_update_hud()
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
 				var step := 1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1
 				if build.is_barrier(build.selected):

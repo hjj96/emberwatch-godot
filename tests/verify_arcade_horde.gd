@@ -125,8 +125,8 @@ func _check_map(fort: Node3D) -> void:
 	if not _check(slot.is_finite(), label+"no valid opening ballista slot"): return
 	# This scenario exercises the coin fallback after the last base is spent.
 	g.battle_forge.hand.erase("B")
-	fort._live_key(g, KEY_4)
-	if not _check(g.build.selected == "turret", label+"4 did not select a ballista"): return
+	fort._live_key(g, KEY_3)
+	if not _check(g.build.selected == "turret", label+"3 did not select a ballista"): return
 	_aim(g, slot)
 	_click(g)
 	if not _check(g.build.records.size() == phase_count+1 and g.build.blueprints.is_empty(), label+"LMB failed to finish a real ballista during attack"): return
@@ -214,9 +214,12 @@ func _check_map(fort: Node3D) -> void:
 	_check(g.map_id==MAP_ID and g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE and not g.arcade_horde.auto_spawn, label+"restart changed map or camera")
 	_check(g.progress.coins==18 and g.siege.wave==1 and g.build.records.is_empty(), label+"restart kept old economy or fort")
 	_check(not is_instance_valid(g.get("garrison")) and not is_instance_valid(g.get("companion")),label+"restart spawned allies")
-	for i in 3:
-		if fort.session: fort._live_key(g, KEY_ESCAPE)
-	if not _check(fort.session == null and fort.menu.visible, label+"cannot return to menu"): return
+	fort._live_key(g, KEY_ESCAPE)
+	if not _check(fort.session == g and paused and g.pause_menu.opened, label+"Escape did not pause the run"): return
+	g.pause_menu.menu_button.pressed.emit()
+	if not _check(fort.session == g and paused and g.pause_menu.confirm_button.is_visible_in_tree(), label+"missing return confirmation"): return
+	g.pause_menu.confirm_button.pressed.emit()
+	if not _check(fort.session == null and fort.menu.visible and not paused, label+"cannot return to menu"): return
 	await process_frame
 	button.pressed.emit()
 	g = fort.session

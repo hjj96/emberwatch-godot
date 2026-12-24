@@ -1,0 +1,201 @@
+extends SceneTree
+## --script res://tests/verify_field_ui.gd
+## Set EMBERWATCH_CAPTURE_DIR to an existing folder for screenshots.
+const UI = preload("res://scenes/ember_ui.gd")
+const SLOTS := ["fence", "wall", "turret", "catapult", "cannon"]
+var fort: Node3D
+var g: Node3D
+var failures := PackedStringArray()
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func _check(ok: bool, message: String) -> bool:
+	if not ok:
+		failures.append(message)
+		push_error("Field UI / " + message)
+	return ok
+
+func _key(code: Key) -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.physical_keycode = code
+		event.pressed = down
+		root.push_input(event, true)
+
+func _mouse(code: MouseButton) -> void:
+	for down in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = code
+		event.position = root.get_visible_rect().get_center()
+		event.pressed = down
+		root.push_input(event, true)
+
+func _capture(tag: String) -> void:
+	var dir := OS.get_environment("EMBERWATCH_CAPTURE_DIR")
+	if dir.is_empty() or DisplayServer.get_name() == "headless": return
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var file := dir.path_join("field-" + tag + ".png")
+	_check(root.get_texture().get_image().save_png(file) == OK, "save " + tag)
+
+func _currency() -> void:
+	var heading := UI.heading()
+	for glyph in "00:00 4,5 Ё":
+		_check(heading.has_char(glyph.unicode_at(0)), "heading misses " + glyph)
+	var samples := {0:"0 монет", 1:"1 монета", 2:"2 монеты", 5:"5 монет", 11:"11 монет",
+		14:"14 монет", 21:"21 монета", 24:"24 монеты", 111:"111 монет", 4.5:"4,5 монеты"}
+	for value in samples:
+		_check(UI.coins(value) == samples[value], "coin label " + str(value))
+
+func _slots() -> void:
+	var hand: Dictionary = g.battle_forge.hand.duplicate()
+	for i in 5:
+		_key([KEY_1, KEY_2, KEY_3, KEY_4, KEY_5][i])
+		_check(g.build.selected == SLOTS[i], "slot " + str(i+1))
+		if i == 2: _check(g.battle_forge.pending.get("type") == "turret", "starter card")
+		_mouse(MOUSE_BUTTON_RIGHT)
+		_check(g.build.selected == "" and g.battle_forge.pending.is_empty(), "cancel " + SLOTS[i])
+	_check(g.progress.coins == 18 and g.battle_forge.hand == hand and g.build.records.is_empty(), "slot preview cost")
+
+func _wheel() -> void:
+	var wheel: Control = g.build_wheel
+	var distance: float = g.distance
+	_key(KEY_F)
+	if not _check(paused and wheel.opened and wheel.is_visible_in_tree() and not g.field_hud.visible and not g.experience.overlay.visible, "tap F"): return
+	_key(KEY_F3)
+	_key(KEY_TAB)
+	_check(wheel.opened and not g.engineering.opened and not is_instance_valid(g.battle_forge.workbench), "wheel input isolation")
+	var center: Vector2 = wheel.size * 0.5
+	for i in 5:
+		var motion := InputEventMouseMotion.new()
+		var ray := Vector2.UP.rotated(i * TAU / 5.0)
+		motion.position = wheel.get_global_transform_with_canvas() * (center + ray * minf(center.x, center.y) * 0.5)
+		root.push_input(motion, true)
+		_check(wheel.index == i, "pointer sector " + str(i+1))
+	_mouse(MOUSE_BUTTON_WHEEL_DOWN)
+	_check(wheel.index == 0, "wrap clockwise")
+	_mouse(MOUSE_BUTTON_WHEEL_UP)
+	_check(wheel.index == 4, "wrap counterclockwise")
+	_mouse(MOUSE_BUTTON_WHEEL_DOWN)
+	_mouse(MOUSE_BUTTON_WHEEL_DOWN)
+	_check(wheel.index == 1 and g.distance == distance and g.build.selected == "", "scroll to wall without zoom")
+	await _capture("wheel")
+	_mouse(MOUSE_BUTTON_LEFT)
+	_check(not paused and not wheel.opened and g.field_hud.visible and g.experience.overlay.visible and g.build.selected == "wall", "confirm wall")
+	_check(g.build.records.is_empty() and g.progress.coins == 18 and not g.melee_held and g.contact_at < 0, "confirm leaked into world")
+	g.build.preview()
+	g._update_hud()
+	_check(g.build.ghost.visible and g.build.last_hint == "", "valid wall preview")
+	await _capture("build")
+	_key(KEY_F)
+	_mouse(MOUSE_BUTTON_WHEEL_DOWN)
+	_mouse(MOUSE_BUTTON_RIGHT)
+	_check(not paused and not wheel.opened and g.build.selected == "wall", "wheel cancel must keep preview")
+	_key(KEY_F)
+	_key(KEY_F)
+	_check(not paused and not wheel.opened and g.build.selected == "wall", "second F closes wheel")
+	_key(KEY_F)
+	_key(KEY_5)
+	_check(not paused and g.build.selected == "cannon" and g.build.records.is_empty(), "wheel number preview")
+	_key(KEY_F)
+	_key(KEY_ESCAPE)
+	_check(not paused and g.build.selected == "cannon" and not g.pause_menu.opened, "wheel escape")
+	_key(KEY_2)
+	g.build.preview()
+	g._update_hud()
+
+func _pause() -> void:
+	var menu: Control = g.pause_menu
+	var time: float = g.now
+	var rotation: int = g.build.rotation_index
+	_key(KEY_ESCAPE)
+	if not _check(paused and menu.opened and menu.is_visible_in_tree(), "Escape opens pause over preview"): return
+	g.set_physics_process(true)
+	await physics_frame
+	await physics_frame
+	g.set_physics_process(false)
+	_check(g.now == time, "pause stops simulation")
+	await _capture("pause")
+	var muted: bool = g.siege_audio.muted
+	menu.sound_button.pressed.emit()
+	_check(g.siege_audio.muted != muted and paused, "sound switch on pause")
+	menu.sound_button.pressed.emit()
+	_check(g.siege_audio.muted == muted, "restore audio preference")
+	for key in [KEY_F3, KEY_TAB, KEY_F, KEY_1, KEY_R, KEY_BACKSPACE]:
+		_key(key)
+		_check(paused and menu.opened and not g.build_wheel.opened and not g.engineering.opened and
+			not is_instance_valid(g.battle_forge.workbench), "pause input isolation " + str(key))
+	await process_frame
+	if not _check(fort.session == g, "restart leaked through pause"): return
+	_key(KEY_ESCAPE)
+	_check(not paused and not menu.opened and g.build.selected == "wall" and g.build.ghost.visible and
+		g.build.rotation_index == rotation, "Escape resumes previous preview")
+	_key(KEY_ESCAPE)
+	menu.resume_button.pressed.emit()
+	_check(not paused and g.build.selected == "wall", "resume button")
+	_mouse(MOUSE_BUTTON_LEFT)
+	_check(g.build.records.size() == 1 and g.progress.coins == 9 and g.build.selected == "wall", "place one section after resume")
+	_mouse(MOUSE_BUTTON_RIGHT)
+	_check(g.build.selected == "" and g.build.records.size() == 1, "cancel after build")
+
+func _restart_and_leave() -> void:
+	var menu: Control = g.pause_menu
+	_key(KEY_ESCAPE)
+	menu.restart_button.pressed.emit()
+	_check(paused and menu.confirm_button.is_visible_in_tree(), "confirm restart")
+	await _capture("confirm")
+	_key(KEY_ESCAPE)
+	await process_frame
+	if not _check(fort.session == g and paused and menu.opened and not menu.confirm_button.is_visible_in_tree(), "Escape cancels restart"): return
+	menu.restart_button.pressed.emit()
+	menu.confirm_button.pressed.emit()
+	await process_frame
+	await process_frame
+	if not _check(is_instance_valid(fort.session) and fort.session != g and not paused, "confirmed restart"): return
+	g = fort.session
+	g._set_play_focus(true)
+	_check(g.progress.coins == 18 and g.build.records.is_empty() and g.build.selected == "", "restart defaults")
+	_key(KEY_ESCAPE)
+	g.pause_menu.menu_button.pressed.emit()
+	_check(paused and g.pause_menu.confirm_button.is_visible_in_tree(), "confirm return")
+	g.pause_menu.confirm_button.pressed.emit()
+	_check(not paused and fort.session == null and fort.menu.visible, "return to title")
+
+func _run() -> void:
+	_currency()
+	fort = load("res://scenes/fort.tscn").instantiate()
+	root.add_child(fort)
+	await process_frame
+	fort._open_live()
+	g = fort.session
+	g.set_physics_process(false)
+	g._set_play_focus(true)
+	g.tick(0.1, Vector2.ZERO)
+	g.position_xz = Vector2(1, 9.3)
+	g.yaw = 0.0
+	g.pitch = 0.43
+	g.message_until = g.now
+	g._update_view(0.025, true)
+	g._update_hud()
+	await _capture("hud")
+	_key(KEY_F1)
+	_check(g.preview.visible and g.preview.text.contains("Колесо строительства") and
+		g.preview.text.contains("0,5 секунды") and g.preview.text.contains("Пауза"), "F1 help")
+	await _capture("help")
+	_key(KEY_F1)
+	_check(not g.preview.visible, "close help")
+	_key(KEY_TAB)
+	_check(paused and is_instance_valid(g.battle_forge.workbench), "open workbench")
+	await _capture("forge")
+	_key(KEY_TAB)
+	_check(not paused and not is_instance_valid(g.battle_forge.workbench), "close workbench")
+	_slots()
+	await _wheel()
+	if failures.is_empty(): await _pause()
+	if failures.is_empty(): await _restart_and_leave()
+	fort.queue_free()
+	await process_frame
+	print("FIELD UI errors=", failures.size())
+	quit(0 if failures.is_empty() else 1)

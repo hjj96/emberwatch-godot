@@ -1,6 +1,7 @@
 extends Control
 ## A short, repeatable illustration of a recipe, isolated from the combat world.
 signal closed
+const UI = preload("res://scenes/ember_ui.gd")
 const FIELD = preload("res://scenes/forge_field.gd")
 const DURATION := 4.2
 const LEGENDS = preload("res://scenes/forge_legends.gd")
@@ -19,8 +20,11 @@ func start(row: Dictionary) -> void:
 	size = Vector2(1440,810)
 	position = Vector2.ZERO
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ui._label(self, Rect2(48,85,720,54), "%02d    %s" % [row.id, row.name.to_upper()], 30, ui.INK, true)
-	ui._label(self, Rect2(774,85,610,54), row.role, 21, ui.GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	ui._rule(self, Rect2(48,87,1344,63), UI.PANEL)
+	ui._label(self, Rect2(68,90,52,54), "%02d" % row.id, 23, UI.MINT)
+	ui._rule(self, Rect2(120,103,1,31), UI.LINE)
+	ui._label(self, Rect2(141,90,800,54), row.name.to_upper(), 28, UI.TEXT, true)
+	ui._label(self, Rect2(958,90,410,54), row.role, 20, UI.GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var frame := SubViewportContainer.new()
 	frame.position = Vector2(48,150)
 	frame.size = Vector2(1344,504)
@@ -34,15 +38,18 @@ func start(row: Dictionary) -> void:
 	field = LEGENDS.new() if row.id >= ui.RULES.FIRST_LEGEND else FIELD.new()
 	view.add_child(field)
 	field.setup(row.id)
+	ui._rule(self, Rect2(48,654,1344,6), UI.LINE)
+	ui._rule(self, Rect2(48,660,1344,130), UI.PANEL)
 	_progress = ColorRect.new()
-	_progress.color = ui.GOLD
+	_progress.color = UI.GOLD
 	_progress.position = Vector2(48,654)
-	_progress.size = Vector2(1,4)
+	_progress.size = Vector2(1,6)
 	add_child(_progress)
-	ui._label(self, Rect2(49,670,780,109), row.effect, 19, ui.INK)
-	_pause = ui._button(self, Rect2(856,698,165,52), "Пауза", _toggle)
-	ui._button(self, Rect2(1032,698,153,52), "Сначала", _restart)
-	var done: Button = ui._button(self, Rect2(1196,698,196,52), "К верстаку", closed.emit)
+	ui._label(self, Rect2(72,670,748,109), row.effect, 19, UI.TEXT)
+	_pause = ui._button(self, Rect2(836,699,165,52), "Пауза", _toggle)
+	ui._button(self, Rect2(1012,699,153,52), "Сначала", _restart)
+	var done: Button = ui._button(self, Rect2(1176,699,192,52), "К верстаку", closed.emit)
+	UI.button(done, true, 19)
 	done.grab_focus()
 
 func _restart() -> void:

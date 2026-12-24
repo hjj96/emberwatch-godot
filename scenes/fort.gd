@@ -1559,24 +1559,28 @@ func verify_fort_test() -> void:
 		if s.spawn_index!=0: bad.append(id+": wave starts too early")
 		s.tick(.01)
 		if s.spawn_index!=1 or s.enemies.size()!=1: bad.append(id+": wave not live at source opening")
-		# Let unmodified AI, spells, and projectiles run. To finish the
-		# verification of the full queue, retire foes only near exhaustion.
+		# The longer Frontier approach outlasts the old cleanup timer.
+		# Wait for real defensive fire before making room for the rest of the queue.
 		var sampled := {}
 		var peak := 0
+		var shots := 0
+		var next_event: int = g.events.size()
 		for i in range(1200):
 			s.tick(.05)
 			peak=maxi(peak,s.enemies.size())
 			for foe in s.enemies: sampled[foe.family]=true
+			while next_event < g.events.size():
+				if g.events[next_event].kind in ["shoot","artilleryImpact"]: shots+=1
+				next_event+=1
+			if s.phase=="done": break
+			if shots<2: continue
 			if i>494 and s.spawn_index<96 and s.enemies.size()>=49:
 				for j in range(10): s._damage(s.enemies[j],9999,Vector2.ZERO,false)
 			if i>610 and s.spawn_index>=96 and s.phase=="wave":
 				for foe in s.enemies: s._damage(foe,9999,Vector2.ZERO,false)
-			if s.phase=="done": break
 		if s.spawn_index!=96 or f.status!="victory": bad.append(id+": live 96 queue did not resolve: "+str(s.spawn_index)+" "+f.status)
-		var shots := 0
 		var portals := {}
 		for e in g.events:
-			if e.kind in ["shoot","artilleryImpact"]: shots+=1
 			if e.kind=="spawn": portals[e.portal]=true
 		if shots<2 or portals.size()<3 or not sampled.has("mage") or not sampled.has("flyer"):
 			bad.append(id+": siege lacked real shots, spellcasters, flyers or fronts")

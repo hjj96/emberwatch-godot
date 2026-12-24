@@ -1,6 +1,7 @@
 extends RefCounted
 ## Normal campaign only. The four compass fronts are still used by the crew
 ## and sound. Each front now has five separate mouths, each with its own packs.
+const ROSTER = preload("res://scenes/enemy_roster.gd")
 const BASE_COUNTS := [18,28,40,52,66,79,94,106,118,128,132]
 const SIDES := [Vector2.UP,Vector2.LEFT,Vector2.RIGHT,Vector2.DOWN]
 const OFFSETS := [0.0,-.8,.4,-.4,.8]
@@ -105,6 +106,11 @@ static func _roster(authored: Array,wave: int,target: int) -> Dictionary:
 			special.append({"type":"runner","mage":true,"palette":"CreamCrest"})
 	if wave>=5 and not special.any(func(row): return _role(row)=="champion") and wave%2==1:
 		special.append({"type":"champion"})
+	if wave>=2:
+		special.append(ROSTER.ARCHER)
+		special.append(ROSTER.ARCHER)
+	if wave>=5: special.append(ROSTER.GUARDIAN)
+	if wave>=8 and wave%2==0: special.append(ROSTER.WARLORD)
 	var light: Array=[]
 	var ground: Array=groups.get("runner",[])
 	for i in target-special.size():

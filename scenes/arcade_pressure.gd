@@ -2,6 +2,7 @@ extends RefCounted
 ## Endless arcade mode only. Build the route/formation queue once per assault;
 ## Siege still owns spawn limits, collision, animation, and rift presentation.
 
+const ROSTER = preload("res://scenes/enemy_roster.gd")
 const PALETTES := ["Moss", "Crest", "Slate", "Ash", "RedAsh", "CreamCrest"]
 const STYLES := ["crest", "rush", "hook", "column"]
 const LIMITS := [42, 63, 84, 105, 121, 136, 146, 150]
@@ -87,6 +88,7 @@ static func plan(number: int, portals: Array, perimeter := true) -> Dictionary:
 		if a.startAt == b.startAt:
 			return int(a.raid_pack) * 5 + int(a.raid_slot) < int(b.raid_pack) * 5 + int(b.raid_slot)
 		return a.startAt < b.startAt)
+	ROSTER.arcade(queue,wave)
 	if active_routes.size() >= 2 and chapter <= 2:
 		var first: int = queue[0].portal
 		var second := 1

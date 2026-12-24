@@ -448,7 +448,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 	if hp<=0:
 		input=Vector2.ZERO
 		pace=Vector2.ZERO
-	if arcade_horde and siege.phase=="lose": return
+	if arcade_horde and siege.phase in ["lose","win"]: return
 	var old := position_xz
 	var magnitude := input.length()
 	var steps := ceili(dt/.025)
@@ -1321,7 +1321,7 @@ func _arcade_input(event: InputEvent) -> bool:
 			restart_fort.emit(false)
 			return true
 		if event.physical_keycode in [KEY_ESCAPE,KEY_F1,KEY_F2,KEY_F5,KEY_PERIOD,KEY_SLASH]: return false
-		if hp<=0 or siege.phase=="lose": return true
+		if hp<=0 or siege.phase in ["lose","win"]: return true
 		match event.physical_keycode:
 			KEY_1: build.hide_selection()
 			KEY_2: build.choose("fence")
@@ -1334,7 +1334,7 @@ func _arcade_input(event: InputEvent) -> bool:
 			KEY_X: arcade_horde.upgrade("control")
 		return true
 	if event is InputEventMouseButton and event.pressed:
-		if siege.phase=="lose": return true
+		if siege.phase in ["lose","win"]: return true
 		if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			arcade_horde.overview=clampf(float(arcade_horde.overview)+(2.8 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -2.8),22.0,53.0)
 			return true

@@ -49,6 +49,7 @@ func setup(game: Node3D, tide := false) -> void:
 		g.yaw=0.0
 		g.pitch=1.22
 		g.distance=31.0
+	preload("res://scenes/enemy_roster.gd").fort(scenario.opening.queue,orc_tide)
 	s.opening=scenario.opening
 	var source: Node3D=load("res://assets/%s-fort.glb"%g.map_id).instantiate()
 	add_child(source)
@@ -183,6 +184,8 @@ func end(result: String) -> void:
 		s.tide_fx.queue_free()
 	s.rifts.reset()
 	s.heavy.reset()
+	s.archers.reset()
+	s.heavy_attacks.reset()
 	s.throwers.reset()
 	s.hexes.reset()
 	s.roller.prepare()

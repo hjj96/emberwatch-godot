@@ -108,7 +108,7 @@ static func run(root: Node3D,capture: bool) -> void:
 		for event in g.events:
 			if event.kind=="spawn":
 				var slot:=DIRECTIONS.find(event.portal)
-				if slot<0 or int(spawned[slot])>30 or event.family not in ["orc","champion","mage"]:
+				if slot<0 or int(spawned[slot])>30 or event.family not in ["orc","champion","mage","runner","flyer","brute","bone","guardian"]:
 					issues.append(map+": invalid portal or family "+str(event))
 					continue
 				var along: Vector2=Tide.DIRECTIONS[slot]

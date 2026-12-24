@@ -1,5 +1,5 @@
 extends Node3D
-## A rare encounter actor; siege units do not instantiate this scene.
+## Animated guardian used at treasure sites and in siege waves.
 const MODEL = preload("res://assets/runic-guardian.glb")
 const CROSS_TIME := .60
 const SLAM_TIME := .83
@@ -128,3 +128,27 @@ func _place(system:Node3D, at:Vector2, facing:Vector2, dt:float, snap:=false) ->
 	if facing.length_squared()>.01:
 		var yaw:float=system._bearing(facing)+PI # Imported model faces local +Z.
 		rotation.y=yaw if snap else lerp_angle(rotation.y,yaw,1.0-exp(-11.0*dt))
+
+func begin_raid_attack(slam: bool) -> void:
+	_play(&"GroundSlam" if slam else &"CrossStrike",.09)
+	if is_instance_valid(tell):
+		tell.mesh=slam_shape if slam else cross_shape
+		tell.show()
+
+func hide_raid_tell() -> void:
+	if is_instance_valid(tell): tell.hide()
+
+func raid_pose(foe: Dictionary, time: float, distance: float, dt: float) -> void:
+	var order: Dictionary=foe.get("heavy_order",{})
+	if not order.is_empty():
+		var length := SLAM_TIME if order.slam else CROSS_TIME
+		player.speed_scale=length/maxf(.05,float(order.contact)-time+player.current_animation_position)
+		player.speed_scale=clampf(player.speed_scale,.54,1.1)
+		if is_instance_valid(tell):
+			var progress:=clampf(1.0-(float(order.contact)-time)/length,0,1)
+			cue_paint.albedo_color.a=lerpf(.18,.58,progress)
+		return
+	if time<float(foe.get("heavy_recover",0.0)) or foe.stun>0: return
+	var moving := distance>.0001
+	_play(&"Walk" if moving else &"Idle",.13)
+	if moving: player.speed_scale=clampf(distance/maxf(dt,.001)/SPEED,.64,1.2)

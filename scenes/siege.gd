@@ -8,6 +8,8 @@ const OrcPerformance = preload("res://scenes/orc_performance.gd")
 const EnemyMelee = preload("res://scenes/enemy_melee.gd")
 const DamageType = preload("res://scenes/damage_type.gd")
 const ForgeMotion = preload("res://scenes/forge_motion.gd")
+const RunicGuardian = preload("res://scenes/runic_guardian.gd")
+const OrcHitActing = preload("res://scenes/orc_hit_acting.gd")
 const WoodlandMotion = preload("res://scenes/woodland_motion.gd")
 var tide_fx: Node3D
 var arcade_volley: Node3D
@@ -63,6 +65,8 @@ var roller: Node3D
 var throwers: Node3D
 var hexes: Node3D
 var rifts: Node3D
+var archers: Node3D
+var heavy_attacks: Node3D
 
 func setup(live: Node3D) -> void:
 	g=live
@@ -73,6 +77,8 @@ func setup(live: Node3D) -> void:
 	db=JSON.parse_string(FileAccess.get_file_as_string(REFERENCE))
 	# db belongs to this session. Native and script motion read the same speed.
 	for stats: Dictionary in db.stats.values(): stats.speed*=.5
+	db.stats.guardian=db.stats.champion.duplicate()
+	db.stats.guardian.merge({"hp":RunicGuardian.HP,"damage":14,"radius":.60,"speed":RunicGuardian.SPEED,"interval":1.95,"reach":.84},true)
 	campaign=db.maps[g.map_id]
 	opening=_wave_plan(wave)
 	heavy=preload("res://scenes/heavy_rigs.gd").new()
@@ -93,6 +99,12 @@ func setup(live: Node3D) -> void:
 	rifts=preload("res://scenes/siege_rifts.gd").new()
 	add_child(rifts)
 	rifts.setup(self,g)
+	archers=preload("res://scenes/orc_archers.gd").new()
+	add_child(archers)
+	archers.setup(g,self)
+	heavy_attacks=preload("res://scenes/enemy_heavy_attacks.gd").new()
+	add_child(heavy_attacks)
+	heavy_attacks.setup(g,self)
 	fire=int(campaign.fire)
 	var stash: Node3D=load("res://assets/enemy-cast.glb").instantiate()
 	add_child(stash)
@@ -149,6 +161,8 @@ func begin() -> bool:
 	if is_instance_valid(g.day_cycle): g.day_cycle.enter_night()
 	if g.creator: g.creator.start()
 	phase="wave"
+	archers.reset()
+	heavy_attacks.reset()
 	traps.reset()
 	roller.prepare()
 	throwers.reset()
@@ -197,6 +211,8 @@ func _supplies(number: int) -> Dictionary:
 	return {"wood":7+n,"stone":6+n,"shard":2 if number%3==0 else 1}
 
 func _clear_raid_fx() -> void:
+	archers.reset()
+	heavy_attacks.reset()
 	if g.battle_forge: g.battle_forge.combat.reset()
 	if arcade_volley: arcade_volley.reset()
 	if not is_instance_valid(tide_fx): return
@@ -290,6 +306,10 @@ func _motion_parts(model: Node3D) -> Dictionary:
 	for name in MOTION_PARTS:
 		var part: Node3D=model.find_child(name+"*",true,false)
 		if part: parts[name]=[part,part.position,part.rotation]
+	if parts.has_all(["BodyPivot","HeadPivot"]):
+		for name in ["EyeL","EyeR"]:
+			var eye: Node3D=parts.HeadPivot[0].find_child(name+"*",true,false)
+			if eye: parts[name]=[eye,eye.position,eye.rotation]
 	for side in ["left","right"]:
 		var membrane: Node3D=model.find_child("Bat "+side+" membrane and fingers*",true,false)
 		if membrane:
@@ -373,19 +393,28 @@ func _spawn(entry: Dictionary) -> void:
 	if entry.get("thrower",false):
 		var thrower_skin: String="_runner_orc_thrower_"+str(entry.palette)
 		model_key=thrower_skin if cast.has(thrower_skin) else "_runner_orc_thrower_CreamCrest"
+	if entry.get("archer",false): model_key="_runner_orc__Crest"
+	var guardian := family=="guardian"
+	var warlord: bool=entry.get("warlord",false)
+	if warlord:
+		stats=stats.duplicate()
+		stats.damage=42 if entry.get("arcade_finale",false) else 25
+		stats.interval=1.8
 	var src: Node3D=cast.get(model_key)
-	if not is_instance_valid(src):
+	if not guardian and not is_instance_valid(src):
 		push_error("Missing native siege model: "+model_key)
 		return
 	var parts := {}
-	var model: Node3D=horde_render.spawn(src,parts) if horde_render else src.duplicate(0)
+	var model: Node3D
+	if guardian: model=RunicGuardian.new()
+	else: model=horde_render.spawn(src,parts) if horde_render else src.duplicate(0)
 	add_child(model)
 	model.position=_world(spawn,0)
 	model.rotation.y=_yaw(spawn.direction_to(forest.get("neck",goal)))
-	if parts.is_empty(): parts=_motion_parts(model)
+	if parts.is_empty() and not guardian: parts=_motion_parts(model)
 	var foe := {"id":"w%d-foe-%d"%[wave,spawn_index+1],"at":spawn,"goal":goal,
 		"hp":int(entry.get("hp",db.mage.hp if family=="mage" else stats.hp)),"type":entry.type,
-		"family":family,"carries_bow":model_key.ends_with("__Crest"),"thrower":entry.get("thrower",false),"shard":entry.get("shard",false),"stats":stats,"node":model,"parts":parts,"strike":-1.0,"next":0.0,
+		"family":family,"warlord":warlord,"carries_bow":not guardian and model_key.ends_with("__Crest"),"thrower":entry.get("thrower",false),"shard":entry.get("shard",false),"stats":stats,"node":model,"parts":parts,"strike":-1.0,"next":0.0,
 		"march_id":spawn_index,"stride":float(spawn_index)*.173,"lift":2.5 if family=="flyer" else 0.0,"dive":-9.0,
 		"hex_end":-1.0,"hex_next":0.0,"hex_target":{},
 		"route":PackedVector2Array(),"point":0,"stuck":0.0,"replan":0.0,"stun":0.0,"push":Vector2.ZERO}
@@ -422,6 +451,19 @@ func _spawn(entry: Dictionary) -> void:
 			if rank%9==0:
 				tide_fx.pulse(_world(spawn,.08),Color("#8aeaf4"),.8,rank==0)
 	foe.body_radius=maxf(.44,float(stats.radius)+.045)
+	if warlord:
+		model.scale*=1.38 if entry.get("arcade_finale",false) else 1.18
+		foe.body_radius=maxf(.82,foe.body_radius)
+		if DisplayServer.get_name()!="headless":
+			var title:=Label3D.new()
+			title.text="Вождь Орды"
+			title.font_size=42
+			title.outline_size=8
+			title.pixel_size=.007
+			title.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+			title.modulate=Color("#ffd17a")
+			model.add_child(title)
+			title.position=Vector3.UP*2.52
 	foe.march_axis=spawn.direction_to(goal)
 	foe.probe_at=elapsed+.013*(spawn_index%17)
 	var slot:=int(entry.get("raid_slot",rank%5))
@@ -672,7 +714,7 @@ func _slow_attack(foe: Dictionary,dt: float) -> void:
 		return
 	var lag := dt*.56
 	if foe.next>elapsed-dt: foe.next+=lag
-	for key in ["hero_swing","wall_order","actor_attack"]:
+	for key in ["hero_swing","wall_order","actor_attack","bow_order","heavy_order"]:
 		if not foe.has(key): continue
 		var order: Dictionary=foe[key]
 		if order.has("start"): order.start+=lag
@@ -713,6 +755,8 @@ func _flee_as_sheep(foe: Dictionary,dt: float) -> bool:
 		foe.replan=elapsed
 		return false
 	if foe.has("gust"): return false
+	archers.interrupt(foe)
+	heavy_attacks.interrupt(foe,true)
 	_interrupt_orc(foe)
 	if foe.has("throw_order"): throwers.abort(foe,"displaced")
 	var at: Vector2=foe.at
@@ -991,6 +1035,10 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 		foe.erase("axe_recoil")
 		foe.erase("walk")
 	if traps.flight(foe,dt):
+		archers.interrupt(foe)
+		heavy_attacks.interrupt(foe,true)
+		var hurt: OrcHitActing=foe.get("hurt_acting")
+		if hurt and hurt.active: hurt.sample(elapsed)
 		interrupt_hex(foe)
 		_interrupt_orc(foe)
 		foe.erase("bat_hunt")
@@ -1057,6 +1105,10 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 		forward=foe.wall_aim
 	elif (foe.has("hero_swing") or elapsed<float(foe.get("hero_follow_until",-1.0))) and _hero_attack(foe):
 		forward=foe.hero_aim
+	elif foe.carries_bow and archers.update(foe):
+		forward=archers.aim(foe)
+	elif foe.family in ["brute","guardian"] and heavy_attacks.update(foe,forward):
+		forward=foe.heavy_aim
 	elif foe.thrower and throwers.update(foe):
 		forward=throwers.aim(foe,forward)
 	elif foe.family=="mage" and hexes.update(foe):
@@ -1178,12 +1230,23 @@ func _native_pose(foe: Dictionary, forward: Vector2, dist: float, dt: float, pas
 
 func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 	var node: Node3D=foe.node
+	var hurt: OrcHitActing=foe.get("hurt_acting")
+	if hurt and hurt.active: hurt.unapply()
+	if foe.family=="guardian":
+		node.position=_world(foe.at,float(foe.lift))
+		if forward.length_squared()>.001:
+			node.rotation.y=lerp_angle(node.rotation.y,_yaw(forward)+PI,1.0-exp(-14.0*dt))
+		node.raid_pose(foe,elapsed,dist,dt)
+		return
 	var recoil: Dictionary=foe.get("axe_recoil",{})
 	var bounce:=EnemyMelee.recoil_pose(recoil,elapsed) if not recoil.is_empty() else Vector4.ZERO
 	var passage: WoodlandMotion=foe.get("woodland")
 	if is_instance_valid(passage): passage.unapply_position()
 	if foe.has("native_gait"):
 		_native_pose(foe,forward,dist,dt,passage,bounce,not recoil.is_empty())
+		if foe.carries_bow: archers.pose(foe)
+		if foe.family=="brute": heavy_attacks.spider_pose(foe)
+		if hurt and hurt.active: hurt.sample(elapsed)
 		return
 	node.position=_world(foe.at,float(foe.lift)+bounce.x)
 	if not foe.has("gust"): node.rotation.z=bounce.z
@@ -1253,6 +1316,7 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 				swing=0.0
 				melee_wind=0.0
 	for name in foe.parts:
+		if String(name).begins_with("Eye"): continue
 		var base: Array=foe.parts[name]
 		if true_orc and (String(name).begins_with("Hand") or name in ["BodyPivot","HeadPivot"]):
 			OrcPerformance.pose(name,base,beats,banner,dt)
@@ -1339,6 +1403,10 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 		var relaxed: bool=(recoil.is_empty() and attack_pose.is_empty() and swing<.04 and melee_wind<.04 and
 			float(beats.get("impact",0.0))<.035 and released<.02 and float(beats.get("cast",0.0))<.02)
 		_woodland_pose(foe,passage,dist,dt,banner,relaxed)
+
+	if foe.carries_bow: archers.pose(foe)
+	if foe.family=="brute": heavy_attacks.spider_pose(foe)
+	if hurt and hurt.active: hurt.sample(elapsed)
 
 	if true_orc and foe.has("throw_order") and is_instance_valid(foe.get("rock_prop")) and foe.parts.has("HandL") and foe.parts.has("HandR"):
 		var a: Node3D=foe.parts.HandL[0]
@@ -1550,6 +1618,15 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 		var facing:=Vector2.UP.rotated(-float(foe.node.rotation.y))
 		var direction:=from.direction_to(foe.at)
 		foe.impact_cue=Vector3(elapsed,clampf(amount/46.0,.22,1.0)*(1.0 if shove else .7),clampf(direction.dot(Vector2(-facing.y,facing.x)),-1.0,1.0))
+		var close: bool=g.position_xz.distance_squared_to(foe.at)<400.0
+		if direct and foe.parts.has_all(["HeadPivot","BodyPivot"]) and (close or (is_instance_valid(g.cam) and g.cam.is_position_in_frustum(foe.node.global_position))):
+			var acting: OrcHitActing=foe.get("hurt_acting")
+			if not acting:
+				acting=OrcHitActing.new()
+				acting.bind(foe)
+				foe.hurt_acting=acting
+			acting.begin(elapsed,foe.impact_cue.y,foe.impact_cue.z,axe_style==&"overhead" or number_kind==DamageType.HEAVY,close)
+			acting.sample(elapsed)
 	if foe.has("profile"):
 		foe.flinch_at=elapsed
 	if (foe.has("profile") or foe.has("raid")) and is_instance_valid(tide_fx):
@@ -1558,6 +1635,10 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 			var heavy_hit:=shove and amount>=(38 if g.arcade_horde else 95)
 			var tone:=Color("#fff1a4") if g.arcade_horde and heavy_hit else Color("#e9ad67")
 			tide_fx.pulse(_world(foe.at,1.04),tone,1.18 if g.arcade_horde and heavy_hit else .91 if foe.hp<=0 else .59,heavy_hit)
+	var heavy_hit: bool=foe.hp==0 or axe_style==&"overhead" or (shove and direct)
+	archers.interrupt(foe)
+	heavy_attacks.interrupt(foe,heavy_hit)
+	if foe.family=="guardian": foe.node.react(elapsed,foe.hp==0,heavy_hit)
 	_interrupt_orc(foe)
 	if foe.has("bat_hunt") and not foe.bat_hunt.done:
 		foe.erase("bat_hunt")
@@ -1575,8 +1656,17 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 		if DisplayServer.get_name()!="headless":
 			var node: Node3D=foe.node
 			node.set_meta("trial_effect",true)
+			if foe.family=="guardian":
+				var collapse := node.create_tween()
+				collapse.tween_interval(node.player.current_animation_length+.10)
+				collapse.tween_callback(node.queue_free)
+				return
 			var away := from.direction_to(foe.at)
-			var tween := create_tween().set_parallel(true)
+			var tween := node.create_tween().set_parallel(true)
+			var acting: OrcHitActing=foe.get("hurt_acting")
+			if acting and acting.active:
+				var span:float=float(axe_recoil.duration)+.13 if not axe_recoil.is_empty() else .44 if foe.has("profile") or g.arcade_horde else .24
+				tween.tween_method(acting.sample,elapsed,elapsed+span,span)
 			if not axe_recoil.is_empty():
 				var start: Vector3=node.position
 				var projected: Vector2=foe.at
@@ -1648,6 +1738,13 @@ func axe(heading: float, style:=&"") -> int:
 		g.events.append({"kind":"axeHit","target":foe.id,"hp_before":before,"hp":foe.hp,"damage":amount,"style":style,"at":at})
 	return mini(3,hits.size())
 
+func _special_attack_near(foe: Dictionary) -> bool:
+	if foe.carries_bow:
+		return foe.has("bow_order") or Vector2(foe.at).distance_squared_to(g.position_xz)<archers.RANGE*archers.RANGE
+	if foe.family=="brute":
+		return foe.has("heavy_order") or elapsed<float(foe.get("heavy_recover",0.0)) or Vector2(foe.at).distance_squared_to(g.position_xz)<9.0
+	return false
+
 func tick(dt: float) -> void:
 	if phase!="wave": return
 	elapsed+=dt
@@ -1678,7 +1775,7 @@ func tick(dt: float) -> void:
 		if foe.has("forge_time"): _slow_attack(foe,dt)
 		if foe.has("forge_sheep") and _flee_as_sheep(foe,dt): continue
 		_guide(foe)
-		if horde_kernel and foe.has("native_gait") and (not has_rocks or g.battle_forge.combat.blocking_stone(foe.at,1.8).is_empty()):
+		if horde_kernel and foe.has("native_gait") and not _special_attack_near(foe) and (not has_rocks or g.battle_forge.combat.blocking_stone(foe.at,1.8).is_empty()):
 			var target: Vector2=foe.goal
 			foe.goal=_lane_target(foe,target)
 			var step: Vector3=horde_kernel.advance(foe,dt,raid_leads)
@@ -1709,6 +1806,7 @@ func tick(dt: float) -> void:
 	roller.tick()
 	throwers.tick()
 	hexes.tick()
+	archers.tick()
 	if g.fort_test: g.fort_test.tick()
 	if arcade_volley: arcade_volley.tick(dt)
 	_turrets(dt)
@@ -1716,9 +1814,10 @@ func tick(dt: float) -> void:
 	if g.battle_forge:
 		g.battle_forge.combat.tick()
 		g.battle_forge.tick_wave()
+	if g.arcade_horde and g.arcade_horde.finale.finish(g): return
 	enemies=enemies.filter(func(e): return e.hp>0)
 	rifts.tick()
-	if spawn_index==opening.queue.size() and enemies.is_empty() and throwers.shots.is_empty() and hexes.shots.is_empty():
+	if spawn_index==opening.queue.size() and enemies.is_empty() and throwers.shots.is_empty() and hexes.shots.is_empty() and archers.shots.is_empty():
 		traps.reset()
 		if g.creator: g.creator.finish("cleared")
 		elif g.fort_test: g.fort_test.end("victory")

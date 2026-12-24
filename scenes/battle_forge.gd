@@ -107,7 +107,7 @@ func _aimed_rig() -> String:
 	return result
 
 func open() -> void:
-	if is_instance_valid(workbench) or get_tree().paused or game.hp <= 0 or game.siege.phase == "lose":
+	if is_instance_valid(workbench) or get_tree().paused or game.hp <= 0 or game.siege.phase in ["lose","win"]:
 		return
 	if is_instance_valid(game.build_wheel) and game.build_wheel.opened:
 		game.build_wheel.close_wheel(false, false)

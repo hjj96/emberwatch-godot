@@ -185,8 +185,8 @@ func choose(key: String) -> void:
 	if selected=="": hide_selection()
 	last_grid=""
 
-func rotate_piece() -> void:
-	rotation_index=(rotation_index+1)%4
+func rotate_piece(step: int = 1) -> void:
+	rotation_index=posmod(rotation_index+step,4)
 	last_grid=""
 
 func is_panel(type: String) -> bool:
@@ -200,8 +200,11 @@ func _point(raw: Dictionary) -> Vector2:
 
 func snap(type: String, p: Vector2, turns: int) -> Dictionary:
 	if storeys.KITS.has(type): return storeys.snap(type,p,turns)
-	var quarter := posmod(turns,2 if is_panel(type) else 4)
-	var shift := Vector2(1,0) if is_panel(type) and quarter==0 else Vector2(0,1) if is_panel(type) else Vector2.ZERO
+	var panel := is_panel(type)
+	var quarter := posmod(turns,2 if panel and type!="wall" else 4)
+	# Opposite wall faces occupy the same edge of the grid.
+	var shift := Vector2.ZERO
+	if panel: shift=Vector2(1,0) if quarter%2==0 else Vector2(0,1)
 	var raw := (p-shift)/2+Vector2(.5,.5)
 	var at := Vector2(floorf(raw.x),floorf(raw.y))*2+shift
 	var row:Dictionary={"type":type,"x":at.x,"z":at.y,"yaw":float(-1 if quarter==3 else quarter)*PI*.5}
@@ -612,6 +615,12 @@ func preview() -> void:
 	for z in range(-span,span+1,2):
 		for x in range(-span,span,1):
 			_line(grid,cell+Vector2(x,z),cell+Vector2(x+1,z))
+	if selected=="wall":
+		# Mark the front even when opposite faces have the same silhouette.
+		var front:=Vector2.UP.rotated(float(row.yaw))
+		var wing:=front.orthogonal()*.24
+		_line(grid,p+front*.64-wing,p+front*.92)
+		_line(grid,p+front*.64+wing,p+front*.92)
 	grid.surface_end()
 	for allowed in [true,false]:
 		var begun := false

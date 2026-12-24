@@ -195,6 +195,10 @@ func rotate_piece(step: int = 1) -> void:
 	rotation_index=posmod(rotation_index+step,4)
 	last_grid=""
 
+func placement_hint(title: String, cost: String) -> String:
+	var action := last_hint if last_hint != "" else "Левая кнопка — поставить   ·   Правая — отменить"
+	return "%s  %d°   ·   Колесо мыши / R — поворот   ·   %s   ·   %s" % [title, rotation_index*90, cost, action]
+
 func is_barrier(type: String) -> bool:
 	return type in ["wall","fence"]
 
@@ -624,12 +628,13 @@ func preview() -> void:
 	for z in range(-span,span+1,2):
 		for x in range(-span,span,1):
 			_line(grid,cell+Vector2(x,z),cell+Vector2(x+1,z))
-	if is_barrier(selected):
-		# Mark the front even when opposite faces have the same silhouette.
+	if is_barrier(selected) or mounts.RIGS.has(selected):
+		# Keep the marker outside the footprint, including symmetric forge bases.
 		var front:=Vector2.UP.rotated(float(row.yaw))
 		var wing:=front.orthogonal()*.24
-		_line(grid,p+front*.64-wing,p+front*.92)
-		_line(grid,p+front*.64+wing,p+front*.92)
+		var tip:=p+front*(.92 if is_barrier(selected) else 1.53)
+		_line(grid,tip-front*.28-wing,tip)
+		_line(grid,tip-front*.28+wing,tip)
 	grid.surface_end()
 	for allowed in [true,false]:
 		var begun := false

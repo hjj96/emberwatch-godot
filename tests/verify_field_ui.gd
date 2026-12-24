@@ -64,12 +64,32 @@ func _hud_layout() -> void:
 			var width := ThemeDB.fallback_font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 			_check(width <= hud.SLOT.x - 55, "slot text overflow " + label)
 
+func _tower_rotation(kind: String) -> void:
+	var zoom: float = g.distance
+	var b: Node3D = g.build
+	b.preview()
+	var site: Vector3 = b.ghost.position
+	for step in 4:
+		_mouse(MOUSE_BUTTON_WHEEL_DOWN)
+		b.preview()
+		g._update_hud()
+		var turn := (step+1)%4
+		_check(b.rotation_index == turn and g.prompt.text.contains("%d°" % (90*turn)), kind+" angle hint")
+		_check(is_zero_approx(angle_difference(b.ghost.rotation.y, -turn*PI*.5)), kind+" preview rotation")
+		_check(g.distance == zoom and b.ghost.position.is_equal_approx(site), kind+" wheel moved camera or site")
+		if kind == "turret": await _capture("tower-%d" % (90*turn))
+	_mouse(MOUSE_BUTTON_WHEEL_UP)
+	_check(b.rotation_index == 3 and g.distance == zoom, kind+" reverse rotation")
+	_key(KEY_R)
+	_check(b.rotation_index == 0, kind+" shared R rotation")
+
 func _slots() -> void:
 	var hand: Dictionary = g.battle_forge.hand.duplicate()
 	for i in 5:
 		_key([KEY_1, KEY_2, KEY_3, KEY_4, KEY_5][i])
 		_check(g.build.selected == SLOTS[i], "slot " + str(i+1))
 		if i == 2: _check(g.battle_forge.pending.get("type") == "turret", "starter card")
+		if i >= 2: await _tower_rotation(SLOTS[i])
 		_mouse(MOUSE_BUTTON_RIGHT)
 		_check(g.build.selected == "" and g.battle_forge.pending.is_empty(), "cancel " + SLOTS[i])
 	_check(g.progress.coins == 18 and g.battle_forge.hand == hand and g.build.records.is_empty(), "slot preview cost")
@@ -209,7 +229,7 @@ func _run() -> void:
 	await _capture("forge")
 	_key(KEY_TAB)
 	_check(not paused and not is_instance_valid(g.battle_forge.workbench), "close workbench")
-	_slots()
+	await _slots()
 	await _wheel()
 	if failures.is_empty(): await _pause()
 	if failures.is_empty(): await _restart_and_leave()

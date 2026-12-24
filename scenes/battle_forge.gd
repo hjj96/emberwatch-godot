@@ -287,10 +287,7 @@ func deployment_reason(row: Dictionary) -> String:
 
 func placement_hint() -> String:
 	var name: String = combat.rules.catalog[int(pending.id)].name
-	if game.arcade_horde:
-		name += "   ·   По карте · 0 монет"
-	var hint: String = game.build.last_hint
-	return "%s   ·   %s" % [name, hint if hint != "" else "Левая кнопка — поставить   ·   Правая — отменить"]
+	return game.build.placement_hint(name, "По карте · 0 монет")
 
 func place(at: Vector2, turns: int) -> bool:
 	if pending.is_empty():

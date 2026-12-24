@@ -992,7 +992,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					_update_hud()
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
 				var step := 1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1
-				if build.is_barrier(build.selected):
+				if build.selected in BUILD_SLOTS:
 					build.rotate_piece(step)
 				else:
 					distance=clampf(distance+step*.65,4.5,11.0)

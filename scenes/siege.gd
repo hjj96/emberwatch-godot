@@ -551,6 +551,11 @@ func _structure_hit(row: Dictionary, foe: Dictionary, spell := 0) -> void:
 			# check still guards surviving panels and any newly placed walls.
 			for nearby in enemies:
 				if nearby.family=="flyer" or nearby.at.distance_squared_to(latest_breach.at)>28.0: continue
+				if g.arcade_horde:
+					nearby.erase("arcade_detour")
+					nearby.erase("fence_probe")
+					nearby.probe_at=0.0
+					if nearby.has("attackers"): nearby.choose_at=0.0
 				nearby.route=PackedVector2Array()
 				nearby.point=0
 				nearby.stuck=0.0
@@ -987,6 +992,7 @@ func _clear_span(start: Vector2, dest: Vector2, radius: float) -> bool:
 
 func _guide(foe: Dictionary) -> void:
 	if foe.family=="flyer" or foe.has("forest_edge") or foe.stun>0: return
+	if foe.has("attackers") and g.arcade_horde.targets.guide(foe): return
 	if g.arcade_horde and g.arcade_horde.detour(foe): return
 	if elapsed<float(foe.probe_at): return
 	foe.probe_at=elapsed+.24
@@ -1020,6 +1026,7 @@ func _guide(foe: Dictionary) -> void:
 # Existing A* and forest waypoints own narrow passages. Regain the lane on exit.
 func _lane_target(foe: Dictionary, goal: Vector2, probe:=false) -> Vector2:
 	var at: Vector2=foe.at
+	if foe.has("siege_target"): return goal
 	if (not probe and foe.point<foe.route.size()) or at.distance_squared_to(goal)<16.0 or foe.stuck>.08: return goal
 	var axis: Vector2=foe.march_axis
 	var along: float=(goal-at).dot(axis)
@@ -1115,7 +1122,15 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 		if not foe.hex_target.is_empty(): forward=at.direction_to(_point(foe.hex_target))
 	elif _hero_attack(foe):
 		forward=foe.hero_aim
-	elif at.distance_to(Vector2.ZERO)<2.13:
+	elif foe.has("siege_target") and at.distance_squared_to(foe.goal)<.04:
+		var rig:Dictionary=g.build.records[foe.siege_target]
+		forward=at.direction_to(_point(rig))
+		if elapsed>=foe.next and _near_panel(foe,forward).get("id","")==rig.id:
+			foe.strike=elapsed
+			foe.next=elapsed+float(foe.stats.interval)
+			_swing_cue(foe,elapsed-.10,elapsed,elapsed+.25)
+			if not _skip_melee(foe): _structure_hit(rig,foe)
+	elif not foe.has("siege_target") and at.distance_to(Vector2.ZERO)<2.13:
 		forward=at.direction_to(Vector2.ZERO)
 		if elapsed>=foe.next:
 			foe.strike=elapsed
@@ -1126,10 +1141,17 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 				g.events.append({"kind":"hearthHit","source":foe.id,"hp":fire})
 	else:
 		var panel := _near_panel(foe,forward)
-		if foe.has("arcade_detour") and foe.point<foe.route.size() and not panel.is_empty() and panel.type=="fence":
+		if (foe.has("arcade_detour") or foe.has("siege_target")) and foe.point<foe.route.size() and not panel.is_empty() and panel.type in ["fence","wall"]:
 			# The scripted path remains collision-checked by _move, so a
 			# newly added fence cannot be walked through during the turn.
 			if g.arcade_horde._fence_leg(at,foe.route[foe.point],float(foe.stats.radius)): panel=NO_PANEL
+		if g.arcade_horde and not panel.is_empty() and g.arcade_horde.UPGRADE.has(panel.type) and g.arcade_horde.targets.can_divert(foe):
+			# Do not attack a different rig in passing or steal another slot.
+			if panel.id!=foe.get("siege_target",""):
+				if elapsed>=float(foe.get("bypass_until",-1.0)): _tide_bypass(foe,forward)
+				panel=NO_PANEL
+			elif foe.point<foe.route.size()-1:
+				panel=NO_PANEL
 		if panel.is_empty():
 			var following_path: bool=foe.point<foe.route.size()
 			var slow := 1.0-(.17 if following_path else 0.0)
@@ -1528,6 +1550,7 @@ func _shot(row: Dictionary, target: Dictionary, manual: bool) -> void:
 	var extra: String=row.get("forge_spares","")
 	var damage:=roundi((int(cycle.damage)+7*extra.count("P"))*g.build.upgrades.run_multiplier("turret","damage"))
 	if arcade_volley:
+		g.arcade_horde.targets.fired(target,row.id)
 		arcade_volley.launch(row,target,muzzle,damage)
 		return
 	row.ammo-=1
@@ -1646,6 +1669,7 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 	if foe.has("throw_order"): throwers.abort(foe,"hit")
 	interrupt_hex(foe)
 	if foe.hp==0:
+		if foe.has("siege_target"): g.arcade_horde.targets.release(foe)
 		if g.battle_forge: g.battle_forge.combat.foe_down(foe)
 		if not foe.get("lab",false):
 			kills+=1
@@ -1775,7 +1799,7 @@ func tick(dt: float) -> void:
 		if foe.has("forge_time"): _slow_attack(foe,dt)
 		if foe.has("forge_sheep") and _flee_as_sheep(foe,dt): continue
 		_guide(foe)
-		if horde_kernel and foe.has("native_gait") and not _special_attack_near(foe) and (not has_rocks or g.battle_forge.combat.blocking_stone(foe.at,1.8).is_empty()):
+		if horde_kernel and foe.has("native_gait") and not foe.has("siege_target") and not foe.has("arcade_detour") and not _special_attack_near(foe) and (not has_rocks or g.battle_forge.combat.blocking_stone(foe.at,1.8).is_empty()):
 			var target: Vector2=foe.goal
 			foe.goal=_lane_target(foe,target)
 			var step: Vector3=horde_kernel.advance(foe,dt,raid_leads)
@@ -1792,6 +1816,9 @@ func tick(dt: float) -> void:
 			g.creator.finish("defeat")
 			return
 		phase="lose"
+		if g.arcade_horde:
+			g.arcade_horde.targets.reset()
+			g.arcade_horde.collect()
 		if is_instance_valid(g.day_cycle): g.day_cycle.wave_lost()
 		_clear_raid_fx()
 		rifts.reset()
@@ -1811,10 +1838,14 @@ func tick(dt: float) -> void:
 	if arcade_volley: arcade_volley.tick(dt)
 	_turrets(dt)
 	heavy.tick(dt)
+	if g.arcade_horde: g.arcade_horde.targets.artillery()
 	if g.battle_forge:
 		g.battle_forge.combat.tick()
 		g.battle_forge.tick_wave()
-	if g.arcade_horde and g.arcade_horde.finale.finish(g): return
+	if g.arcade_horde and g.arcade_horde.finale.finish(g):
+		g.arcade_horde.targets.reset()
+		g.arcade_horde.collect()
+		return
 	enemies=enemies.filter(func(e): return e.hp>0)
 	rifts.tick()
 	if spawn_index==opening.queue.size() and enemies.is_empty() and throwers.shots.is_empty() and hexes.shots.is_empty() and archers.shots.is_empty():

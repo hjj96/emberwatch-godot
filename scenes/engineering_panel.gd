@@ -85,6 +85,10 @@ func setup(live:Node3D)->void:
 	for i in 3:
 		var page:=VBoxContainer.new();page.add_theme_constant_override("separation",7);grow(page);stack.add_child(page);pages.append(page)
 	if is_instance_valid(g.get("arcade_horde")):
+		shell.offset_top-=32
+		shell.offset_bottom+=32
+		var camera:=choose(pages[0],"camera","Камера",["Вид сверху","От третьего лица"])
+		camera.item_selected.connect(change_camera)
 		breach=preload("res://scenes/engineering_breach.gd").new()
 		breach.setup(self,pages[0])
 	choose(pages[0],"foe","Кого вывести",Lab.FOES);choose(pages[0],"point","Откуда появятся",Lab.POINTS)
@@ -106,6 +110,13 @@ func setup(live:Node3D)->void:
 	pages[2].add_child(button("Вернуть обычную физику",reset))
 	status=label(col,"Изменения действуют только в текущем забеге.",14,MOSS)
 	switch_page(0)
+
+func change_camera(index:int)->void:
+	g.arcade_horde.top_view=index==0
+	# The panel keeps the cursor until it closes, even after several switches.
+	old_mouse=Input.MOUSE_MODE_VISIBLE if index==0 else Input.MOUSE_MODE_CAPTURED
+	g.crosshair.visible=index!=0
+	g._update_view(0.0,true)
 
 func switch_page(idx:int)->void:
 	for i in pages.size():
@@ -153,6 +164,7 @@ func toggle()->void:
 		Input.mouse_mode=Input.MOUSE_MODE_VISIBLE;refresh()
 
 func _input(e:InputEvent)->void:
+	if g.experience and g.experience.overlay and g.experience.overlay.opened: return
 	if not opened and g.battle_forge and is_instance_valid(g.battle_forge.workbench): return
 	if not e is InputEventKey or e.echo: return
 	if e.physical_keycode==KEY_ALT and not opened:

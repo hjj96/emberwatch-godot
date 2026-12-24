@@ -53,6 +53,13 @@ func _run() -> void:
 			if int(g.build.records.get(fence,{"hp":0}).hp)==0: break
 			if i%45==0: await process_frame
 		var broken: bool=left!="" and right!="" and int(g.build.records.get(fence,{"hp":0}).hp)==0 and g.events.any(func(e): return e.kind=="breach" and e.target==fence)
+		var crossed:=false
+		for i in 200:
+			g.tick(.025,Vector2.ZERO)
+			for foe in b.enemies:
+				if out.dot(foe.at-spot)<-.52: crossed=true
+			if crossed: break
+		if not crossed: bad+=1
 		var gold: int=g.progress.coins
 		var replace: String=g.arcade_horde.place("fence",spot)
 		var rebuilt: bool=replace!="" and replace!=fence and g.progress.coins==gold-5

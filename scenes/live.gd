@@ -283,7 +283,7 @@ func _create_ui(mode: String) -> void:
 	preview.add_theme_font_size_override("font_size",15)
 	preview.hide()
 	var help_key:=Label.new()
-	help_key.text="F1 · Управление   /   Без добычи" if arcade_horde else "E · Чертежи    /    F1 · Управление"
+	help_key.text="F1 · Управление    /    F3 · Камера    /    J · Ремонт" if arcade_horde else "E · Чертежи    /    F1 · Управление"
 	preview.text+="\nБашня · E → Ярусы · V высота · F лестница · обзор автоматически\nE · колесо мыши · ЛКМ выбор / чертёж · ПКМ выход\nОдин игрок: LB + правый стик · RB поставить"
 	if mode!="creator" and not arcade_horde: preview.text+="\nF2 · подключить или отключить второго игрока"
 	help_key.add_theme_color_override("font_color",Color("#b9b3c0"))
@@ -308,6 +308,12 @@ func _create_ui(mode: String) -> void:
 	crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	crosshair.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	canvas.add_child(crosshair)
+	if arcade_horde:
+		crosshair.text="+"
+		crosshair.add_theme_font_size_override("font_size",22)
+		crosshair.add_theme_constant_override("outline_size",4)
+		crosshair.add_theme_color_override("font_outline_color",Color("#160f19"))
+		crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	prompt.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	prompt.offset_top = -76
 	prompt.offset_bottom = -18
@@ -421,7 +427,7 @@ func _set_play_focus(focused: bool) -> void:
 	if is_instance_valid(siege_audio): siege_audio.set_focused(focused)
 
 func _offer_level_reward() -> bool:
-	if not experience or experience.pending == 0 or not experience.overlay or siege.phase == "lose": return false
+	if not experience or experience.pending == 0 or not experience.overlay or siege.phase in ["lose","win"]: return false
 	experience.overlay.present()
 	return true
 
@@ -526,6 +532,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 		if crew.local_player: crew.tick(slice)
 		contacts.solve(self)
 		rune_hammer.tick(slice)
+	if arcade_horde: arcade_horde.collect()
 	if is_instance_valid(raid_forest): raid_forest.renew()
 	field_stones.tick(dt)
 	progress.tick(dt)
@@ -878,6 +885,7 @@ func _update_view(dt: float,snap := false) -> void:
 		cam.look_at(cam.position-angle,Vector3.UP)
 		if is_instance_valid(damage_type): damage_type.draw_at(now,cam)
 		return
+	if arcade_horde: cam.projection=Camera3D.PROJECTION_PERSPECTIVE
 	var spread: Vector2=crew.at-position_xz if crew.local_player else Vector2.ZERO
 	var smoothing:=1.0 if snap else 1.0-exp(-6.0*dt)
 	local_framing=local_framing.lerp((spread*.48).limit_length(5.2),smoothing)
@@ -885,6 +893,8 @@ func _update_view(dt: float,snap := false) -> void:
 	var view_distance:=distance+local_zoom
 	var boom := Basis(Vector3.UP,yaw)*Vector3(0,sin(pitch)*view_distance,cos(pitch)*view_distance)
 	var target := Vector3(actor.position.x+local_framing.x,ground(position_xz)+1.2+air*(1.0 if floor_id!="" or air>1.92 else .32),actor.position.z+local_framing.y)
+	# Keep the central placement ray above the helmet when a tree shortens the boom.
+	if arcade_horde: target.y+=1.15
 	var wanted := target+boom
 	for i in range(1,15):
 		var t := float(i)/14.0
@@ -898,7 +908,7 @@ func _update_view(dt: float,snap := false) -> void:
 	if is_instance_valid(damage_type): damage_type.draw_at(now,cam)
 
 func tactical_siege() -> bool:
-	return is_instance_valid(arcade_horde) or (is_instance_valid(fort_test) and fort_test.orc_tide)
+	return (is_instance_valid(arcade_horde) and arcade_horde.top_view) or (is_instance_valid(fort_test) and fort_test.orc_tide)
 
 func aim_pixel() -> Vector2:
 	return get_viewport().get_mouse_position() if tactical_siege() else get_viewport().get_visible_rect().size*.5
@@ -1325,16 +1335,19 @@ func _arcade_input(event: InputEvent) -> bool:
 		match event.physical_keycode:
 			KEY_1: build.hide_selection()
 			KEY_2: build.choose("fence")
+			KEY_3: build.choose("wall")
 			KEY_4: build.choose("turret")
 			KEY_6: build.choose("catapult")
 			KEY_7: build.choose("cannon")
 			KEY_R: build.rotate_piece()
 			KEY_SPACE: jump()
+			KEY_J: build.repair_action()
 			KEY_Z: arcade_horde.upgrade("power")
 			KEY_X: arcade_horde.upgrade("control")
 		return true
 	if event is InputEventMouseButton and event.pressed:
 		if siege.phase in ["lose","win"]: return true
+		if not arcade_horde.top_view: return false
 		if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			arcade_horde.overview=clampf(float(arcade_horde.overview)+(2.8 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -2.8),22.0,53.0)
 			return true

@@ -1,0 +1,272 @@
+extends SceneTree
+## --script res://tests/verify_arcade_economy.gd
+## In a graphical run set EMBERWATCH_CAPTURE_DIR to an existing folder for screenshots.
+const SITE := Vector2(4,4)
+const STEP := .025
+var fort: Node3D
+var g: Node3D
+var raid: Node3D
+var mode: Node
+var errors := 0
+var current_map := ""
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func _check(ok: bool, what: String) -> bool:
+	if not ok:
+		errors += 1
+		push_error("%s / economy / %s" % [current_map,what])
+	return ok
+
+func _open(map_id: String) -> void:
+	fort._open_live(map_id,"arcade_horde")
+	g = fort.session
+	g.set_physics_process(false)
+	g._set_play_focus(true)
+	raid = g.siege
+	mode = g.arcade_horde
+	_check(raid.begin(),"start assault")
+
+func _key(code: Key) -> void:
+	for down in [true,false]:
+		var key := InputEventKey.new()
+		key.physical_keycode = code
+		key.pressed = down
+		root.push_input(key,true)
+
+func _show(tag: String) -> void:
+	g._update_view(STEP,true)
+	g._update_hud()
+	await process_frame
+	if DisplayServer.get_name()=="headless": return
+	await RenderingServer.frame_post_draw
+	var dir := OS.get_environment("EMBERWATCH_CAPTURE_DIR")
+	if not dir.is_empty():
+		var file := dir.path_join("economy-%s-%s.png" % [g.map_id,tag])
+		_check(root.get_texture().get_image().save_png(file)==OK,"save "+tag)
+
+func _victim(kind: String, at: Vector2) -> Dictionary:
+	raid._spawn({"type":"runner" if kind=="mage" else kind,"mage":kind=="mage",
+		"portal":0,"hp":1,"x":at.x,"z":at.y})
+	raid.spawn_index += 1
+	return raid.enemies.back()
+
+func _frozen(tag: String) -> void:
+	var stamp: float = g.now
+	var expiry: float = mode.drops[0].expires
+	# Temporarily let the engine drive physics, so only the real pause can stop it.
+	g.set_physics_process(true)
+	# Card input is armed by the monotonic clock, even on a long map-load frame.
+	var until := Time.get_ticks_msec()+330
+	while Time.get_ticks_msec()<until: await process_frame
+	g.set_physics_process(false)
+	_check(paused and g.now==stamp and mode.drops.size()==1 and mode.drops[0].expires==expiry,
+		tag+" advanced coin clock")
+
+func _camera(index: int) -> void:
+	_key(KEY_F3)
+	var option: OptionButton = g.engineering.picks.camera
+	option.select(index)
+	option.item_selected.emit(index)
+	if not mode.drops.is_empty(): await _frozen("F3")
+	_key(KEY_F3)
+	_check(not paused and g.tactical_siege()==(index==0),"camera change")
+
+func _axe_and_pickup() -> void:
+	g.position_xz = SITE + Vector2.DOWN*2
+	for i in 3: _victim("orc",SITE)
+	raid.axe(0.0)
+	_check(raid.kills==3 and mode.drops.size()==1 and g.progress.coins==18,"three orcs / deferred credit")
+	if mode.drops.size()!=1: return
+	var drop: Dictionary = mode.drops[0]
+	_check(drop.at==SITE and drop.value==1 and is_equal_approx(drop.expires-g.now,20.0),"position, value and lifetime")
+	if DisplayServer.get_name()!="headless":
+		_check(is_instance_valid(drop.get("node")) and drop.node.is_visible_in_tree(),"visible coin")
+	var xp: Node = g.experience
+	_check(xp.level==2 and xp.xp==113 and xp.pending==1,"immediate XP from axe")
+	g._physics_process(STEP)
+	if not _check(paused and xp.overlay.opened,"level draft"): return
+	await _frozen("XP")
+	_key(KEY_3)
+	_check(not paused and xp.pending==0 and g.build.selected=="","3 selected reward, not wall: %s %d %s focus=%s"%[paused,xp.pending,g.build.selected,g.play_focused])
+	await _camera(1)
+	await _show("drop")
+	_key(KEY_F4)
+	if not _check(is_instance_valid(g.battle_forge.workbench),"F4 open"): return
+	await _frozen("F4")
+	_key(KEY_F4)
+	_check(not paused and g.progress.coins==18,"no credit on pause")
+	g.position_xz = SITE
+	g.tick(STEP,Vector2.ZERO)
+	mode.collect()
+	_check(g.progress.coins==19 and mode.drops.is_empty(),"exactly one pickup")
+	await _show("pickup")
+
+func _repair(row: Dictionary, label: String) -> void:
+	g.position_xz = Vector2(row.x,row.z)+Vector2.DOWN*1.7
+	row.hp = int(row.max_hp/2)
+	var hp: int = row.hp
+	var fee := ceili((9.0 if row.type=="wall" else 12.0)*.5*(1.0-float(hp)/row.max_hp))
+	_check(mode.repair_cost(row)==fee,label+" repair price")
+	var balance: int = g.progress.coins
+	g.progress.coins = fee-1
+	_check(g.build.repair_hint().contains("Не хватает"),label+" insufficient funds hint")
+	_key(KEY_J)
+	_check(row.hp==hp and g.progress.coins==fee-1,label+" unaffordable repair")
+	g.progress.coins = balance
+	g.message_until = g.now
+	await _show(label+"-repair")
+	var hint: String = g.prompt.text
+	if label=="forge":
+		_check(hint.contains(g.battle_forge._rig_name(row)),"F4 weapon name in repair hint")
+	_check(hint.contains("Доступно") and hint.contains(str(hp)) and hint.contains(str(row.max_hp))
+		and hint.contains("%d мон"%fee),label+" HUD: "+hint)
+	_key(KEY_J)
+	_key(KEY_J)
+	_check(row.hp==row.max_hp and g.progress.coins==balance-fee,label+" repeat repair")
+	row.hp = 0
+	_key(KEY_J)
+	_check(row.hp==0 and g.progress.coins==balance-fee,label+" ruined structure")
+	row.hp = row.max_hp
+
+func _wall() -> void:
+	g.position_xz = Vector2(1,9.3)
+	g.yaw = 0.0
+	g.pitch = .43
+	g.message_until = g.now
+	_key(KEY_3)
+	g._update_view(STEP,true)
+	g.build.preview()
+	await _show("wall")
+	_check(g.build.selected=="wall" and g.prompt.text.contains("9 мон"),"3 selects wall priced at 9")
+	g.progress.coins = 8
+	_check(mode.place("wall",g.build.aim_point())=="" and g.progress.coins==8 and g.build.records.is_empty(),"unaffordable wall")
+	g.progress.coins = 19
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	g._unhandled_input(click)
+	if not _check(g.build.records.size()==1 and g.progress.coins==10,"wall bought for 9"): return
+	var row: Dictionary = g.build.records.values()[0]
+	_check(row.type=="wall","stone wall")
+	_check(mode.place("wall",Vector2(row.x,row.z))=="" and g.progress.coins==10,"duplicate charged")
+	await _repair(row,"wall")
+	_check(g.progress.coins==7,"rounded-up half wall repair")
+
+func _forge() -> void:
+	# The first wave offer contains fire. Equip it in the actual F4 workbench.
+	_key(KEY_F4)
+	var forge: Node = g.battle_forge
+	var bench: Control = forge.workbench
+	if not _check(is_instance_valid(bench) and bench._draft.visible,"first wave offer"): return
+	bench._offer_cards[1].pressed.emit()
+	bench._cards.F.pressed.emit()
+	bench._cells[1].pressed.emit()
+	bench._build_button.pressed.emit()
+	if not _check(not paused and forge.pending.get("id",0)==7,"forge fire ballista"): return
+	forge.place(SITE,0)
+	if not _check(forge.pending.is_empty() and g.build.records.size()==2 and g.progress.coins==7,"F4 placement"): return
+	var row: Dictionary = g.build.records.values().back()
+	# Seed funds only after testing the ordinary kill / wall / repair balance.
+	g.progress.coins = 100
+	g.position_xz = SITE + Vector2.DOWN*1.7
+	_key(KEY_Z)
+	_check(row.get("branch","")=="power","forge branch")
+	var hand: Dictionary = forge.hand.duplicate()
+	var bonuses: Dictionary = g.experience.bonuses.duplicate(true)
+	await _camera(0)
+	await _repair(row,"forge")
+	_check(row.forge_id==7 and row.forge_board==".F..B...." and row.branch=="power" and
+		not row.forge_alternate and hand==forge.hand and bonuses==g.experience.bonuses,"F4 loadout changed")
+	var balance: int = g.progress.coins
+	var mage := _victim("mage",SITE+Vector2.RIGHT*3)
+	forge.combat.launch(row,mage)
+	for i in 12:
+		raid.elapsed += STEP
+		forge.combat.tick()
+	if not _check(mage.hp==0 and mode.drops.size()==1 and mode.drops[0].value==3
+		and mode.drops[0].at==mage.at and g.progress.coins==balance,"F4 mage reward"): return
+	_check(g.experience.level==3 and g.experience.xp==24,"F4 instant XP")
+	await _show("forge-kill")
+	g._physics_process(STEP)
+	await _frozen("F4 kill level")
+	_key(KEY_2)
+	_check(not paused and g.build.selected=="","2 selected reward, not fence: %s %d %s focus=%s"%[paused,g.experience.pending,g.build.selected,g.play_focused])
+	# Expiry wins even when the hero reaches the coin on its last tick.
+	var expiry: float = mode.drops[0].expires
+	g.now = expiry-.01
+	mode.collect()
+	_check(mode.drops.size()==1,"coin expired early")
+	g.position_xz = mage.at
+	g.now = expiry
+	mode.collect()
+	_check(mode.drops.is_empty() and g.progress.coins==balance,"expired coin paid")
+
+func _ordinary_tower() -> void:
+	var pos := Vector2(-4,4)
+	g.position_xz = pos + Vector2.DOWN*2
+	var id: String = mode.place("turret",pos)
+	if not _check(id!="","ordinary ballista"): return
+	var row: Dictionary = g.build.records[id]
+	await _repair(row,"ballista")
+	var balance: int = g.progress.coins
+	var enemy := _victim("champion",pos+Vector2.DOWN*3)
+	raid._shot(row,enemy,false)
+	for i in 30: raid.arcade_volley.tick(STEP)
+	if not _check(enemy.hp==0,"ordinary ballista failed to land the killing blow"): return
+	raid._damage(enemy,9,pos,false)
+	if not _check(enemy.hp==0 and mode.drops.size()==1 and mode.drops[0].value==4 and
+		mode.drops[0].at==enemy.at and g.progress.coins==balance,"champion drop"): return
+	_check(g.experience.level==3 and g.experience.xp==124,"ordinary tower XP once")
+	raid.opening.queue.resize(raid.spawn_index)
+	raid.tick(STEP)
+	_check(raid.phase=="prep" and mode.last_bonus==7 and g.progress.coins==balance+7,"separate wave bonus")
+	g.position_xz = enemy.at
+	mode.collect()
+	mode.collect()
+	_check(mode.drops.is_empty() and g.progress.coins==balance+11,"single pickup after wave")
+
+func _cleanup(map_id: String, outcome: String) -> void:
+	_open(map_id)
+	var enemy := _victim("champion",SITE)
+	raid._damage(enemy,5,Vector2.ZERO,false)
+	if not _check(mode.drops.size()==1,"missing coin before "+outcome): return
+	var coin: Node = mode.drops[0].get("node")
+	if outcome=="restart":
+		_key(KEY_BACKSPACE)
+		await process_frame
+		await process_frame
+		_check(fort.session!=g and fort.session.arcade_horde.drops.is_empty() and
+			fort.session.progress.coins==18 and fort.session.experience.level==1,"restart")
+	else:
+		if outcome=="win":
+			mode.finale.due = g.now
+			mode.tick()
+			raid._damage(mode.finale.boss,1500,Vector2.ZERO,false)
+		else:
+			raid.fire = 0
+		raid.tick(STEP)
+		_check(raid.phase==outcome and mode.drops.is_empty() and g.progress.coins==18,outcome+" cleanup")
+		await process_frame
+	_check(not is_instance_valid(coin) or not coin.is_inside_tree(),"lingering coin after "+outcome)
+
+func _run() -> void:
+	fort = load("res://scenes/fort.tscn").instantiate()
+	root.add_child(fort)
+	await process_frame
+	for map_id in ["compact","frontier"]:
+		current_map = map_id
+		var before := errors
+		_open(map_id)
+		await _axe_and_pickup()
+		if errors==before: await _wall()
+		if errors==before: await _forge()
+		if errors==before: await _ordinary_tower()
+		for result in ["lose","win","restart"]: await _cleanup(map_id,result)
+		fort._leave_live()
+		await process_frame
+		print("ARCADE ECONOMY ",map_id," errors=",errors-before)
+	fort.queue_free()
+	await process_frame
+	quit(1 if errors else 0)

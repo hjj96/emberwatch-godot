@@ -532,16 +532,6 @@ func aim_point(pixel := Vector2.INF) -> Vector2:
 	var center: Vector2=game.aim_pixel() if not pixel.is_finite() else pixel
 	var from := cam.project_ray_origin(center)
 	var ray := cam.project_ray_normal(center)
-	if game.tactical_siege():
-		var result:=Vector2(from.x,from.z)
-		var mount_mode: bool=mounts.enabled and mounts.RIGS.has(selected)
-		var storey_plane: float=storeys.datum+(storeys.story-(0 if mount_mode else 1))*storeys.HEIGHT
-		for i in range(3):
-			var surface: float=game.ground(result)
-			if storeys.KITS.has(selected) or mount_mode: surface=maxf(surface,storey_plane)
-			var world:=from+ray*((surface-from.y)/ray.y)
-			result=Vector2(world.x,world.z)
-		return result
 	var reach := 22.0
 	for i in range(1,90):
 		var length := i*.25
@@ -953,8 +943,8 @@ func bolts_action() -> bool:
 func _rebuildable(row: Dictionary) -> bool:
 	return row.hp<=0 and row.type in ["wall","fence"] and not row.has("mount") and is_instance_valid(row.get("node"))
 
-# Tactical building still follows the free cursor. Service always uses the
-# optical axis, with the closest intersection winning at corners and overlaps.
+# Building placement and servicing use the same center ray. The closest
+# intersection wins at corners and overlaps.
 func _focus_hit(row: Dictionary, origin: Vector3, ray: Vector3) -> float:
 	var model: Node3D = row.node
 	if is_barrier(row.type):
@@ -963,7 +953,7 @@ func _focus_hit(row: Dictionary, origin: Vector3, ray: Vector3) -> float:
 		var box := AABB(Vector3(-1, 0, -radius), Vector3(2, height, radius*2))
 		return _ray_distance(model, box, origin, ray)
 	# Gun collision height is deliberately unbounded for navigation. Pick the
-	# actual parts instead, including rotating heads and replacement F4 models.
+	# actual parts instead, including rotating heads and replacement forge models.
 	if not model.has_meta("focus_parts"):
 		var parts := model.find_children("*", "MeshInstance3D", true, false)
 		if model is MeshInstance3D: parts.append(model)
@@ -986,7 +976,7 @@ func _center_target() -> Dictionary:
 	if game.hp <= 0 or not game.play_focused or game.siege.phase not in ["prep","wave"] or get_tree().paused:
 		return {}
 	var cam: Camera3D = game.cam
-	var center := cam.get_viewport().get_visible_rect().get_center()
+	var center: Vector2 = game.aim_pixel()
 	var origin := cam.project_ray_origin(center)
 	var ray := cam.project_ray_normal(center)
 	var best := INF
@@ -1021,14 +1011,14 @@ func _focus_hint(row: Dictionary) -> String:
 		var enough: bool = game.progress.coins >= game.arcade_horde.coin_cost(price)
 		repair = "J  Ремонт за %s" % game.arcade_horde.coin_label(price) if not game.arcade_horde.infinite_gold else "J  Бесплатный ремонт"
 		if not enough: repair += "  ·  Не хватает монет"
-	return title + "\n" + repair + "     |     Del  Разобрать"
+	var refund: float = game.arcade_horde.dismantle_refund(row)
+	return title + "\n" + repair + "     |     Del  Разобрать  +%s мон." % game.arcade_horde.gold_text(refund)
 
 func dismantle_action() -> bool:
 	var row := _selected_target()
 	if row.is_empty() or not game.siege.dismantle(row): return false
 	focused_id = ""
 	game.crosshair.show_target("")
-	game._say("Разобрано · " + game.battle_forge._rig_name(row))
 	return true
 
 func _repair_target() -> Dictionary:

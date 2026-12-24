@@ -35,13 +35,13 @@ func _run() -> void:
 	for key in "BKP":
 		var before: Dictionary = forge.hand.duplicate()
 		var event := InputEventKey.new()
-		event.physical_keycode = KEY_F4
+		event.physical_keycode = KEY_TAB
 		event.pressed = true
 		g.updating = true
-		g._unhandled_input(event)
+		root.push_input(event,true)
 		g.updating = false
 		var bench: Control = forge.workbench
-		_check(paused and bench._draft.visible, "F4 with a pending wave draft")
+		_check(paused and bench._draft.visible, "Tab with a pending wave draft")
 		bench._leave_draft()
 		if bench._refitting: bench.new_tower.emit()
 		bench._cards[key].pressed.emit()

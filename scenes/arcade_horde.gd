@@ -16,10 +16,8 @@ var due := INTRO
 var total_kills := 0
 var common_credit := 0
 var last_bonus := 0
-var overview := 31.0
-var top_view := true
 var infinite_gold := false
-var auto_spawn := true
+var auto_spawn := false
 var approaches: Control
 var banner: Label
 var emblem: Label
@@ -56,7 +54,7 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 	approaches=preload("res://scenes/arcade_approaches.gd").new()
 	g.canvas.add_child(approaches)
 	approaches.setup(self)
-	g.preview.text="WASD движение · Space прыжок · ЛКМ топор\n2 забор · 3 стена · поворот колесом\n4 баллиста · 6 катапульта · 7 пушка\nСначала тратится карта, без неё — монеты\nЛКМ поставить · R поворот · ПКМ отмена\nF3 инженер и камера · F4 карты и верстак\nТочка в центре · J ремонт · Del разобрать\nZ мощь / X контроль у орудия\nПодойди к монете за %d с, чтобы её забрать\nBackspace заново · Esc меню"%int(coin_lifetime)
+	g.preview.text="WASD движение · Space прыжок · ЛКМ топор\n2 забор · 3 стена · поворот колесом\n4 баллиста · 6 катапульта · 7 пушка\nСначала тратится карта, без неё — монеты\nЛКМ поставить · R поворот · ПКМ отмена\nF3 инженер и спавн · Tab карты и верстак\nТочка в центре · J ремонт · Del разобрать\nZ мощь / X контроль у орудия\nПодойди к монете за %d с, чтобы её забрать\nBackspace заново · Esc меню"%int(coin_lifetime)
 	banner=Label.new()
 	banner.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	g.canvas.add_child(banner)
@@ -278,6 +276,13 @@ func coin_cost(price: int) -> int:
 func coin_label(price: int) -> String:
 	return "бесплатно" if infinite_gold else "%d мон."%price
 
+func gold_text(amount: float) -> String:
+	return ("%.1f" % amount).trim_suffix(".0").replace(".", ",")
+
+func dismantle_refund(row: Dictionary) -> float:
+	# A forged weapon keeps the price of its base, even after refits.
+	return float(PRICES.get(row.type, 0)) * .5
+
 func repair_cost(row:Dictionary) -> int:
 	if row.is_empty() or not PRICES.has(row.type) or row.hp<=0 or row.hp>=row.max_hp: return 0
 	return ceili(float(PRICES[row.type]) * (row.max_hp - row.hp) / (2.0 * row.max_hp))
@@ -340,7 +345,7 @@ func hud() -> void:
 	if g.now-updated>=.09 or g.now<updated or (battle.phase=="lose" and not prior_cue.begins_with(battle.phase+"/")):
 		updated=g.now
 		if is_instance_valid(approaches): approaches.sample()
-		var wallet: String="∞" if infinite_gold else str(g.progress.coins)
+		var wallet: String="∞" if infinite_gold else gold_text(g.progress.coins)
 		g.readout.text="◈  %s монет    ·    ♥  %d/%d\nКостёр  %d/%d\nПобеждено  %d    ·    На поле  %d"%[wallet,g.hp,g.HERO_MAX_HP,battle.fire,CAMP_MAX,total_kills,battle.enemies.size()]
 		if is_instance_valid(banner):
 			var accent: Color=battle.opening.get("accent",Color("#ffe3a2"))

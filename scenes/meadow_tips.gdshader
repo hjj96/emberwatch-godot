@@ -8,17 +8,11 @@ varying vec3 leaf_world_normal;
 
 void vertex() {
 	vec3 center=MODEL_MATRIX[3].xyz;
-	vec3 camera=CAMERA_POSITION_WORLD;
-	vec3 back=INV_VIEW_MATRIX[2].xyz;
-	// A steep third-person look still uses perspective tile culling.
-	float top_down=step(.5,PROJECTION_MATRIX[3].w)*smoothstep(.72,.90,back.y);
-	vec2 focus=camera.xz-back.xz*(camera.y-center.y)/max(back.y,.27);
-	float range=mix(distance(camera,center),distance(focus,center.xz),top_down);
-	// A perspective tile is range-culled at 53 m from its bounds centre.
-	// Its outer tufts can be almost 12 m nearer, so fade them onto the painted
-	// lawn before that tile can switch. The overhead batch keeps its own range.
-	float width=1.0-smoothstep(mix(27.0,28.0,top_down),mix(41.0,49.0,top_down),range);
-	float height=1.0-smoothstep(mix(23.0,30.0,top_down),mix(41.0,50.0,top_down),range);
+	float range=distance(CAMERA_POSITION_WORLD,center);
+	// Tiles are culled 53 m from their bounds centre. Fade outer tufts
+	// onto the painted lawn up to 12 m earlier to avoid a visible pop.
+	float width=1.0-smoothstep(27.0,41.0,range);
+	float height=1.0-smoothstep(23.0,41.0,range);
 	vec3 offset=VERTEX-center;
 	VERTEX=center+offset*vec3(width,height,width);
 	VERTEX.y=center.y+min(offset.y,0.0)+max(offset.y,0.0)*height;

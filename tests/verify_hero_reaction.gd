@@ -117,7 +117,6 @@ func run()->void:
 	var map:String=f.session.map_id
 	var g:Node3D=f.session
 	g.updating=false
-	g.arcade_horde.top_view=false
 	g.arcade_horde.due=INF
 	g.position_xz=clear_course(g)
 	for _i in 8: step(g)

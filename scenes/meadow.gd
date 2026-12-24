@@ -1,45 +1,23 @@
 extends RefCounted
-## Low 3D grass. The player view keeps small frustum-culled tiles; the fort's
-## overhead view shows one bounded near-fort batch and hides all those tiles.
+## Low 3D grass, batched in small tiles for perspective frustum culling.
 const GROUND=preload("res://scenes/meadow_ground.gdshader")
 const TIPS=preload("res://scenes/meadow_tips.gdshader")
 const BRUSH=preload("res://assets/meadow/brush-field.png")
 const FRONTIER=preload("res://assets/meadow/frontier-coverage.png")
 const TILE=16.0
 const NEAR_LIMIT=53.0
-const OVERVIEW_RADIUS_SQ=55.0*55.0
 
-class MeadowTiles extends Node3D:
-	var projection_state:=-1
-	var overview: MultiMeshInstance3D
-	var overview_poses: Array[Transform3D]=[]
-	var grass_mesh: ArrayMesh
-
-	func _process(_dt:float)->void:
-		var camera:=get_viewport().get_camera_3d()
-		if not is_instance_valid(camera) or camera.projection==projection_state: return
-		projection_state=camera.projection
-		var elevated:=projection_state==Camera3D.PROJECTION_ORTHOGONAL
-		if elevated and not is_instance_valid(overview) and not overview_poses.is_empty():
-			overview=MeadowRenderer.make_batch(grass_mesh,overview_poses)
-			overview.name="TacticalMeadow"
-			add_child(overview)
-			overview_poses.clear()
-		for batch:MultiMeshInstance3D in get_children():
-			batch.visible=(batch==overview) if elevated else (batch!=overview)
-
-class MeadowRenderer extends RefCounted:
-	static func make_batch(mesh:ArrayMesh,transforms:Array[Transform3D])->MultiMeshInstance3D:
-		var batch:=MultiMesh.new()
-		batch.transform_format=MultiMesh.TRANSFORM_3D
-		batch.mesh=mesh
-		batch.instance_count=transforms.size()
-		for i in transforms.size(): batch.set_instance_transform(i,transforms[i])
-		var inst:=MultiMeshInstance3D.new()
-		inst.multimesh=batch
-		inst.extra_cull_margin=.26
-		inst.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		return inst
+static func _make_batch(mesh:ArrayMesh,transforms:Array[Transform3D])->MultiMeshInstance3D:
+	var batch:=MultiMesh.new()
+	batch.transform_format=MultiMesh.TRANSFORM_3D
+	batch.mesh=mesh
+	batch.instance_count=transforms.size()
+	for i in transforms.size(): batch.set_instance_transform(i,transforms[i])
+	var inst:=MultiMeshInstance3D.new()
+	inst.multimesh=batch
+	inst.extra_cull_margin=.26
+	inst.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return inst
 
 static func apply(root:Node3D,id:String)->void:
 	var surface: MeshInstance3D
@@ -60,14 +38,13 @@ static func apply(root:Node3D,id:String)->void:
 	soil.set_shader_parameter("coverage",coverage)
 	soil.set_shader_parameter("span",span)
 	surface.material_override=soil
-	var packed_root:=MeadowTiles.new()
+	var packed_root:=Node3D.new()
 	packed_root.name="Meadow"
 	root.add_child(packed_root)
 	var mat:=ShaderMaterial.new()
 	mat.shader=TIPS
 	mat.set_shader_parameter("brush",BRUSH)
 	var mesh:=_leaf_fan(mat)
-	packed_root.grass_mesh=mesh
 	var samples:=FileAccess.open("res://assets/meadow/"+id+"-tufts.resbin",FileAccess.READ)
 	if not samples: return
 	var stream:=samples.get_buffer(samples.get_length()).to_float32_array()
@@ -80,14 +57,10 @@ static func apply(root:Node3D,id:String)->void:
 			groups[key]=entries
 		var scale_uniform:float=stream[i+4]
 		var basis:=Basis(Vector3.UP,stream[i+3]).scaled(Vector3.ONE*scale_uniform)
-		# Tactical camera has a bounded fort-centred focus even at max zoom.
-		# Store only poses potentially visible before the shader's lateral fade.
-		if Vector2(pos.x,pos.z-2.0).length_squared()<=OVERVIEW_RADIUS_SQ:
-			packed_root.overview_poses.append(Transform3D(basis,pos))
 		pos-=Vector3(key.x*TILE,0,key.y*TILE)
 		groups[key].append(Transform3D(basis,pos))
 	for key:Vector2i in groups:
-		var inst:=MeadowRenderer.make_batch(mesh,groups[key])
+		var inst:=_make_batch(mesh,groups[key])
 		inst.name="Tufts_%d_%d"%[key.x,key.y]
 		inst.position=Vector3(key.x*TILE,0,key.y*TILE)
 		inst.visibility_range_end=NEAR_LIMIT
@@ -97,8 +70,7 @@ static func _leaf_fan(mat:Material)->ArrayMesh:
 	var st:=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_material(mat)
-	# Broad, rounded tips lean out in four directions: a dense low patch even
-	# overhead. Keep exactly the old 16 triangles per four-leaf group.
+	# Broad, rounded tips lean out in four directions. Keep 16 triangles per group.
 	for spec in [[Vector2(-.21,-.055),2.89,.322,.48,.137],
 			[Vector2(-.055,.052),.86,.365,.41,.145],
 			[Vector2(.16,.05),-.50,.311,.46,.136],

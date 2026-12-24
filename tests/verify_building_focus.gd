@@ -1,10 +1,11 @@
 extends SceneTree
 ## --script res://tests/verify_building_focus.gd
-## Set EMBERWATCH_CAPTURE_DIR for screenshots of both cameras on Frontier.
+## Set EMBERWATCH_CAPTURE_DIR for third-person wall and fence screenshots on Frontier.
 const STEP := .025
 const WALL := Vector2(1,4)
 const FENCE := Vector2(3,4)
 const RIG := Vector2(-4,4)
+const REFUNDS := {"wall":4.5, "fence":2.5, "turret":6.0, "catapult":9.5, "cannon":13.0}
 var g: Node3D
 var errors := 0
 
@@ -38,9 +39,25 @@ func _look(at: Vector2, id: String) -> void:
 	if id=="": return
 	var row: Dictionary = g.build.records[id]
 	var title: String = g.battle_forge._rig_name(row)
-	_check(hint.text.contains(title) and hint.text.contains("Del") and hint.text.contains("Разобрать"),
+	var amount := ("%.1f"%REFUNDS[row.type]).trim_suffix(".0").replace(".",",")
+	_check(hint.text.contains(title) and hint.text.contains("Del") and hint.text.contains("Разобрать")
+		and hint.text.contains("+%s мон."%amount),
 		"%s not identified in hint '%s'"%[title,hint.text])
 	if row.hp<row.max_hp: _check(hint.text.contains("J"),"missing repair action for "+title)
+
+func _remove(row: Dictionary) -> void:
+	var amount: float = REFUNDS[row.type]
+	var balance: float = g.progress.coins
+	var cards: Dictionary = g.battle_forge.hand.duplicate()
+	var start: int = g.events.size()
+	_key(KEY_DELETE)
+	_key(KEY_DELETE)
+	_check(row.hp==0 and g.progress.coins==balance+amount and g.battle_forge.hand==cards,
+		"expected one refund of %s and no cards for %s"%[amount,row.id])
+	var changes: Array = g.events.slice(start)
+	var removed := changes.filter(func(e): return e.kind=="dismantled")
+	_check(removed.size()==1 and removed[0].target==row.id and removed[0].get("refund")==amount and
+		not changes.any(func(e): return e.kind in ["raidHit","breach"]),"invalid removal event for "+row.id)
 
 func _capture(view: String) -> void:
 	var dir := OS.get_environment("EMBERWATCH_CAPTURE_DIR")
@@ -48,17 +65,6 @@ func _capture(view: String) -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	_check(root.get_texture().get_image().save_png(dir.path_join("focus-"+view+".png"))==OK,"save "+view)
-
-func _camera(index: int) -> void:
-	_key(KEY_F3)
-	_check(paused and g.engineering.opened,"engineering panel")
-	_key(KEY_J)
-	_key(KEY_DELETE)
-	var option: OptionButton = g.engineering.picks.camera
-	option.select(index)
-	option.item_selected.emit(index)
-	_key(KEY_F3)
-	_check(not paused and g.tactical_siege()==(index==0),"camera switch")
 
 func _sections() -> void:
 	g.position_xz = Vector2(2,6)
@@ -69,9 +75,9 @@ func _sections() -> void:
 	var fence: Dictionary = g.build.records[b]
 	wall.hp -= 10
 	fence.hp -= 10
-	var balance: int = g.progress.coins
+	var balance: float = g.progress.coins
 	_look(WALL+Vector2.DOWN*2,a)
-	await _capture("top")
+	await _capture("wall")
 	_key(KEY_DELETE,true)
 	_check(wall.hp==wall.max_hp-10,"held Delete demolished a section")
 	_key(KEY_J)
@@ -85,10 +91,13 @@ func _sections() -> void:
 	_check(wall.hp==wall.max_hp and fence.hp==fence.max_hp-10,"stale selection")
 	_look(FENCE+Vector2.DOWN*2,b)
 	_check(g.readout.text.contains("%d монет"%(balance-1)),"wallet after repair")
-	_camera(1)
+	_key(KEY_F3)
+	_check(paused and g.engineering.opened,"engineering panel")
+	_key(KEY_J)
+	_key(KEY_DELETE)
+	_key(KEY_F3)
 	_check(fence.hp==fence.max_hp-10 and g.progress.coins==balance-1,"J or Delete passed through F3")
 	g.yaw = PI
-	g.pitch = .68
 	_look(FENCE+Vector2.DOWN*2,"")
 	_key(KEY_J)
 	_key(KEY_DELETE)
@@ -101,15 +110,11 @@ func _sections() -> void:
 	_check(fence.hp==fence.max_hp-10 and g.progress.coins==balance-1,"interacted out of reach")
 	g.pitch = .68
 	_look(FENCE+Vector2.DOWN*2,b)
-	await _capture("third")
-	var event_start: int = g.events.size()
-	_key(KEY_DELETE)
-	_key(KEY_DELETE)
-	_check(fence.hp==0 and wall.hp==wall.max_hp and g.progress.coins==balance-1,"Delete affected another section or wallet")
-	var changes: Array = g.events.slice(event_start)
-	_check(changes.filter(func(e): return e.kind=="dismantled" and e.target==b).size()==1 and
-		not changes.any(func(e): return e.kind in ["raidHit","breach"]),"manual removal reported as enemy damage or duplicated")
+	await _capture("fence")
+	_remove(fence)
+	_check(wall.hp==wall.max_hp,"Delete affected another section")
 	_look(FENCE+Vector2.DOWN*2,"")
+	_check(g.readout.text.contains("%d,5 монет"%int(balance+1)),"fractional refund not visible in wallet")
 	var replacement: String = g.arcade_horde.place("fence",FENCE)
 	if not _check(replacement!="" and replacement!=b,"rebuild before rubble cleanup"): return
 	g.now += .7
@@ -118,11 +123,30 @@ func _sections() -> void:
 	_check(not g.build.records.has(b) and not is_instance_valid(fence.node) and g.build.records.has(replacement),
 		"cleanup left old model or erased replacement")
 	_look(FENCE+Vector2.DOWN*2,replacement)
-	_key(KEY_DELETE)
-	_camera(0)
+	_remove(g.build.records[replacement])
+	_check(g.progress.coins==balance-1,"two fence refunds must cover a whole fence")
 	_look(WALL+Vector2.DOWN*2,a)
+	_remove(wall)
+	_key(KEY_F3)
+	g.engineering.gold_switch.button_pressed = true
+	_check(g.engineering.lab.grant("coins",2)==2 and g.progress.coins==balance+5.5,
+		"F3 grant lost the fractional reserve")
+	g.engineering.gold_switch.button_pressed = false
+	_key(KEY_F3)
+
+func _breach() -> void:
+	var id: String = g.arcade_horde.place("wall",WALL)
+	if not _check(id!="","wall before breach"): return
+	_look(WALL+Vector2.DOWN*2,id)
+	var balance: float = g.progress.coins
+	var start: int = g.events.size()
+	var wall: Dictionary = g.build.records[id]
+	g.siege._structure_hit(wall,{"id":"test-attacker"},wall.max_hp)
+	# Delete before the next HUD frame must not pay for a wall lost to enemies.
 	_key(KEY_DELETE)
-	_check(wall.hp==0,"cannot dismantle full-health wall from above")
+	var changes: Array = g.events.slice(start)
+	_check(wall.hp==0 and g.progress.coins==balance and changes.any(func(e): return e.kind=="breach") and
+		not changes.any(func(e): return e.kind=="dismantled"),"refund for an enemy breach")
 
 func _rigs() -> void:
 	var forge: Node = g.battle_forge
@@ -132,28 +156,35 @@ func _rigs() -> void:
 		var id: String
 		if kind=="forge":
 			forge.hand.F = 1
+			_key(KEY_TAB)
+			if not _check(paused and is_instance_valid(forge.workbench),"Tab opens workbench"): return
 			forge._submit(".F..B....",7,false)
-			if not _check(forge.place(RIG,0) and forge.pending.is_empty(),"F4 placement"): return
+			if not _check(not paused and forge.place(RIG,0) and forge.pending.is_empty(),"workbench placement"): return
 			id = g.build.records.keys().back()
 			_check(g.build.records[id].forge_id==7,"wrong recipe")
 		else:
 			id = g.arcade_horde.place(kind,RIG)
 			if not _check(id!="","place "+kind): return
 		var row: Dictionary = g.build.records[id]
-		var cards: Dictionary = forge.hand.duplicate()
-		var balance: int = g.progress.coins
+		var balance: float = g.progress.coins
 		row.hp -= 1
 		_look(hero,id)
 		_key(KEY_J)
 		_check(row.hp==row.max_hp and g.progress.coins==balance-1,"repair "+kind)
+		if kind=="forge":
+			_key(KEY_Z)
+			_check(row.get("branch","")=="power","upgrade forged rig")
+			row.hp = 1
 		_look(hero,id)
-		_key(KEY_DELETE)
-		_check(row.hp==0 and g.progress.coins==balance-1 and forge.hand==cards,"remove "+kind+" without refund")
+		_remove(row)
 		_look(hero,"")
 
 func _catalog() -> void:
 	var forge: Node = g.battle_forge
-	g.arcade_horde.infinite_gold = true
+	_key(KEY_F3)
+	g.engineering.gold_switch.button_pressed = true
+	_key(KEY_F3)
+	var expected: float = g.progress.coins
 	var seen := {}
 	for recipe in forge.combat.rules.patterns:
 		var layout: String = recipe.row.grid.replace("*","P")
@@ -168,14 +199,18 @@ func _catalog() -> void:
 		rig.hp -= 1
 		_look(RIG+Vector2.DOWN*2,id)
 		_key(KEY_J)
-		_check(rig.hp==rig.max_hp,"catalog repair "+str(rig.forge_id))
-		_key(KEY_DELETE)
-		_check(rig.hp==0,"catalog dismantle "+str(rig.forge_id))
+		_check(rig.hp==rig.max_hp and g.progress.coins==expected,"catalog repair "+str(rig.forge_id))
+		_remove(rig)
+		expected += REFUNDS[rig.type]
 		if seen.size()%10==0:
 			g.now += .7
 			g.arcade_horde.tick()
 			await process_frame
 	_check(seen.size()==forge.combat.rules.catalog.size(),"missing forge models")
+	_key(KEY_F3)
+	g.engineering.gold_switch.button_pressed = false
+	_key(KEY_F3)
+	_check(g.progress.coins==expected,"refunds lost after switching off infinite gold")
 	print("Building focus / unique forge models ",seen.size())
 
 func _run() -> void:
@@ -186,13 +221,17 @@ func _run() -> void:
 	g = fort.session
 	g.set_physics_process(false)
 	g._set_play_focus(true)
-	g.progress.coins = 200
+	g.progress.coins = 200.0
+	g.yaw = 0.0
+	g.pitch = .68
+	_check(g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE,"must start in third person")
 	await _sections()
 	_check(g.siege.begin(),"start wave")
+	_breach()
 	_rigs()
 	await _catalog()
 	fort._leave_live()
 	fort.queue_free()
 	await process_frame
-	print("BUILDING FOCUS Frontier, two cameras, adjacent sections, rigs and F4, errors=",errors)
+	print("BUILDING FOCUS Frontier, third person, adjacent sections, rigs, Tab workbench and refunds, errors=",errors)
 	quit(1 if errors else 0)

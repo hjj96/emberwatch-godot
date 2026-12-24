@@ -38,19 +38,23 @@ static func verify(fort: Node3D) -> void:
 	prior.set_physics_process(false)
 	prior._set_play_focus(true)
 	for i in 270: prior.tick(.025,Vector2.ZERO)
+	if prior.arcade_horde.auto_spawn or prior.siege.phase!="prep" or not prior.siege.enemies.is_empty():
+		failures.append("Autospawn enabled at launch")
+	if prior.cam.projection!=Camera3D.PROJECTION_PERSPECTIVE or not is_equal_approx(prior.arcade_horde.warlord.due-prior.now,305.0) or prior.progress.coins!=18:
+		failures.append("Main mode defaults")
+	prior.engineering.spawn_switch.button_pressed=true
+	for i in 270: prior.tick(.025,Vector2.ZERO)
 	prior._update_view(.025,true)
 	prior._update_hud()
 	if prior.siege.phase!="wave" or prior.siege.enemies.is_empty() or prior.siege.opening.queue.size()!=58:
 		failures.append("First wave")
-	if not prior.tactical_siege() or prior.arcade_horde.warlord.due!=305 or prior.progress.coins!=18:
-		failures.append("Main mode defaults")
 	await _capture(fort,"frontier")
 	fort._open_live("compact")
 	if fort.session!=prior: failures.append("Invalid request replaced live game")
 	fort._live_key(prior,KEY_BACKSPACE)
 	await fort.get_tree().process_frame
 	await fort.get_tree().process_frame
-	if not fort.session or fort.session==prior or fort.session.map_id!=MAIN.MAP_ID or fort.session.siege.wave!=1 or not fort.session.tactical_siege():
+	if not fort.session or fort.session==prior or fort.session.map_id!=MAIN.MAP_ID or fort.session.siege.wave!=1 or fort.session.cam.projection!=Camera3D.PROJECTION_PERSPECTIVE or fort.session.arcade_horde.auto_spawn:
 		failures.append("Restart")
 	if fort.session:
 		fort.session._set_play_focus(true)
@@ -61,7 +65,7 @@ static func verify(fort: Node3D) -> void:
 	if fort.session or not menu.visible or fort.get_viewport().gui_get_focus_owner()!=start:
 		failures.append("Return to menu or stale restart")
 	for issue in failures: push_error(issue)
-	print("MAIN Frontier 1 mode, 1 map, automatic wave, restart and Escape ok=",failures.is_empty())
+	print("MAIN Frontier 1 mode, 1 map, quiet start, enabled wave, restart and Escape ok=",failures.is_empty())
 	fort.get_tree().quit(0 if failures.is_empty() else 1)
 
 static func _capture(fort: Node3D,tag: String) -> void:

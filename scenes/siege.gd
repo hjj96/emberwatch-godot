@@ -453,9 +453,13 @@ func dismantle(row: Dictionary) -> bool:
 	if g.hp<=0 or phase not in ["prep","wave"] or get_tree().paused: return false
 	if not is_same(g.build.records.get(row.get("id","")),row): return false
 	if row.hp<=0 or not g.arcade_horde.PRICES.has(row.type): return false
+	var refund: float = g.arcade_horde.dismantle_refund(row)
 	row.hp=0
-	g.events.append({"kind":"dismantled","target":row.id})
+	g.progress.coins+=refund
+	g.arcade_horde.updated=-10.0
+	g.events.append({"kind":"dismantled","target":row.id,"refund":refund})
 	_destroy_structure(row)
+	g._say("Разобрано · %s · +%s мон." % [g.battle_forge._rig_name(row),g.arcade_horde.gold_text(refund)])
 	return true
 
 func _destroy_structure(row: Dictionary) -> void:

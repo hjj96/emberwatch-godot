@@ -1,6 +1,6 @@
 extends SceneTree
 # godot --headless --path . --script res://tests/verify_meadow.gd
-# Set EMBERWATCH_CAPTURE_DIR and use graphical Godot for the same real game cameras.
+# Set EMBERWATCH_CAPTURE_DIR and use graphical Godot for the third-person game camera.
 var failed:=false
 
 func _initialize()->void:
@@ -19,7 +19,7 @@ func _run()->void:
 	var g:Node3D=fort.session
 	g.updating=false
 	var id:String=g.map_id
-	g.engineering.change_camera(1)
+	check(g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE,id+" camera must be perspective")
 	await process_frame
 	await process_frame
 	var meadow:Node3D=g.terrain.get_node_or_null("Meadow")
@@ -36,9 +36,7 @@ func _run()->void:
 	var portal_violation:=0
 	var height_violation:=0
 	for tile:MultiMeshInstance3D in meadow.get_children():
-		if tile.name=="TacticalMeadow":
-			check(not tile.visible,id+" overhead grass visible in perspective")
-			continue
+		check(is_equal_approx(tile.visibility_range_end,53.0),id+" grass tile draw distance changed")
 		batches+=1
 		count+=tile.multimesh.instance_count
 		check(tile.visible and tile.multimesh.mesh.surface_get_array_index_len(0)==48,id+" wrong triangle budget or perspective tile visibility")
@@ -80,24 +78,6 @@ func _run()->void:
 		for i in 3: await RenderingServer.frame_post_draw
 		var img:Image=root.get_texture().get_image()
 		if img.save_png(directory.path_join(id+"-meadow.png"))!=OK: failed=true
-	g.position_xz=Vector2.ZERO
-	g.engineering.change_camera(0)
-	await process_frame
-	await process_frame
-	meadow=g.terrain.get_node_or_null("Meadow")
-	var visible_batches:=0
-	var tactical:=meadow.get_node_or_null("TacticalMeadow") as MultiMeshInstance3D
-	for part:MultiMeshInstance3D in meadow.get_children():
-		visible_batches+=int(part.visible)
-	check(is_instance_valid(tactical) and tactical.visible and visible_batches==1,id+" tactical grass must be exactly one visible opaque batch")
-	if tactical:
-		check(tactical.multimesh.instance_count>=near_yard,id+" short-range tactical grass missing from its ground footprint")
-	print("MEADOW OVERHEAD ",id," draws=",visible_batches," tufts=",tactical.multimesh.instance_count if tactical else 0)
-	if not directory.is_empty() and DisplayServer.get_name()!="headless":
-		g.canvas.hide()
-		for i in 3: await RenderingServer.frame_post_draw
-		var img:Image=root.get_texture().get_image()
-		if img.save_png(directory.path_join(id+"-meadow-overhead.png"))!=OK: failed=true
 	fort._leave_live()
 	await process_frame
 	quit(1 if failed else 0)

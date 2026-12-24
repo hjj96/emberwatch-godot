@@ -1,5 +1,5 @@
 extends SceneTree
-# Camera regression from #69 with the shipping #76 warlord and #75 modal.
+# Third-person controls, modal input and continuous warlord encounters.
 var errors := 0
 var graphical := DisplayServer.get_name() != "headless"
 
@@ -14,6 +14,7 @@ func check(ok:bool,what:String) -> void:
 func key(code:Key) -> void:
 	for down in [true,false]:
 		var event := InputEventKey.new()
+		event.keycode=code
 		event.physical_keycode=code
 		event.pressed=down
 		root.push_input(event,true)
@@ -32,29 +33,31 @@ func capture(tag:String) -> void:
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(dir.path_join(tag+".png"))
 
-func switch_view(g:Node3D,index:int) -> void:
+func check_engineering(g:Node3D) -> void:
 	var panel:Control=g.engineering
 	var raid:Node=g.siege
 	var state:=[g.now,raid.elapsed,raid.wave,g.hp,raid.fire,raid.enemies.size(),g.build.records.size(),g.arcade_horde.warlord.due]
 	key(KEY_F3)
 	check(paused and panel.opened,"F3 pause")
-	panel.picks.camera.select(index)
-	panel.picks.camera.item_selected.emit(index)
+	check(not panel.picks.has("camera"),"retired camera selector")
+	key(KEY_TAB)
+	check(panel.opened and not is_instance_valid(g.battle_forge.workbench),"Tab opened workbench through F3")
 	await process_frame
 	check(not graphical or Input.mouse_mode==Input.MOUSE_MODE_VISIBLE,"cursor in F3")
-	if index==1 and raid.wave==1 and g.arcade_horde.warlord.boss.is_empty(): await capture(g.map_id+"-panel")
+	if raid.wave==1 and g.arcade_horde.warlord.boss.is_empty(): await capture(g.map_id+"-panel")
 	key(KEY_F3)
-	check(not paused and not panel.opened and g.tactical_siege()==(index==0) and g.crosshair.visible,"camera")
-	check(g.cam.projection==(Camera3D.PROJECTION_PERSPECTIVE if index else Camera3D.PROJECTION_ORTHOGONAL),"projection")
-	check(not graphical or Input.mouse_mode==(Input.MOUSE_MODE_CAPTURED if index else Input.MOUSE_MODE_VISIBLE),"cursor after F3")
+	check(not paused and not panel.opened and g.crosshair.visible,"camera")
+	check(g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE,"projection")
+	check(not graphical or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED,"cursor after F3")
 	check(state==[g.now,raid.elapsed,raid.wave,g.hp,raid.fire,raid.enemies.size(),g.build.records.size(),g.arcade_horde.warlord.due],"F3 changed run")
 
-func exercise(g:Node3D,index:int) -> void:
+func exercise(g:Node3D) -> void:
 	var mode:Node=g.arcade_horde
-	var zoom:float=mode.overview
+	var zoom:float=g.distance
 	mouse(g,MOUSE_BUTTON_WHEEL_UP)
-	check((mode.overview<zoom)==(index==0),"wheel controls wrong view")
+	check(g.distance<zoom,"wheel did not zoom")
 	mouse(g,MOUSE_BUTTON_WHEEL_DOWN)
+	check(is_equal_approx(g.distance,zoom),"wheel did not restore zoom")
 	var count:int=g.build.records.size()
 	key(KEY_2)
 	for x in range(-9,10,2):
@@ -62,29 +65,15 @@ func exercise(g:Node3D,index:int) -> void:
 		g.yaw=0
 		g.pitch=.43
 		g._update_view(.025,true)
-		var aim:=Vector2(x+1.25,4)
-		if index==0:
-			var pixel:Vector2=g.cam.unproject_position(Vector3(aim.x,g.ground(aim),aim.y))
-			if graphical:
-				root.warp_mouse(pixel)
-				await process_frame
-				await process_frame
-			else:
-				# The dummy display has no cursor. Align its ray with the same target.
-				for i in 3:
-					var at:Vector2=g.build.aim_point()
-					g.cam.position+=Vector3(aim.x-at.x,0,aim.y-at.y)
-			g._tactical_aim()
 		var p:Vector2=g.build.aim_point()
 		if not mode.reason(g.build.snap("fence",p,0)).is_empty(): continue
-		if index==0: check(p.distance_to(aim)<.25,"building did not track cursor: "+str(p))
-		else: check(g.aim_pixel()==root.get_visible_rect().size*.5 and absf(p.x-x)<.05,"center ray")
+		check(g.aim_pixel()==root.get_visible_rect().get_center() and absf(p.x-x)<.05,"center ray")
 		mouse(g,MOUSE_BUTTON_LEFT)
 		break
-	check(g.build.records.size()==count+1,"placement "+str(index))
+	check(g.build.records.size()==count+1,"third-person placement")
 	if g.build.selected!="": g.build.hide_selection()
 	g._update_hud()
-	await capture(g.map_id+"-view-"+str(index))
+	await capture(g.map_id+"-third-person")
 	var foe:Dictionary=g.siege.enemies[0]
 	var forward:=Vector2.UP.rotated(-g.yaw)
 	foe.at=g.position_xz+forward*1.25
@@ -96,13 +85,19 @@ func exercise(g:Node3D,index:int) -> void:
 	g._impact()
 	g.contact_at=-1
 	g.now+=1.0
-	check(foe.hp<200,"axe hit in camera "+str(index))
+	check(foe.hp<200,"third-person axe hit")
 	key(KEY_F4)
+	check(not paused and not is_instance_valid(g.battle_forge.workbench),"F4 still opens the workbench")
+	key(KEY_TAB)
+	check(paused and is_instance_valid(g.battle_forge.workbench),"Tab did not open the workbench")
+	check(not graphical or Input.mouse_mode==Input.MOUSE_MODE_VISIBLE,"cursor in workbench")
+	await capture(g.map_id+"-workbench")
 	key(KEY_F3)
-	check(paused and not g.engineering.opened and is_instance_valid(g.battle_forge.workbench),"F3 during F4")
-	g.battle_forge.close()
+	check(paused and not g.engineering.opened and is_instance_valid(g.battle_forge.workbench),"F3 during workbench")
+	key(KEY_TAB)
 	await process_frame
-	check(not paused and (not graphical or Input.mouse_mode==(Input.MOUSE_MODE_CAPTURED if index else Input.MOUSE_MODE_VISIBLE)),"F4 cursor")
+	check(not paused and not is_instance_valid(g.battle_forge.workbench),"Tab did not close the workbench")
+	check(not graphical or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED,"cursor after workbench")
 
 func advance(g:Node3D,time:float) -> void:
 	var raid:Node3D=g.siege
@@ -118,7 +113,11 @@ func run() -> void:
 	g._set_play_focus(true)
 	var mode:Node=g.arcade_horde
 	var raid:Node3D=g.siege
-	check(g.tactical_siege() and mode.warlord.due==305.0,"initial state")
+	check(g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE and mode.warlord.due==305.0,"initial state")
+	check(not graphical or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED,"cursor at game start")
+	check(not mode.auto_spawn and not g.engineering.spawn_switch.button_pressed,"initial spawn setting")
+	g.engineering.spawn_switch.button_pressed=true
+	check(mode.auto_spawn,"enable enemy waves")
 	for i in 310: g.tick(.025,Vector2.ZERO)
 	g._update_hud()
 	var entries: Array=g.events.filter(func(e): return e.kind=="spawn")
@@ -127,9 +126,8 @@ func run() -> void:
 		sides[e.portal]=true
 		check(e.forest and maxf(absf(e.at.x),absf(e.at.y))>=96.0,"spawned away from the perimeter")
 	check(sides.size()==4 and entries.size()>4,"first packs on four sides")
-	for index in [1,0]:
-		await switch_view(g,index)
-		await exercise(g,index)
+	await check_engineering(g)
+	await exercise(g)
 
 	var survivor: Dictionary=raid.enemies.back()
 	var built:int=g.build.records.size()
@@ -155,9 +153,8 @@ func run() -> void:
 		check(mode.emblem.text.contains("ВОЖДЬ ОРДЫ"),"boss HUD")
 		raid._damage(boss,37,Vector2.ZERO,false)
 		var hp:int=boss.hp
-		for index in [1,0]:
-			await switch_view(g,index)
-			check(is_same(boss,mode.warlord.boss) and boss.hp==hp,"warlord reset")
+		await check_engineering(g)
+		check(is_same(boss,mode.warlord.boss) and boss.hp==hp,"warlord reset")
 		raid._damage(boss,2000,Vector2.ZERO,false)
 		g.tick(.025,Vector2.ZERO)
 		check(raid.phase=="wave" and raid.fire>0,"boss defeat ended run")
@@ -172,7 +169,10 @@ func run() -> void:
 	await process_frame
 	g=fort.session
 	check(g.siege.phase=="prep" and g.arcade_horde.warlord.number==0 and g.progress.coins==18,"restart")
-	print("ENDLESS ",g.map_id," four perimeter fronts, recurring warlord, cameras, errors=",errors)
+	check(g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE and g.crosshair.visible,"restart camera")
+	check(not g.arcade_horde.auto_spawn and not g.engineering.spawn_switch.button_pressed,"restart spawn setting")
+	check(not graphical or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED,"cursor after restart")
+	print("ENDLESS ",g.map_id," four perimeter fronts, recurring warlord, third-person controls, Tab, errors=",errors)
 	fort._leave_live()
 	await process_frame
 	quit(1 if errors else 0)

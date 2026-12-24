@@ -38,7 +38,7 @@ godot --headless --path . -- --verify
 git status -sb
 ```
 
-В базовом тесте проверь строку `MAIN Frontier` с `ok=true`. Флаги `--verify`, `--verify-title-menu` и `--verify-live` запускают одну проверку. Она проходит из главного меню в первый бой на Frontier, проверяет перезапуск через Backspace и возврат в меню через Esc. Проверь ошибки в логе даже при нулевом коде выхода.
+В базовом тесте проверь строку `MAIN Frontier` с `ok=true`. Флаги `--verify`, `--verify-title-menu` и `--verify-live` запускают одну проверку. Она проходит из главного меню в первый бой на Frontier, проверяет запуск с выключенным автоспавном, включение волн, перезапуск через Backspace и возврат в меню через Esc. Проверь ошибки в логе даже при нулевом коде выхода.
 
 Для профильной проверки подставь в команду нужное имя скрипта из таблицы.
 
@@ -49,7 +49,7 @@ godot --headless --path . --script res://tests/verify_arcade_horde.gd
 | Область | Скрипты в `tests/` |
 | --- | --- |
 | Запуск и игровой процесс | `verify_mode_parity.gd`, `verify_arcade_horde.gd` |
-| F3, камера, повторные встречи с вождём | `verify_engineering_panel.gd`, `verify_arcade_endless.gd` |
+| F3, запуск волн, верстак по Tab и повторные встречи с вождём | `verify_engineering_panel.gd`, `verify_arcade_endless.gd` |
 | Враги, выбор целей и прорыв стен | `verify_mob_combat.gd`, `verify_arcade_targets.gd`, `verify_arcade_fences.gd`, `verify_arcade_fronts.gd` |
 | Строительство, монеты, ремонт и разборка | `verify_arcade_economy.gd`, `verify_building_focus.gd` |
 | Опыт, карточки и усиления | `verify_hero_experience.gd`, `verify_xp_workbench.gd`, `verify_xp_towers.gd` |

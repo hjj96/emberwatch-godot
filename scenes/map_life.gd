@@ -119,13 +119,11 @@ func update_life(dt: float) -> void:
 
 func _choose(at: Vector2) -> void:
 	var wanted: Array[Dictionary]=[]
-	# In the overhead demo there is no close look at small wildlife.
-	if not game.tactical_siege():
-		for spot in spots:
-			var radius:=RELEASE if nearby.has(spot) else ACQUIRE
-			if at.distance_squared_to(spot.at)<radius*radius: wanted.append(spot)
-		wanted.sort_custom(func(a: Dictionary,b: Dictionary) -> bool:
-			return at.distance_squared_to(a.at)<at.distance_squared_to(b.at))
+	for spot in spots:
+		var radius:=RELEASE if nearby.has(spot) else ACQUIRE
+		if at.distance_squared_to(spot.at)<radius*radius: wanted.append(spot)
+	wanted.sort_custom(func(a: Dictionary,b: Dictionary) -> bool:
+		return at.distance_squared_to(a.at)<at.distance_squared_to(b.at))
 	nearby=wanted
 
 func _flight(t: float, phase: float, rate: float, wide: float) -> Vector2:

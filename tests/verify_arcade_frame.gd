@@ -11,6 +11,7 @@ func run() -> void:
 		game._open_live(map,"arcade_horde")
 		var g:Node3D=game.session
 		g.updating=false
+		g.engineering.spawn_switch.button_pressed=true
 		g.siege.wave=8
 		g.siege.fire=100000
 		g.recover_at=100000

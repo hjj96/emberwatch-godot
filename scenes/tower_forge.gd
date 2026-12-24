@@ -701,6 +701,6 @@ func _back() -> void:
 		closed.emit()
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel") or (battle_mode and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F4):
+	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		_back()

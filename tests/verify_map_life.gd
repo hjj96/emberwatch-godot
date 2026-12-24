@@ -1,5 +1,5 @@
 extends SceneTree
-## Enter through the actual menu in both camera views. Optional native screenshots/clips.
+## Enter through the actual menu in third-person view. Optional native screenshots/clips.
 var failures: PackedStringArray=[]
 
 func _initialize() -> void: call_deferred("_run")
@@ -54,56 +54,54 @@ func _run() -> void:
 	var g: Node3D=fort.session
 	g.updating=false
 	var id:String=g.map_id
-	for view in [0,1]:
-		g.position_xz=Vector2.ZERO
-		g.engineering.change_camera(view)
-		var tag:=id+("/top" if view==0 else "/perspective")
-		var life: Node3D=g.get_node_or_null("MapLife")
-		require(life!=null,tag+": common ambience missing")
-		if not life:
-			quit(1)
-			return
-		require(_visible(life)==Vector2i.ZERO,tag+": spawn/build yard clutter")
-		require(life.get_child_count()==2 and life.find_children("*","CollisionObject3D",true,false).is_empty() and life.find_children("*","Light3D",true,false).is_empty(),tag+": effects not batched or affect gameplay")
-		var wings:=_by_kind(life,0)
-		var dust:=_by_kind(life,1)
-		var water:=_by_kind(life,2)
-		require(wings.size()>=7 and dust.size()>=2 and water.size()==2,tag+": missing biome witnesses %d/%d/%d"%[wings.size(),dust.size(),water.size()])
-		for s: Dictionary in life.spots:
-			var p: Vector2=s.at
-			require(p.length()>=life.BUILD_CLEAR and maxf(absf(p.x),absf(p.y))<float(g.data.meta.limit),tag+": anchor inside build pad or off map")
-			var wet: float=g._surface(p,g.data.wet)
-			require(wet>=.35 if s.kind==2 else wet<.10,tag+": wrong habitat for "+s.name)
-			g.position_xz=p
-			g.now=4.0
-			life.update_life(.26)
-			var amounts:=_visible(life)
-			require(amounts.x<=6 and amounts.y<=16,tag+": active geometry broke budget")
-			if view==0: require(amounts==Vector2i.ZERO,tag+": overhead shows small flying decoration")
-			elif s.kind==0: require(amounts.x>=1,tag+": missing butterfly at "+s.name)
-			else: require(amounts.y>=1,tag+": missing small drift at "+s.name)
+	g.position_xz=Vector2.ZERO
+	g._update_view(.015,true)
+	require(g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE,id+": expected third-person view")
+	var life: Node3D=g.get_node_or_null("MapLife")
+	require(life!=null,id+": common ambience missing")
+	if not life:
+		quit(1)
+		return
+	require(_visible(life)==Vector2i.ZERO,id+": spawn/build yard clutter")
+	require(life.get_child_count()==2 and life.find_children("*","CollisionObject3D",true,false).is_empty() and life.find_children("*","Light3D",true,false).is_empty(),id+": effects not batched or affect gameplay")
+	var wings:=_by_kind(life,0)
+	var dust:=_by_kind(life,1)
+	var water:=_by_kind(life,2)
+	require(wings.size()>=7 and dust.size()>=2 and water.size()==2,id+": missing biome witnesses %d/%d/%d"%[wings.size(),dust.size(),water.size()])
+	for s: Dictionary in life.spots:
+		var p: Vector2=s.at
+		require(p.length()>=life.BUILD_CLEAR and maxf(absf(p.x),absf(p.y))<float(g.data.meta.limit),id+": anchor inside build pad or off map")
+		var wet: float=g._surface(p,g.data.wet)
+		require(wet>=.35 if s.kind==2 else wet<.10,id+": wrong habitat for "+s.name)
+		g.position_xz=p
+		g.now=4.0
+		life.update_life(.26)
+		var amounts:=_visible(life)
+		require(amounts.x<=6 and amounts.y<=16,id+": active geometry broke budget")
+		if s.kind==0: require(amounts.x>=1,id+": missing butterfly at "+s.name)
+		else: require(amounts.y>=1,id+": missing small drift at "+s.name)
 
-		if not wings.is_empty() and view==1:
-			var choice: Dictionary=wings[0]
-			g.position_xz=choice.at
-			g.now=1.0
-			life.update_life(.26)
-			var before: Vector3=life.butterfly_transform(choice,0,g.now).origin
-			g.now=1.4
-			life.update_life(.1)
-			var after: Vector3=life.butterfly_transform(choice,0,g.now).origin
-			require(before.distance_to(after)>.025 and before.distance_to(after)<1.50,tag+": discontinuous or static flight")
-			if DisplayServer.get_name()!="headless":
-				var drawn: Vector3=life.wings.multimesh.get_instance_transform(0).origin
-				require(drawn.distance_to(after)<.001,tag+": native batch frame not updated")
-			require(absf(after.y-g.ground(Vector2(after.x,after.z)))<1.6,tag+": flying too high from ground")
-			g.position_xz=Vector2.ZERO
-			life.update_life(.26)
-			require(_visible(life)==Vector2i.ZERO,tag+": previous zone stays activated from camp")
-			await _capture(g,life,choice,id+"-wings")
-			await _capture(g,life,choice,id+"-detail",true,true)
-			if not water.is_empty(): await _capture(g,life,water[0],id+"-creek")
-		print("MAP LIFE ",tag," butterflies=",wings.size()," forest=",dust.size()," creek=",water.size())
+	if not wings.is_empty():
+		var choice: Dictionary=wings[0]
+		g.position_xz=choice.at
+		g.now=1.0
+		life.update_life(.26)
+		var before: Vector3=life.butterfly_transform(choice,0,g.now).origin
+		g.now=1.4
+		life.update_life(.1)
+		var after: Vector3=life.butterfly_transform(choice,0,g.now).origin
+		require(before.distance_to(after)>.025 and before.distance_to(after)<1.50,id+": discontinuous or static flight")
+		if DisplayServer.get_name()!="headless":
+			var drawn: Vector3=life.wings.multimesh.get_instance_transform(0).origin
+			require(drawn.distance_to(after)<.001,id+": native batch frame not updated")
+		require(absf(after.y-g.ground(Vector2(after.x,after.z)))<1.6,id+": flying too high from ground")
+		g.position_xz=Vector2.ZERO
+		life.update_life(.26)
+		require(_visible(life)==Vector2i.ZERO,id+": previous zone stays activated from camp")
+		await _capture(g,life,choice,id+"-wings")
+		await _capture(g,life,choice,id+"-detail",true,true)
+		if not water.is_empty(): await _capture(g,life,water[0],id+"-creek")
+	print("MAP LIFE ",id," butterflies=",wings.size()," forest=",dust.size()," creek=",water.size())
 	fort._leave_live()
 	await process_frame
 	quit(0 if failures.is_empty() else 1)

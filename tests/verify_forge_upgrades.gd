@@ -1,5 +1,5 @@
 extends SceneTree
-## Both branches and the same refit path as the F4 workbench.
+## Both branches and the same refit path as the in-game workbench.
 var errors:=PackedStringArray()
 var contexts:=0
 var count:=0

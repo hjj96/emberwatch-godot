@@ -153,6 +153,7 @@ func toggle()->void:
 		Input.mouse_mode=Input.MOUSE_MODE_VISIBLE;refresh()
 
 func _input(e:InputEvent)->void:
+	if not opened and g.battle_forge and is_instance_valid(g.battle_forge.workbench): return
 	if not e is InputEventKey or e.echo: return
 	if e.physical_keycode==KEY_ALT and not opened:
 		if e.pressed and g.play_focused and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:

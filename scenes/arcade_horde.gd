@@ -47,7 +47,7 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 	approaches=preload("res://scenes/arcade_approaches.gd").new()
 	g.canvas.add_child(approaches)
 	approaches.setup(self)
-	g.preview.text="WASD движение · Space прыжок · ЛКМ топор\n2 забор · 4 баллиста · 6 катапульта · 7 пушка\nЛКМ поставить · R поворот · ПКМ отмена\nZ мощь / X контроль у орудия · K наём у костра\nBackspace заново · Esc меню"
+	g.preview.text="WASD движение · Space прыжок · ЛКМ топор\n2 забор · 4 баллиста · 6 катапульта · 7 пушка\nЛКМ поставить · R поворот · ПКМ отмена\nF4 выбор карт и верстак\nZ мощь / X контроль у орудия · K наём у костра\nBackspace заново · Esc меню"
 	banner=Label.new()
 	banner.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	g.canvas.add_child(banner)
@@ -263,6 +263,9 @@ func hud() -> void:
 		return
 	if g.now<g.message_until:
 		g.prompt.text=g.message
+		return
+	if g.battle_forge and not g.battle_forge.pending.is_empty():
+		g.prompt.text=g.battle_forge.placement_hint()
 		return
 	var kind: String=g.build.selected
 	if PRICES.has(kind):

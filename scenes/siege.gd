@@ -175,7 +175,8 @@ func begin() -> bool:
 	for row in g.build.records.values():
 		row.erase("last_shot")
 		row.erase("aim_again")
-		if not g.arcade_horde and not g.creator and wave==1 and first_rig=="" and row.type=="turret" and row.hp>0 and row.ammo>0:
+		row.erase("forge_probe")
+		if not g.arcade_horde and not g.creator and wave==1 and first_rig=="" and row.type=="turret" and int(row.get("forge_id",0))<=3 and row.hp>0 and row.ammo>0:
 			first_rig=row.id
 	var portal := int(opening.queue[0].portal)
 	_open_portal(portal)
@@ -195,6 +196,7 @@ func _supplies(number: int) -> Dictionary:
 	return {"wood":7+n,"stone":6+n,"shard":2 if number%3==0 else 1}
 
 func _clear_raid_fx() -> void:
+	if g.battle_forge: g.battle_forge.combat.reset()
 	if arcade_volley: arcade_volley.reset()
 	if not is_instance_valid(tide_fx): return
 	tide_fx.hide()
@@ -1414,7 +1416,7 @@ func _operator(row: Dictionary) -> bool:
 func manual() -> bool:
 	if phase!="wave" or first_shot or first_rig=="": return false
 	var row: Dictionary=g.build.records.get(first_rig,{})
-	if row.is_empty() or row.hp<=0 or row.ammo<=0: return false
+	if row.is_empty() or row.hp<=0 or row.ammo<=0 or int(row.get("forge_id",0))>3: return false
 	if not _operator(row): return false
 	var target := _target(row)
 	if target.is_empty(): return false
@@ -1425,7 +1427,7 @@ func manual() -> bool:
 
 func _turrets(dt: float) -> void:
 	for row in g.build.records.values():
-		if row.type!="turret" or row.hp<=0 or row.ammo<=0: continue
+		if row.type!="turret" or row.hp<=0 or row.ammo<=0 or int(row.get("forge_id",0))>3: continue
 		var target := _target(row)
 		if target.is_empty(): continue
 		var delta: Vector2=target.at-_point(row)
@@ -1626,6 +1628,9 @@ func tick(dt: float) -> void:
 	if arcade_volley: arcade_volley.tick(dt)
 	_turrets(dt)
 	heavy.tick(dt)
+	if g.battle_forge:
+		g.battle_forge.combat.tick()
+		g.battle_forge.tick_wave()
 	enemies=enemies.filter(func(e): return e.hp>0)
 	rifts.tick()
 	if spawn_index==opening.queue.size() and enemies.is_empty() and throwers.shots.is_empty() and hexes.shots.is_empty():

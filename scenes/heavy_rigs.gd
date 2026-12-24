@@ -193,7 +193,7 @@ func _pose(row: Dictionary,dt: float) -> void:
 
 func tick(dt: float) -> void:
 	for row in g.build.records.values():
-		if row.hp<=0 or not CONFIG.has(row.type): continue
+		if row.hp<=0 or not CONFIG.has(row.type) or int(row.get("forge_id",0))>3: continue
 		_pose(row,dt)
 		if row.ammo<=0: continue
 		var profile: Dictionary=g.build.upgrades.profile(row.type,row.get("branch",""))

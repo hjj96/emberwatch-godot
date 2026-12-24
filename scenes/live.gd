@@ -236,7 +236,7 @@ func _create_ui() -> void:
 	preview.add_theme_font_size_override("font_size",15)
 	preview.hide()
 	var help_key:=Label.new()
-	help_key.text="F1 · Управление    /    F3 · Камера    /    J · Ремонт"
+	help_key.text="F1 · Управление    /    F3 · Инженер    /    J · Ремонт"
 	help_key.add_theme_color_override("font_color",Color("#b9b3c0"))
 	help_key.add_theme_font_size_override("font_size",13)
 	rows.add_child(help_key)
@@ -453,7 +453,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 			stride = fposmod(stride+travel.length()/_step_length(),1.0)
 		stride_vector = stride_vector.lerp(travel.normalized(),1.0-exp(-26.0*dt))
 	for i in steps:
-		arcade_horde.tick()
+		arcade_horde.tick(slice)
 		siege.tick(slice)
 		if crew.local_player: crew.tick(slice)
 		contacts.solve(self)

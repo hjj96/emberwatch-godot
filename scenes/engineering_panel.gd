@@ -13,6 +13,8 @@ var shade:ColorRect
 var shell:PanelContainer
 var headline:Label
 var status:Label
+var gold_switch:CheckButton
+var spawn_switch:CheckButton
 var tabs:Array[Button]=[]
 var pages:Array[VBoxContainer]=[]
 var picks:={}
@@ -48,6 +50,27 @@ func row(parent:Control)->HBoxContainer:
 
 func grow(c:Control)->void: c.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 
+func _switch(parent:Control,title:String,tip:String,enabled:bool,change_setting:Callable)->CheckButton:
+	var control:=CheckButton.new()
+	var caption:=func(on:bool): control.text=title+("  ·  Вкл" if on else "  ·  Выкл")
+	caption.call(enabled)
+	control.tooltip_text=tip
+	control.button_pressed=enabled
+	control.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	control.custom_minimum_size.y=36
+	control.add_theme_stylebox_override("normal",box(Color("#27242d"),Color("#504751"),12))
+	control.add_theme_stylebox_override("pressed",box(Color("#30392e"),Color("#73886b"),12))
+	control.add_theme_stylebox_override("hover",box(Color("#413136"),GOLD,12))
+	control.add_theme_stylebox_override("hover_pressed",box(Color("#354633"),MOSS,12))
+	control.add_theme_color_override("font_color",SOFT)
+	control.add_theme_color_override("font_pressed_color",MOSS)
+	control.add_theme_color_override("button_checked_color",MOSS)
+	control.toggled.connect(caption)
+	control.toggled.connect(change_setting)
+	grow(control)
+	parent.add_child(control)
+	return control
+
 func choose(parent:Control,key:String,title:String,items:Array)->OptionButton:
 	var h:=row(parent);grow(label(h,title))
 	var opt:=OptionButton.new();opt.custom_minimum_size=Vector2(265,34)
@@ -75,6 +98,10 @@ func setup(live:Node3D)->void:
 	var cap:=row(col);grow(label(cap,"EMBERWATCH   /   ПОЛИГОН",13,GOLD));label(cap,"●   НА ПАУЗЕ",13,MOSS)
 	var title:=row(col);grow(label(title,"Инженерная панель",30,CREAM));title.add_child(button("Закрыть  ·  F3",toggle))
 	headline=label(col,"",15,SOFT)
+	var switches:=row(col)
+	switches.add_theme_constant_override("separation",36)
+	gold_switch=_switch(switches,"Бесконечное золото","Строительство, улучшения и ремонт без списания монет.",g.arcade_horde.infinite_gold,_toggle_gold)
+	spawn_switch=_switch(switches,"Автоспавн врагов","Выключи, чтобы остановить волны и таймер вождя. Враги на поле продолжат бой.",g.arcade_horde.auto_spawn,_toggle_spawn)
 	var nav:=row(col)
 	var names:=["01   Враги","02   Снабжение","03   Физика"]
 	for i in names.size():
@@ -85,8 +112,8 @@ func setup(live:Node3D)->void:
 	for i in 3:
 		var page:=VBoxContainer.new();page.add_theme_constant_override("separation",7);grow(page);stack.add_child(page);pages.append(page)
 	if is_instance_valid(g.get("arcade_horde")):
-		shell.offset_top-=32
-		shell.offset_bottom+=32
+		shell.offset_top-=62
+		shell.offset_bottom+=62
 		var camera:=choose(pages[0],"camera","Камера",["Вид сверху","От третьего лица"])
 		camera.item_selected.connect(change_camera)
 		breach=preload("res://scenes/engineering_breach.gd").new()
@@ -94,7 +121,7 @@ func setup(live:Node3D)->void:
 	choose(pages[0],"foe","Кого вывести",Lab.FOES);choose(pages[0],"point","Откуда появятся",Lab.POINTS)
 	nfoes=number(pages[0],"Число бойцов  ·  до 100 за раз",10,100)
 	var actions:=row(pages[0]);actions.add_child(button("Выпустить отряд",spawn,true));actions.add_child(button("Убрать тестовых",clear))
-	label(pages[0],"В подготовке это начнёт волну. Ручной спавн ограничен 150 врагами.",14)
+	label(pages[0],"Ручной вызов работает и без автоспавна. На поле может быть до 150 врагов.",14)
 	var keys:=lab.supply_keys();var names_list:Array=[]
 	for key in keys: names_list.append(lab.supply_name(key))
 	var list:=choose(pages[1],"supply","Куда и что добавить",names_list)
@@ -127,7 +154,26 @@ func change(v:float,key:String,readout:Label)->void:
 	lab.physics(key,v);readout.text="%.2f×"%v
 
 func refresh()->void:
-	headline.text="%s   ·   Волна %d   ·   Врагов: %d   ·   Монеты: %d"%[str(g.map_id).capitalize(),int(g.siege.wave),g.siege.enemies.size(),int(g.progress.coins)]
+	var wallet: String="∞  (в запасе %d)"%g.progress.coins if g.arcade_horde.infinite_gold else str(g.progress.coins)
+	headline.text="%s   ·   Волна %d   ·   Врагов: %d   ·   Монеты: %s"%[str(g.map_id).capitalize(),int(g.siege.wave),g.siege.enemies.size(),wallet]
+
+func _toggle_gold(enabled:bool)->void:
+	g.arcade_horde.infinite_gold=enabled
+	g.build.preview()
+	if breach: breach.refresh_price()
+	status.text="Монеты не тратятся. Подобранное золото остаётся в запасе." if enabled else "Обычные цены восстановлены."
+	_refresh_settings()
+
+func _toggle_spawn(enabled:bool)->void:
+	g.arcade_horde.auto_spawn=enabled
+	status.text="Автоспавн возобновлён." if enabled else "Новые враги и вождь не появятся. Враги на поле продолжат бой."
+	_refresh_settings()
+
+func _refresh_settings()->void:
+	lab.edited=true
+	g.arcade_horde.updated=-10.0
+	g._update_hud()
+	refresh()
 
 func spawn()->void:
 	var n:=lab.spawn(picks.foe.selected,picks.point.selected,roundi(nfoes.value))

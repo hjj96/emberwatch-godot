@@ -134,9 +134,9 @@ func observe() -> void:
 					# The drill ends its scripted attack without a wave-clear payout.
 					g.siege.phase="rehearsal"
 					g._say("Пролом подтверждён. Площадка освобождена для ремонта.")
-					_view("Отряд отозван. Восстанови отмеченную клетку за 5 монет.")
+					_view("Отряд отозван. Восстанови отмеченную клетку.")
 			"arcadeBuild":
-				if phase==3 and e.get("type","")=="fence" and int(e.get("cost",0))==COST and e.get("id","")!=fence:
+				if phase==3 and e.get("type","")=="fence" and int(e.get("cost",-1))==g.arcade_horde.coin_cost(COST) and e.get("id","")!=fence:
 					var row: Dictionary=g.build.records.get(e.id,{})
 					if not row.is_empty() and Vector2(row.x,row.z).is_equal_approx(spot) and is_zero_approx(float(row.yaw)):
 						phase=4;done=3
@@ -213,8 +213,13 @@ func _make_card() -> void:
 	panel.label(col,"ПОЛИГОН   /   ПРОЛОМ",14,panel.GOLD)
 	checklist=panel.label(col,"",15,panel.CREAM)
 	checklist.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	next_action=panel.button("Восстановить здесь   ·   5 монет",rebuild,true)
+	next_action=panel.button("",rebuild,true)
 	col.add_child(next_action);next_action.hide()
+	refresh_price()
+
+func refresh_price() -> void:
+	if is_instance_valid(next_action):
+		next_action.text="Восстановить здесь   ·   "+g.arcade_horde.coin_label(COST)
 
 func _view(hint: String) -> void:
 	var steps:=PackedStringArray()

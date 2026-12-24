@@ -101,7 +101,7 @@ func tick() -> void:
 	_observe_departures()
 	charge_index=-1
 	var aperture:=0.0
-	if raid.spawn_index<raid.opening.queue.size() and raid.enemies.size()<int(raid.opening.cap):
+	if g.arcade_horde.auto_spawn and raid.spawn_index<raid.opening.queue.size() and raid.enemies.size()<int(raid.opening.cap):
 		var next: Dictionary=raid.opening.queue[raid.spawn_index]
 		var due:=float(next.startAt)+float(raid.departure_delay)
 		var left: float=due-raid.elapsed

@@ -144,6 +144,9 @@ func _check_map(fort: Node3D, map_id: String) -> void:
 		if g.siege.enemies.size() >= 5 or g.siege.spawn_index == first_count:
 			killed += g.siege.enemies.size()
 			_kill_current(g)
+			for drop in g.arcade_horde.drops.duplicate():
+				g.position_xz=drop.at
+				g.arcade_horde.collect()
 		if g.progress.coins >= 24 and killed >= 3: break
 		if i%30 == 29: await process_frame
 	_check(killed >= 3 and g.progress.coins > earned_from, label+"live kills yielded no purchasing power")

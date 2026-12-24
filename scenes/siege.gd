@@ -1816,7 +1816,9 @@ func tick(dt: float) -> void:
 			g.creator.finish("defeat")
 			return
 		phase="lose"
-		if g.arcade_horde: g.arcade_horde.targets.reset()
+		if g.arcade_horde:
+			g.arcade_horde.targets.reset()
+			g.arcade_horde.collect()
 		if is_instance_valid(g.day_cycle): g.day_cycle.wave_lost()
 		_clear_raid_fx()
 		rifts.reset()
@@ -1842,6 +1844,7 @@ func tick(dt: float) -> void:
 		g.battle_forge.tick_wave()
 	if g.arcade_horde and g.arcade_horde.finale.finish(g):
 		g.arcade_horde.targets.reset()
+		g.arcade_horde.collect()
 		return
 	enemies=enemies.filter(func(e): return e.hp>0)
 	rifts.tick()

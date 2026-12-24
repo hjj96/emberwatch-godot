@@ -283,7 +283,7 @@ func _create_ui(mode: String) -> void:
 	preview.add_theme_font_size_override("font_size",15)
 	preview.hide()
 	var help_key:=Label.new()
-	help_key.text="F1 · Управление   /   Без добычи" if arcade_horde else "E · Чертежи    /    F1 · Управление"
+	help_key.text="F1 · Управление    /    F3 · Камера    /    J · Ремонт" if arcade_horde else "E · Чертежи    /    F1 · Управление"
 	preview.text+="\nБашня · E → Ярусы · V высота · F лестница · обзор автоматически\nE · колесо мыши · ЛКМ выбор / чертёж · ПКМ выход\nОдин игрок: LB + правый стик · RB поставить"
 	if mode!="creator" and not arcade_horde: preview.text+="\nF2 · подключить или отключить второго игрока"
 	help_key.add_theme_color_override("font_color",Color("#b9b3c0"))
@@ -308,6 +308,12 @@ func _create_ui(mode: String) -> void:
 	crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	crosshair.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	canvas.add_child(crosshair)
+	if arcade_horde:
+		crosshair.text="+"
+		crosshair.add_theme_font_size_override("font_size",22)
+		crosshair.add_theme_constant_override("outline_size",4)
+		crosshair.add_theme_color_override("font_outline_color",Color("#160f19"))
+		crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	prompt.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	prompt.offset_top = -76
 	prompt.offset_bottom = -18
@@ -526,6 +532,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 		if crew.local_player: crew.tick(slice)
 		contacts.solve(self)
 		rune_hammer.tick(slice)
+	if arcade_horde: arcade_horde.collect()
 	if is_instance_valid(raid_forest): raid_forest.renew()
 	field_stones.tick(dt)
 	progress.tick(dt)
@@ -886,6 +893,8 @@ func _update_view(dt: float,snap := false) -> void:
 	var view_distance:=distance+local_zoom
 	var boom := Basis(Vector3.UP,yaw)*Vector3(0,sin(pitch)*view_distance,cos(pitch)*view_distance)
 	var target := Vector3(actor.position.x+local_framing.x,ground(position_xz)+1.2+air*(1.0 if floor_id!="" or air>1.92 else .32),actor.position.z+local_framing.y)
+	# Keep the central placement ray above the helmet when a tree shortens the boom.
+	if arcade_horde: target.y+=1.15
 	var wanted := target+boom
 	for i in range(1,15):
 		var t := float(i)/14.0
@@ -1326,11 +1335,13 @@ func _arcade_input(event: InputEvent) -> bool:
 		match event.physical_keycode:
 			KEY_1: build.hide_selection()
 			KEY_2: build.choose("fence")
+			KEY_3: build.choose("wall")
 			KEY_4: build.choose("turret")
 			KEY_6: build.choose("catapult")
 			KEY_7: build.choose("cannon")
 			KEY_R: build.rotate_piece()
 			KEY_SPACE: jump()
+			KEY_J: build.repair_action()
 			KEY_Z: arcade_horde.upgrade("power")
 			KEY_X: arcade_horde.upgrade("control")
 		return true

@@ -175,8 +175,8 @@ func _wall_lane(closed: bool) -> void:
 	var center := Vector2(1,-6)
 	var outward := Vector2.UP
 	g.position_xz = Vector2(6,-6)
-	var id := _wall(center)
-	if not _check(id!="","missing stone wall"): return
+	var id: String = g.arcade_horde.place("wall",center)
+	if not _check(id!="" and g.progress.coins==191,"buy the blocking wall for 9"): return
 	var panel: Dictionary = g.build.records[id]
 	if closed:
 		for dx in [-4,-2,2,4]: _wall(center+Vector2(dx,0))

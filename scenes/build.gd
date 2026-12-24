@@ -958,7 +958,7 @@ func _rebuildable(row: Dictionary) -> bool:
 
 func _repair_target() -> Dictionary:
 	var live := _serviceable("repair")
-	if game.creator or game.siege.phase!="prep": return live
+	if game.arcade_horde or game.creator or game.siege.phase!="prep": return live
 	var best := _at(live).distance_to(game.position_xz) if not live.is_empty() else 3.51
 	var target := live
 	var elevation:float=game.ground(game.position_xz)+game.air
@@ -977,6 +977,12 @@ func _rebuild_cost(row: Dictionary) -> Dictionary:
 
 func repair_hint() -> String:
 	var row:=_repair_target()
+	if game.arcade_horde:
+		var price:int=game.arcade_horde.repair_cost(row)
+		if price==0: return ""
+		var available:bool=game.progress.coins>=price
+		var title:String=game.battle_forge._rig_name(row) if row.has("forge_id") else NAMES[row.type]
+		return "J · Ремонт · %s · %d/%d HP · %d мон. · %s"%[title,row.hp,row.max_hp,price,"Доступно" if available else "Не хватает монет"]
 	if row.is_empty(): return ""
 	if _rebuildable(row):
 		var cost:=_rebuild_cost(row)
@@ -1011,6 +1017,18 @@ func repair_action() -> bool:
 	if row.is_empty():
 		game._say("Подойди к повреждённой постройке")
 		return false
+	if game.arcade_horde:
+		var price:int=game.arcade_horde.repair_cost(row)
+		if price<=0 or game.hp<=0 or game.siege.phase not in ["prep","wave"]: return false
+		if game.progress.coins<price:
+			game._say(repair_hint())
+			return false
+		row.hp=row.max_hp
+		game.progress.coins-=price
+		game.events.append({"kind":"repaired","id":row.id,"hp":row.hp,"crew":false,"cost":price})
+		var title:String=game.battle_forge._rig_name(row) if row.has("forge_id") else NAMES[row.type]
+		game._say("Починено · %s · −%d мон."%[title,price])
+		return true
 	return _repair_row(row)
 
 func _crew_service_target(reload: bool) -> Dictionary:

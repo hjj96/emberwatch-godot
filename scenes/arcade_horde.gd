@@ -1,7 +1,8 @@
 extends Node
 ## A session-local arcade economy. Nothing here touches campaign inventories.
 const PRESSURE = preload("res://scenes/arcade_pressure.gd")
-const PRICES := {"fence": 5, "turret": 12, "catapult": 19, "cannon": 26}
+const PRICES := {"fence": 5, "wall": 9, "turret": 12, "catapult": 19, "cannon": 26}
+const PICKUP_RADIUS:=.95
 const RIG_LIMIT := 12
 const SPEED := 1.28
 const CAMP_MAX := 420
@@ -25,6 +26,9 @@ var cue_animation: Tween
 var updated := -10.0
 var light_backup: Dictionary={}
 var scrap: Dictionary={}
+var coin_lifetime:=20.0
+var drops:Array[Dictionary]=[]
+var coin_mesh:CylinderMesh
 
 func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) -> void:
 	g=live
@@ -50,7 +54,7 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 	approaches=preload("res://scenes/arcade_approaches.gd").new()
 	g.canvas.add_child(approaches)
 	approaches.setup(self)
-	g.preview.text="WASD движение · Space прыжок · ЛКМ топор\n2 забор · 4 баллиста · 6 катапульта · 7 пушка\nЛКМ поставить · R поворот · ПКМ отмена\nF4 выбор карт и верстак\nZ мощь / X контроль у орудия\nBackspace заново · Esc меню"
+	g.preview.text="WASD движение · Space прыжок · ЛКМ топор\n2 забор · 3 стена · 4 баллиста · 6 катапульта · 7 пушка\nЛКМ поставить · R поворот · ПКМ отмена\nF3 камера · F4 выбор карт и верстак\nJ ремонт · Z мощь / X контроль у орудия\nПодойди к монете за %d с, чтобы её забрать\nBackspace заново · Esc меню"%int(coin_lifetime)
 	banner=Label.new()
 	banner.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	g.canvas.add_child(banner)
@@ -185,8 +189,57 @@ func award(foe: Dictionary) -> void:
 			common_credit-=3
 			value=1
 	if value>0:
-		g.progress.coins+=value
-		g.events.append({"kind":"arcadeCoin","value":value,"cash":g.progress.coins})
+		var at:Vector2=foe.at
+		var drop:={"at":at,"value":value,"expires":g.now+coin_lifetime}
+		if DisplayServer.get_name()!="headless":
+			drop.node=_coin(at,value)
+		drops.append(drop)
+		g.events.append({"kind":"arcadeDrop","value":value,"at":at,"source":foe.id})
+
+func _coin(at:Vector2,value:int) -> MeshInstance3D:
+	if not coin_mesh:
+		coin_mesh=CylinderMesh.new()
+		coin_mesh.top_radius=.24
+		coin_mesh.bottom_radius=.24
+		coin_mesh.height=.09
+		coin_mesh.radial_segments=16
+		var gold:=StandardMaterial3D.new()
+		gold.albedo_color=Color("#ffe278")
+		gold.metallic=.55
+		gold.emission_enabled=true
+		gold.emission=Color("#ffb01d")
+		coin_mesh.material=gold
+	var coin:=MeshInstance3D.new()
+	coin.mesh=coin_mesh
+	coin.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	g.add_child(coin)
+	coin.position=Vector3(at.x,g.ground(at)+.49,at.y)
+	coin.rotation.x=1.05
+	coin.scale*=1.0+.12*(value-1)
+	return coin
+
+func collect() -> void:
+	var ended:bool=g.siege.phase in ["lose","win"] or g.siege.fire<=0
+	for i in range(drops.size()-1,-1,-1):
+		var drop:=drops[i]
+		if not ended and g.now<drop.expires:
+			var touching:bool=g.hp>0 and g.air<.85 and g.position_xz.distance_squared_to(drop.at)<=PICKUP_RADIUS*PICKUP_RADIUS
+			if not touching:
+				if drop.has("node"):
+					drop.node.rotation.y=g.now*3.0
+					drop.node.visible=drop.expires-g.now>3.0 or fmod(g.now,.4)<.28
+				continue
+			g.progress.coins+=drop.value
+			updated=-10.0
+			g.events.append({"kind":"arcadeCoin","value":drop.value,"cash":g.progress.coins})
+		if drop.has("node"):
+			drop.node.hide()
+			drop.node.queue_free()
+		drops.remove_at(i)
+
+func repair_cost(row:Dictionary) -> int:
+	if row.is_empty() or not PRICES.has(row.type) or row.hp<=0 or row.hp>=row.max_hp: return 0
+	return ceili(float(PRICES[row.type]) * (row.max_hp - row.hp) / (2.0 * row.max_hp))
 
 func reason(row: Dictionary) -> String:
 	if g.hp<=0 or g.siege.phase in ["lose","win"]: return "Забег окончен"
@@ -270,9 +323,6 @@ func hud() -> void:
 	if g.hp<=0:
 		g.prompt.text=g.revive_hint()
 		return
-	if g.now<g.message_until:
-		g.prompt.text=g.message
-		return
 	if g.battle_forge and not g.battle_forge.pending.is_empty():
 		g.prompt.text=g.battle_forge.placement_hint()
 		return
@@ -280,11 +330,20 @@ func hud() -> void:
 	if PRICES.has(kind):
 		g.prompt.text="%s   ·   %d монет   ·   %s"%[g.build.NAMES[kind],PRICES[kind],g.build.last_hint if g.build.last_hint!="" else "ЛКМ поставить · ПКМ отмена"]
 	else:
+		var repair:String=g.build.repair_hint()
+		if repair.is_empty() and g.now<g.message_until:
+			g.prompt.text=g.message
+			return
 		var arm: Dictionary=g.build._serviceable("bolt")
+		var hint:=""
 		if int(arm.get("forge_id",0))>3:
 			if arm.get("branch","")!="":
-				g.prompt.text=g.build.upgrades.label(arm)
+				hint=g.build.upgrades.label(arm)
 			else:
-				g.prompt.text="Z · Мощь (+7 урона) / X · Контроль (−11 %% перезарядки)   ·   %d монет"%UPGRADE[arm.type]
-			return
-		g.prompt.text="Z · Мощь / X · Контроль   ·   %d монет"%UPGRADE[arm.type] if not arm.is_empty() and UPGRADE.has(arm.type) and arm.get("branch","")=="" else "2  Забор %d   ·   4  Баллиста %d   ·   6  Катапульта %d   ·   7  Пушка %d"%[PRICES.fence,PRICES.turret,PRICES.catapult,PRICES.cannon]
+				hint="Z · Мощь (+7 урона) / X · Контроль (−11 %% перезарядки)   ·   %d монет"%UPGRADE[arm.type]
+		elif not arm.is_empty() and UPGRADE.has(arm.type) and arm.get("branch","")=="":
+			hint="Z · Мощь / X · Контроль   ·   %d монет"%UPGRADE[arm.type]
+		if not repair.is_empty(): hint=repair+("\n"+hint if hint!="" else "")
+		if hint=="":
+			hint="2  Забор %d   ·   3  Стена %d   ·   4  Баллиста %d   ·   6  Катапульта %d   ·   7  Пушка %d"%[PRICES.fence,PRICES.wall,PRICES.turret,PRICES.catapult,PRICES.cannon]
+		g.prompt.text=hint

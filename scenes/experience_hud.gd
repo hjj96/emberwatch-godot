@@ -2,7 +2,7 @@ extends Control
 ## The gauge ignores input. Only the draft owns pause, focus and mouse capture.
 const CARD = preload("res://scenes/experience_card.gd")
 const UI = preload("res://scenes/ember_ui.gd")
-const GAUGE_SIZE := Vector2(890, 52)
+const GAUGE_SIZE := UI.GAUGE_SIZE
 const CARD_SIZE := Vector2(296, 408)
 const GAP := 26.0
 const ARM_MS := 180
@@ -150,13 +150,13 @@ func _draw() -> void:
 	else: _draw_gauge()
 
 func _draw_gauge() -> void:
-	var corner := Vector2((size.x-GAUGE_SIZE.x)*.5, size.y-67)
+	var corner := Vector2((size.x-GAUGE_SIZE.x)*.5, size.y-UI.GAUGE_BOTTOM-GAUGE_SIZE.y)
 	var frame := Rect2(corner, GAUGE_SIZE)
 	draw_style_box(UI.box(Color(UI.INK,.97), UI.LINE.lerp(UI.GOLD,.35), 8), frame)
-	draw_style_box(UI.box(UI.PANEL, UI.LINE, 5), Rect2(corner+Vector2(6,6), Vector2(173,40)))
-	_text("УРОВЕНЬ", corner+Vector2(62,26), 106, 17, UI.GOLD, UI.DISPLAY)
-	_text(str(track.level), corner+Vector2(142,26), 68, 27, UI.TEXT, UI.DISPLAY)
-	var bar := Rect2(corner+Vector2(187,8), Vector2(GAUGE_SIZE.x-197,36))
+	draw_style_box(UI.box(UI.PANEL, UI.LINE, 5), Rect2(corner+Vector2(4,4), Vector2(136,26)))
+	_text("УРОВЕНЬ", corner+Vector2(48,17), 86, 15, UI.GOLD, UI.DISPLAY)
+	_text(str(track.level), corner+Vector2(113,17), 52, 21, UI.TEXT, UI.DISPLAY)
+	var bar := Rect2(corner+Vector2(146,4), Vector2(GAUGE_SIZE.x-151,26))
 	draw_style_box(UI.box(UI.PANEL.darkened(.42), UI.LINE.lerp(UI.MINT, _flash*.8), 6), bar)
 	var fill := bar.grow(-3)
 	var required: int = track.required()
@@ -168,9 +168,9 @@ func _draw_gauge() -> void:
 	for segment in range(1,10):
 		var x := roundf(bar.position.x+3+(bar.size.x-6)*segment/10.0)
 		draw_line(Vector2(x,bar.position.y+3),Vector2(x,bar.end.y-3), Color(UI.MUTED,.19), 1)
-	_text("ОПЫТ    %d / %d" % [track.xp,required],bar.get_center(),330,19,UI.TEXT,UI.DISPLAY)
+	_text("ОПЫТ    %d / %d" % [track.xp,required],bar.get_center(),330,17,UI.TEXT,UI.DISPLAY)
 	if _flash > 0:
-		_text("+%d" % _last_gain, bar.end-Vector2(60,18),108,18,Color(UI.MINT,minf(1,_flash*3)),UI.DISPLAY)
+		_text("+%d" % _last_gain, bar.end-Vector2(52,13),96,16,Color(UI.MINT,minf(1,_flash*3)),UI.DISPLAY)
 
 func _draw_draft() -> void:
 	var mid := size * .5

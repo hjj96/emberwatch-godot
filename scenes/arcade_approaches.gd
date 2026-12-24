@@ -55,7 +55,7 @@ func _draw() -> void:
 	var camera: Camera3D=g.cam
 	if not is_instance_valid(camera): return
 	# Clip to a quiet inner frame, clear of the top title and the bottom build prompt.
-	var frame:=Rect2(Vector2(30,157),size-Vector2(60,317))
+	var frame:=Rect2(Vector2(24,114),size-Vector2(48,264))
 	var middle:=frame.get_center()
 	for signal_row in cues:
 		var at: Vector2=signal_row.at

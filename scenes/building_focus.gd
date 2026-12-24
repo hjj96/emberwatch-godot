@@ -8,9 +8,9 @@ var hold := 0.0
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	var panel := UI.box(Color(UI.INK, .95), UI.GOLD.darkened(.3), 9, 18, 11)
+	var panel := UI.box(Color(UI.INK, .95), UI.GOLD.darkened(.3), 7, 12, 6)
 	hint.add_theme_stylebox_override("normal", panel)
-	hint.add_theme_font_size_override("font_size", 17)
+	hint.add_theme_font_size_override("font_size", 15)
 	hint.add_theme_color_override("font_color", UI.TEXT)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -25,7 +25,7 @@ func show_target(caption: String) -> void:
 	if active and hint.text != caption:
 		hint.text = caption
 		hint.reset_size()
-		hint.position = Vector2(-hint.size.x * .5, -hint.size.y - 36).round()
+		hint.position = Vector2(-hint.size.x * .5, -hint.size.y - 30).round()
 
 func set_hold(fraction: float) -> void:
 	hold = clampf(fraction, 0.0, 1.0)

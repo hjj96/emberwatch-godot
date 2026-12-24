@@ -53,12 +53,7 @@ func setup(live: Node3D, ui: bool) -> void:
 	shortcut.text = "Верстак  ·  Tab"
 	shortcut.focus_mode = Control.FOCUS_NONE
 	game.field_hud.add_child(shortcut)
-	UI.button(shortcut, false, 16)
-	shortcut.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	shortcut.offset_top = 22
-	shortcut.offset_bottom = 64
-	shortcut.offset_left = -378
-	shortcut.offset_right = -198
+	UI.field_button(shortcut, UI.EDGE + 140, UI.TOOLS_WIDTH - 140)
 	shortcut.pressed.connect(open)
 
 func tick_wave() -> void:

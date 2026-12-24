@@ -7,6 +7,7 @@ const ART := {
 	"cannon":preload("res://assets/forge/3.webp"),
 }
 const NAMES := {"turret":"Баллиста", "catapult":"Катапульта", "cannon":"Пушка"}
+const BUILD_KEYS := {"turret":"4", "catapult":"6", "cannon":"7"}
 const TRAIT := {"damage":"Урон", "rate":"Скорострельность", "range":"Дальность"}
 const INK := Color("#fff1d5")
 const TONES := {"base":Color("#ffd28a"), "damage":Color("#ff966e"), "rate":Color("#73e5ce"), "range":Color("#90c5ff")}
@@ -30,8 +31,8 @@ func configure(slot: int, track: Node) -> void:
 	kind = item.kind
 	stat = item.stat
 	if stat == "base":
-		reward = "+1 на верстак"
-		detail = "Установи через F4"
+		reward = "Бесплатная установка" if track.arcade else "+1 на верстак"
+		detail = "%s · Поставить   /   F4 · Верстак" % BUILD_KEYS[kind] if track.arcade else "Установи через F4"
 	else:
 		var step: int = track.BONUS_PERCENT[stat]
 		var current := roundi(track.multiplier(kind, stat) * 100.0)

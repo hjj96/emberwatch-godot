@@ -28,6 +28,18 @@ func _dispatch(s: Node3D, count: int) -> bool:
 		if s.enemies.size() >= count: return true
 	return _check(false,"missing combatants")
 
+# Advance the real spawn queue without yielding to the reward UI. The first
+# arcade wave caps live enemies at 42, below the third reward at 55 kills.
+func _kill_to(s: Node3D, count: int) -> bool:
+	for i in 1800:
+		for foe in s.enemies:
+			if s.kills >= count: break
+			if foe.hp>0: s._damage(foe,foe.hp,foe.at,false)
+		if s.kills >= count: return _check(s.kills==count,"skipped kill threshold")
+		if s.phase!="wave": break
+		s.tick(.05)
+	return _check(false,"could not reach %d kills" % count)
+
 func _pick(g: Node3D, index: int) -> void:
 	var xp: Node = g.experience
 	if not _check(xp.choices.size()==3,"expected three cards"): return
@@ -83,15 +95,17 @@ func _combat(fort: Node3D) -> void:
 	s._damage(first,first.hp,first.at,false)
 	s._damage(first,100,first.at,false)
 	_check(xp.xp==100 and xp.level==1 and s.kills==1 and not paused,"duplicate kill or early pause")
-	var cost: int = xp.required()
-	var second: Dictionary = s.enemies[1]
-	s._damage(second,second.hp,second.at,false)
-	_check(xp.level==2 and xp.xp==200-cost and xp.pending==1 and xp.required()>cost,"first level or overflow")
-	# Simultaneous deaths in one physics frame should queue, never overwrite.
-	for i in range(2,6):
-		var foe: Dictionary = s.enemies[i]
-		s._damage(foe,foe.hp,foe.at,false)
-	if not _check(s.kills==6 and xp.level==4 and xp.pending==3,"multi-kill queue"): return
+	var thresholds := [18,37,55] if g.arcade_horde else [2,4,6]
+	var spent := 0
+	for i in thresholds.size():
+		var count: int = thresholds[i]
+		if not _kill_to(s,count-1): return
+		if not _check(xp.pending==i and xp.level==i+1,"early reward before kill %d" % count): return
+		var cost: int = xp.required()
+		if not _kill_to(s,count): return
+		spent += cost
+		if not _check(xp.pending==i+1 and xp.level==i+2 and xp.xp==count*100-spent and xp.required()>cost,
+			"reward queue or overflow at kill %d" % count): return
 	var mouse := Input.mouse_mode
 	await physics_frame
 	await physics_frame
@@ -125,17 +139,28 @@ func _next_wave(g: Node3D) -> void:
 		if s.phase!="wave": break
 	if not _check(s.kills==count and s.wave==2 and s.phase=="prep","first combat did not clear"): return
 	var earned := [xp.level,xp.xp,xp.pending,xp.bonuses.duplicate(true)]
-	_check(xp.level>4 and xp.pending==xp.level-4,"discarded rewards on wave clear")
+	if g.arcade_horde:
+		_check(count==58 and xp.level==4 and xp.xp==370 and xp.pending==0,"expected three rewards for 58 kills")
+	else:
+		_check(xp.level>4 and xp.pending==xp.level-4,"discarded rewards on wave clear")
 	_check(s.begin() and s.kills==0,"second wave did not start")
 	_check(earned==[xp.level,xp.xp,xp.pending,xp.bonuses],"progress reset with wave")
+	if g.arcade_horde:
+		if not _kill_to(s,14): return
+		_check(xp.level==4 and xp.pending==0,"fourth reward before kill 73")
+		if not _kill_to(s,15): return
+		_check(xp.level==5 and xp.pending==1 and xp.xp==40,"fourth reward missing at kill 73")
 	await physics_frame
 	await physics_frame
 	_check(paused,"queued choices did not reopen")
 
-func _curve() -> void:
-	tag = "experience curve"
+func _curve(arcade: bool) -> void:
+	tag = "arcade curve" if arcade else "normal curve"
 	var milestones := {300:70, 400:77, 500:83, 700:91, 1000:100}
+	if arcade:
+		milestones = {17:1, 18:2, 36:2, 37:3, 54:3, 55:4, 58:4, 72:4, 73:5, 300:17, 500:26, 700:36, 1000:50}
 	var xp := preload("res://scenes/hero_experience.gd").new()
+	xp.arcade = arcade
 	xp._rng.seed = 430
 	var cost := xp.required()
 	var spent := 0
@@ -151,11 +176,12 @@ func _curve() -> void:
 		_check(spent + xp.xp == kills*100 and xp.xp < cost, "incorrect XP carry")
 		if milestones.has(kills):
 			_check(xp.level == milestones[kills], "wrong level after %d kills" % kills)
-			print("HERO XP kills=",kills," level=",xp.level," xp=",xp.xp,"/",cost)
+			print("HERO XP ",tag," kills=",kills," level=",xp.level," xp=",xp.xp,"/",cost)
 	xp.free()
 
 func _run() -> void:
-	_curve()
+	_curve(false)
+	_curve(true)
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
 	await process_frame

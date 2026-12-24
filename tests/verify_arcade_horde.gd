@@ -118,6 +118,8 @@ func _check_map(fort: Node3D, map_id: String) -> void:
 	var gold: int = g.progress.coins
 	var slot := _first_slot(g, "turret")
 	if not _check(slot.is_finite(), label+"no valid opening ballista slot"): return
+	# This scenario exercises the coin fallback after the last base is spent.
+	g.battle_forge.hand.erase("B")
 	fort._live_key(g, KEY_4)
 	if not _check(g.build.selected == "turret", label+"4 did not select a ballista"): return
 	_aim(g, slot)
@@ -127,7 +129,7 @@ func _check_map(fort: Node3D, map_id: String) -> void:
 	for row: Dictionary in g.build.records.values():
 		if row.type == "turret" and Vector2(row.x, row.z).distance_to(slot) < .02: rig = row
 	if not _check(not rig.is_empty() and is_instance_valid(rig.node), label+"ballista not present at selected slot"): return
-	_check(g.progress.coins < gold and g.progress.coins >= 0, label+"tower did not spend coins")
+	_check(g.progress.coins == gold-12, label+"ballista without a card should cost 12 coins")
 	gold = g.progress.coins
 	var repeat: String = g.arcade_horde.place("turret", slot, 0)
 	_check(repeat.is_empty() and g.progress.coins == gold, label+"occupied slot spent coins / overlapped")

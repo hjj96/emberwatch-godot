@@ -1,7 +1,7 @@
 extends Node
 ## One shared progression track for the current run. It survives wave changes.
 const XP_PER_KILL := 100
-const BASE_KEYS := {"turret":"B", "catapult":"K", "cannon":"P"}
+const BASE_KINDS := ["turret", "catapult", "cannon"]
 const BONUS_PERCENT := {"damage":12, "rate":8, "range":5}
 
 var level := 1
@@ -9,12 +9,14 @@ var xp := 0
 var pending := 0
 var choices: Array[Dictionary] = []
 var bonuses := {}
+var arcade := false
 var overlay: Control
 var _forge: Node
 var _rng := RandomNumberGenerator.new()
 
 func setup(game: Node3D, ui: bool) -> void:
 	_forge = game.battle_forge
+	arcade = is_instance_valid(game.arcade_horde)
 	_rng.randomize() # Do not consume the seeded wave or combat RNG.
 	if ui:
 		overlay = preload("res://scenes/experience_hud.gd").new()
@@ -22,6 +24,8 @@ func setup(game: Node3D, ui: bool) -> void:
 		overlay.setup(game, self)
 
 func required() -> int:
+	# Three drafts in the 58-enemy opening, on kills 18, 37 and 55.
+	if arcade: return 1800 + 10 * (level - 1)
 	# Cumulative thresholds: level 70 at 300 kills, 83 at 500, 100 at 997.
 	return 150 + roundi(36.8 * pow(1.049, level - 1))
 
@@ -43,7 +47,7 @@ func _take(pool: Array) -> String:
 
 func _deal() -> void:
 	# One usable base, two distinct stats and a different family on every card.
-	var kinds := BASE_KEYS.keys()
+	var kinds := BASE_KINDS.duplicate()
 	var stats := BONUS_PERCENT.keys()
 	var base_slot := _rng.randi_range(0, 2)
 	for slot in 3:
@@ -57,8 +61,7 @@ func choose(index: int) -> bool:
 	var kind: String = card.kind
 	var stat: String = card.stat
 	if stat == "base":
-		var key: String = BASE_KEYS[kind]
-		_forge.hand[key] = int(_forge.hand.get(key, 0)) + 1
+		_forge.grant_base(kind)
 	else:
 		if not bonuses.has(kind): bonuses[kind] = {}
 		# Add percentage points to the original stat, never compound a bonus.

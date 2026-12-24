@@ -1,6 +1,6 @@
 extends Node3D
 ## One playable session on the chosen map. The arcade controller owns the wave
-## clock, economy and finale. The live scene handles movement, input and aiming.
+## clock, economy and recurring bosses. The live scene handles movement, input and aiming.
 
 signal return_to_menu
 signal restart_fort(staged: bool)
@@ -133,7 +133,6 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 	raid_forest=preload("res://scenes/raid_forest.gd").new()
 	add_child(raid_forest)
 	raid_forest.setup(self)
-	arcade_horde.PRESSURE.close_gates(raid_forest)
 	var spawn: Dictionary = data.meta.players.host
 	position_xz = Vector2(spawn.x,spawn.z)
 	random.seed = 430
@@ -357,7 +356,7 @@ func _set_play_focus(focused: bool) -> void:
 	if is_instance_valid(siege_audio): siege_audio.set_focused(focused)
 
 func _offer_level_reward() -> bool:
-	if not experience or experience.pending == 0 or not experience.overlay or siege.phase in ["lose","win"]: return false
+	if not experience or experience.pending == 0 or not experience.overlay or siege.phase=="lose": return false
 	experience.overlay.present()
 	return true
 
@@ -382,7 +381,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 	if hp<=0:
 		input=Vector2.ZERO
 		pace=Vector2.ZERO
-	if siege.phase in ["lose","win"]: return
+	if siege.phase=="lose": return
 	var old := position_xz
 	var magnitude := input.length()
 	var steps := ceili(dt/.025)
@@ -464,6 +463,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 	progress.tick(dt)
 	_update_effects(dt)
 	siege_audio.tick(dt)
+	arcade_horde.compact_log()
 	if is_instance_valid(watchtower): watchtower.tick(dt)
 
 func jump() -> void:
@@ -1007,7 +1007,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_PERIOD: crew.local_key(true)
 			KEY_SLASH: crew.local_key(false)
 			_:
-				if hp<=0 or siege.phase in ["lose","win"]: return
+				if hp<=0 or siege.phase=="lose": return
 				match event.physical_keycode:
 					KEY_1: build.hide_selection()
 					KEY_2: build.choose("fence")
@@ -1021,7 +1021,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					KEY_Z: arcade_horde.upgrade("power")
 					KEY_X: arcade_horde.upgrade("control")
 	if event is InputEventMouseButton and event.pressed:
-		if hp<=0 or siege.phase in ["lose","win"]: return
+		if hp<=0 or siege.phase=="lose": return
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
 				if confirm_build_selection(): return

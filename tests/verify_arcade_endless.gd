@@ -35,19 +35,19 @@ func capture(tag:String) -> void:
 func switch_view(g:Node3D,index:int) -> void:
 	var panel:Control=g.engineering
 	var raid:Node=g.siege
-	var state:=[g.now,raid.elapsed,raid.wave,g.hp,raid.fire,raid.enemies.size(),g.build.records.size(),g.arcade_horde.finale.due]
+	var state:=[g.now,raid.elapsed,raid.wave,g.hp,raid.fire,raid.enemies.size(),g.build.records.size(),g.arcade_horde.warlord.due]
 	key(KEY_F3)
 	check(paused and panel.opened,"F3 pause")
 	panel.picks.camera.select(index)
 	panel.picks.camera.item_selected.emit(index)
 	await process_frame
 	check(not graphical or Input.mouse_mode==Input.MOUSE_MODE_VISIBLE,"cursor in F3")
-	if index==1 and raid.wave==1 and g.arcade_horde.finale.boss.is_empty(): await capture(g.map_id+"-panel")
+	if index==1 and raid.wave==1 and g.arcade_horde.warlord.boss.is_empty(): await capture(g.map_id+"-panel")
 	key(KEY_F3)
 	check(not paused and not panel.opened and g.tactical_siege()==(index==0) and g.crosshair.visible==(index==1),"camera")
 	check(g.cam.projection==(Camera3D.PROJECTION_PERSPECTIVE if index else Camera3D.PROJECTION_ORTHOGONAL),"projection")
 	check(not graphical or Input.mouse_mode==(Input.MOUSE_MODE_CAPTURED if index else Input.MOUSE_MODE_VISIBLE),"cursor after F3")
-	check(state==[g.now,raid.elapsed,raid.wave,g.hp,raid.fire,raid.enemies.size(),g.build.records.size(),g.arcade_horde.finale.due],"F3 changed run")
+	check(state==[g.now,raid.elapsed,raid.wave,g.hp,raid.fire,raid.enemies.size(),g.build.records.size(),g.arcade_horde.warlord.due],"F3 changed run")
 
 func exercise(g:Node3D,index:int) -> void:
 	var mode:Node=g.arcade_horde
@@ -104,59 +104,75 @@ func exercise(g:Node3D,index:int) -> void:
 	await process_frame
 	check(not paused and (not graphical or Input.mouse_mode==(Input.MOUSE_MODE_CAPTURED if index else Input.MOUSE_MODE_VISIBLE)),"F4 cursor")
 
+func advance(g:Node3D,time:float) -> void:
+	var raid:Node3D=g.siege
+	while raid.assault_time()<time and raid.phase=="wave": g.tick(.025,Vector2.ZERO)
+
 func run() -> void:
-	var game:Node3D=load("res://scenes/fort.tscn").instantiate()
-	root.add_child(game)
+	var fort:Node3D=load("res://scenes/fort.tscn").instantiate()
+	root.add_child(fort)
 	await process_frame
-	for map in [preload("res://scenes/main_mode.gd").MAP_ID]:
-		game._open_live(map,"arcade_horde")
-		var g:Node3D=game.session
-		g.set_physics_process(false)
-		g._set_play_focus(true)
-		var mode:Node=g.arcade_horde
-		var final:RefCounted=mode.finale
-		check(g.tactical_siege() and final.remaining(g.now)=="Вождь через 15:00","initial state")
-		for i in 270: g.tick(.025,Vector2.ZERO)
+	fort.menu.mode_buttons[preload("res://scenes/main_mode.gd").ID].pressed.emit()
+	var g:Node3D=fort.session
+	g.set_physics_process(false)
+	g._set_play_focus(true)
+	var mode:Node=g.arcade_horde
+	var raid:Node3D=g.siege
+	check(g.tactical_siege() and mode.warlord.due==305.0,"initial state")
+	for i in 310: g.tick(.025,Vector2.ZERO)
+	g._update_hud()
+	var entries: Array=g.events.filter(func(e): return e.kind=="spawn")
+	var sides:={}
+	for e in entries:
+		sides[e.portal]=true
+		check(e.forest and maxf(absf(e.at.x),absf(e.at.y))>=96.0,"spawned away from the perimeter")
+	check(sides.size()==4 and entries.size()>4,"first packs on four sides")
+	for index in [1,0]:
+		await switch_view(g,index)
+		await exercise(g,index)
+
+	var survivor: Dictionary=raid.enemies.back()
+	var built:int=g.build.records.size()
+	raid.elapsed=59.99
+	g.tick(.025,Vector2.ZERO)
+	check(raid.phase=="wave" and raid.wave==2 and raid.enemies.has(survivor),"stage change removed a live enemy")
+	check(g.build.records.size()==built and mode.last_bonus==7,"stage change broke construction or payout")
+	advance(g,60.9)
+	check(raid.spawn_index>0,"no next stage arrivals")
+
+	for minute in [5,10,15,20]:
+		g.now=mode.warlord.due-.1
+		raid.elapsed=minute*60.0-.1
+		g.tick(.05,Vector2.ZERO)
+		check(mode.warlord.number==minute/5-1,"early warlord")
+		advance(g,minute*60.0+.2)
 		g._update_hud()
-		var raid:Node=g.siege
-		check(raid.enemies.size()>0,"empty wave")
-		for index in [1,0]:
-			await switch_view(g,index)
-			await exercise(g,index)
-		g.now=final.due-.1
-		g.tick(.025,Vector2.ZERO)
-		check(final.boss.is_empty(),"early warlord")
-		for i in 12: g.tick(.025,Vector2.ZERO)
-		g._update_hud()
-		check(mode.banner.text.contains("ВОЖДЬ"),"boss HUD")
-		var boss:Dictionary=final.boss
+		var boss:Dictionary=mode.warlord.boss
+		check(mode.warlord.number==minute/5 and not boss.is_empty(),"missing warlord")
+		if boss.is_empty(): continue
+		var birth:Vector2=g.events.filter(func(e): return e.kind=="spawn" and e.id==boss.id).back().at
+		check(maxf(absf(birth.x),absf(birth.y))>=96.0 and boss.hp==1200,"warlord perimeter and HP")
+		check(mode.emblem.text.contains("ВОЖДЬ ОРДЫ"),"boss HUD")
 		raid._damage(boss,37,Vector2.ZERO,false)
 		var hp:int=boss.hp
 		for index in [1,0]:
 			await switch_view(g,index)
-			check(is_same(boss,final.boss) and boss.hp==hp,"warlord reset")
-			g.tick(.025,Vector2.ZERO)
-		check(g.events.filter(func(e): return e.kind=="arcadeBoss").size()==1,"boss count")
-		raid._damage(boss,2000,Vector2.ZERO)
+			check(is_same(boss,mode.warlord.boss) and boss.hp==hp,"warlord reset")
+		raid._damage(boss,2000,Vector2.ZERO,false)
 		g.tick(.025,Vector2.ZERO)
-		check(raid.phase=="win" and raid.fire>0,"victory")
-		for at_final in [false,true]:
-			key(KEY_BACKSPACE)
-			await process_frame
-			await process_frame
-			g=game.session
-			g.set_physics_process(false)
-			g._set_play_focus(true)
-			check(g.arcade_horde.finale.boss.is_empty() and g.arcade_horde.finale.due==900 and g.tactical_siege(),"restart")
-			if at_final: g.arcade_horde.finale.due=g.now+.01
-			else: check(g.siege.begin(),"start wave before camp loss")
-			g.tick(.025,Vector2.ZERO)
-			check(g.arcade_horde.finale.boss.is_empty()!=at_final,"prep boss")
-			g.siege.fire=0
-			g.tick(.025,Vector2.ZERO)
-			check(g.siege.phase=="lose","defeat")
-			await switch_view(g,1)
-		print("Finale ",map," errors=",errors)
-	game.queue_free()
+		check(raid.phase=="wave" and raid.fire>0,"boss defeat ended run")
+	check(g.events.filter(func(e): return e.kind=="arcadeBoss").size()==4,"warlord count")
+	g._update_hud()
+	check(mode.banner.text.begins_with("20:00"),"timer restarted")
+	raid.fire=0
+	g.tick(.025,Vector2.ZERO)
+	check(raid.phase=="lose","hearth loss did not end run")
+	key(KEY_BACKSPACE)
+	await process_frame
+	await process_frame
+	g=fort.session
+	check(g.siege.phase=="prep" and g.arcade_horde.warlord.number==0 and g.progress.coins==18,"restart")
+	print("ENDLESS ",g.map_id," four perimeter fronts, recurring warlord, cameras, errors=",errors)
+	fort._leave_live()
 	await process_frame
 	quit(1 if errors else 0)

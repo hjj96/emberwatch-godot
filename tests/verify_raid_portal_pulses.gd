@@ -18,18 +18,19 @@ func verify() -> void:
 		var rift: Node3D=raid.rifts
 		raid.wave=2
 		raid.begin()
+		var started_at: float=raid.elapsed
 		var base: Dictionary=raid.opening.queue.front()
 		var gate:=int(base.get("gate",base.portal))
 		var queue: Array[Dictionary]=[]
 		for data in [[.10,0],[1.50,1],[1.64,1]]:
 			var entry: Dictionary=base.duplicate()
-			entry.startAt=data[0]
+			entry.startAt=started_at+data[0]
 			entry.raid_pack=data[1]
 			queue.append(entry)
 		raid.opening={"queue":queue,"cap":1}
 		raid.tick(.11)
 		var first: float=rift.arrived.get(gate,-1.0)
-		var opened: bool=first>0 and rift.slots[gate].sweep.visible
+		var opened: bool=first>started_at and rift.slots[gate].sweep.visible
 		if raid.enemies.is_empty(): push_error("First packet did not spawn"); quit(1); return
 		for _i in 35: raid.tick(.04)
 		var waits: bool=raid.spawn_index==1 and not rift.slots[gate].sweep.visible and rift.reinforcement_times.is_empty()
@@ -37,7 +38,7 @@ func verify() -> void:
 		raid.enemies.front().hp=0
 		raid.tick(.07)
 		var impulse: float=rift.reinforcement_times.get(gate,-1.0)
-		var pulses: bool=raid.spawn_index==2 and impulse>1.5 and rift.slots[gate].sweep.visible and rift.arrived[gate]==first
+		var pulses: bool=raid.spawn_index==2 and impulse>started_at+1.5 and rift.slots[gate].sweep.visible and rift.arrived[gate]==first
 		if raid.enemies.is_empty(): push_error("Second packet did not spawn"); quit(1); return
 		raid.enemies.front().node.queue_free()
 		raid.enemies.front().hp=0

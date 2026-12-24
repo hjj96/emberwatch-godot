@@ -8,8 +8,8 @@ const SPEED := 1.28
 const CAMP_MAX := 420
 const UPGRADE := {"turret": 14, "catapult": 18, "cannon": 22}
 const INTRO := 5.0
-const REST := 3.0
-var finale := preload("res://scenes/arcade_finale.gd").new()
+const EVENT_LIMIT := 8192
+var warlord := preload("res://scenes/arcade_warlord.gd").new()
 var g: Node3D
 var targets=preload("res://scenes/arcade_targets.gd").new(self)
 var due := INTRO
@@ -34,6 +34,7 @@ var coin_mesh:CylinderMesh
 
 func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) -> void:
 	g=live
+	warlord.due=due+warlord.INTERVAL
 	g.progress.coins=18
 	g.progress.camp_level=3 # internal artillery unlock; not purchased or shown
 	g.siege.fire=CAMP_MAX
@@ -104,26 +105,53 @@ func tick(dt := 0.0) -> void:
 			g.build.records.erase(id)
 			g.build.invalidate_index()
 		scrap.erase(id)
-	# Only the arrival clocks stop. Movement, projectiles and pickups keep running.
 	if not auto_spawn:
 		if g.siege.phase=="prep": due+=dt
-		if finale.boss.is_empty(): finale.due+=dt
+		warlord.due+=dt
 		return
-	finale.tick(g,self)
 	if g.siege.phase=="prep" and g.now>=due and g.hp>0: g.siege.begin()
 
-func cleared() -> void:
-	targets.reset()
-	last_bonus=5+mini(10,g.siege.wave*2)
-	g.progress.coins+=last_bonus
-	g.siege.fire=mini(CAMP_MAX,int(g.siege.fire)+48)
-	g.events.append({"kind":"arcadeCleared","wave":g.siege.wave,"bonus":last_bonus})
-	g.siege.wave+=1
-	g.siege.phase="prep"
-	g.siege.opening=plan(g.siege.wave)
-	g.siege.rifts.reset()
-	g.siege.heavy.reset()
-	due=g.now+REST
+func refresh_pressure() -> void:
+	var raid: Node3D=g.siege
+	if not auto_spawn or not is_finite(due) or raid.fire<=0: return
+	var stage := 1+floori(raid.assault_time()/PRESSURE.STAGE_SECONDS)
+	if stage>raid.wave:
+		raid.wave=stage
+		raid.kills=0
+		raid.opening=plan(stage)
+		raid.spawn_index=0
+		raid.departure_delay=raid.held_spawns
+		raid.rifts.schedule_changed()
+		_prune_sources()
+		last_bonus=5+mini(10,(stage-1)*2)
+		g.progress.coins+=last_bonus
+		raid.fire=mini(CAMP_MAX,int(raid.fire)+48)
+		g.events.append({"kind":"arcadeStage","wave":stage,"bonus":last_bonus})
+	warlord.tick(g,self)
+
+func _prune_sources() -> void:
+	var raid: Node3D=g.siege
+	var active := {}
+	for foe in raid.enemies:
+		active[foe.id]=true
+	for shots: Array in [raid.archers.shots,raid.throwers.shots,raid.hexes.shots]:
+		for shot: Dictionary in shots:
+			active[shot.source]=true
+	for id in raid.perimeter_sources.keys():
+		if not active.has(id): raid.perimeter_sources.erase(id)
+	for key: String in raid.damage_remainders.keys():
+		if key.begins_with("building:") and not g.build.records.has(key.trim_prefix("building:")):
+			raid.damage_remainders.erase(key)
+
+func compact_log() -> void:
+	if not is_finite(due) or g.events.size()<=EVENT_LIMIT: return
+	var removed: int=g.events.size()-EVENT_LIMIT/2
+	g.events=g.events.slice(removed)
+	g.siege_audio.cursor=maxi(0,g.siege_audio.cursor-removed)
+
+func _time_string(seconds: float) -> String:
+	var stamp:=floori(seconds)
+	return "%02d:%02d" % [floori(stamp/60.0),stamp%60]
 
 func retire(id: String) -> void:
 	if UPGRADE.has(g.build.records[id].type): targets.destroyed(id)
@@ -187,7 +215,8 @@ func _fence_leg(from: Vector2,to: Vector2,radius: float) -> bool:
 func award(foe: Dictionary) -> void:
 	total_kills+=1
 	var value:=0
-	if foe.type=="champion": value=4
+	if foe.get("arcade_elite",false): value=12
+	elif foe.type=="champion": value=4
 	elif foe.family=="mage": value=3
 	else:
 		common_credit+=1
@@ -225,7 +254,7 @@ func _coin(at:Vector2,value:int) -> MeshInstance3D:
 	return coin
 
 func collect() -> void:
-	var ended:bool=g.siege.phase in ["lose","win"] or g.siege.fire<=0
+	var ended:bool=g.siege.phase=="lose" or g.siege.fire<=0
 	for i in range(drops.size()-1,-1,-1):
 		var drop:=drops[i]
 		if not ended and g.now<drop.expires:
@@ -254,7 +283,7 @@ func repair_cost(row:Dictionary) -> int:
 	return ceili(float(PRICES[row.type]) * (row.max_hp - row.hp) / (2.0 * row.max_hp))
 
 func reason(row: Dictionary) -> String:
-	if g.hp<=0 or g.siege.phase in ["lose","win"]: return "Забег окончен"
+	if g.hp<=0 or g.siege.phase=="lose": return "Забег окончен"
 	var kind: String=row.type
 	if not PRICES.has(kind): return "Недоступно в этом режиме"
 	if g.progress.coins<coin_cost(PRICES[kind]): return "Не хватает монет"
@@ -282,7 +311,7 @@ func place(kind: String, p: Vector2, turns := 0) -> String:
 	return id
 
 func upgrade(path: String) -> bool:
-	if path not in ["power","control"] or g.hp<=0 or g.siege.phase in ["lose","win"]: return false
+	if path not in ["power","control"] or g.hp<=0 or g.siege.phase=="lose": return false
 	var row: Dictionary=g.build._serviceable("bolt")
 	if row.is_empty() or not UPGRADE.has(row.type):
 		g._say("Подойди к орудию, чтобы его улучшить")
@@ -308,7 +337,7 @@ func _rig_price(kind: String) -> String:
 
 func hud() -> void:
 	var battle: Node3D=g.siege
-	if g.now-updated>=.09 or g.now<updated or (battle.phase in ["lose","win"] and not prior_cue.begins_with(battle.phase+"/")):
+	if g.now-updated>=.09 or g.now<updated or (battle.phase=="lose" and not prior_cue.begins_with(battle.phase+"/")):
 		updated=g.now
 		if is_instance_valid(approaches): approaches.sample()
 		var wallet: String="∞" if infinite_gold else str(g.progress.coins)
@@ -325,22 +354,20 @@ func hud() -> void:
 				banner.scale=Vector2.ONE*1.12
 				cue_animation=create_tween()
 				cue_animation.tween_property(banner,"scale",Vector2.ONE,.48).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			emblem.text=str(battle.opening.get("label","Без добычи")).to_upper() if battle.phase=="wave" else ""
 			match battle.phase:
 				"prep":
-					banner.text=("ПЕРВЫЕ ОРКИ" if battle.wave==1 else "ЕЩЁ ОДИН НАТИСК   ·   +%d МОНЕТ"%last_bonus)+"   %d"%ceili(maxf(0.0,due-g.now))
+					banner.text="ОРДА ПРИБЛИЖАЕТСЯ   ·   %d" % ceili(maxf(0.0,due-g.now))
+					emblem.text="УКРЕПИ КОСТЁР"
 				"wave":
-					banner.text="НАТИСК %02d   ·   %d / %d"%[battle.wave,battle.kills,battle.opening.queue.size()]
-					if battle.elapsed<battle.warning_until: banner.text+="   /   "+battle.warning
-					if not finale.boss.is_empty(): banner.text="ВОЖДЬ ОРДЫ   ·   %d / %d" % [finale.boss.hp,finale.HP]
-				"win": banner.text="ПОБЕДА   ·   ВОЖДЬ ПОВЕРЖЕН"
-				_: banner.text="КОСТЁР ПОГАС   ·   %d ОРКОВ ОТБИТО"%total_kills
-			if battle.phase in ["prep","wave"]:
-				emblem.text=finale.remaining(g.now)+("   ·   "+emblem.text if emblem.text!="" else "") if finale.boss.is_empty() else "ФИНАЛЬНЫЙ БОЙ"
-				if not auto_spawn:
-					if battle.phase=="prep": banner.text="ПОДГОТОВКА"
-					emblem.text="Автоспавн выключен  ·  F3"
-	if battle.phase in ["lose","win"]:
+					banner.text="%s   ·   НАТИСК %02d" % [_time_string(battle.assault_time()),battle.wave]
+					emblem.text=warlord.hint(g.now)
+				"lose":
+					banner.text="КОСТЁР ПОГАС   ·   %s" % _time_string(battle.assault_time())
+					emblem.text="ПОВЕРЖЕНО  %d" % total_kills
+			if battle.phase in ["prep","wave"] and not auto_spawn:
+				if battle.phase=="prep": banner.text="ПОДГОТОВКА"
+				emblem.text="Автоспавн выключен  ·  F3"
+	if battle.phase=="lose":
 		g.prompt.text="Backspace — новый забег   ·   Esc — меню"
 		return
 	if g.hp<=0:

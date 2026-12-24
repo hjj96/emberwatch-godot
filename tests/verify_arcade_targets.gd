@@ -106,8 +106,9 @@ func _reservations() -> void:
 	_decision()
 	raid._guide(extra)
 	_check(_target(extra)==nearest and targets.owners.size()==4,"switch failed or left a stale reservation")
-	g.arcade_horde.cleared()
-	_check(targets.owners.is_empty(),"wave reset retained reservations")
+	raid.elapsed=60.01
+	g.arcade_horde.refresh_pressure()
+	_check(targets.owners.size()==4,"next stage removed occupied slots")
 
 func _artillery(kind: String) -> void:
 	var id: String = g.arcade_horde.place(kind,NEAR)

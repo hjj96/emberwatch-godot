@@ -2,7 +2,7 @@ extends SceneTree
 ## Exercise the same scene, roster and damage hooks that players use.
 const STEP := .025
 const MAP_ID := preload("res://scenes/main_mode.gd").MAP_ID
-const ROLES := ["runner","archer","thrower","mage","brute","flyer","bone","guardian","warlord"]
+const ROLES := ["orc","runner","archer","thrower","mage","brute","flyer","bone","guardian","champion","warlord"]
 var errors: Array[String] = []
 var fort: Node3D
 var g: Node3D
@@ -34,7 +34,7 @@ func _roster(queue: Array) -> void:
 		var role := _role(row)
 		if not roles.has(role): roles[role]=row
 	for role in ROLES:
-		var key: String = "orc" if role=="runner" and not roles.has(role) else role
+		var key: String = role
 		_check(roles.has(key),"missing role "+role)
 		if not roles.has(key): continue
 		var before: int=raid.enemies.size()
@@ -160,30 +160,6 @@ func _heavy(lane: Array[Vector2]) -> void:
 	g.air=0.0
 	_clear_actors()
 
-func _finale() -> void:
-	_open()
-	var arcade: Node=g.arcade_horde
-	raid.begin()
-	g.now=arcade.finale.due-.1
-	arcade.tick()
-	_check(arcade.finale.boss.is_empty(),"no boss before timer")
-	g.now+=.11
-	arcade.tick()
-	arcade.tick()
-	var arrivals: Array=g.events.filter(func(row): return row.kind=="arcadeBoss")
-	var boss: Dictionary=arcade.finale.boss
-	_check(arrivals.size()==1 and not boss.is_empty(),"one boss at the end of the timer")
-	if boss.is_empty(): return
-	_check(boss.hp==1200 and boss.warlord and raid.opening.queue.size()==raid.spawn_index,"boss owns the final slot")
-	raid._damage(boss,1500,Vector2.ZERO)
-	raid.tick(STEP)
-	_check(raid.phase=="win" and raid.fire>0 and raid.enemies.is_empty(),"boss defeat completes the run")
-	fort._live_key(g,KEY_BACKSPACE)
-	await process_frame
-	await process_frame
-	g=fort.session
-	_check(g.map_id==MAP_ID and g.arcade_horde.finale.boss.is_empty() and g.siege.phase=="prep","restart resets the finale")
-
 func _run() -> void:
 	fort=load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
@@ -196,8 +172,7 @@ func _run() -> void:
 	if not lane.is_empty():
 		_archer(lane)
 		_heavy(lane)
-	await _finale()
 	fort._leave_live()
 	await process_frame
-	print("MOB COMBAT ",MAP_ID," archer, spider, guardian and finale, errors=",errors.size())
+	print("MOB COMBAT ",MAP_ID," archer, spider, guardian, errors=",errors.size())
 	quit(int(not errors.is_empty()))

@@ -156,27 +156,27 @@ func _wall() -> void:
 	await _repair(row,"wall")
 	_check(g.progress.coins==7,"rounded-up half wall repair")
 
-func _wall_chain(map_id: String) -> void:
+func _barrier_chain(map_id: String, kind: String, key: Key, price: int) -> void:
 	_open(map_id)
 	var b: Node3D = g.build
-	g.progress.coins = 27
+	g.progress.coins = 3*price
 	var zoom: float = mode.overview
 	var distance: float = g.distance
-	_key(KEY_3)
+	_key(key)
 	var views: Array = []
 	for quarter in 4:
-		var row: Dictionary = b.snap("wall",SITE, b.rotation_index)
+		var row: Dictionary = b.snap(kind,SITE,b.rotation_index)
 		views.append(row)
 		b.preview()
 		g._update_hud()
 		_check(b.rotation_index==quarter and is_zero_approx(angle_difference(row.yaw,quarter*PI*.5)),
-			"wall orientation "+str(quarter))
+			kind+" orientation "+str(quarter))
 		_check(is_zero_approx(angle_difference(b.ghost.rotation.y,-row.yaw)) and g.prompt.text.contains("%d°"%(90*quarter)),
-			"wall preview "+str(quarter))
+			kind+" preview "+str(quarter))
 		_mouse(MOUSE_BUTTON_WHEEL_DOWN)
 	_check(mode.overview==zoom and b.rotation_index==0,"top view rotation wraps without zoom")
 	_check(b.shape(views[0])==b.shape(views[2]) and b.shape(views[1])==b.shape(views[3]) and
-		b.shape(views[0])!=b.shape(views[1]),"wall grid and collision edges")
+		b.shape(views[0])!=b.shape(views[1]),kind+" grid and collision edges")
 	_mouse(MOUSE_BUTTON_WHEEL_UP)
 	_check(b.rotation_index==3,"reverse rotation wraps")
 	_key(KEY_R)
@@ -192,30 +192,30 @@ func _wall_chain(map_id: String) -> void:
 		g._update_view(STEP,true)
 		b.preview()
 		_mouse(MOUSE_BUTTON_LEFT)
-		if not _check(b.records.size()==i+1 and g.progress.coins==27-9*(i+1),"chain cost and count %d: %s"%[i,g.message]): return
+		if not _check(b.records.size()==i+1 and g.progress.coins==price*(2-i),"chain cost and count %d: %s"%[i,g.message]): return
 		var placed: Dictionary = b.records.values().back()
-		_check(b.selected=="wall" and b.rotation_index==2 and b.ghost.visible and
+		_check(placed.type==kind and b.selected==kind and b.rotation_index==2 and b.ghost.visible and
 			is_zero_approx(angle_difference(placed.node.rotation.y,PI)),"chain keeps facing and preview")
 		if i==0:
 			_mouse(MOUSE_BUTTON_LEFT)
-			_check(b.records.size()==1 and g.progress.coins==18 and b.selected=="wall","occupied edge during chain")
+			_check(b.records.size()==1 and g.progress.coins==2*price and b.selected==kind,"occupied edge during chain")
 	b.preview()
 	_mouse(MOUSE_BUTTON_LEFT)
-	_check(b.last_hint.contains("Не хватает") and b.selected=="wall" and b.records.size()==3 and
+	_check(b.last_hint.contains("Не хватает") and b.selected==kind and b.records.size()==3 and
 		g.progress.coins==0 and not g.melee_held and not g.melee_queued,"unfunded click keeps build mode")
-	g.engineering.lab.grant("coins",9)
+	g.engineering.lab.grant("coins",price)
 	g.position_xz = Vector2(7,9.3)
 	g.tick(.1,Vector2.ZERO)
 	g._update_view(STEP,true)
 	b.preview()
-	await _show("wall-chain")
-	_check(b.last_hint=="" and g.readout.text.contains("9 монет"),"wall preview resumed after grant")
+	await _show(kind+"-chain")
+	_check(b.last_hint=="" and g.readout.text.contains("%d монет"%price) and g.prompt.text.contains("%d мон."%price),kind+" preview resumed after grant")
 	_mouse(MOUSE_BUTTON_RIGHT)
-	_check(b.selected=="" and not b.ghost.visible and b.records.size()==3,"right click keeps placed walls")
+	_check(b.selected=="" and not b.ghost.visible and b.records.size()==3,"right click keeps placed sections")
 	_mouse(MOUSE_BUTTON_WHEEL_DOWN)
 	_check(g.distance>distance,"cancel restores zoom")
 	await _camera(0)
-	_key(KEY_3)
+	_key(key)
 	_mouse(MOUSE_BUTTON_WHEEL_UP)
 	var aim := Vector2(6,5)
 	if DisplayServer.get_name()=="headless":
@@ -231,8 +231,8 @@ func _wall_chain(map_id: String) -> void:
 	_check(b.rotation_index==1 and b.cursor.distance_to(aim)<.25 and b.last_hint=="","top view corner preview")
 	_mouse(MOUSE_BUTTON_LEFT)
 	var corner: Dictionary = b.records.values().back()
-	_check(b.records.size()==4 and g.progress.coins==0 and b.selected=="wall" and
-		b.shape(corner).slice(0,4)==[6.0,4.0,6.0,6.0],"fourth wall snapped perpendicular at corner")
+	_check(b.records.size()==4 and g.progress.coins==0 and b.selected==kind and
+		b.shape(corner).slice(0,4)==[6.0,4.0,6.0,6.0],"fourth section snapped perpendicular at corner")
 	_key(KEY_ESCAPE)
 	_mouse(MOUSE_BUTTON_WHEEL_UP)
 	_check(fort.session==g and b.selected=="" and mode.overview<zoom,"Escape cancels and restores overview zoom")
@@ -486,7 +486,8 @@ func _run() -> void:
 		if errors==before: await _forge()
 		if errors==before: await _ordinary_tower()
 		if errors==before: await _reward_towers(map_id)
-		await _wall_chain(map_id)
+		await _barrier_chain(map_id,"wall",KEY_3,9)
+		await _barrier_chain(map_id,"fence",KEY_2,5)
 		await _infinite_gold(map_id)
 		for result in ["lose","restart"]: await _cleanup(map_id,result)
 		fort._leave_live()

@@ -138,7 +138,8 @@ func observe() -> void:
 			"arcadeBuild":
 				if phase==3 and e.get("type","")=="fence" and int(e.get("cost",-1))==g.arcade_horde.coin_cost(COST) and e.get("id","")!=fence:
 					var row: Dictionary=g.build.records.get(e.id,{})
-					if not row.is_empty() and Vector2(row.x,row.z).is_equal_approx(spot) and is_zero_approx(float(row.yaw)):
+					# Both 0° and 180° close the same horizontal edge.
+					if not row.is_empty() and Vector2(row.x,row.z).is_equal_approx(spot) and is_zero_approx(sin(float(row.yaw))):
 						phase=4;done=3
 						_view("Тот же участок снова защищён. F3: повтор. Backspace — новый забег.")
 						g.get("arcade_horde").updated=-10.0

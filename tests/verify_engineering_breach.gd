@@ -50,16 +50,28 @@ func _run()->void:
 	check(not lab.next_action.visible and not lab.marker.visible,id+" completion exits slot overlay")
 	lab.next_action.pressed.emit()
 	check(g.progress.coins==0,id+" cannot pay twice")
-	for kill_scout in [true,false]:
+	for scenario in ["kill_scout","clear_squad","reverse_fence"]:
 		g._set_play_focus(true)
 		g.engineering.launcher.pressed.emit()
 		lab.start_button.pressed.emit()
 		await process_frame;await process_frame
 		g=fort.session;g.updating=false;lab=g.engineering.breach
 		check(lab.spot==first_slot and lab.phase==1 and lab.done==0 and lab.squad.is_empty() and g.progress.coins==15,id+" fresh repeat, same slot")
+		if scenario=="reverse_fence":
+			while lab.phase in [1,2] and g.now<60.:
+				g.tick(.025,Vector2.ZERO);lab.observe()
+			check(lab.phase==3 and g.progress.coins==5,id+" waiting for reversed fence")
+			g.build.choose("fence")
+			g.build.rotate_piece()
+			g.build.rotate_piece()
+			var placed:String=g.arcade_horde.place("fence",lab.spot,g.build.rotation_index)
+			lab.observe()
+			check(placed!="" and is_equal_approx(float(g.build.records[placed].yaw),PI),id+" actual half turn")
+			check(lab.phase==4 and lab.done==3 and g.progress.coins==0 and g.build.selected=="fence",id+" reversed fence closes gap and keeps preview")
+			continue
 		# Exercise both ways to empty the artificial queue before a real objective.
 		var opening_coins:int=g.progress.coins
-		if kill_scout:
+		if scenario=="kill_scout":
 			g.siege._damage(lab.scout,int(lab.scout.hp),lab.scout.at)
 		else:
 			while lab.phase==1 and g.now<10.:

@@ -3,6 +3,49 @@ extends SceneTree
 var bad := 0
 func _initialize() -> void: _run.call_deferred()
 
+func check(ok: bool, message: String) -> void:
+	if not ok:
+		bad+=1
+		push_error(message)
+
+func _perimeter(fort: Node3D,kind: String,price: int,free: bool) -> void:
+	fort._open_live()
+	var g: Node3D=fort.session
+	g.updating=false
+	var mode: Node=g.arcade_horde
+	var build: Node3D=g.build
+	mode.infinite_gold=free
+	var tag:="%s free=%s "%[kind,free]
+	g.progress.coins=0 if free else price*24
+	g.position_xz=Vector2(0,4)
+	check(mode.reason(build.snap(kind,Vector2(1,-8),0))=="",tag+"nearest end within 12 m")
+	check(not mode.reason(build.snap(kind,Vector2(1,-10),0)).is_empty(),tag+"reach limit")
+	g.position_xz=Vector2(-7,6)
+	check(mode.reason(build.snap(kind,Vector2(-3,12),0))=="",tag+"trunk has clearance")
+	check(mode.place(kind,Vector2(-11,2))=="",tag+"cannot build through a tree")
+	g.position_xz=Vector2(0,2)
+	check(mode.place(kind,Vector2(11,4))=="",tag+"cannot build through a rock")
+	check(mode.place(kind,Vector2(1,0))=="",tag+"camp protected")
+	var ring:Array[Vector2]=[]
+	for v in range(-5,6,2): ring.append(Vector2(v,-6))
+	for v in range(-5,6,2): ring.append(Vector2(6,v))
+	for v in range(5,-6,-2): ring.append(Vector2(v,6))
+	for v in range(5,-6,-2): ring.append(Vector2(-6,v))
+	for i in ring.size():
+		var id: String=mode.place(kind,ring[i],floori(i/6.0))
+		check(id!="",tag+"section %d at %s: %s"%[i+1,ring[i],g.message])
+	check(build.records.size()==24 and g.progress.coins==0,tag+"full ring and cost")
+	g._update_hud()
+	check(g.readout.text.contains("∞" if free else "0 монет"),tag+"wallet on last placement")
+	print("PERIMETER ",tag,"sections=",build.records.size()," balance=",g.progress.coins)
+	var dir:=OS.get_environment("EMBERWATCH_CAPTURE_DIR")
+	if not free and not dir.is_empty() and DisplayServer.get_name()!="headless":
+		g._update_view(.025,true)
+		await RenderingServer.frame_post_draw
+		check(root.get_texture().get_image().save_png(dir.path_join(kind+"-perimeter.png"))==OK,tag+"capture")
+	fort._leave_live()
+	await process_frame
+
 func _run() -> void:
 	var fort: Node3D=load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
@@ -66,4 +109,7 @@ func _run() -> void:
 		if not (detoured and broken and rebuilt): bad+=1
 		fort._leave_live()
 		await process_frame
+	for free in [false,true]:
+		await _perimeter(fort,"fence",5,free)
+		await _perimeter(fort,"wall",9,free)
 	quit(0 if bad==0 else 1)

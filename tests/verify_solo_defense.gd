@@ -66,6 +66,7 @@ func _run() -> void:
 	fort._live_key(g,KEY_F2)
 	await process_frame
 	_solo(g)
+	g.engineering.spawn_switch.button_pressed = true
 	_check(g.siege.begin(),"start wave")
 	for i in 200:
 		g.tick(.025,Vector2.ZERO)

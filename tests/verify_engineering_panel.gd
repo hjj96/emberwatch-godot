@@ -37,8 +37,7 @@ func switches(fort:Node3D)->void:
 	press(KEY_F3)
 	await process_frame
 	await process_frame
-	ok(p.spawn_switch.button_pressed and not p.gold_switch.button_pressed,"switch defaults")
-	click(p.spawn_switch)
+	ok(not p.spawn_switch.button_pressed and not p.gold_switch.button_pressed,"switch defaults")
 	click(p.gold_switch)
 	ok(paused and not mode.auto_spawn and mode.infinite_gold and p.lab.edited,"F3 switch clicks")
 	await capture("engineering")
@@ -53,7 +52,7 @@ func switches(fort:Node3D)->void:
 	await capture("quiet-frontier")
 	press(KEY_F3)
 	ok(not p.spawn_switch.button_pressed and p.gold_switch.button_pressed,"F3 state survives reopening")
-	p.spawn_switch.button_pressed=true
+	click(p.spawn_switch)
 	press(KEY_F3)
 	g.tick(prep-.1,Vector2.ZERO)
 	ok(raid.phase=="prep" and mode.infinite_gold,"no missed wave or coupled switches")
@@ -88,17 +87,16 @@ func switches(fort:Node3D)->void:
 	for i in 16: g.tick(.025,Vector2.ZERO)
 	ok(not mode.warlord.boss.is_empty() and g.events.filter(func(e): return e.kind=="arcadeBoss").size()==1,"single boss on resume")
 	press(KEY_F3)
-	p.spawn_switch.button_pressed=false
 	press(KEY_F3)
 	press(KEY_BACKSPACE)
 	await process_frame
 	await process_frame
 	var fresh:Node3D=fort.session
-	ok(fresh!=g and fresh.arcade_horde.auto_spawn and not fresh.arcade_horde.infinite_gold and fresh.progress.coins==18,"restart clears overrides")
+	ok(fresh!=g and not fresh.arcade_horde.auto_spawn and not fresh.arcade_horde.infinite_gold and fresh.progress.coins==18,"restart clears overrides")
 	fresh.set_physics_process(false)
 	fresh._set_play_focus(true)
 	press(KEY_F3)
-	fresh.engineering.spawn_switch.button_pressed=false
+	ok(not fresh.engineering.spawn_switch.button_pressed,"auto spawn off after restart")
 	ok(fresh.engineering.lab.spawn(0,1,2)==2,"manual squad during quiet prep")
 	press(KEY_F3)
 	for i in 80: fresh.tick(.025,Vector2.ZERO)
@@ -112,7 +110,7 @@ func run()->void:
 	fort.menu.mode_buttons.arcade_horde.pressed.emit()
 	var g:Node3D=fort.session
 	g._set_play_focus(true)
-	ok(g.map_id==id and g.tactical_siege(),id+" entry")
+	ok(g.map_id==id and g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE and not g.engineering.picks.has("camera"),id+" entry")
 	var p:Control=g.engineering;var lab=p.lab
 	ok(not p.opened and not paused and not lab.edited,id+" pristine")
 	var t:float=g.now;press(KEY_F3);ok(p.opened and paused,id+" F3")
@@ -146,6 +144,7 @@ func run()->void:
 	ok(foe.hp==hp-1 and is_equal_approx(foe.push.length(),3.9*1.5),id+" actual shove obeys scale/mass")
 	g.siege._damage(foe,foe.hp,foe.at)
 	ok(g.siege.kills==0 and g.experience.xp==0 and g.arcade_horde.drops.is_empty() and g.progress.coins==old_coins,id+" test kills produce no progress")
+	p.spawn_switch.button_pressed=true
 	for step in 120:
 		g.siege.tick(.025)
 		if g.siege.spawn_index>queue_cursor: break

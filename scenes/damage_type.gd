@@ -139,7 +139,7 @@ func _etch(index: int, now: float) -> void:
 func push(target: StringName, p: Vector3, dealt: int, mode: StringName, now: float,
 		observer: Vector2, camera: Camera3D) -> bool:
 	if dealt<=0 or target==&"" or not p.is_finite() or not is_instance_valid(camera): return false
-	var far:=maxf(23.0,camera.size*.72) if camera.projection==Camera3D.PROJECTION_ORTHOGONAL else 24.0
+	var far:=24.0
 	if _rank(mode)==1: far*=.75
 	if observer.distance_squared_to(Vector2(p.x,p.z))>far*far: return false
 	if camera.is_position_behind(p): return false
@@ -201,7 +201,7 @@ static func _stamp(mode: StringName, age: float, update_age: float) -> Vector2:
 static func _character_basis(view: Basis, stretch: Vector2, tilt: float) -> Basis:
 	return view * Basis(Vector3.BACK, tilt) * Basis.from_scale(Vector3(stretch.x,stretch.y,1.0))
 
-# Start well above the hit, even when the tactical camera looks straight down.
+# Keep the number above the hit even at the steepest camera angle.
 # Move in world space (never in front of geometry), compensating only when
 # projection would put the digits back on top of the victim's silhouette.
 func _seat(s:Slug,camera:Camera3D)->Vector3:
@@ -245,7 +245,6 @@ static func _world_pixel(camera: Camera3D, at: Vector3) -> float:
 	var view:=camera.get_viewport().get_visible_rect().size
 	var across:=camera.keep_aspect==Camera3D.KEEP_WIDTH
 	var measured:=view.x if across else view.y
-	if camera.projection==Camera3D.PROJECTION_ORTHOGONAL: return camera.size/maxf(1.0,measured)
 	var depth:=maxf(1.25,-camera.to_local(at).z)
 	return 2.0*depth*tan(deg_to_rad(camera.fov)*.5)/maxf(1.0,measured)
 

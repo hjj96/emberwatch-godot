@@ -45,9 +45,11 @@ func setup(live: Node3D, ui: bool) -> void:
 		status.setup(game.siege)
 	if not ui:
 		return
+	# Tab also navigates GUI focus. Consume it before the UI in both states.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	shortcut = Button.new()
 	shortcut.name = "BattleForge"
-	shortcut.text = "F4 · Верстак"
+	shortcut.text = "Tab · Верстак"
 	shortcut.focus_mode = Control.FOCUS_NONE
 	game.canvas.add_child(shortcut)
 	shortcut.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -81,7 +83,7 @@ func tick_wave() -> void:
 func _update_shortcut() -> void:
 	if not is_instance_valid(shortcut):
 		return
-	shortcut.text = "F4 · Выбор карты  (%d)" % offers.size() if not offers.is_empty() else "F4 · Верстак"
+	shortcut.text = "Tab · Выбор карты  (%d)" % offers.size() if not offers.is_empty() else "Tab · Верстак"
 	shortcut.modulate = Color("#ffcf82") if not offers.is_empty() else Color.WHITE
 
 func pick_card(index: int) -> void:
@@ -106,6 +108,17 @@ func _aimed_rig() -> String:
 			distance = gap
 	return result
 
+func _input(event: InputEvent) -> void:
+	if not event is InputEventKey or event.physical_keycode != KEY_TAB or event.alt_pressed: return
+	if not game.play_focused or not game.updating: return
+	if get_tree().paused and not is_instance_valid(workbench): return
+	get_viewport().set_input_as_handled()
+	if not event.pressed or event.echo: return
+	if is_instance_valid(workbench):
+		close()
+	else:
+		open()
+
 func open() -> void:
 	if is_instance_valid(workbench) or get_tree().paused or game.hp <= 0 or game.siege.phase=="lose":
 		return
@@ -115,6 +128,10 @@ func open() -> void:
 	game.build.hide_selection()
 	game.cancel_melee_input()
 	old_mouse = Input.mouse_mode
+	if game.engineering and game.engineering.alt_cursor:
+		old_mouse = Input.MOUSE_MODE_CAPTURED
+		game.engineering.alt_cursor = false
+	get_viewport().gui_release_focus()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().paused = true
 	workbench = WORKBENCH.new()
@@ -149,12 +166,12 @@ func grant_base(kind: String) -> void:
 	var key: String = BASES.find_key(kind)
 	hand[key] = int(hand.get(key, 0)) + 1
 	# A level-up can interrupt an existing coin preview. Keep its position
-	# and rotation, but don't replace a customized F4 layout.
+	# and rotation, but don't replace a customized layout.
 	if game.arcade_horde and game.build.selected == kind and pending.is_empty():
 		select_arcade_rig(kind)
 
 func select_arcade_rig(kind: String) -> void:
-	# Use the same hand, validation and deferred payment as a new F4 build.
+	# Use the same hand, validation and deferred payment as a new workbench build.
 	# Never refit a rig left selected by a previous visit to the bench.
 	original_rig = ""
 	game.build.last_hint = ""

@@ -26,11 +26,13 @@ func _open(map_id: String) -> void:
 	g._set_play_focus(true)
 	raid = g.siege
 	mode = g.arcade_horde
+	g.engineering.spawn_switch.button_pressed = true
 	_check(raid.begin(),"start assault")
 
 func _key(code: Key) -> void:
 	for down in [true,false]:
 		var key := InputEventKey.new()
+		if code==KEY_TAB: key.keycode = code
 		key.physical_keycode = code
 		key.pressed = down
 		root.push_input(key,true)
@@ -64,15 +66,6 @@ func _frozen(tag: String) -> void:
 	_check(paused and g.now==stamp and mode.drops.size()==1 and mode.drops[0].expires==expiry,
 		tag+" advanced coin clock")
 
-func _camera(index: int) -> void:
-	_key(KEY_F3)
-	var option: OptionButton = g.engineering.picks.camera
-	option.select(index)
-	option.item_selected.emit(index)
-	if not mode.drops.is_empty(): await _frozen("F3")
-	_key(KEY_F3)
-	_check(not paused and g.tactical_siege()==(index==0),"camera change")
-
 func _axe_and_pickup() -> void:
 	g.position_xz = SITE + Vector2.DOWN*2
 	var xp: Node = g.experience
@@ -92,12 +85,15 @@ func _axe_and_pickup() -> void:
 	await _frozen("XP")
 	_key(KEY_3)
 	_check(not paused and xp.pending==0 and g.build.selected=="","3 selected reward, not wall: %s %d %s focus=%s"%[paused,xp.pending,g.build.selected,g.play_focused])
-	await _camera(1)
+	_key(KEY_F3)
+	await _frozen("F3")
+	_key(KEY_F3)
+	_check(not paused and g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE,"return from F3")
 	await _show("drop")
-	_key(KEY_F4)
-	if not _check(is_instance_valid(g.battle_forge.workbench),"F4 open"): return
-	await _frozen("F4")
-	_key(KEY_F4)
+	_key(KEY_TAB)
+	if not _check(is_instance_valid(g.battle_forge.workbench),"Tab open"): return
+	await _frozen("Tab")
+	_key(KEY_TAB)
 	_check(not paused and g.progress.coins==18,"no credit on pause")
 	g.position_xz = SITE
 	g.tick(STEP,Vector2.ZERO)
@@ -113,7 +109,7 @@ func _repair(row: Dictionary, label: String) -> void:
 	var hp: int = row.hp
 	var fee := ceili((9.0 if row.type=="wall" else 12.0)*.5*(1.0-float(hp)/row.max_hp))
 	_check(mode.repair_cost(row)==fee,label+" repair price")
-	var balance: int = g.progress.coins
+	var balance: float = g.progress.coins
 	g.progress.coins = fee-1
 	g._update_view(STEP,true)
 	g._update_hud()
@@ -126,7 +122,7 @@ func _repair(row: Dictionary, label: String) -> void:
 	await _show(label+"-repair")
 	var hint: String = g.crosshair.hint.text
 	if label=="forge":
-		_check(hint.contains(g.battle_forge._rig_name(row)),"F4 weapon name in repair hint")
+		_check(hint.contains(g.battle_forge._rig_name(row)),"forge weapon name in repair hint")
 	_check(g.crosshair.hint.visible and hint.contains("J") and not hint.contains("Не хватает") and hint.contains(str(hp)) and hint.contains(str(row.max_hp))
 		and hint.contains("%d мон"%fee),label+" HUD: "+hint)
 	_key(KEY_J)
@@ -165,7 +161,6 @@ func _barrier_chain(map_id: String, kind: String, key: Key, price: int) -> void:
 	_open(map_id)
 	var b: Node3D = g.build
 	g.progress.coins = 3*price
-	var zoom: float = mode.overview
 	var distance: float = g.distance
 	_key(key)
 	var views: Array = []
@@ -179,14 +174,13 @@ func _barrier_chain(map_id: String, kind: String, key: Key, price: int) -> void:
 		_check(is_zero_approx(angle_difference(b.ghost.rotation.y,-row.yaw)) and g.prompt.text.contains("%d°"%(90*quarter)),
 			kind+" preview "+str(quarter))
 		_mouse(MOUSE_BUTTON_WHEEL_DOWN)
-	_check(mode.overview==zoom and b.rotation_index==0,"top view rotation wraps without zoom")
+	_check(g.distance==distance and b.rotation_index==0,"rotation wraps without zoom")
 	_check(b.shape(views[0])==b.shape(views[2]) and b.shape(views[1])==b.shape(views[3]) and
 		b.shape(views[0])!=b.shape(views[1]),kind+" grid and collision edges")
 	_mouse(MOUSE_BUTTON_WHEEL_UP)
 	_check(b.rotation_index==3,"reverse rotation wraps")
 	_key(KEY_R)
 	_check(b.rotation_index==0,"R and wheel share orientation")
-	await _camera(1)
 	_mouse(MOUSE_BUTTON_WHEEL_UP)
 	_mouse(MOUSE_BUTTON_WHEEL_UP)
 	_check(b.rotation_index==2 and g.distance==distance,"third-person rotation without zoom")
@@ -219,32 +213,26 @@ func _barrier_chain(map_id: String, kind: String, key: Key, price: int) -> void:
 	_check(b.selected=="" and not b.ghost.visible and b.records.size()==3,"right click keeps placed sections")
 	_mouse(MOUSE_BUTTON_WHEEL_DOWN)
 	_check(g.distance>distance,"cancel restores zoom")
-	await _camera(0)
 	_key(key)
 	_mouse(MOUSE_BUTTON_WHEEL_UP)
 	var aim := Vector2(6,5)
-	if DisplayServer.get_name()=="headless":
-		# Align the dummy display's fixed cursor ray with the corner.
-		for i in 3:
-			var offset: Vector2 = aim-b.aim_point()
-			g.cam.position += Vector3(offset.x,0,offset.y)
-	else:
-		root.warp_mouse(g.cam.unproject_position(Vector3(aim.x,g.ground(aim),aim.y)))
-		await process_frame
-		await process_frame
+	# Aim the third-person camera through the center of the perpendicular section.
+	g.position_xz = aim + Vector2.DOWN*5.3
+	g.pitch = atan2(2.35+g.ground(g.position_xz)-g.ground(aim),5.3)
+	g._update_view(STEP,true)
 	b.preview()
-	_check(b.rotation_index==1 and b.cursor.distance_to(aim)<.25 and b.last_hint=="","top view corner preview")
+	_check(b.rotation_index==1 and b.cursor.distance_to(aim)<.25 and b.last_hint=="","corner preview at crosshair")
 	_mouse(MOUSE_BUTTON_LEFT)
 	var corner: Dictionary = b.records.values().back()
 	_check(b.records.size()==4 and g.progress.coins==0 and b.selected==kind and
 		b.shape(corner).slice(0,4)==[6.0,4.0,6.0,6.0],"fourth section snapped perpendicular at corner")
 	_key(KEY_ESCAPE)
 	_mouse(MOUSE_BUTTON_WHEEL_UP)
-	_check(fort.session==g and b.selected=="" and mode.overview<zoom,"Escape cancels and restores overview zoom")
+	_check(fort.session==g and b.selected=="" and is_equal_approx(g.distance,distance),"Escape cancels and restores zoom")
 
 func _forge() -> void:
-	# The first wave offer contains fire. Equip it in the actual F4 workbench.
-	_key(KEY_F4)
+	# The first wave offer contains fire. Equip it in the actual workbench.
+	_key(KEY_TAB)
 	var forge: Node = g.battle_forge
 	var bench: Control = forge.workbench
 	if not _check(is_instance_valid(bench) and bench._draft.visible,"first wave offer"): return
@@ -254,7 +242,7 @@ func _forge() -> void:
 	bench._build_button.pressed.emit()
 	if not _check(not paused and forge.pending.get("id",0)==7,"forge fire ballista"): return
 	forge.place(SITE,0)
-	if not _check(forge.pending.is_empty() and g.build.records.size()==2 and g.progress.coins==7,"F4 placement"): return
+	if not _check(forge.pending.is_empty() and g.build.records.size()==2 and g.progress.coins==7,"forge placement"): return
 	var row: Dictionary = g.build.records.values().back()
 	# Seed funds only after testing the ordinary kill / wall / repair balance.
 	g.progress.coins = 100
@@ -263,11 +251,10 @@ func _forge() -> void:
 	_check(row.get("branch","")=="power","forge branch")
 	var hand: Dictionary = forge.hand.duplicate()
 	var bonuses: Dictionary = g.experience.bonuses.duplicate(true)
-	await _camera(0)
 	await _repair(row,"forge")
 	_check(row.forge_id==7 and row.forge_board==".F..B...." and row.branch=="power" and
-		not row.forge_alternate and hand==forge.hand and bonuses==g.experience.bonuses,"F4 loadout changed")
-	var balance: int = g.progress.coins
+		not row.forge_alternate and hand==forge.hand and bonuses==g.experience.bonuses,"forge loadout changed")
+	var balance: float = g.progress.coins
 	g.experience.xp = g.experience.required() - g.experience.XP_PER_KILL
 	var mage := _victim("mage",SITE+Vector2.RIGHT*3)
 	forge.combat.launch(row,mage)
@@ -275,11 +262,11 @@ func _forge() -> void:
 		raid.elapsed += STEP
 		forge.combat.tick()
 	if not _check(mage.hp==0 and mode.drops.size()==1 and mode.drops[0].value==3
-		and mode.drops[0].at==mage.at and g.progress.coins==balance,"F4 mage reward"): return
-	_check(g.experience.level==3 and g.experience.xp==0,"F4 instant XP")
+		and mode.drops[0].at==mage.at and g.progress.coins==balance,"forge mage reward"): return
+	_check(g.experience.level==3 and g.experience.xp==0,"forge instant XP")
 	await _show("forge-kill")
 	g._physics_process(STEP)
-	await _frozen("F4 kill level")
+	await _frozen("forge kill level")
 	_key(KEY_2)
 	_check(not paused and g.build.selected=="","2 selected reward, not fence: %s %d %s focus=%s"%[paused,g.experience.pending,g.build.selected,g.play_focused])
 	# Expiry wins even when the hero reaches the coin on its last tick.
@@ -299,7 +286,7 @@ func _ordinary_tower() -> void:
 	if not _check(id!="","ordinary ballista"): return
 	var row: Dictionary = g.build.records[id]
 	await _repair(row,"ballista")
-	var balance: int = g.progress.coins
+	var balance: float = g.progress.coins
 	var enemy := _victim("champion",pos+Vector2.DOWN*3)
 	raid._shot(row,enemy,false)
 	for i in 30: raid.arcade_volley.tick(STEP)
@@ -339,7 +326,6 @@ func _reward_towers(map_id: String) -> void:
 	_check(forge.hand==forge.START_HAND,"cancel spent starter")
 	forge.hand.clear() # Only the cards chosen below can pay for these towers.
 	xp._rng.seed = 430
-	await _camera(1)
 	var placed := 0
 	for i in 30:
 		if keys.is_empty(): break
@@ -428,6 +414,8 @@ func _infinite_gold(map_id: String) -> void:
 	var id: String = mode.place("turret",pos)
 	if not _check(id!="" and g.progress.coins==0,"ballista with empty wallet"): return
 	var rig: Dictionary = g.build.records[id]
+	g.yaw = 0.0
+	g.pitch = .68
 	rig.hp -= 1
 	g._update_view(STEP,true)
 	g._update_hud()

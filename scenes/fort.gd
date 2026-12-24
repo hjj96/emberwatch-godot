@@ -66,7 +66,7 @@ func _open_live(id: String = MAIN.MAP_ID, mode: String = MAIN.ID) -> void:
 	session.restart_fort.connect(_restart_fort.bind(session,id),CONNECT_DEFERRED)
 	session.open(id,cam,true,mode,sun,viewport_lighting.environment)
 	menu.hide()
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _restart_fort(_staged: bool, requester: Node3D, id: String) -> void:
 	# Ignore deferred requests from the previous run after Escape or a restart.

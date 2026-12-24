@@ -134,7 +134,6 @@ func capture(host:Node3D)->void:
 	var map:String=host.session.map_id
 	var g: Node3D=host.session
 	g.updating=false
-	g.engineering.change_camera(1)
 	g.canvas.hide()
 	var life: Node3D=g.camp_life
 	life.set_process(false)

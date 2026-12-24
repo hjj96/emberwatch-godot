@@ -32,7 +32,7 @@ func configure(slot: int, track: Node) -> void:
 	stat = item.stat
 	if stat == "base":
 		reward = "Бесплатная установка"
-		detail = "%s · Поставить   /   F4 · Верстак" % BUILD_KEYS[kind]
+		detail = "%s · Поставить   /   Tab · Верстак" % BUILD_KEYS[kind]
 	else:
 		var step: int = track.BONUS_PERCENT[stat]
 		var current := roundi(track.multiplier(kind, stat) * 100.0)

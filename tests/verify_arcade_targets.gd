@@ -26,6 +26,7 @@ func _open(map_id: String) -> void:
 	g.position_xz = Vector2(-1,5)
 	raid = g.siege
 	targets = g.arcade_horde.targets
+	g.engineering.spawn_switch.button_pressed = true
 	raid.begin()
 	raid.opening.queue.clear()
 
@@ -137,7 +138,7 @@ func _forge() -> void:
 	forge.hand.F = 1
 	forge._submit(".F..B....",7,false)
 	forge.place(NEAR,0)
-	if not _check(g.build.records.size()==1,"F4 placement"): return
+	if not _check(g.build.records.size()==1,"workbench placement"): return
 	var rig: Dictionary = g.build.records.values()[0]
 	var foe := _spawn(Vector2(4,9))
 	var reacted := false
@@ -209,7 +210,7 @@ func _run() -> void:
 			test.call()
 			fort._leave_live()
 			await process_frame
-		print("ARCADE TARGETS ",map_id," hearth, slots, specialists, F4, enclosed rig, detour and breach errors=",errors-prior)
+		print("ARCADE TARGETS ",map_id," hearth, slots, specialists, forge, enclosed rig, detour and breach errors=",errors-prior)
 	fort.queue_free()
 	await process_frame
 	quit(1 if errors else 0)

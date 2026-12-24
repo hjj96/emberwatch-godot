@@ -118,7 +118,6 @@ func run()->void:
 	var map:String=fort.session.map_id
 	var g:Node3D=fort.session
 	g.updating=false
-	g.arcade_horde.top_view=false
 	g.arcade_horde.due=INF
 	test_chain(fort,g,map)
 	fort.queue_free()

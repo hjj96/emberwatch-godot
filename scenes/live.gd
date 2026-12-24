@@ -234,7 +234,7 @@ func _create_ui() -> void:
 	preview.add_theme_font_size_override("font_size",15)
 	preview.hide()
 	var help_key:=Label.new()
-	help_key.text="F1 · Управление    /    F3 · Инженер    /    F4 · Верстак"
+	help_key.text="F1 · Управление    /    F3 · Инженер    /    Tab · Верстак"
 	help_key.add_theme_color_override("font_color",Color("#b9b3c0"))
 	help_key.add_theme_font_size_override("font_size",13)
 	rows.add_child(help_key)
@@ -360,8 +360,7 @@ func _physics_process(dt: float) -> void:
 		float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
 	if crew.local_player: crew.sample_local_input()
-	if tactical_siege(): _tactical_aim()
-	tick(dt,keys if tactical_siege() else keys.rotated(-yaw),Input.is_physical_key_pressed(KEY_SHIFT))
+	tick(dt,keys.rotated(-yaw),Input.is_physical_key_pressed(KEY_SHIFT))
 	_update_view(dt)
 	build.preview()
 	_update_hud()
@@ -787,18 +786,6 @@ func _update_view(dt: float,snap := false) -> void:
 		melee_fx.draw_tick(now,actor.position,hero_motion,cam)
 	rune_hammer.pose()
 	field_stones.pose()
-	if tactical_siege():
-		cam.projection=Camera3D.PROJECTION_ORTHOGONAL
-		var blend:=1.0 if snap else 1.0-exp(-4.2*dt)
-		# The center ray must clear the hero and reach buildings ahead of their feet.
-		var focus:=Vector3(position_xz.x,ground(position_xz),position_xz.y-2.35)
-		cam.size=lerpf(cam.size,arcade_horde.overview,blend)
-		var angle:=Vector3(0,26,21)
-		var desired:=focus+angle
-		cam.position=cam.position.lerp(desired,blend)
-		cam.look_at(cam.position-angle,Vector3.UP)
-		if is_instance_valid(damage_type): damage_type.draw_at(now,cam)
-		return
 	cam.projection=Camera3D.PROJECTION_PERSPECTIVE
 	var spread: Vector2=crew.at-position_xz if crew.local_player else Vector2.ZERO
 	var smoothing:=1.0 if snap else 1.0-exp(-6.0*dt)
@@ -821,22 +808,8 @@ func _update_view(dt: float,snap := false) -> void:
 	cam.look_at(target,Vector3.UP)
 	if is_instance_valid(damage_type): damage_type.draw_at(now,cam)
 
-func tactical_siege() -> bool:
-	return is_instance_valid(arcade_horde) and arcade_horde.top_view
-
 func aim_pixel() -> Vector2:
-	return get_viewport().get_mouse_position() if tactical_siege() else get_viewport().get_visible_rect().size*.5
-
-func _tactical_aim(point := Vector2.INF) -> void:
-	var pixel:=aim_pixel() if not point.is_finite() else point
-	var from:=cam.project_ray_origin(pixel)
-	var ray:=cam.project_ray_normal(pixel)
-	var at:=Vector2(from.x,from.z)
-	for i in range(3):
-		var q:=from+ray*((ground(at)-from.y)/ray.y)
-		at=Vector2(q.x,q.z)
-	var delta:=at-position_xz
-	if delta.length_squared()>.12: yaw=-atan2(delta.x,-delta.y)
+	return get_viewport().get_visible_rect().get_center()
 
 func pick() -> String:
 	var pointer := cam.project_ray_origin(aim_pixel())
@@ -869,7 +842,6 @@ func _input(event: InputEvent) -> void:
 
 func _try_melee() -> void:
 	if now<attack_at or now<hero_motion.strike_end or contact_at>=0: return
-	if tactical_siege(): _tactical_aim()
 	if attack(""): melee_queued=false
 
 func attack(_id: String) -> bool:
@@ -995,9 +967,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F2:
 				crew.set_local(not crew.local_player)
 				_say("Игрок 2 · стрелки и точка или стик и A · помощь / или X" if crew.local_player else "Второй игрок отключён")
-			KEY_F4:
-				get_viewport().set_input_as_handled()
-				battle_forge.open()
 			KEY_F5: siege_audio.toggle()
 			KEY_PERIOD: crew.local_key(true)
 			KEY_SLASH: crew.local_key(false)
@@ -1030,8 +999,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				var step := 1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1
 				if build.is_barrier(build.selected):
 					build.rotate_piece(step)
-				elif tactical_siege():
-					arcade_horde.overview=clampf(float(arcade_horde.overview)+step*2.8,22.0,53.0)
 				else:
 					distance=clampf(distance+step*.65,4.5,11.0)
 	if event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:

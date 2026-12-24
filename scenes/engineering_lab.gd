@@ -71,10 +71,10 @@ func grant(key:String,count:int)->int:
 	if count<=0 or not key in supply_keys(): return 0
 	var old:int
 	if key=="coins":
-		old=int(g.progress.coins)
-		g.progress.coins=old+mini(clampi(count,1,9999),maxi(0,99999-old))
+		var credit:=mini(clampi(count,1,9999),maxi(0,99999-ceili(g.progress.coins)))
+		g.progress.coins+=credit
 		edited=true
-		return int(g.progress.coins)-old
+		return credit
 	var table:Dictionary=g.stock if key.begins_with("stock:") else g.bag if key.begins_with("bag:") else g.build.items
 	var id:=key.get_slice(":",1)
 	old=int(table[id])

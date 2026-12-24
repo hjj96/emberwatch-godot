@@ -33,6 +33,7 @@ func test(fort: Node3D, map_id: String) -> void:
 	fort.menu.mode_buttons["arcade_horde"].pressed.emit()
 	var g: Node3D=fort.session
 	g.updating=false
+	g.engineering.spawn_switch.button_pressed=true
 	var h: Node=g.arcade_horde
 	var b: Node3D=g.siege
 	var sign_node: Control=h.approaches

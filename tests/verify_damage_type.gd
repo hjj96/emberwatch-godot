@@ -27,7 +27,6 @@ func opening(g:Node3D)->Vector2:
 
 func stage(g:Node3D,at:Vector2)->void:
 	g.position_xz=at
-	g.arcade_horde.top_view=false
 	g.yaw=0.0
 	g.air=0.0
 	g._update_view(0.0,true)
@@ -136,19 +135,16 @@ func hit_test(g:Node3D,map:String)->void:
 			fail(map+" missing bold comic numerals or solid ink contour")
 		if heavy.mark.global_position.y-heavy.anchor.y<Type.CROWN_CLEARANCE:
 			fail(map+" contact value still overlaps the head")
-		# Looking straight down must not project world-UP lift to zero.
+		# The steepest playable third-person pitch must preserve the screen-space gap.
 		var camera:Camera3D=g.cam
 		var saved:=camera.global_transform
-		var projection:=camera.projection
-		camera.projection=Camera3D.PROJECTION_ORTHOGONAL
-		camera.global_position=heavy.anchor+Vector3.UP*18.0
-		camera.look_at(heavy.anchor,Vector3.FORWARD)
+		camera.global_position=heavy.anchor+Vector3(0,sin(1.15),cos(1.15))*8.0
+		camera.look_at(heavy.anchor,Vector3.UP)
 		var before:=camera.unproject_position(heavy.anchor)
 		dm.draw_at(g.now+.10,camera)
 		var after:=camera.unproject_position(heavy.mark.global_position)
 		if before.y-after.y<Type._size(heavy.mode)*.67:
-			fail(map+" tactical camera lost the screen-space gap")
-		camera.projection=projection
+			fail(map+" steep camera lost the screen-space gap")
 		camera.global_transform=saved
 	if same.y!=1: fail(map+" one heavy should lease one effect slot")
 	g.hp=5
@@ -200,6 +196,7 @@ func wave_pressure(fort:Node3D,capture:bool)->void:
 	var map:String=g.map_id
 	var raid:Node3D=g.siege
 	# Wave 3 is the first with room for at least 83 concurrent enemies.
+	g.engineering.spawn_switch.button_pressed=true
 	raid.wave=3
 	if not raid.begin():
 		fail(map+" wave failed to start")

@@ -4,7 +4,7 @@ extends Node3D
 const COIN_LIMIT := 96
 var game: Node3D
 var camp_level := 1
-var coins := 0
+var coins := 0.0 # Half coins from dismantling are exact. All purchase prices remain whole.
 var piles: Array = []
 var rules: Dictionary
 var coin_mesh: CylinderMesh

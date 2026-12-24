@@ -14,6 +14,7 @@ func verify() -> void:
 		game._open_live(map)
 		var g: Node3D=game.session
 		g.updating=false
+		g.engineering.spawn_switch.button_pressed=true
 		var raid: Node3D=g.siege
 		var rift: Node3D=raid.rifts
 		raid.wave=2

@@ -101,7 +101,7 @@ func setup(live:Node3D)->void:
 	var switches:=row(col)
 	switches.add_theme_constant_override("separation",36)
 	gold_switch=_switch(switches,"Бесконечное золото","Строительство, улучшения и ремонт без списания монет.",g.arcade_horde.infinite_gold,_toggle_gold)
-	spawn_switch=_switch(switches,"Автоспавн врагов","Выключи, чтобы остановить волны и таймер вождя. Враги на поле продолжат бой.",g.arcade_horde.auto_spawn,_toggle_spawn)
+	spawn_switch=_switch(switches,"Автоспавн врагов","Включи для запуска волн и таймера вождя. При отключении враги на поле продолжат бой.",g.arcade_horde.auto_spawn,_toggle_spawn)
 	var nav:=row(col)
 	var names:=["01   Враги","02   Снабжение","03   Физика"]
 	for i in names.size():
@@ -114,8 +114,6 @@ func setup(live:Node3D)->void:
 	if is_instance_valid(g.get("arcade_horde")):
 		shell.offset_top-=62
 		shell.offset_bottom+=62
-		var camera:=choose(pages[0],"camera","Камера",["Вид сверху","От третьего лица"])
-		camera.item_selected.connect(change_camera)
 		breach=preload("res://scenes/engineering_breach.gd").new()
 		breach.setup(self,pages[0])
 	choose(pages[0],"foe","Кого вывести",Lab.FOES);choose(pages[0],"point","Откуда появятся",Lab.POINTS)
@@ -138,12 +136,6 @@ func setup(live:Node3D)->void:
 	status=label(col,"Изменения действуют только в текущем забеге.",14,MOSS)
 	switch_page(0)
 
-func change_camera(index:int)->void:
-	g.arcade_horde.top_view=index==0
-	# The panel keeps the cursor until it closes, even after several switches.
-	old_mouse=Input.MOUSE_MODE_VISIBLE if index==0 else Input.MOUSE_MODE_CAPTURED
-	g._update_view(0.0,true)
-
 func switch_page(idx:int)->void:
 	for i in pages.size():
 		pages[i].visible=i==idx;tabs[i].modulate=Color.WHITE if i==idx else Color("#b1a39d")
@@ -153,7 +145,8 @@ func change(v:float,key:String,readout:Label)->void:
 	lab.physics(key,v);readout.text="%.2f×"%v
 
 func refresh()->void:
-	var wallet: String="∞  (в запасе %d)"%g.progress.coins if g.arcade_horde.infinite_gold else str(g.progress.coins)
+	var wallet: String=g.arcade_horde.gold_text(g.progress.coins)
+	if g.arcade_horde.infinite_gold: wallet="∞  (в запасе %s)"%wallet
 	headline.text="%s   ·   Волна %d   ·   Врагов: %d   ·   Монеты: %s"%[str(g.map_id).capitalize(),int(g.siege.wave),g.siege.enemies.size(),wallet]
 
 func _toggle_gold(enabled:bool)->void:
@@ -165,7 +158,7 @@ func _toggle_gold(enabled:bool)->void:
 
 func _toggle_spawn(enabled:bool)->void:
 	g.arcade_horde.auto_spawn=enabled
-	status.text="Автоспавн возобновлён." if enabled else "Новые враги и вождь не появятся. Враги на поле продолжат бой."
+	status.text="Автоспавн включён." if enabled else "Новые враги и вождь не появятся. Враги на поле продолжат бой."
 	_refresh_settings()
 
 func _refresh_settings()->void:

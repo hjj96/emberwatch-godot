@@ -53,7 +53,6 @@ func run() -> void:
 	environment.ambient_light_energy = initial_fill
 	host.viewport_lighting._process(0.0)
 	if not output.is_empty() and DisplayServer.get_name()!="headless":
-		game.engineering.change_camera(1)
 		await capture(host,game,map,output)
 	host._leave_live()
 	check(is_equal_approx(environment.ambient_light_energy,.66),map+": menu lighting not restored")

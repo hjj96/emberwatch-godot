@@ -18,7 +18,6 @@ func open_main(fort: Node3D)->Node3D:
 	g.updating=false
 	# Keep pose fixtures isolated until the natural wave check starts combat.
 	g.arcade_horde.due=3600.0
-	g.engineering.change_camera(1)
 	return g
 
 func tangents(g: Node3D, want: int, isolated:=false)->Array[Dictionary]:
@@ -309,6 +308,7 @@ func verify_natural_wave(g:Node3D,map:String)->int:
 	var dt:=.04
 	# Real wave director, real spawn/forest pockets and collision. A
 	# spectator stands off the route; does not inject headings or encounters.
+	g.engineering.spawn_switch.button_pressed=true
 	g.siege.begin()
 	var portal:Dictionary=g.data.meta.portals[g.siege.opening.queue[0].portal]
 	g.position_xz=Vector2(portal.x,portal.z)+Vector2(12.5,7.1)

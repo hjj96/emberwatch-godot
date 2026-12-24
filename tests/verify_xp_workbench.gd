@@ -16,7 +16,7 @@ func _run() -> void:
 	root.add_child(camera)
 	var g := preload("res://scenes/live.gd").new()
 	root.add_child(g)
-	g.open("compact", camera, true, "arcade_horde")
+	g.open(preload("res://scenes/main_mode.gd").MAP_ID, camera, true, "arcade_horde")
 	g.updating = false
 	g._set_play_focus(true)
 	var forge: Node = g.battle_forge

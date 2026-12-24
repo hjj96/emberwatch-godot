@@ -238,7 +238,6 @@ func _run() -> void:
 	root.add_child(menu)
 	menu.setup()
 	menu.reopen()
-	menu.map_buttons.compact.pressed.emit()
 	var button: Button = menu.find_child("TowerForge", true, false)
 	button.pressed.emit()
 	await process_frame
@@ -246,7 +245,7 @@ func _run() -> void:
 	_check(not menu.visible and forge.visible, "Menu focus")
 	forge._back()
 	await process_frame
-	_check(menu.visible and menu.selected_map == "compact" and root.gui_get_focus_owner() == button, "Return to menu")
+	_check(menu.visible and menu.mode_buttons.keys() == ["arcade_horde"] and root.gui_get_focus_owner() == button, "Return to menu")
 	menu.queue_free()
 	await process_frame
 	print("FORGE 65 towers, 68 patterns, 340 forms, ice, 16 attack previews, migration, collection, menu ok=", failures.is_empty())

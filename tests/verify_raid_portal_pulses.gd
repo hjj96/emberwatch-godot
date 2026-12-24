@@ -10,7 +10,7 @@ func verify() -> void:
 	root.add_child(game)
 	await process_frame
 	var passed:=true
-	for map in ["compact","frontier"]:
+	for map in [preload("res://scenes/main_mode.gd").MAP_ID]:
 		game._open_live(map)
 		var g: Node3D=game.session
 		g.updating=false
@@ -19,7 +19,7 @@ func verify() -> void:
 		raid.wave=2
 		raid.begin()
 		var base: Dictionary=raid.opening.queue.front()
-		var gate:=int(base.portal)
+		var gate:=int(base.get("gate",base.portal))
 		var queue: Array[Dictionary]=[]
 		for data in [[.10,0],[1.50,1],[1.64,1]]:
 			var entry: Dictionary=base.duplicate()
@@ -42,7 +42,7 @@ func verify() -> void:
 		raid.enemies.front().node.queue_free()
 		raid.enemies.front().hp=0
 		raid.tick(.19)
-		var no_replay: bool=raid.spawn_index==3 and rift.reinforcement_times[gate]==impulse
+		var no_replay: bool=raid.spawn_index==3 and rift.reinforcement_times.get(gate,-2.0)==impulse
 		raid.tick(.70)
 		var faded: bool=rift.slots[gate].base.visible and not rift.slots[gate].sweep.visible
 		rift.reset()

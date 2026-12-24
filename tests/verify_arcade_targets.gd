@@ -1,6 +1,6 @@
 extends SceneTree
 ## Only the initial positions, health and shot timing are staged. Use the
-## live combat, movement, collision and reservation code on both maps.
+## live combat, movement, collision and reservation code on Frontier.
 const STEP := .025
 const NEAR := Vector2(4,4)
 const FAR := Vector2(-4,4)
@@ -200,7 +200,7 @@ func _run() -> void:
 	fort = load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
 	await process_frame
-	for map_id in ["compact","frontier"]:
+	for map_id in [preload("res://scenes/main_mode.gd").MAP_ID]:
 		var prior := errors
 		for test in [_under_fire,_reservations,_specialists,_forge,_artillery.bind("cannon"),_artillery.bind("catapult"),
 				_enclosed,_wall_lane.bind(false),_wall_lane.bind(true)]:

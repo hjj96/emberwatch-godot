@@ -12,11 +12,13 @@ func fail(reason: String)->void:
 	issues.append(reason)
 	printerr(reason)
 
-func open_normal(fort: Node3D, id: String)->Node3D:
-	fort.menu._select_map(id)
-	fort.menu.find_child("normal_"+id,true,false).pressed.emit()
+func open_main(fort: Node3D)->Node3D:
+	fort._open_live()
 	var g:Node3D=fort.session
 	g.updating=false
+	# Keep pose fixtures isolated until the natural wave check starts combat.
+	g.arcade_horde.due=3600.0
+	g.engineering.change_camera(1)
 	return g
 
 func tangents(g: Node3D, want: int, isolated:=false)->Array[Dictionary]:
@@ -127,7 +129,7 @@ func hero_pass(g: Node3D, line: Dictionary, flipped:=false, mode:=&"walk")->Dict
 	for i in 93:
 		if i==27 and mode==&"jump": g.jump_buffer=g.now+.1
 		if i==27 and mode==&"combat": g.attack("")
-		g.tick(STEP,axis*.48 if i<78 else Vector2.ZERO)
+		g.tick(STEP,axis*(.48/float(g.arcade_horde.SPEED)) if i<78 else Vector2.ZERO)
 		g._update_view(STEP)
 		if mel.tree!=null and mel.tree.resource.id==tree.resource.id:
 			max_weight=maxf(max_weight,float(mel.weight))
@@ -188,9 +190,9 @@ func orc_pass(g:Node3D,line:Dictionary,reversed:bool,blocked_arm:=false,route_ai
 	g.position_xz=line.lane+axis.orthogonal()*6.0
 	foe.carries_bow=blocked_arm
 	# A destination beyond the actor supplies an entrance condition, not
-	# frame-by-frame steering. Normal _enemy chooses and collides the route.
+	# frame-by-frame steering. The live _enemy chooses and collides the route.
 	foe.goal=Vector2(line.lane)+axis*4.2
-	# Measure the same length of path at the campaign runner's actual speed.
+	# Measure the same length of path at the runner's actual speed.
 	# The fixed-step pose fixture above covers 4.22 m in 113 frames.
 	var frames := ceili(4.22/(float(foe.stats.speed)*STEP)) if route_ai else 113
 	for i in frames:
@@ -305,11 +307,11 @@ func verify_natural_wave(g:Node3D,map:String)->int:
 	var max_visits:=0
 	var peak_near:=0
 	var dt:=.04
-	# Real Normal director, real spawn/forest pockets and collision. A
+	# Real wave director, real spawn/forest pockets and collision. A
 	# spectator stands off the route; does not inject headings or encounters.
-	var portal:Dictionary=g.data.meta.portals[0]
-	g.position_xz=Vector2(portal.x,portal.z)+Vector2(12.5,7.1)
 	g.siege.begin()
+	var portal:Dictionary=g.data.meta.portals[g.siege.opening.queue[0].portal]
+	g.position_xz=Vector2(portal.x,portal.z)+Vector2(12.5,7.1)
 	for i in 900:
 		var old_probes:int=g.woodland.offers
 		var old_visits:int=g.woodland.visits
@@ -334,7 +336,7 @@ func verify_natural_wave(g:Node3D,map:String)->int:
 	return contacts.size()
 
 func pair_gallery(fort:Node3D,shot:String,folder:String)->void:
-	var g:=open_normal(fort,"frontier")
+	var g:=open_main(fort)
 	var passes:=paired_tangents(g,4)
 	if passes.is_empty(): quit(2); return
 	var line:Dictionary=passes[0]
@@ -361,7 +363,7 @@ func pair_gallery(fort:Node3D,shot:String,folder:String)->void:
 	for i in 74:
 		var dt:=1.0/30.0
 		if hero:
-			g.tick(dt,axis*.49 if i<49 else Vector2.ZERO)
+			g.tick(dt,axis*(.49/float(g.arcade_horde.SPEED)) if i<49 else Vector2.ZERO)
 			g._update_view(dt)
 		else:
 			if i<48:
@@ -386,14 +388,14 @@ func gallery(fort:Node3D)->void:
 	if shot.begins_with("paired"):
 		await pair_gallery(fort,shot,folder)
 		return
-	var g:=open_normal(fort,"frontier")
+	var g:=open_main(fort)
 	var lines:=tangents(g,5)
 	if lines.is_empty(): quit(2); return
 	var line:Dictionary=lines[0]
 	var is_hero:=shot=="hero"
 	var direction_test:=hero_pass(g,line,true) if is_hero else orc_pass(g,line,true)
 	var flip:bool=direction_test.get("touched",direction_test.get("hit",false))
-	g=open_normal(fort,"frontier")
+	g=open_main(fort)
 	line=tangents(g,5)[0]
 	var axis:Vector2=-Vector2(line.axis) if flip else line.axis
 	var lane:Vector2=line.lane
@@ -410,7 +412,7 @@ func gallery(fort:Node3D)->void:
 	for i in 108:
 		var dt:=1.0/30.0
 		if is_hero:
-			g.tick(dt,axis*.45 if i<60 else Vector2.ZERO)
+			g.tick(dt,axis*(.45/float(g.arcade_horde.SPEED)) if i<60 else Vector2.ZERO)
 			g._update_view(dt)
 		else:
 			if i<68: orc_step(g,foe,axis,dt)
@@ -435,14 +437,14 @@ func run()->void:
 		return
 	var wave:=OS.get_cmdline_user_args().has("--woodland-wave")
 	var brushes:=0
-	for map in ["compact","frontier"]:
-		var g:=open_normal(fort,map)
-		if wave: brushes+=verify_natural_wave(g,map)
-		else:
-			verify_case(g,map)
-			g=open_normal(fort,map)
-			verify_pair(g,map)
-	if wave and brushes<1: fail("no bark contacts in either unsteered opening")
+	var g:=open_main(fort)
+	var map:String=g.map_id
+	if wave: brushes+=verify_natural_wave(g,map)
+	else:
+		verify_case(g,map)
+		g=open_main(fort)
+		verify_pair(g,map)
+	if wave and brushes<1: fail("no bark contacts in the unsteered opening")
 	fort.queue_free()
 	await process_frame
 	quit(0 if issues.is_empty() else 1)

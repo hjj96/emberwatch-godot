@@ -2,6 +2,7 @@ extends SceneTree
 ## godot --headless --path . --script res://tests/verify_hero_experience.gd
 ## Use real dispatch, fatal hits, paused scene input and fresh sessions.
 const KEYS := [KEY_1, KEY_2, KEY_3]
+const MAP_ID := preload("res://scenes/main_mode.gd").MAP_ID
 const BASE := {"turret":"B", "catapult":"K", "cannon":"P"}
 var failures := PackedStringArray()
 var tag := ""
@@ -54,9 +55,8 @@ func _pick(g: Node3D, index: int) -> void:
 		if card.stat=="base":
 			base = i
 	if not _check(base>=0 and families.size()==3 and stats.size()==3,"missing base or repeated family/stat"): return
-	# Compact covers each hotkey. Frontier guarantees both types of reward
-	# get picked without requiring a deterministic sequence of rolls.
-	if g.map_id=="frontier" and index<2: index = (base+index)%3
+	# Cover both earning a chassis and applying a stat regardless of the random draw.
+	if index<2: index = (base+index)%3
 	var selected: Dictionary = xp.choices[index]
 	var pending: int = xp.pending
 	var hand: Dictionary = g.battle_forge.hand.duplicate()
@@ -95,7 +95,7 @@ func _combat(fort: Node3D) -> void:
 	s._damage(first,first.hp,first.at,false)
 	s._damage(first,100,first.at,false)
 	_check(xp.xp==100 and xp.level==1 and s.kills==1 and not paused,"duplicate kill or early pause")
-	var thresholds := [18,37,55] if g.arcade_horde else [2,4,6]
+	var thresholds := [18,37,55]
 	var spent := 0
 	for i in thresholds.size():
 		var count: int = thresholds[i]
@@ -116,9 +116,10 @@ func _combat(fort: Node3D) -> void:
 		_press(key)
 		if not _check(fort.session==g and paused and xp.pending==3,"escaped reward screen"): return
 		_check(not g.engineering.opened and not is_instance_valid(g.battle_forge.workbench),"another menu opened")
-	_check(g.build.selected=="" and (not g.build_wheel or not g.build_wheel.opened),"build input leaked through")
+	_check(g.build.selected=="" and g.battle_forge.pending.is_empty(),"build input leaked through")
 	for i in 3:
-		await create_timer(.35,true).timeout
+		var armed := Time.get_ticks_msec()+350
+		while Time.get_ticks_msec()<armed: await process_frame
 		_check(g.now==clock and s.elapsed==battle,"player or combat clock ran during selection")
 		_pick(g,i)
 	await physics_frame
@@ -139,28 +140,21 @@ func _next_wave(g: Node3D) -> void:
 		if s.phase!="wave": break
 	if not _check(s.kills==count and s.wave==2 and s.phase=="prep","first combat did not clear"): return
 	var earned := [xp.level,xp.xp,xp.pending,xp.bonuses.duplicate(true)]
-	if g.arcade_horde:
-		_check(count==58 and xp.level==4 and xp.xp==370 and xp.pending==0,"expected three rewards for 58 kills")
-	else:
-		_check(xp.level>4 and xp.pending==xp.level-4,"discarded rewards on wave clear")
+	_check(count==58 and xp.level==4 and xp.xp==370 and xp.pending==0,"expected three rewards for 58 kills")
 	_check(s.begin() and s.kills==0,"second wave did not start")
 	_check(earned==[xp.level,xp.xp,xp.pending,xp.bonuses],"progress reset with wave")
-	if g.arcade_horde:
-		if not _kill_to(s,14): return
-		_check(xp.level==4 and xp.pending==0,"fourth reward before kill 73")
-		if not _kill_to(s,15): return
-		_check(xp.level==5 and xp.pending==1 and xp.xp==40,"fourth reward missing at kill 73")
+	if not _kill_to(s,14): return
+	_check(xp.level==4 and xp.pending==0,"fourth reward before kill 73")
+	if not _kill_to(s,15): return
+	_check(xp.level==5 and xp.pending==1 and xp.xp==40,"fourth reward missing at kill 73")
 	await physics_frame
 	await physics_frame
 	_check(paused,"queued choices did not reopen")
 
-func _curve(arcade: bool) -> void:
-	tag = "arcade curve" if arcade else "normal curve"
-	var milestones := {300:70, 400:77, 500:83, 700:91, 1000:100}
-	if arcade:
-		milestones = {17:1, 18:2, 36:2, 37:3, 54:3, 55:4, 58:4, 72:4, 73:5, 300:17, 500:26, 700:36, 1000:50}
+func _curve() -> void:
+	tag = "main level curve"
+	var milestones := {17:1, 18:2, 36:2, 37:3, 54:3, 55:4, 58:4, 72:4, 73:5, 300:17, 500:26, 700:36, 1000:50}
 	var xp := preload("res://scenes/hero_experience.gd").new()
-	xp.arcade = arcade
 	xp._rng.seed = 430
 	var cost := xp.required()
 	var spent := 0
@@ -180,32 +174,25 @@ func _curve(arcade: bool) -> void:
 	xp.free()
 
 func _run() -> void:
-	_curve(false)
-	_curve(true)
+	_curve()
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
 	await process_frame
-	for map in ["compact","frontier"]:
-		for mode in ["normal","arcade_horde","creator"]:
-			tag = map+"/"+mode
-			var before := failures.size()
-			fort._open_live(map,mode)
-			var g: Node3D = fort.session
-			g._set_play_focus(true)
-			if mode=="creator":
-				_check(g.experience==null,"creator has live XP")
-				if _check(g.siege.begin(),"start creator wave") and _dispatch(g.siege,2):
-					for foe in g.siege.enemies: g.siege._damage(foe,foe.hp,foe.at,false)
-					await physics_frame
-					await physics_frame
-					_check(g.siege.kills>=2 and not paused,"creator XP interruption")
-			else:
-				await _combat(fort)
-				if failures.size()==before: await _next_wave(g)
-			fort._leave_live()
-			await process_frame
-			_check(not paused,"session closed with a stuck pause")
-			print("HERO XP ",tag," ok=",before==failures.size())
+	tag = MAP_ID
+	fort._open_live(MAP_ID,"arcade_horde")
+	var g: Node3D = fort.session
+	g._set_play_focus(true)
+	await _combat(fort)
+	if failures.is_empty(): await _next_wave(g)
+	fort._leave_live()
+	await process_frame
+	_check(not paused,"session closed with a stuck pause")
+	fort._open_live(MAP_ID,"arcade_horde")
+	g = fort.session
+	_check(g.experience.level==1 and g.experience.xp==0 and g.experience.pending==0
+		and g.experience.bonuses.is_empty() and g.battle_forge.hand==g.battle_forge.START_HAND,"rewards leaked into a new run")
+	fort._leave_live()
+	print("HERO XP ",tag," ok=",failures.is_empty())
 	fort.queue_free()
 	await process_frame
 	quit(0 if failures.is_empty() else 1)

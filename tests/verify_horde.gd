@@ -12,10 +12,9 @@ func _run() -> void:
 	root.add_child(fort)
 	await process_frame
 	fort.menu.hide()
-	fort.toolbar.hide()
 	var game = load("res://scenes/live.gd").new()
 	fort.add_child(game)
-	game.open("compact", fort.cam, true, "normal")
+	game.open("frontier", fort.cam, true)
 	game.updating = false
 	game._update_view(STEP, true)
 	var s = game.siege

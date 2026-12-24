@@ -113,61 +113,63 @@ func run()->void:
 	var f:Node3D=load("res://scenes/fort.tscn").instantiate()
 	root.add_child(f)
 	await process_frame
-	for map in ["compact","frontier"]:
-		f._open_live(map)
-		var g:Node3D=f.session
-		g.updating=false
-		g.position_xz=clear_course(g)
-		for _i in 8: step(g)
-		reaction_case(g,Vector2.LEFT,&"side",map)
-		reaction_case(g,Vector2.RIGHT,&"rising",map)
-		reaction_case(g,Vector2.DOWN,&"overhead",map)
-		var begin:Vector2=g.position_xz
-		g.hero_motion.receive_hit(Vector2.LEFT,1.0,g.now,true,true)
-		var max_actual:=0.0
-		for _i in 12:
-			step(g,Vector2.RIGHT)
-			max_actual=maxf(max_actual,g.position_xz.distance_to(begin))
-		if max_actual<.44:
-			fail(map+" brace animation delayed walking")
-		var jump_position:Vector2=g.position_xz
-		var jump_momentum:Vector2=g.pace
-		g.jump()
-		step(g,Vector2.ZERO)
-		if g.air<.06: fail(map+" recoil delayed jump")
-		var actual_apex:=float(g.air)
-		g.hero_motion.receive_hit(Vector2.LEFT,.76,g.now,false)
-		var air_layer:=0.0
-		for _i in 60:
-			step(g)
-			actual_apex=maxf(actual_apex,g.air)
-			if not g.hero_motion.hit_feet.is_empty() or not g.hero_motion.recovery_stamps.is_empty():
-				fail(map+" ghost feet planted in midair")
-			air_layer=maxf(air_layer,float(g.hero_motion.received_pose(g.now,g.visual_yaw).get("snap",0.0)))
-		g.hero_motion.clear_hit()
-		g.position_xz=jump_position
-		g.pace=jump_momentum
-		g.air=0.0
-		g.lift_velocity=0.0
-		g.floor_id=""
-		g.jump()
-		var control_apex:=0.0
-		for _i in 61:
-			step(g)
-			control_apex=maxf(control_apex,g.air)
-		print("AIR RECOIL ",map," apex=",actual_apex," control=",control_apex," response=",air_layer)
-		if actual_apex<1.48 or absf(actual_apex-control_apex)>.002 or air_layer<.65:
-			fail(map+" missing airborne reaction or changed the jump")
-		# Legacy hazards must not lose their old visual signal now that
-		# directed melee takes a separate path.
-		g.siege.phase="wave"
-		g.siege.spawn_index=g.siege.opening.queue.size()
-		if not g.hurt_hero(4,"qa-legacy"): fail(map+" legacy damage refused")
-		g._update_view(1.0/120.0)
-		if g.actor.rotation.z<.18 or not g.hero_motion.received_pose(g.now,g.visual_yaw).is_empty():
-			fail(map+" did not preserve the old non-directional reaction")
-		for _i in 34: step(g)
-		if absf(g.actor.rotation.z)>.002: fail(map+" legacy animation did not settle")
+	f._open_live()
+	var map:String=f.session.map_id
+	var g:Node3D=f.session
+	g.updating=false
+	g.arcade_horde.top_view=false
+	g.arcade_horde.due=INF
+	g.position_xz=clear_course(g)
+	for _i in 8: step(g)
+	reaction_case(g,Vector2.LEFT,&"side",map)
+	reaction_case(g,Vector2.RIGHT,&"rising",map)
+	reaction_case(g,Vector2.DOWN,&"overhead",map)
+	var begin:Vector2=g.position_xz
+	g.hero_motion.receive_hit(Vector2.LEFT,1.0,g.now,true,true)
+	var max_actual:=0.0
+	for _i in 12:
+		step(g,Vector2.RIGHT)
+		max_actual=maxf(max_actual,g.position_xz.distance_to(begin))
+	if max_actual<.44:
+		fail(map+" brace animation delayed walking")
+	var jump_position:Vector2=g.position_xz
+	var jump_momentum:Vector2=g.pace
+	g.jump()
+	step(g,Vector2.ZERO)
+	if g.air<.06: fail(map+" recoil delayed jump")
+	var actual_apex:=float(g.air)
+	g.hero_motion.receive_hit(Vector2.LEFT,.76,g.now,false)
+	var air_layer:=0.0
+	for _i in 60:
+		step(g)
+		actual_apex=maxf(actual_apex,g.air)
+		if not g.hero_motion.hit_feet.is_empty() or not g.hero_motion.recovery_stamps.is_empty():
+			fail(map+" ghost feet planted in midair")
+		air_layer=maxf(air_layer,float(g.hero_motion.received_pose(g.now,g.visual_yaw).get("snap",0.0)))
+	g.hero_motion.clear_hit()
+	g.position_xz=jump_position
+	g.pace=jump_momentum
+	g.air=0.0
+	g.lift_velocity=0.0
+	g.floor_id=""
+	g.jump()
+	var control_apex:=0.0
+	for _i in 61:
+		step(g)
+		control_apex=maxf(control_apex,g.air)
+	print("AIR RECOIL ",map," apex=",actual_apex," control=",control_apex," response=",air_layer)
+	if actual_apex<1.48 or absf(actual_apex-control_apex)>.002 or air_layer<.65:
+		fail(map+" missing airborne reaction or changed the jump")
+	# Legacy hazards must not lose their old visual signal now that
+	# directed melee takes a separate path.
+	g.siege.phase="wave"
+	g.siege.spawn_index=g.siege.opening.queue.size()
+	if not g.hurt_hero(4,"qa-legacy"): fail(map+" legacy damage refused")
+	g._update_view(1.0/120.0)
+	if g.actor.rotation.z<.18 or not g.hero_motion.received_pose(g.now,g.visual_yaw).is_empty():
+		fail(map+" did not preserve the old non-directional reaction")
+	for _i in 34: step(g)
+	if absf(g.actor.rotation.z)>.002: fail(map+" legacy animation did not settle")
 	f.queue_free()
 	await process_frame
 	quit(0 if issues.is_empty() else 1)

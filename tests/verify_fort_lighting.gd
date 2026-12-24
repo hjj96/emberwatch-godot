@@ -16,42 +16,48 @@ func run() -> void:
 	root.add_child(host)
 	await process_frame
 	var output := OS.get_environment("EMBERWATCH_LIGHT_CAPTURE")
-	for map in ["compact","frontier"]:
-		var begin := failures.size()
-		host._open_live(map,"normal",true)
-		var game: Node3D = host.session
-		game.updating = false
-		game.camp_life.set_process(false)
-		var light: OmniLight3D = game.camp_life.glow
-		var environment: Environment = host.viewport_lighting.environment
-		var shadows := 0
-		for source in host.find_children("*","Light3D",true,false):
-			if source.shadow_enabled: shadows += 1
-		check(shadows==1 and not light.shadow_enabled,map+": unexpected shadow passes")
-		check(environment.fog_enabled and environment.fog_mode==Environment.FOG_MODE_DEPTH and environment.fog_depth_begin>=44.0,map+": atmospheric fog invades clearing")
-		var nodelimit: int = game.camp_life.get_child_count()
-		var daylight := 0.0
-		var mist := 0.0
-		var day_range := 0.0
-		for darkness in [0.0,.5,1.0,0.0]:
-			# Use the actual environment values that the day-cycle drives.
-			environment.ambient_light_energy=lerpf(.66,.48,darkness)
-			host.viewport_lighting._process(0.0)
-			game.camp_life.clock=.57
-			game.camp_life._process(0.0)
-			if darkness==0.0 and daylight==0.0:
-				daylight=light.light_energy
-				day_range=light.omni_range
-				mist=environment.fog_density
-			elif darkness>0.0:
-				check(light.light_energy>daylight and light.omni_range>day_range,map+": fire unchanged in darkness")
-				check(environment.fog_density>mist and environment.fog_density<.43,map+": mist changed incorrectly")
-			else:
-				check(is_equal_approx(light.light_energy,daylight) and is_equal_approx(light.omni_range,day_range) and is_equal_approx(mist,environment.fog_density),map+": daylight state not restored")
-		check(game.camp_life.get_child_count()==nodelimit and nodelimit==2,map+": lighting allocates new effect nodes")
-		if not output.is_empty() and DisplayServer.get_name()!="headless":
-			await capture(host,game,map,output)
-		print("FORT_LIGHTING ",map," ok=",begin==failures.size()," shadows=",shadows," camp nodes=",nodelimit)
+	var begin := failures.size()
+	host._open_live()
+	var map:String=host.session.map_id
+	var game: Node3D = host.session
+	game.updating = false
+	game.camp_life.set_process(false)
+	var light: OmniLight3D = game.camp_life.glow
+	var environment: Environment = host.viewport_lighting.environment
+	var initial_fill := environment.ambient_light_energy
+	var shadows := 0
+	for source in host.find_children("*","Light3D",true,false):
+		if source.shadow_enabled: shadows += 1
+	check(shadows==1 and not light.shadow_enabled,map+": unexpected shadow passes")
+	check(environment.fog_enabled and environment.fog_mode==Environment.FOG_MODE_DEPTH and environment.fog_depth_begin>=44.0,map+": atmospheric fog invades clearing")
+	var nodelimit: int = game.camp_life.get_child_count()
+	var daylight := 0.0
+	var mist := 0.0
+	var day_range := 0.0
+	for darkness in [0.0,.5,1.0,0.0]:
+		# Probe the renderer with controlled ambient light, without advancing combat.
+		environment.ambient_light_energy=lerpf(.66,.48,darkness)
+		host.viewport_lighting._process(0.0)
+		game.camp_life.clock=.57
+		game.camp_life._process(0.0)
+		if darkness==0.0 and daylight==0.0:
+			daylight=light.light_energy
+			day_range=light.omni_range
+			mist=environment.fog_density
+		elif darkness>0.0:
+			check(light.light_energy>daylight and light.omni_range>day_range,map+": fire unchanged in darkness")
+			check(environment.fog_density>mist and environment.fog_density<.43,map+": mist changed incorrectly")
+		else:
+			check(is_equal_approx(light.light_energy,daylight) and is_equal_approx(light.omni_range,day_range) and is_equal_approx(mist,environment.fog_density),map+": daylight state not restored")
+	check(game.camp_life.get_child_count()==nodelimit and nodelimit==2,map+": lighting allocates new effect nodes")
+	environment.ambient_light_energy = initial_fill
+	host.viewport_lighting._process(0.0)
+	if not output.is_empty() and DisplayServer.get_name()!="headless":
+		game.engineering.change_camera(1)
+		await capture(host,game,map,output)
+	host._leave_live()
+	check(is_equal_approx(environment.ambient_light_energy,.66),map+": menu lighting not restored")
+	print("FORT_LIGHTING ",map," ok=",begin==failures.size()," shadows=",shadows," camp nodes=",nodelimit)
 	quit(0 if failures.is_empty() else 1)
 
 func capture(host: Node3D, game: Node3D, map: String, output: String) -> void:
@@ -62,10 +68,6 @@ func capture(host: Node3D, game: Node3D, map: String, output: String) -> void:
 	var fire: Vector3 = life.global_position
 	for night in [false,true]:
 		if "--night-only" in OS.get_cmdline_user_args() and not night: continue
-		# Diagnostic fallback for branches before the night-cycle PR.
-		if "day_cycle" in game:
-			var cycle: Node = game.get("day_cycle")
-			if is_instance_valid(cycle): cycle._set_scene(1.0 if night else 0.0,0.0)
 		environment.ambient_light_energy=.48 if night else .66
 		environment.ambient_light_color=Color("#a8bfeb") if night else Color("#d6dfdd")
 		sun.light_energy=.44 if night else .94

@@ -21,7 +21,7 @@ func run() -> void:
 		{"name":"rising","style":&"rising","family":"bone","offset":Vector2(.91,-.44),"angle":-2.08},
 		{"name":"heavy","style":&"overhead","family":"champion","offset":Vector2(-.36,-1.05),"angle":2.23}
 	]:
-		game._open_live("frontier","normal")
+		game._open_live()
 		var g:Node3D=game.session
 		g.updating=false
 		g.canvas.hide()

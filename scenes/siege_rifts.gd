@@ -56,14 +56,6 @@ func setup(live_raid: Node3D, live: Node3D) -> void:
 		base.hide()
 		slots.append({"base":base,"face":material,"sweep":sweep,"glow":glow,"tint":tint,"phase":"idle"})
 
-func relocate(points: Array) -> void:
-	for i in range(points.size()):
-		var at: Vector2=points[i]
-		var base: Node3D=slots[i].base
-		base.position=Vector3(at.x,g.ground(at)+.05,at.y)
-		var direction: Vector2=preload("res://scenes/orc_tide.gd").DIRECTIONS[i]
-		base.rotation.y=atan2(-direction.x,-direction.y)
-
 func reset() -> void:
 	arrived.clear()
 	reinforcement_times.clear()
@@ -136,7 +128,6 @@ func tick() -> void:
 		face.set_shader_parameter("aperture",1.0 if opened else aperture)
 		face.set_shader_parameter("surge",power)
 		face.set_shader_parameter("clock_sec",raid.elapsed)
-		slot.base.scale.x=1.84 if g.fort_test and g.fort_test.orc_tide else 1.0
 		slot.base.show()
 		slot.sweep.visible=crest or reinforcement
 		if crest or reinforcement:

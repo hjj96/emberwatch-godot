@@ -42,7 +42,6 @@ func _run() -> void:
 	root.add_child(fort)
 	await get_tree().process_frame
 	fort.menu.hide()
-	fort.toolbar.hide()
 	print("ARGS ", args)
 	print("DEVICE ", RenderingServer.get_video_adapter_name(), " ", root.size, " headless=", headless, " debug=", OS.is_debug_build())
 	if not Array(args).any(func(a: String) -> bool: return a.is_valid_int()): args.append_array(PackedStringArray(["200", "250", "300"]))
@@ -53,7 +52,7 @@ func _run() -> void:
 		seed(42)
 		var g = load("res://scenes/live.gd").new()
 		fort.add_child(g)
-		g.open("frontier" if args.has("--frontier") else "compact", fort.cam, true, "normal", fort.sun, fort.viewport_lighting.environment)
+		g.open("frontier", fort.cam, true, "arcade_horde", fort.sun, fort.viewport_lighting.environment)
 		g.updating = false
 		g.distance = 10.0
 		g.yaw = 0.0

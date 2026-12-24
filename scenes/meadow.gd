@@ -4,7 +4,6 @@ extends RefCounted
 const GROUND=preload("res://scenes/meadow_ground.gdshader")
 const TIPS=preload("res://scenes/meadow_tips.gdshader")
 const BRUSH=preload("res://assets/meadow/brush-field.png")
-const COMPACT=preload("res://assets/meadow/compact-coverage.png")
 const FRONTIER=preload("res://assets/meadow/frontier-coverage.png")
 const TILE=16.0
 const NEAR_LIMIT=53.0
@@ -53,8 +52,8 @@ static func apply(root:Node3D,id:String)->void:
 	for group in root.find_children("*","Node3D",true,false):
 		if String(group.name).replace("_"," ") in ["Connected field cover","Frontier living turf"]:
 			group.hide()
-	var span:=208.0 if id=="frontier" else 104.0
-	var coverage:Texture2D=FRONTIER if id=="frontier" else COMPACT
+	var span:=208.0
+	var coverage:Texture2D=FRONTIER
 	var soil:=ShaderMaterial.new()
 	soil.shader=GROUND
 	soil.set_shader_parameter("brush",BRUSH)

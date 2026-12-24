@@ -1,6 +1,5 @@
 extends SceneTree
 # godot --headless --path . --script res://tests/verify_solo_defense.gd
-const MODES := ["normal","creator","fort_test","orc_tide","arcade_horde"]
 const NPC_EVENTS := [
 	"crewPost","crewWindup","crewCover","arcadeHire","garrisonHit",
 	"builderHired","builderPickup","builderDelivery","watchtower_scouthired"
@@ -52,38 +51,31 @@ func _run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
 	await process_frame
-	for map in ["compact","frontier"]:
-		for mode in MODES:
-			tag = map+"/"+mode
-			var before := failures.size()
-			fort._open_live(map,mode,true)
-			var g: Node3D = fort.session
-			g.updating = false
-			g._set_play_focus(true)
-			await process_frame
-			_check(g.siege.phase=="prep","initial phase")
-			_retired_keys(fort,g)
-			fort._live_key(g,KEY_F2)
-			if mode!="creator":
-				_check(g.crew.local_player and is_instance_valid(g.crew.model),"F2 did not join the second player")
-				_check(g.crew.parts.has("BodyPivot") and g.crew.parts.has("FootR"),"connected player lacks an animation rig")
-				fort._live_key(g,KEY_F2)
-			await process_frame
-			_solo(g)
-			_check(g.siege.begin(),"start wave")
-			for i in 200:
-				g.tick(.025,Vector2.ZERO)
-				if g.siege.spawn_index>0: break
-			_check(g.siege.phase=="wave" and g.siege.spawn_index>0,"enemies did not spawn")
-			for i in 12: g.tick(.025,Vector2.ZERO)
-			_retired_keys(fort,g)
-			if mode=="creator":
-				fort._live_key(g,KEY_BACKSPACE)
-				_check(g.siege.phase=="prep","could not stop trial")
-				_solo(g)
-			print("SOLO ",tag," prep, player seat, wave, no NPCs ok=",before==failures.size())
-			fort._leave_live()
-			await process_frame
+	tag = "frontier/arcade_horde"
+	var before := failures.size()
+	fort._open_live()
+	var g: Node3D = fort.session
+	g.updating = false
+	g._set_play_focus(true)
+	await process_frame
+	_check(g.siege.phase=="prep","initial phase")
+	_retired_keys(fort,g)
+	fort._live_key(g,KEY_F2)
+	_check(g.crew.local_player and is_instance_valid(g.crew.model),"F2 did not join the second player")
+	_check(g.crew.parts.has("BodyPivot") and g.crew.parts.has("FootR"),"connected player lacks an animation rig")
+	fort._live_key(g,KEY_F2)
+	await process_frame
+	_solo(g)
+	_check(g.siege.begin(),"start wave")
+	for i in 200:
+		g.tick(.025,Vector2.ZERO)
+		if g.siege.spawn_index>0: break
+	_check(g.siege.phase=="wave" and g.siege.spawn_index>0,"enemies did not spawn")
+	for i in 12: g.tick(.025,Vector2.ZERO)
+	_retired_keys(fort,g)
+	print("SOLO ",tag," prep, player seat, wave, no NPCs ok=",before==failures.size())
+	fort._leave_live()
+	await process_frame
 	fort.queue_free()
 	await process_frame
 	quit(0 if failures.is_empty() else 1)

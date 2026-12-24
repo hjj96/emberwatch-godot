@@ -79,7 +79,7 @@ func choose(want: bool) -> bool:
 
 func engrave() -> bool:
 	if rune: return false
-	if not made or (not g.creator and not _bench()) or g.progress.camp_level<2:
+	if not made or not _bench() or g.progress.camp_level<2:
 		g._say("Руна: сначала выкуй Мьёльнир и подойди к верстаку")
 		return false
 	var price: Dictionary=cfg.costs.upgradeMjolnir

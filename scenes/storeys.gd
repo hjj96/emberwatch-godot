@@ -92,10 +92,9 @@ func reason(row: Dictionary, needs_resources := true, ignore_reach := false) -> 
 	var kind: String=row.type
 	var at := point(row)
 	var level: int=row.story
-	var restoring: bool=game.creator and game.creator.restoring_layout
 	if at.length_squared()>14.0*14.0 and (not is_instance_valid(game.raid_forest) or not game.raid_forest.extension_allowed(at)):
 		return "Здесь заканчивается участок для расширения форта"
-	if not restoring and not ignore_reach and at.distance_to(game.position_xz)>8.5: return "Подойди ближе к месту стройки"
+	if not ignore_reach and at.distance_to(game.position_xz)>8.5: return "Подойди ближе к месту стройки"
 	if game.siege.phase!="prep": return "Форт строится между волнами"
 	if game.progress.camp_level<level+1: return "Сначала улучши костёр до уровня %d (P)"%(level+1)
 	var bill: Array=KITS[kind]
@@ -129,7 +128,6 @@ func reason(row: Dictionary, needs_resources := true, ignore_reach := false) -> 
 				for dz in [-.77,.77]: feet.append(at+Vector2(dx,dz))
 		for q in feet:
 			if absf(game.ground(q)-datum)>.31 or game._surface(q,game.data.wet)>.20: return "Нужен ровный сухой фундамент"
-	if restoring: return ""
 	var merged:=row.merged(geometry)
 	if _body(merged,game.position_xz,game.position_xz,game.ground(game.position_xz)+game.air,.35): return "Отойди от детали"
 	if game.crew.local_player:

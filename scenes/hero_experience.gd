@@ -9,14 +9,12 @@ var xp := 0
 var pending := 0
 var choices: Array[Dictionary] = []
 var bonuses := {}
-var arcade := false
 var overlay: Control
 var _forge: Node
 var _rng := RandomNumberGenerator.new()
 
 func setup(game: Node3D, ui: bool) -> void:
 	_forge = game.battle_forge
-	arcade = is_instance_valid(game.arcade_horde)
 	_rng.randomize() # Do not consume the seeded wave or combat RNG.
 	if ui:
 		overlay = preload("res://scenes/experience_hud.gd").new()
@@ -25,9 +23,7 @@ func setup(game: Node3D, ui: bool) -> void:
 
 func required() -> int:
 	# Three drafts in the 58-enemy opening, on kills 18, 37 and 55.
-	if arcade: return 1800 + 10 * (level - 1)
-	# Cumulative thresholds: level 70 at 300 kills, 83 at 500, 100 at 997.
-	return 150 + roundi(36.8 * pow(1.049, level - 1))
+	return 1800 + 10 * (level - 1)
 
 func award_kill() -> void:
 	xp += XP_PER_KILL

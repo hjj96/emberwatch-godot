@@ -1,5 +1,5 @@
 extends SceneTree
-## Both economies, both branches and the same refit path as the F4 workbench.
+## Both branches and the same refit path as the F4 workbench.
 var errors:=PackedStringArray()
 var contexts:=0
 var count:=0
@@ -21,8 +21,8 @@ func _run() -> void:
 	var game:Node3D=load("res://scenes/fort.tscn").instantiate()
 	root.add_child(game)
 	await process_frame
-	for map in ["compact","frontier"]:
-		for mode in ["arcade_horde","normal"]:
+	for map in [preload("res://scenes/main_mode.gd").MAP_ID]:
+		for mode in ["arcade_horde"]:
 			game._open_live(map,mode)
 			g=game.session
 			g.updating=false
@@ -42,7 +42,7 @@ func _run() -> void:
 			game._leave_live()
 			await process_frame
 	print("FORGE ECONOMY contexts=",contexts," upgrades=",count," errors=",errors.size())
-	quit(0 if errors.is_empty() and count==544 else 1)
+	quit(0 if errors.is_empty() and count==136 else 1)
 
 func _deploy(layout:String,id:int,alt:=false) -> bool:
 	forge.original_rig=""

@@ -1,11 +1,12 @@
 extends SceneTree
-## Entry, economy, controls, live siege, defeat and mode isolation on both maps.
+## Entry, economy, controls, live siege, defeat and re-entry into the main mode.
 ## Run: godot --headless --path . --script res://tests/verify_arcade_horde.gd
 
 const STEP := 1.0 / 30.0
-const MODE := "arcade_horde"
+const MAIN := preload("res://scenes/main_mode.gd")
+const MODE := MAIN.ID
+const MAP_ID := MAIN.MAP_ID
 var failures: PackedStringArray = []
-var completed_maps := 0
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -84,24 +85,25 @@ func _kill_current(g: Node3D) -> void:
 		if foe.hp > 0:
 			g.siege._damage(foe, int(foe.hp), g.position_xz, false)
 
-func _check_map(fort: Node3D, map_id: String) -> void:
-	var label := map_id + ": "
+func _check_map(fort: Node3D) -> void:
+	var label := MAP_ID + ": "
 	var before := failures.size()
-	fort.menu.map_buttons[map_id].pressed.emit()
-	if not _check(fort.menu.mode_buttons.has(MODE), label+"missing public mode button"):
+	if not _check(fort.menu.mode_buttons.keys()==[MODE], label+"expected a single playable mode"):
 		return
 	var button: Button = fort.menu.mode_buttons[MODE]
+	_check(button.text=="Основной режим", label+"unexpected main button label")
 	if not _check(button.is_visible_in_tree() and not button.disabled, label+"unavailable menu choice"): return
 	button.pressed.emit()
 	var g: Node3D = fort.session
 	if not _check(is_instance_valid(g) and is_instance_valid(g.get("arcade_horde")), label+"menu missed arcade session"): return
 	g.updating = false
 	if not _check(is_instance_valid(g.get("siege")) and is_instance_valid(g.get("progress")), label+"session setup incomplete"): return
-	_check(g.map_id == map_id and not g.creator and not g.fort_test, label+"wrong live mode/map")
+	_check(g.map_id == MAP_ID and g.tactical_siege(), label+"wrong map or starting camera")
 	_check(g.progress.coins == 18, label+"starting wallet is not 18")
 	var bag: Dictionary = g.bag.duplicate()
 	var stock: Dictionary = g.stock.duplicate()
 	var arcade_speed := _early_speed(g)
+	_check(arcade_speed>0.0, label+"hero could not move on entry")
 	_tree_contact(g, label)
 	var late_plan: Dictionary = g.arcade_horde.plan(10)
 	if not _check(late_plan.has("cap") and late_plan.has("queue"), label+"broken late assault plan"): return
@@ -114,6 +116,7 @@ func _check_map(fort: Node3D, map_id: String) -> void:
 	if not _check(g.siege.phase == "wave" and g.siege.spawn_index > 0, label+"no automatic attack within 30 seconds"): return
 	var first_wave: int = g.siege.wave
 	var first_count: int = g.siege.opening.queue.size()
+	_check(first_count==58, label+"unexpected first wave size")
 	var phase_count: int = g.build.records.size()
 	var gold: int = g.progress.coins
 	var slot := _first_slot(g, "turret")
@@ -153,9 +156,9 @@ func _check_map(fort: Node3D, map_id: String) -> void:
 		if i%30 == 29: await process_frame
 	_check(killed >= 3 and g.progress.coins > earned_from, label+"live kills yielded no purchasing power")
 	g.position_xz = slot + Vector2.DOWN*1.65
-	var branch := "power" if map_id == "compact" else "control"
+	var branch := "control"
 	gold = g.progress.coins
-	fort._live_key(g, KEY_Z if branch=="power" else KEY_X)
+	fort._live_key(g, KEY_X)
 	_check(rig.get("branch","") == branch and g.progress.coins < gold, label+"reachable paid "+branch+" upgrade failed")
 	var part: Node3D = rig.node.find_child("Upgrade_"+branch+"*", true, false)
 	_check(is_instance_valid(part) and part.visible, label+"bought branch is not visible on model")
@@ -165,7 +168,7 @@ func _check_map(fort: Node3D, map_id: String) -> void:
 	gold = g.progress.coins
 	fort._live_key(g, KEY_K)
 	_check(gold >= 10 and g.progress.coins == gold, label+"retired K command changed the wallet")
-	_check(not is_instance_valid(g.get("garrison")) and not is_instance_valid(g.companion), label+"friendly actor in solo arcade")
+	_check(not is_instance_valid(g.get("garrison")) and not is_instance_valid(g.get("companion")), label+"friendly actor in solo arcade")
 	g.message_until = -1
 	g.arcade_horde.hud()
 	var hud: String = (g.prompt.text+" "+g.readout.text+" "+g.preview.text).to_lower()
@@ -201,32 +204,32 @@ func _check_map(fort: Node3D, map_id: String) -> void:
 	if not _check(is_instance_valid(fort.session) and fort.session.get_instance_id()!=old_session_id and is_instance_valid(fort.session.get("arcade_horde")), label+"Backspace did not start a fresh run"): return
 	g = fort.session
 	g.updating = false
+	_check(g.map_id==MAP_ID and g.tactical_siege(), label+"restart changed map or camera")
 	_check(g.progress.coins==18 and g.siege.wave==1 and g.build.records.is_empty(), label+"restart kept old economy or fort")
-	_check(not is_instance_valid(g.get("garrison")) and not is_instance_valid(g.companion),label+"restart spawned allies")
+	_check(not is_instance_valid(g.get("garrison")) and not is_instance_valid(g.get("companion")),label+"restart spawned allies")
 	for i in 3:
 		if fort.session: fort._live_key(g, KEY_ESCAPE)
 	if not _check(fort.session == null and fort.menu.visible, label+"cannot return to menu"): return
 	await process_frame
-	fort.menu.mode_buttons.normal.pressed.emit()
+	button.pressed.emit()
 	g = fort.session
+	if not _check(is_instance_valid(g) and g.map_id==MAP_ID, label+"menu re-entry changed the map"): return
 	g.updating = false
-	_check(not is_instance_valid(g.get("arcade_horde")) and g.progress.coins == 0 and g.siege.phase == "prep", label+"arcade wallet or director leaked into normal")
-	_check(g.siege._wave_plan(1).queue.size() == 400, label+"ordinary Defense plan changed")
-	var normal_speed := _early_speed(g)
-	_check(arcade_speed > normal_speed*1.17, label+"arcade movement is no faster than Normal")
+	_check(g.siege.phase=="prep" and g.siege.opening.queue.size()==first_count and g.progress.coins==18, label+"wrong run after re-entry")
+	_check(g.experience.level==1 and g.experience.pending==0 and g.arcade_horde.drops.is_empty(), label+"re-entry retained old rewards")
+	_check(is_equal_approx(arcade_speed,_early_speed(g)), label+"movement speed changed after re-entry")
 	fort._leave_live()
 	await process_frame
-	completed_maps += 1
-	print("ARCADE E2E ",map_id," first_wave_enemies=",first_count," observed_active=",peak,
+	print("ARCADE E2E ",MAP_ID," first_wave_enemies=",first_count," observed_active=",peak,
 		" final_coins=",final_gold," ok=",before==failures.size())
 
-func _stress(fort: Node3D, map_id: String) -> void:
+func _stress(fort: Node3D) -> void:
 	# User hardware FPS is NOT measured. Only the wave index and survivability
 	# are changed for this diagnostic. Use unmodified dispatch, HP, movement
 	# and gate times; retain actual casualties and all map collisions.
-	fort.menu.map_buttons[map_id].pressed.emit()
 	fort.menu.mode_buttons[MODE].pressed.emit()
 	var g: Node3D = fort.session
+	_check(g.map_id==MAP_ID,"stress scenario launched the wrong map")
 	g.updating = false
 	g.siege.wave = 8
 	g.siege.fire = 100000
@@ -251,11 +254,10 @@ func _stress(fort: Node3D, map_id: String) -> void:
 		if at_peak > 0 and g.siege.elapsed > at_peak+1: break
 		if i%45 == 44: await process_frame
 	var passed: bool = peak==150 and int(g.siege.opening.cap)==150 and approaches.size()==4 and families.size()>=2
-	_check(passed, map_id+": 150 simultaneous live orcs on all four fronts")
-	print("ARCADE STRESS ",map_id," planned=",g.siege.opening.queue.size()," dispatched=",g.siege.spawn_index,
+	_check(passed, MAP_ID+": 150 simultaneous live orcs on all four fronts")
+	print("ARCADE STRESS ",MAP_ID," planned=",g.siege.opening.queue.size()," dispatched=",g.siege.spawn_index,
 		" first_seen=",seen.size()," peak_living=",peak," wave_seconds_to_cap=",snappedf(at_peak,.01),
 		" route_count=",approaches.size()," families=",families," ok=",passed)
-	completed_maps += 1
 	fort._leave_live()
 	await process_frame
 
@@ -263,13 +265,11 @@ func _run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
 	await process_frame
-	for map_id: String in ["compact","frontier"]:
-		if OS.get_cmdline_user_args().has("--stress"):
-			await _stress(fort,map_id)
-		else:
-			await _check_map(fort, map_id)
-		if fort.session:
-			fort._leave_live()
-			await process_frame
-	_check(completed_maps == 2, "both gameplay routes must reach the end of the test")
+	if OS.get_cmdline_user_args().has("--stress"):
+		await _stress(fort)
+	else:
+		await _check_map(fort)
+	if fort.session:
+		fort._leave_live()
+		await process_frame
 	quit(0 if failures.is_empty() else 1)

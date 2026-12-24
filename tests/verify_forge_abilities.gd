@@ -1,5 +1,5 @@
 extends SceneTree
-## Run against live actors and towers on both maps. Advance the siege clock
+## Run against live actors and towers on Frontier. Advance the siege clock
 ## manually to isolate one launch, including enemy shots and delayed effects.
 const HP := 2000
 const STEP := .025
@@ -459,7 +459,7 @@ func run() -> void:
 	fort = load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
 	await process_frame
-	for map in ["compact","frontier"]:
+	for map in [preload("res://scenes/main_mode.gd").MAP_ID]:
 		fort._open_live(map,"arcade_horde")
 		g = fort.session
 		g.updating = false

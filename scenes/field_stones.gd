@@ -12,7 +12,7 @@ var prop: Node3D
 func setup(live: Node3D) -> void:
 	g=live
 	cfg=g.build.field_data
-	var mode: String="fort" if g.fort_test else "normal"
+	var mode := "normal"
 	for record in cfg.maps[g.map_id][mode]:
 		var row: Dictionary=record.duplicate()
 		var p := Vector2(row.x,row.z)
@@ -62,7 +62,7 @@ func hint(row: Dictionary) -> String:
 	if row.is_empty(): return ""
 	if row.get("type","")=="stoneBasket":
 		if int(row.ammo)<=0:
-			return "Корзина пуста · I пополнить между волнами" if g.creator else "Корзина пуста · I пополнить за 1 камень между волнами"
+			return "Корзина пуста · I пополнить за 1 камень между волнами"
 		return "N · Взять камень из корзины (%d осталось)"%int(row.ammo)
 	return "N · Поднять метательный камень"
 
@@ -92,10 +92,10 @@ func take() -> bool:
 
 func refill() -> bool:
 	var row:=near()
-	if row.get("type","")!="stoneBasket" or row.ammo>0 or g.siege.phase!="prep" or (not g.creator and g.stock.stone<1):
-		g._say("Нужна пустая корзина между волнами" if g.creator else "Нужна пустая корзина и 1 камень в сундуке между волнами")
+	if row.get("type","")!="stoneBasket" or row.ammo>0 or g.siege.phase!="prep" or g.stock.stone<1:
+		g._say("Нужна пустая корзина и 1 камень в сундуке между волнами")
 		return false
-	if not g.creator: g.stock.stone-=1
+	g.stock.stone-=1
 	row.ammo=2
 	g.build.draw_basket(row)
 	g.events.append({"kind":"fieldBasketRefill","id":row.id,"count":2})
@@ -103,7 +103,7 @@ func refill() -> bool:
 	return true
 
 func renew() -> void:
-	var left:=7 if g.fort_test else 14
+	var left:=14
 	for row in sources:
 		if left<=0: break
 		if row.ready or row.used>=g.siege.wave: continue

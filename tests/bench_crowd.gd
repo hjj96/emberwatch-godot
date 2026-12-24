@@ -38,7 +38,7 @@ func stage(count:int)->void:
 	var menu: Node3D=load("res://scenes/fort.tscn").instantiate()
 	root.add_child(menu)
 	await process_frame
-	menu._open_live("frontier","normal")
+	menu._open_live()
 	var g:Node3D=menu.session
 	g.updating=false
 	var s:Node3D=g.siege

@@ -142,12 +142,10 @@ func test_recoil(at: Vector2) -> void:
 		print("AXE RECOIL ",g.map_id," ",lifted)
 	# Put a real obstacle behind the victim. The arcing root does not travel
 	# through walls even though the strike itself came from the other side.
-	var panel: Dictionary={}
-	for row in g.build.records.values():
-		if row.type=="fence" or row.type=="wall":
-			panel=row
-			break
-	check(not panel.is_empty(),"no built panel in Fort Test")
+	g.position_xz=Vector2(6,-6)
+	var wall_id:String=g.arcade_horde.place("wall",Vector2(1,-6))
+	var panel:Dictionary=g.build.records.get(wall_id,{})
+	check(not panel.is_empty(),"missing stone wall in recoil fixture")
 	if not panel.is_empty():
 		var center:=Vector2(panel.x,panel.z)
 		var edges: Array=g.build.shape(panel)
@@ -174,23 +172,22 @@ func run() -> void:
 	host=(load("res://scenes/fort.tscn") as PackedScene).instantiate()
 	root.add_child(host)
 	await process_frame
-	for map in ["compact","frontier"]:
-		host._open_live(map,"fort_test",true)
-		g=host.session
-		siege=g.siege
-		g.updating=false
-		await process_frame
-		siege.phase="wave"
-		siege.elapsed=10.0
-		g.now=10.0
-		var at:=open_ground()
-		test_poses(at,"runner")
-		test_poses(at,"bone")
-		test_poses(at,"champion")
-		test_recoil(at)
-		for family in ["mage","thrower","flyer","brute","bow"]:
-			var foe:=spawn("runner" if family=="bow" else family,at,"Crest" if family=="bow" else "Moss")
-			check(not siege.EnemyMelee.uses_weapon(foe),family+" special attacks overridden")
-			foe.hp=0
-		print("ENEMY MELEE ",map,": ",errors.is_empty())
+	host._open_live()
+	g=host.session
+	siege=g.siege
+	g.updating=false
+	await process_frame
+	siege.phase="wave"
+	siege.elapsed=10.0
+	g.now=10.0
+	var at:=open_ground()
+	test_poses(at,"runner")
+	test_poses(at,"bone")
+	test_poses(at,"champion")
+	test_recoil(at)
+	for family in ["mage","thrower","flyer","brute","bow"]:
+		var foe:=spawn("runner" if family=="bow" else family,at,"Crest" if family=="bow" else "Moss")
+		check(not siege.EnemyMelee.uses_weapon(foe),family+" special attacks overridden")
+		foe.hp=0
+	print("ENEMY MELEE ",g.map_id,": ",errors.is_empty())
 	quit(0 if errors.is_empty() else 1)

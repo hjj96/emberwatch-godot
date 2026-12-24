@@ -1,7 +1,8 @@
 extends Node3D
-## Normal-only spruce groves and preflighted approaches. The trees use the
+## Spruce groves and preflighted approaches. The trees use the
 ## same harvest/solid records as the existing frontier forest.
-const Director=preload("res://scenes/horde_director.gd")
+const SIDES := [Vector2.UP,Vector2.LEFT,Vector2.RIGHT,Vector2.DOWN]
+const OFFSETS := [0.0,-.8,.4,-.4,.8]
 var gates: Array[Dictionary]=[]
 const WIND=preload("res://scenes/camp_life.gd")
 const TREASURE=preload("res://scenes/guarded_treasure.gd")
@@ -456,10 +457,10 @@ func renew() -> void:
 # Gate IDs interleave N/W/E/S. The first four are centred on the
 # respective sides. Search only inside the chosen fifth of the edge.
 func _approach(gate: int) -> Dictionary:
-	var axis:Vector2=Director.SIDES[gate%4]
+	var axis:Vector2=SIDES[gate%4]
 	var right:=Vector2(-axis.y,axis.x)
 	var limit:=float(game.data.meta.limit)
-	var lateral:float=Director.OFFSETS[gate/4]*limit
+	var lateral:float=OFFSETS[gate/4]*limit
 	for inset in [2.6,4.2,5.8,7.4]:
 		for shift in [0.0,1.4,-1.4,2.8,-2.8,4.2,-4.2,5.6,-5.6,7.0,-7.0]:
 			var start:=axis*(limit-float(inset))+right*(lateral+float(shift))
@@ -472,7 +473,7 @@ func _approach(gate: int) -> Dictionary:
 	return {}
 
 func _prepare_gates() -> void:
-	for gate in Director.GATES:
+	for gate in SIDES.size()*OFFSETS.size():
 		var path:=_approach(gate)
 		if path.is_empty():
 			push_error("No clear perimeter gate %d on %s"%[gate,game.map_id])

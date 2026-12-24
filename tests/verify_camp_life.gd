@@ -1,6 +1,6 @@
 extends SceneTree
 # godot --headless --path . --script res://tests/verify_camp_life.gd
-# With a native graphical driver, -- --capture-camp [--frontier] records frames.
+# With a native graphical driver, -- --capture-camp records frames.
 const HOST := preload("res://scenes/fort.tscn")
 const LIFE := preload("res://scenes/camp_life.gd")
 var failures: Array[String]=[]
@@ -19,9 +19,17 @@ func test_fire(g:Node3D,map:String)->void:
 	check(is_instance_valid(life.fire) and life.fire.visible and life.fire.mesh.get_surface_count()==1,map+" no flame mesh")
 	if not is_instance_valid(life.fire) or not is_instance_valid(life.glow): return
 	check(life.fire.mesh.surface_get_array_len(0)==402,map+" wrong flame/spark budget")
-	check(life.get_child_count()==2 and not life.glow.shadow_enabled and life.glow.omni_range<4.0,map+" unbounded light or geometry")
+	check(life.get_child_count()==2 and not life.glow.shadow_enabled,map+" extra hearth geometry or shadow pass")
 	check(life.old_fire.get_parent_node_3d().visible,map+" existing logs/bed hidden")
 	life.set_process(false)
+	# Frontier applies its .61 ambient fill after the hearth is created.
+	# Sample the settled range, which is larger than the daylight radius.
+	life._process(0.0)
+	var world: Environment = g.get_world_3d().environment
+	var expected_range := lerpf(3.9,6.1,LIFE.ATMOSPHERE.night_weight(world))
+	check(is_equal_approx(life.glow.omni_range,expected_range),
+		"%s hearth radius %.3f, expected %.3f" % [map,life.glow.omni_range,expected_range])
+	print("HEARTH ",map," ambient=",world.ambient_light_energy," range=",life.glow.omni_range)
 	var min_light:float=life.glow.light_energy
 	var max_light:float=min_light
 	var source_fire:int=g.siege.fire
@@ -75,7 +83,7 @@ func test_spruce(g:Node3D,map:String)->void:
 						break
 				check(has_static,map+" non-resource objects received spruce deformation")
 	check(standing>=60 and not stand_case.is_empty(),map+" foreground spruce missing wind")
-	if map=="frontier": check(batches>=45 and rendered_slots>650 and mixed_cases>0 and authored_bark>=25,map+" coverage, exclusions or vertex-only bark fixtures failed")
+	check(batches>=45 and rendered_slots>650 and mixed_cases>0 and authored_bark>=25,map+" coverage, exclusions or vertex-only bark fixtures failed")
 	if not stand_case.is_empty():
 		var p:=Vector2(stand_case.x,stand_case.z)
 		var node: Node3D=g.meshes[stand_case.id]
@@ -87,22 +95,21 @@ func test_spruce(g:Node3D,map:String)->void:
 		stand_case.hp=hp
 		g._restore_resource(stand_case.id)
 		check(node.visible and g._blocked(p,p,0.0,.2,"",false),map+" harvested standing tree couldn't regain its visual/solid")
-	if map=="frontier":
-		for row in g.resources.values():
-			var slot: Dictionary=g.data.slots.get(row.id,{})
-			if row.type!="tree" or slot.get("parts",[]).is_empty(): continue
-			var part:Array=slot.parts[0]
-			var batch: MultiMeshInstance3D=g.batches[part[0]]
-			var before:=batch.multimesh.get_instance_transform(part[1])
-			var custom:=batch.multimesh.get_instance_custom_data(part[1])
-			var graphical:=DisplayServer.get_name()!="headless"
-			if graphical: check(custom.a>.93,map+" batched foliage doesn't receive wind")
-			g._fell(row,false)
-			if graphical: check(batch.multimesh.get_instance_transform(part[1]).basis.get_scale().is_zero_approx(),map+" removed batched spruce rendered")
-			g._restore_resource(row.id)
-			if graphical:
-				check(batch.multimesh.get_instance_transform(part[1]).is_equal_approx(before) and batch.multimesh.get_instance_custom_data(part[1]).is_equal_approx(custom),map+" restore destroyed geometry or persistent phase")
-			break
+	for row in g.resources.values():
+		var slot: Dictionary=g.data.slots.get(row.id,{})
+		if row.type!="tree" or slot.get("parts",[]).is_empty(): continue
+		var part:Array=slot.parts[0]
+		var batch: MultiMeshInstance3D=g.batches[part[0]]
+		var before:=batch.multimesh.get_instance_transform(part[1])
+		var custom:=batch.multimesh.get_instance_custom_data(part[1])
+		var graphical:=DisplayServer.get_name()!="headless"
+		if graphical: check(custom.a>.93,map+" batched foliage doesn't receive wind")
+		g._fell(row,false)
+		if graphical: check(batch.multimesh.get_instance_transform(part[1]).basis.get_scale().is_zero_approx(),map+" removed batched spruce rendered")
+		g._restore_resource(row.id)
+		if graphical:
+			check(batch.multimesh.get_instance_transform(part[1]).is_equal_approx(before) and batch.multimesh.get_instance_custom_data(part[1]).is_equal_approx(custom),map+" restore destroyed geometry or persistent phase")
+		break
 	print("SPRUCES ",map," standing=",standing," batches=",batches," slots=",rendered_slots," mixed=",mixed_cases," vertex bark=",authored_bark)
 
 func run()->void:
@@ -112,21 +119,22 @@ func run()->void:
 	if "--capture-camp" in OS.get_cmdline_user_args():
 		await capture(host)
 		return
-	for map in ["compact","frontier"]:
-		host._open_live(map,"normal",true)
-		var g: Node3D=host.session
-		g.updating=false
-		await process_frame
-		test_fire(g,map)
-		test_spruce(g,map)
-		print("CAMP ",map," valid=",failures.is_empty())
+	host._open_live()
+	var map:String=host.session.map_id
+	var g: Node3D=host.session
+	g.updating=false
+	await process_frame
+	test_fire(g,map)
+	test_spruce(g,map)
+	print("CAMP ",map," valid=",failures.is_empty())
 	quit(0 if failures.is_empty() else 1)
 
 func capture(host:Node3D)->void:
-	var map: String="frontier" if "--frontier" in OS.get_cmdline_user_args() else "compact"
-	host._open_live(map,"normal",true)
+	host._open_live()
+	var map:String=host.session.map_id
 	var g: Node3D=host.session
 	g.updating=false
+	g.engineering.change_camera(1)
 	g.canvas.hide()
 	var life: Node3D=g.camp_life
 	life.set_process(false)

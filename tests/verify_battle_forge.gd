@@ -14,9 +14,9 @@ func _run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
 	await process_frame
-	fort.menu.map_buttons.compact.pressed.emit()
 	fort.menu.mode_buttons.arcade_horde.pressed.emit()
 	var g: Node3D = fort.session
+	check(g.map_id==preload("res://scenes/main_mode.gd").MAP_ID,"wrong map")
 	g.updating = false
 	var siege: Node3D = g.siege
 	var forge: Node = g.battle_forge

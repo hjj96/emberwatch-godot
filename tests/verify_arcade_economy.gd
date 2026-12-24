@@ -344,7 +344,7 @@ func _run() -> void:
 	fort = load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
 	await process_frame
-	for map_id in ["compact","frontier"]:
+	for map_id in [preload("res://scenes/main_mode.gd").MAP_ID]:
 		current_map = map_id
 		var before := errors
 		_open(map_id)

@@ -25,7 +25,7 @@ func setup(live: Node3D) -> void:
 		coin_mesh.material=gold
 
 func camp_hint() -> String:
-	if game.creator or game.fort_test or game.siege.phase!="prep" or game.position_xz.length()>4.4:
+	if game.siege.phase!="prep" or game.position_xz.length()>4.4:
 		return ""
 	var quote: Dictionary=rules.camp.get(str(camp_level+1),{})
 	if quote.is_empty(): return ""

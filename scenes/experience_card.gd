@@ -31,8 +31,8 @@ func configure(slot: int, track: Node) -> void:
 	kind = item.kind
 	stat = item.stat
 	if stat == "base":
-		reward = "Бесплатная установка" if track.arcade else "+1 на верстак"
-		detail = "%s · Поставить   /   F4 · Верстак" % BUILD_KEYS[kind] if track.arcade else "Установи через F4"
+		reward = "Бесплатная установка"
+		detail = "%s · Поставить   /   F4 · Верстак" % BUILD_KEYS[kind]
 	else:
 		var step: int = track.BONUS_PERCENT[stat]
 		var current := roundi(track.multiplier(kind, stat) * 100.0)

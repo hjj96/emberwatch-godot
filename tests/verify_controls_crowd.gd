@@ -1,5 +1,5 @@
 extends SceneTree
-# Drive the real input dispatcher, campaign scene and movement at fixed time steps.
+# Drive the real input dispatcher, Frontier scene and movement at fixed time steps.
 var failures:=0
 var g: Node3D
 var seen: Array[float]=[]
@@ -47,35 +47,21 @@ func inputs() -> void:
 	steps(110)
 	check(seen.size()==held+2 and absf(seen[-1]-deadline)<.017,"only one extra at recovery")
 	print("LMB ",seen)
-	var key:=InputEventKey.new()
-	key.physical_keycode=KEY_E
-	key.pressed=true
-	root.push_input(key,true)
-	key.pressed=false
-	root.push_input(key,true)
-	check(g.build_wheel.opened,"tap E")
-	for i in 14: mouse(MOUSE_BUTTON_WHEEL_DOWN)
-	check(g.build_wheel.selected_piece()=="fence","scroll full circle")
-	click()
 	var b:Node3D=g.build
-	check(not g.build_wheel.opened and b.selected=="fence" and b.ghost.visible and b.blueprints.is_empty(),"preview only")
-	for x in range(-9,10,2):
-		for z in [-8,6,-6,8]:
-			if b.blueprints.size()==3: break
-			var at:=Vector2(x,z)
-			g.position_xz=at+Vector2(0,2.4)
-			var point:=Vector3(x,g.ground(at)+.02,z)
-			g.cam.position=point+Vector3(0,4,7)
-			g.cam.look_at(point)
-			if b._blueprint_reason(b.snap("fence",b.aim_point(),0))!="": continue
-			var old:int=b.blueprints.size()
-			click()
-			check(b.blueprints.size()==old+1 and b.selected=="fence","one blueprint per press")
+	var coins:int=g.progress.coins
+	for down in [true,false]:
+		var key:=InputEventKey.new()
+		key.physical_keycode=KEY_2
+		key.pressed=down
+		root.push_input(key,true)
+	b.preview()
+	check(b.selected=="fence" and is_instance_valid(b.ghost) and b.ghost.visible,"2 previews a fence")
 	mouse(MOUSE_BUTTON_RIGHT)
 	mouse(MOUSE_BUTTON_RIGHT,false)
 	steps(4)
-	check(b.selected=="" and not b.ghost.visible and b.blueprints.size()==3 and seen.size()==held+2,"three plans, cancel, no attack")
-	print("PLANS ",b.blueprints.size()," preview=",b.ghost.visible)
+	check(b.selected=="" and is_instance_valid(b.ghost) and not b.ghost.visible,"right click cancels the preview")
+	check(b.records.is_empty() and g.progress.coins==coins,"cancelled selection placed a fence or spent coins")
+	check(not g.melee_held and not g.melee_queued and seen.size()==held+2,"selection or cancellation triggered a strike")
 	click()
 	steps(50)
 	check(seen.size()==held+3,"combat restored")
@@ -100,8 +86,9 @@ func bodies() -> void:
 	raid.phase="wave"
 	raid._spawn({"type":"runner","portal":0,"x":.6,"z":6.0})
 	var foe: Dictionary=raid.enemies.back()
+	var starting_hp:int=foe.hp
 	g.contacts.solve(g)
-	check(g.position_xz.x<-.1 and foe.at.x>.7 and foe.hp==30 and g.hp==100,"host and runner without hit")
+	check(g.position_xz.x<-.1 and foe.at.x>.7 and foe.hp==starting_hp and g.hp==g.HERO_MAX_HP,"host and runner without hit")
 	g.crew.at=Vector2(1.35,6)
 	g.contacts.solve(g)
 	check(g.crew.at.x>1.4 and g.crew.hp==g.crew.MAX_HP,"enemy and P2")
@@ -142,7 +129,7 @@ func speed_test() -> void:
 func passage() -> void:
 	var raid: Node3D=g.siege
 	var base:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(raid.REFERENCE))
-	for family in raid.db.stats:
+	for family in base.stats:
 		var old:Dictionary=base.stats[family]
 		var current:Dictionary=raid.db.stats[family]
 		check(current.speed==old.speed*.5 and current.interval==old.interval,"speed "+family)
@@ -195,10 +182,11 @@ func _run() -> void:
 	root.add_child(fort)
 	await process_frame
 	for test in [inputs,bodies,speed_test,passage]:
-		fort._open_live("compact","normal",true)
+		fort._open_live()
 		await process_frame
 		g=fort.session
 		g.set_physics_process(false)
+		g.arcade_horde.due=3600.0 # Each fixture creates its own enemies.
 		g._set_play_focus(true)
 		test.call()
 		fort._leave_live()

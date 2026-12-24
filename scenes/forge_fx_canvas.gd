@@ -1,0 +1,227 @@
+extends Node3D
+## Rebuild only the live silhouettes, from the same clock used for damage.
+## Geometry is pooled by shape, not by shot. An entire battery shares each draw.
+const UP := Vector3.UP
+const ONE := Vector3.ONE
+const GOLD := Color("ffbf5b")
+const ICE := Color("8bddff")
+const PEARL := Color("f5fcff")
+const EMBER := Color("ff6a21")
+const INK := Color("25213a")
+const VENOM := Color("cafa59")
+const MAGIC := Color("df90ff")
+enum Shape { ROD, CONE, GEM, METAL, ORB, RING, FAINT, POOL, AURA, BLOCK }
+enum Layer { FLIGHT, AREA, DEBRIS }
+const BUDGET := [192, 160, 112]
+var combat: Node3D
+var visible_fx := false
+var batches: Array[MultiMesh] = []
+var count := PackedInt32Array()
+var clips: Array = [[], [], []]
+var view := Basis.IDENTITY
+var crowded := false
+var night := 0.0
+var shade: ColorRect
+var skipped := 0
+var last_frame := -1.0
+
+func setup(layer: Node3D, force_draw := false) -> void:
+	combat = layer
+	visible_fx = force_draw or DisplayServer.get_name() != "headless"
+	set_process(false)
+	if not visible_fx: return
+	var rods := CylinderMesh.new()
+	rods.radial_segments = 6
+	rods.height = 1.0
+	rods.bottom_radius = 0.5
+	rods.top_radius = 0.5
+	var shard := CylinderMesh.new()
+	shard.top_radius = .008
+	shard.bottom_radius = .5
+	shard.height = 1.0
+	shard.radial_segments = 5
+	var ball := SphereMesh.new()
+	ball.radius = .5
+	ball.height = 1.0
+	ball.radial_segments = 8
+	ball.rings = 4
+	var loop := TorusMesh.new()
+	loop.inner_radius = .978
+	loop.outer_radius = 1.022
+	loop.rings = 28
+	loop.ring_segments = 5
+	_batch(rods, 1536)
+	_batch(shard, 768)
+	_batch(shard, 512, true)
+	_batch(ball, 512, true)
+	_batch(ball, 768)
+	_batch(loop, 384, false, true)
+	_batch(rods, 1024, false, true)
+	_batch(ball, 512, false, true)
+	_batch(QuadMesh.new(), 256, false, true, true)
+	_batch(BoxMesh.new(), 384, true)
+
+func _batch(mesh: Mesh, capacity: int, lit := false, translucent := false, halo := false) -> void:
+	var paint := StandardMaterial3D.new()
+	paint.vertex_color_use_as_albedo = true
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL if lit else BaseMaterial3D.SHADING_MODE_UNSHADED
+	if translucent:
+		paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	if halo:
+		var texture := GradientTexture2D.new()
+		texture.width = 64
+		texture.height = 64
+		texture.fill = GradientTexture2D.FILL_RADIAL
+		texture.fill_from = Vector2(.5,.5)
+		texture.fill_to = Vector2(1.0,.5)
+		texture.gradient = Gradient.new()
+		texture.gradient.offsets = PackedFloat32Array([0.0,.32,1.0])
+		texture.gradient.colors = PackedColorArray([Color.WHITE,Color(1,1,1,.28),Color(1,1,1,0)])
+		paint.albedo_texture = texture
+		paint.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	var pool := MultiMesh.new()
+	pool.transform_format = MultiMesh.TRANSFORM_3D
+	pool.use_colors = true
+	pool.mesh = mesh
+	pool.instance_count = capacity
+	pool.visible_instance_count = 0
+	var node := MultiMeshInstance3D.new()
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.multimesh = pool
+	node.material_override = paint
+	add_child(node)
+	batches.append(pool)
+	count.append(0)
+
+func clear() -> void:
+	for lane: Array in clips:
+		for clip: Dictionary in lane:
+			_dispose(clip)
+		lane.clear()
+	for pool in batches: pool.visible_instance_count = 0
+	count.fill(0)
+	last_frame = -1.0
+	skipped = 0
+	_night(0.0)
+	set_process(false)
+
+func _dispose(clip: Dictionary) -> void:
+	if clip.has("model") and is_instance_valid(clip.model):
+		clip.model.hide()
+		clip.model.queue_free()
+
+func _at(p: Vector2, height: float) -> Vector3:
+	return combat.battle._world(p,height)
+
+func _ground(p: Vector3, height := .09) -> Vector3:
+	return _at(Vector2(p.x,p.z),height)
+
+func _cue(layer: Layer, render: Callable, life: float, clip: Dictionary, delay := 0.0) -> void:
+	if not visible_fx: return
+	var lane: Array = clips[layer]
+	if lane.size() >= BUDGET[layer]:
+		_dispose(lane.pop_front())
+		skipped += 1
+	clip.render = render
+	clip.start = float(combat.battle.elapsed) + delay
+	clip.life = maxf(life,.001)
+	lane.append(clip)
+	set_process(true)
+	last_frame = -1.0
+
+func _process(_delta: float) -> void:
+	if not visible_fx: return
+	var now: float = combat.battle.elapsed
+	if now == last_frame: return
+	last_frame = now
+	count.fill(0)
+	var camera := get_viewport().get_camera_3d()
+	if camera: view = camera.global_basis.orthonormalized()
+	night = 0.0
+	var size: int = clips[0].size()+clips[1].size()+clips[2].size()
+	crowded = size > 22 or clips[Layer.FLIGHT].size() >= 8
+	var any := false
+	for lane: Array in clips:
+		for i in range(lane.size()-1,-1,-1):
+			var clip: Dictionary = lane[i]
+			var sec := now - float(clip.start)
+			if sec >= clip.life:
+				_dispose(clip)
+				lane.remove_at(i)
+				continue
+			any = true
+			if sec >= 0.0:
+				clip.render.call(clip,sec/float(clip.life),sec)
+	for i in batches.size():
+		batches[i].visible_instance_count = count[i]
+	_night(night)
+	set_process(any)
+
+# Behind the HUD, separate from the shared day-cycle Environment. Overlapping
+# eclipses take the darkest contribution rather than multiplying into black.
+func _night(strength: float) -> void:
+	if strength > 0.0 and not shade:
+		var layer := CanvasLayer.new()
+		layer.layer = -1
+		add_child(layer)
+		shade = ColorRect.new()
+		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		layer.add_child(shade)
+		shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if shade:
+		shade.visible = strength > 0.0
+		shade.color = Color(.08,.065,.22,strength*.34)
+
+func _draw_part(shape: Shape,p: Vector3,size: Vector3,paint: Color,axes := Basis.IDENTITY) -> void:
+	var index := count[shape]
+	var buffer := batches[shape]
+	if index >= buffer.instance_count:
+		skipped += 1
+		return
+	count[shape] = index + 1
+	buffer.set_instance_color(index,paint)
+	buffer.set_instance_transform(index,Transform3D(axes.scaled_local(size.max(ONE*.001)),p))
+
+func _dir(angle: float) -> Vector3:
+	return Vector3(cos(angle),0,sin(angle))
+
+func _halo(p: Vector3,diameter: float,tone: Color,power := .5) -> void:
+	_draw_part(Shape.AURA,p,ONE*diameter,Color(tone,power),view)
+
+func _ribbon(a: Vector3,b: Vector3,width: float,tone: Color,power: float) -> void:
+	# Stretch a radial gradient across the projection of the firing line.
+	# The normal faces the active camera, even in the overhead view.
+	var axis := a.direction_to(b)
+	var cross_axis := view.z.cross(axis).normalized()
+	if cross_axis.is_zero_approx(): return
+	var frame := Basis(axis,cross_axis,axis.cross(cross_axis))
+	var size := Vector3(a.distance_to(b)*1.31,width,1)
+	_draw_part(Shape.AURA,(a+b)*.5,size,Color(tone,power),frame)
+
+func _orb(p: Vector3,d: float,tone: Color) -> void:
+	_draw_part(Shape.ORB,p,ONE*d,tone)
+
+func _ring(p: Vector3,r: float,tone: Color,normal := UP,thickness := 1.0) -> void:
+	_draw_part(Shape.RING,p,Vector3(r,thickness,r),tone,Basis(Quaternion(UP,normal)))
+
+func _rod(a: Vector3,b: Vector3,w: float,paint: Color,shape := Shape.ROD) -> void:
+	var axis := b-a
+	var length := axis.length()
+	if length < .001 or w < .001: return
+	_draw_part(shape,(a+b)*.5,Vector3(w,length,w),paint,Basis(Quaternion(UP,axis/length)))
+
+func _arc(a: Vector3,b: Vector3,width: float,tone: Color,sec: float) -> void:
+	var prev := a
+	var n := 5 if crowded else 10
+	var shift := floorf(sec*22.0)
+	var spread := minf(a.distance_to(b)*.09,.36)
+	for i in range(1,n+1):
+		var next := a.lerp(b,float(i)/n)
+		if i < n:
+			next += (_dir(shift+i*4.1)+UP*sin(i*7.0+shift))*spread
+		_rod(prev,next,width,tone)
+		if not crowded:
+			var offset := view.z*width*.42
+			_rod(prev+offset,next+offset,width*.53,PEARL)
+			if i%4 == 2: _rod(next,next+_dir(shift+i)*spread*2.7,width*.6,ICE,Shape.CONE)
+		prev = next

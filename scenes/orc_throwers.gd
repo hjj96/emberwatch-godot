@@ -180,6 +180,10 @@ func tick() -> void:
 		var shot: Dictionary=shots[i]
 		var time:=clampf(float(s.elapsed)-float(shot.start),0,float(cfg.flight))
 		var last:=_at(shot,float(shot.age))
+		if g.battle_forge and not g.battle_forge.combat.time_fields.is_empty() and g.battle_forge.combat.time_frozen(Vector2(last.x,last.z)):
+			# Retain the trajectory's local clock and the reserved landing slot.
+			shot.start = float(s.elapsed)-float(shot.age)
+			continue
 		var blocked:=false
 		var n:=maxi(1,ceili((time-float(shot.age))/.03))
 		for j in range(1,n+1):

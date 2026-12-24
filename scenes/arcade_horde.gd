@@ -219,12 +219,10 @@ func upgrade(path: String) -> bool:
 	if g.progress.coins<fee:
 		g._say("Нужно %d монет"%fee)
 		return false
-	var detail: Node3D=row.node.find_child("Upgrade_"+path+"*",true,false)
-	if not is_instance_valid(detail): return false
 	row.branch=path
 	g.progress.coins-=fee
 	g.build.upgrades.set_visual(row)
-	var profile: Dictionary=g.build.upgrades.profile(row.type,path)
+	var profile: Dictionary=g.build.upgrades.offer(row,path)
 	g._say(str(profile.name)+": "+str(profile.description))
 	g.events.append({"kind":"arcadeUpgrade","target":row.id,"branch":path,"cost":fee})
 	return true
@@ -275,4 +273,10 @@ func hud() -> void:
 		g.prompt.text="K · Нанять викинга за %d монет"%price if price>=0 else "Отряд в сборе"
 	else:
 		var arm: Dictionary=g.build._serviceable("bolt")
+		if int(arm.get("forge_id",0))>3:
+			if arm.get("branch","")!="":
+				g.prompt.text=g.build.upgrades.label(arm)
+			else:
+				g.prompt.text="Z · Мощь (+7 урона) / X · Контроль (−11 %% перезарядки)   ·   %d монет"%UPGRADE[arm.type]
+			return
 		g.prompt.text="Z · Мощь / X · Контроль   ·   %d монет"%UPGRADE[arm.type] if not arm.is_empty() and UPGRADE.has(arm.type) and arm.get("branch","")=="" else "2  Забор %d   ·   4  Баллиста %d   ·   6  Катапульта %d   ·   7  Пушка %d"%[PRICES.fence,PRICES.turret,PRICES.catapult,PRICES.cannon]

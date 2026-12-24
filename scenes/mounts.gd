@@ -33,6 +33,11 @@ func reason(row: Dictionary,seat: Dictionary, needs_kit := true, ignore_reach :=
 	var restoring: bool=g.creator and g.creator.restoring_layout
 	if not restoring and not ignore_reach and Vector2(row.x,row.z).distance_to(g.position_xz)>12: return "Подойди к помосту"
 	if has_rig(seat.id): return "На помосте уже стоит орудие"
+	if g.battle_forge:
+		var placed := row.duplicate()
+		placed.mount_y = seat.top
+		if not g.battle_forge.swing_clear(placed,placed.get("forge_id",g.battle_forge.CHASSIS[row.type])):
+			return "Не хватает места для поворота орудий"
 	if on_landing(seat.id): return "Оставь лестничную площадку свободной"
 	var at := Vector2(row.x,row.z)
 	if not restoring and at.distance_to(g.position_xz)<1.01 and absf(g.ground(g.position_xz)+g.air-float(seat.top))<.43:

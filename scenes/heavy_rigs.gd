@@ -1,6 +1,7 @@
 extends Node3D
 ## Two fictional siege rigs. A payload resolves at its visible endpoint,
 ## not when the machine starts rotating. Flight and cover share one path.
+const ForgeMotion = preload("res://scenes/forge_motion.gd")
 const CONFIG := {
 	"catapult":{"min":4.7,"range":16.5,"radius":2.55,"cycle":3.85,"flight":.72,"arc":2.86,"release":1.51},
 	"cannon":{"min":.85,"range":15.5,"radius":2.65,"cycle":3.25,"flight":.34,"arc":0.0,"release":1.26}}
@@ -41,7 +42,7 @@ func closest_target(row: Dictionary) -> Dictionary:
 		if gap<float(profile.min) or gap>float(profile.range): continue
 		points.append(point)
 	var area: bool=row.type=="catapult"
-	var radius_squared:=pow(float(branch.radius)*.76,2) if area else 0.0
+	var radius_squared:=pow((float(branch.radius)+.32*String(row.get("forge_spares","")).count("K"))*.76,2) if area else 0.0
 	if battle.horde_kernel:
 		var ranked: PackedVector2Array=battle.horde_kernel.ranked_aims(PackedVector2Array(points),from,profile.min,radius_squared,area)
 		for aim in ranked:
@@ -104,6 +105,8 @@ func _burst(p: Vector3,hot: bool,count: int,override: Material=null) -> void:
 func launch(row: Dictionary,shot: Dictionary) -> void:
 	if not g.arcade_horde: row.ammo-=1
 	row.last_shot=battle.elapsed
+	shot.extra=row.get("forge_spares","")
+	shot.src=ForgeMotion.fire(row,shot.aim-Vector2(row.x,row.z),battle.elapsed,_cycle(row))
 	shot.start=battle.elapsed
 	shot.last=shot.src
 	shot.mount=row.get("mount","")
@@ -132,7 +135,11 @@ func impact(shot: Dictionary,p: Vector3,covered: bool) -> void:
 	var count := 0
 	var at := Vector2(p.x,p.z)
 	var branch: Dictionary=g.build.upgrades.profile(shot.type,shot.get("branch",""))
-	var radius: float=branch.radius
+	var extra: String=shot.get("extra","")
+	var radius: float=branch.radius+.32*extra.count("K")
+	var primary: Dictionary={}
+	var best := INF
+	var primary_damage := 0
 	if not covered:
 		for foe in battle.enemies:
 			if foe.hp<=0 or foe.family=="flyer": continue
@@ -144,6 +151,11 @@ func impact(shot: Dictionary,p: Vector3,covered: bool) -> void:
 			var slow: float=branch.get("slow",0)
 			var shock: float=branch.get("shock",0)
 			var damage := roundi(float(branch.base)+float(branch.impact)*weight) if is_catapult else int(branch.damage)
+			damage+=7*extra.count("P")
+			if not extra.is_empty() and distance<best:
+				best=distance
+				primary=foe
+				primary_damage=damage
 			var arcade_arc: StringName=&""
 			if g.arcade_horde and slow<=0 and shock<=0 and weight>.28 and foe.family!="champion":
 				arcade_arc=[&"rising", &"side", &"overhead"][posmod(int(foe.march_id)*5+count,3)]
@@ -158,11 +170,15 @@ func impact(shot: Dictionary,p: Vector3,covered: bool) -> void:
 					foe.stun=maxf(foe.stun,shock)
 					foe.next=maxf(foe.next,battle.elapsed+shock)
 					foe.push=Vector2.ZERO
-				elif arcade_arc==&"" and foe.family in ["runner","bone","mage"]:
+				elif arcade_arc==&"" and foe.family in ["orc","runner","bone","mage"]:
 					foe.stun=.28+.23*weight
 					var away := at.direction_to(foe.at)
-					foe.push=(away if away.length_squared()>.001 else Vector2.RIGHT)*(4.7+4.4*weight)
+					if away.length_squared()<.001:
+						away=Vector2(shot.src.x,shot.src.z).direction_to(at)
+					foe.push=away*(4.7+4.4*weight)
 			count+=1
+	if not primary.is_empty() and g.battle_forge:
+		g.battle_forge.combat.spare_hit(extra,primary,at,primary_damage)
 	g.events.append({"kind":"artilleryImpact","at":shot.aim,"item":shot.type,"source":shot.rig,"count":count,"covered":covered,"branch":shot.get("branch","")})
 	_burst(p,shot.type=="cannon",6 if covered else 16,_paint(shot))
 	if g.arcade_horde and is_instance_valid(battle.tide_fx):
@@ -170,42 +186,26 @@ func impact(shot: Dictionary,p: Vector3,covered: bool) -> void:
 		if shot.get("branch","")=="control": color=Color("#84e9fb") if shot.type=="cannon" else Color("#aade67")
 		battle.tide_fx.pulse(p,color,1.18 if covered else 1.73,not covered)
 
+func _cycle(row: Dictionary) -> float:
+	var profile: Dictionary=g.build.upgrades.profile(row.type,row.get("branch",""))
+	return float(profile.interval)*(1.0-.09*String(row.get("forge_spares","")).count("B"))
+
 func _pose(row: Dictionary,dt: float) -> void:
-	var model: Node3D=row.node
-	if not row.has("head"):
-		var name := "Catapult traverse frame" if row.type=="catapult" else "Cannon traverse bell"
-		row.head=model.find_child(name+"*",true,false)
-		row.arm=model.find_child("Catapult release arm*",true,false)
-		row.loaded=model.find_child("Catapult ready stone*" if row.type=="catapult" else "Loaded ember heart*",true,false)
-	var swivel: Node3D=row.head
-	if is_instance_valid(swivel):
-		swivel.rotation.y=lerp_angle(swivel.rotation.y,float(row.get("aim_to",model.rotation.y))-model.rotation.y,1-exp(-18*dt))
-	var age: float=battle.elapsed-float(row.get("last_shot",-10))
-	var arm: Node3D=row.arm
-	if is_instance_valid(arm):
-		arm.rotation.x=lerpf(.91,-.12,clampf(age/.52,0,1)) if age<.52 else -.12
-	var loaded: Node3D=row.loaded
-	if is_instance_valid(loaded): loaded.visible=row.ammo>0 and age>.56
-	if row.type=="cannon" and is_instance_valid(swivel):
-		var kick := .29*sin(PI*clampf(age/.27,0,1))
-		swivel.position.x=sin(swivel.rotation.y)*kick
-		swivel.position.z=cos(swivel.rotation.y)*kick
+	ForgeMotion.tick(row,battle.elapsed)
+	if row.has("aim_to"): ForgeMotion.track(row,Vector2.UP.rotated(-float(row.aim_to)),dt)
 
 func tick(dt: float) -> void:
 	for row in g.build.records.values():
 		if row.hp<=0 or not CONFIG.has(row.type) or int(row.get("forge_id",0))>3: continue
 		_pose(row,dt)
 		if row.ammo<=0: continue
-		var profile: Dictionary=g.build.upgrades.profile(row.type,row.get("branch",""))
 		if battle.elapsed<float(row.get("aim_again",0)): continue
 		row.aim_again=battle.elapsed+.09
 		var shot := closest_target(row)
 		if shot.is_empty(): continue
 		var delta: Vector2=shot.aim-Vector2(row.x,row.z)
-		var yaw: float=battle._yaw(delta)
-		row.aim_to=yaw
-		if battle.elapsed-float(row.get("last_shot",-10))>=float(profile.interval):
-			if is_instance_valid(row.head): row.head.rotation.y=wrapf(yaw-row.node.rotation.y,-PI,PI)
+		row.aim_to=battle._yaw(delta)
+		if battle.elapsed-float(row.get("last_shot",-10))>=_cycle(row):
 			launch(row,shot)
 	for i in range(in_flight.size()-1,-1,-1):
 		var shot: Dictionary=in_flight[i]

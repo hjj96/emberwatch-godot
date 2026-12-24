@@ -17,6 +17,8 @@ var _offer_cards: Array[Button] = []
 var _offer_title: Label
 const RULES = preload("res://scenes/tower_recipes.gd")
 const DEMO = preload("res://scenes/forge_demo.gd")
+const COMBAT = preload("res://scenes/forge_combat.gd")
+const HEAVY = preload("res://scenes/heavy_rigs.gd")
 const SAVE_VERSION := 2
 const DISPLAY = preload("res://assets/ember-hewn.ttf")
 const SAVE := "user://tower_forge.cfg"
@@ -59,6 +61,7 @@ var _tiles: Array[Button] = []
 var _legends: Label
 var _choices: Array[Button] = []
 var _result: TextureRect
+var _targets: Label
 var _heading: Label
 var _role: Label
 var _effect: Label
@@ -224,7 +227,9 @@ func _build_bench() -> void:
 	_demo_button = _button(_bench, Rect2(1164,22,208,46), "Показать атаку", _show_attack)
 	_demo_button.name = "PreviewAttack"
 	_demo_button.add_theme_font_size_override("font_size", 17)
-	_result = _picture(_bench, Rect2(951,45,320,279))
+	_result = _picture(_bench, Rect2(962,52,300,238))
+	_targets = _label(_bench, Rect2(860,282,505,28), "", 16, MINT)
+	_targets.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_role = _label(_bench, Rect2(860,310,505,32), "", 19, GOLD)
 	_heading = _label(_bench, Rect2(859,344,511,46), "", 30, INK, true)
 	_effect = _label(_bench, Rect2(860,397,505,106), "", 18, INK)
@@ -381,6 +386,16 @@ func _choose(index: int) -> void:
 	alternate = _hits[index].alternate
 	_refresh()
 
+static func _can_save_collection(path_to_save: String) -> bool:
+	# Automated runs also use real placement and crafting. They may exercise
+	# storage using a temporary path, but must never unlock the player's book.
+	if path_to_save != SAVE: return true
+	var args := OS.get_cmdline_args()
+	if args.has("--script") or args.has("-s"): return false
+	for flag in OS.get_cmdline_user_args():
+		if flag.begins_with("--verify"): return false
+	return true
+
 func _unlock(id: int) -> bool:
 	var key := -id if alternate else id
 	if learned.has(key) or id == preview_id:
@@ -390,7 +405,7 @@ func _unlock(id: int) -> bool:
 	var cfg := ConfigFile.new()
 	cfg.set_value("collection", "version", SAVE_VERSION)
 	cfg.set_value("collection", "forms", learned.keys())
-	if cfg.save(path) != OK:
+	if _can_save_collection(path) and cfg.save(path) != OK:
 		_progress.tooltip_text = "Не удалось записать открытия на диск."
 		push_warning(_progress.tooltip_text)
 	_chime.play()
@@ -468,6 +483,7 @@ func _refresh() -> void:
 	_heading.text = row.name.to_upper()
 	_heading.add_theme_font_size_override("font_size", 26 if _heading.text.length() > 21 else 30)
 	_role.text = row.role
+	_targets.text = _range_text(active)
 	_effect.text = row.effect
 	_tip.text = row.detail
 	_extras.text = "Доп. усиление   ·   " + ", ".join(spare) if spare else ""
@@ -500,6 +516,21 @@ func _refresh() -> void:
 
 	if battle_mode:
 		_update_battle_controls()
+
+func _range_text(id: int) -> String:
+	var targets := "Земля и воздух" if id in COMBAT.AIR_TARGETS else "Земля"
+	var reach: float
+	if id == 1: reach = 18.0
+	elif id <= 3: reach = HEAVY.CONFIG["catapult" if id==2 else "cannon"].range
+	else: reach = COMBAT.ATTACKS[id][3]
+	var minimum := ""
+	if id == 2 or id == 3:
+		minimum = str(HEAVY.CONFIG["catapult" if id==2 else "cannon"].min).replace(".",",")+"–"
+	var rule := "базовые параметры"
+	if id in [2,43]: rule = "от двух целей"
+	if alternate and id == 22: rule = "нужна цель на фланге"
+	if alternate and id == 18: rule = "засада по краям"
+	return "%s   ·   %s%s м   ·   %s"%[targets,minimum,str(reach).trim_suffix(".0").replace(".",","),rule]
 
 func configure_battle(inventory: Dictionary, offers: Array[PackedStringArray], rig_name: String, refitting: bool) -> void:
 	_rig_name = rig_name
@@ -597,6 +628,7 @@ func _update_battle_controls() -> void:
 	_switch.disabled = _draft.visible
 
 static func record_recipe(id: int, alternate_form: bool) -> void:
+	if not _can_save_collection(SAVE): return
 	var cfg := ConfigFile.new()
 	cfg.load(SAVE)
 	var saved = cfg.get_value("collection", "forms", [])

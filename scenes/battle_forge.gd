@@ -8,6 +8,19 @@ const DROP_TIMES := [2.0, 15.0, 30.0, 50.0, 75.0]
 const DROP_KILLS := [1, 12, 28, 48, 75]
 const RANGE := 8.0
 
+# Circumscribed radius in centimetres, measured in the installed scale.
+# Only used between rotating machines. Character and wall colliders stay small.
+const SWEEP_CM := [
+	0, 146,123,130,129,129,129,129,108,116,108,
+	108,115,115,115,115,131,111,114,107,137,
+	129,108,143,110,108,128,136,115,115,115,
+	136,119,115,104,108,141,110,108,128,135,
+	121,128,107,104,151,167,141,121,118,159,
+	147,110,119,157,139,133,108,118,141,115,
+	119,163,168,108,114
+]
+const CHASSIS := {"turret":1,"catapult":2,"cannon":3}
+
 var game: Node3D
 var combat: Node3D
 var hand := START_HAND.duplicate()
@@ -26,6 +39,10 @@ func setup(live: Node3D, ui: bool) -> void:
 	combat = COMBAT.new()
 	game.siege.add_child(combat)
 	combat.setup(game.siege, game)
+	if DisplayServer.get_name()!="headless":
+		var status := preload("res://scenes/forge_status.gd").new()
+		game.siege.add_child(status)
+		status.setup(game.siege)
 	if not ui:
 		return
 	shortcut = Button.new()
@@ -111,6 +128,8 @@ func open() -> void:
 	var rig: Dictionary = game.build.records.get(original_rig, {})
 	var center := str(BASES.find_key(rig.type)) if not rig.is_empty() else "B"
 	workbench.board = rig.get("forge_board", "...."+center+"....")
+	workbench.active = int(rig.get("forge_id", 1))
+	workbench.alternate = rig.get("forge_alternate", false)
 	workbench.configure_battle(available(original_rig), offers, _rig_name(rig), not rig.is_empty())
 	game.canvas.add_child(workbench)
 
@@ -176,6 +195,11 @@ func _submit(layout: String, id: int, alternate: bool) -> void:
 		var rig: Dictionary = game.build.records.get(original_rig, {})
 		if rig.is_empty() or rig.hp <= 0 or rig.type != kit.type:
 			return
+		if not swing_clear(rig, id):
+			var reason := "Для поворота этого орудия не хватает места рядом с другой башней."
+			if is_instance_valid(workbench): workbench._guide.text = reason
+			else: game._say(reason)
+			return
 		_pay(layout, cards)
 		_install(rig, kit)
 		close()
@@ -185,8 +209,34 @@ func _submit(layout: String, id: int, alternate: bool) -> void:
 	close()
 	game._say("ЛКМ · поставить %s   |   ПКМ · отмена" % combat.rules.catalog[id].name)
 
+func swing_clear(row: Dictionary, id: int) -> bool:
+	var at := Vector2(row.x,row.z)
+	var y: float = game.build.mounts.datum(row)
+	for other in game.build.records.values()+game.build.blueprints.values():
+		if other.get("hp",1)<=0 or other.id==row.get("id","") or not CHASSIS.has(other.type): continue
+		if absf(y-game.build.mounts.datum(other))>3.0: continue
+		var neighbor := int(other.get("forge_id", CHASSIS[other.type]))
+		var clearance := (int(SWEEP_CM[id])+int(SWEEP_CM[neighbor])+3)*.01
+		if at.distance_squared_to(Vector2(other.x,other.z)) < clearance*clearance: return false
+	return true
+
+func bolt_contact(extra: String, victim: Dictionary, from: Vector2, damage: int) -> void:
+	combat.spare_hit(extra,victim,from,damage)
+	var cards := extra.count("K")
+	if cards == 0: return
+	var center: Vector2 = victim.at
+	var radius := 1.15 + .32*(cards-1)
+	combat.fx.burst(center,radius,Color("#ffc575"),false)
+	var impact: Vector3 = game.siege._world(center,.75)
+	for other in game.siege.enemies:
+		if other == victim or other.hp<=0 or other.family=="flyer": continue
+		var gap := center.distance_to(other.at)
+		if gap>radius or not game.siege.projectile_clear(impact,game.siege._world(other.at,.75),""): continue
+		game.siege._damage(other,roundi(damage*(.65-.35*gap/radius)),center,false)
+
 func deployment_reason(row: Dictionary) -> String:
 	row.planned_mount = false
+	if not pending.is_empty(): row.forge_id = pending.id
 	if game.arcade_horde:
 		var rigs := 0
 		for built in game.build.records.values():
@@ -230,6 +280,7 @@ func _install(rig: Dictionary, kit: Dictionary) -> void:
 	rig.erase("aim_again")
 	rig.erase("forge_probe")
 	combat.fit_model(rig)
+	game.build.upgrades.set_visual(rig)
 	WORKBENCH.record_recipe(int(kit.id), bool(kit.alternate))
 	game.events.append({"kind":"forgeInstalled","source":rig.id,"tower":kit.id,"layout":kit.layout,"alternate":kit.alternate})
 	game._say("Готово · " + combat.rules.catalog[kit.id].name)

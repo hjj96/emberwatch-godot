@@ -72,6 +72,14 @@ func _cue(ev: Dictionary, wave_open: bool) -> Array:
 		"rebuildBreach","repaired": return ["wallRepair",_rigat(ev.id),2]
 		"reloaded": return ["socketLatch",_rigat(ev.target),2]
 		"shoot","arcadeBoltLaunch": return ["torsion",_rigat(ev.source),1]
+		"forgeLaunch":
+			var voice: String={"turret":"torsion","catapult":"lever","cannon":"emberKick"}.get(ev.get("type",""),"runeSeat")
+			return [voice,_rigat(ev.source),1,1.04,-3.0]
+		"forgeImpact":
+			if ev.hits<=0 or not ev.has("at") or ev.mode in ["field","direct","aftershock"]: return []
+			if ev.tower in [6,10,14,19,31,39,46,48,58,61]: return ["runeArc",ev.at,2,1.04,-3.0]
+			if ev.tower in [22,35,37,45,57,62,63,64,65]: return ["emberScatter",ev.at,2,.87,-3.0]
+			return ["stoneSettle",ev.at,1,1.18,-5.0]
 		"arcadeBoltHit": return ["stoneSettle",ev.at,2,1.36 if ev.branch=="control" else .92 if ev.branch=="power" else 1.13,0.0]
 		"artilleryLaunch": return ["emberKick" if ev.item=="cannon" else "lever",_rigat(ev.source),3]
 		"artilleryImpact": return ["emberScatter" if ev.item=="cannon" else "stoneSettle",ev.get("at",_rigat(ev.source)),3]

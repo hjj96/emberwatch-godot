@@ -7,6 +7,7 @@ const TideLocomotion = preload("res://scenes/orc_tide_locomotion.gd")
 const OrcPerformance = preload("res://scenes/orc_performance.gd")
 const EnemyMelee = preload("res://scenes/enemy_melee.gd")
 const DamageType = preload("res://scenes/damage_type.gd")
+const ForgeMotion = preload("res://scenes/forge_motion.gd")
 const WoodlandMotion = preload("res://scenes/woodland_motion.gd")
 var tide_fx: Node3D
 var arcade_volley: Node3D
@@ -656,6 +657,75 @@ func _swing_cue(foe: Dictionary,start: float,contact: float,finish: float) -> vo
 	foe.attack_serial=previous+1
 	foe.actor_attack={"start":start,"contact":contact,"end":finish,"style":style,"armed":armed}
 
+func _skip_melee(foe: Dictionary) -> bool:
+	if not foe.has("forge_skip"): return false
+	var pending := float(foe.forge_skip)>elapsed
+	foe.erase("forge_skip")
+	if pending:
+		g.events.append({"kind":"forgeMiss","source":foe.id})
+	return pending
+
+func _slow_attack(foe: Dictionary,dt: float) -> void:
+	# Stretch only time spent inside the clock field. No permanent changes to
+	# shared stats and no residual slowdown when the orc leaves the circle.
+	if float(foe.forge_time)<=elapsed:
+		foe.erase("forge_time")
+		return
+	var lag := dt*.56
+	if foe.next>elapsed-dt: foe.next+=lag
+	for key in ["hero_swing","wall_order","actor_attack"]:
+		if not foe.has(key): continue
+		var order: Dictionary=foe[key]
+		if order.has("start"): order.start+=lag
+		order.contact+=lag
+		if order.has("end"): order.end+=lag
+
+func _stone_contact(foe: Dictionary,forward: Vector2,dt: float) -> bool:
+	if foe.family=="flyer" or foe.stun>0 or foe.has("gust") or foe.has("wall_order") or foe.has("hero_swing"): return false
+	var at: Vector2=foe.at
+	var radius:=float(foe.stats.radius)
+	var stone: Dictionary=g.battle_forge.combat.blocking_stone(at+forward*.42,radius)
+	if stone.is_empty(): return false
+	var toward := at.direction_to(stone.at)
+	if toward.dot(forward)<.3: return false
+	# Slide around the nearer side when a glancing approach has room.
+	var side:=toward.orthogonal()
+	if side.dot(forward)<0: side=-side
+	var travel:=float(foe.stats.speed)*dt
+	if float(foe.get("slow_until",0))>elapsed: travel*=.44
+	if absf(side.dot(forward))>.32 and _move(foe,at+side*travel):
+		_pose(foe,side,at.distance_to(foe.at),dt)
+		return true
+	if elapsed>=foe.next:
+		foe.next=elapsed+float(foe.stats.interval)
+		foe.strike=elapsed
+		_swing_cue(foe,elapsed-.10,elapsed,elapsed+.25)
+		if not _skip_melee(foe):
+			stone.hp=maxi(0,int(stone.hp)-int(foe.stats.damage))
+			g.events.append({"kind":"forgeStoneHit","source":foe.id,"at":stone.at,"hp":stone.hp})
+	_pose(foe,toward,0,dt)
+	return true
+
+func _flee_as_sheep(foe: Dictionary,dt: float) -> bool:
+	if elapsed>=float(foe.forge_sheep):
+		foe.erase("forge_sheep")
+		foe.route=PackedVector2Array()
+		foe.point=0
+		foe.replan=elapsed
+		return false
+	if foe.has("gust"): return false
+	_interrupt_orc(foe)
+	if foe.has("throw_order"): throwers.abort(foe,"displaced")
+	var at: Vector2=foe.at
+	var away:=Vector2.ZERO.direction_to(at)
+	if away.is_zero_approx(): away=Vector2.UP
+	var stride:=dt*clampf(float(foe.stats.speed)*1.24,2.1,3.8)
+	if not _move(foe,at+away*stride):
+		_move(foe,at+away.orthogonal()*stride*(1 if int(foe.march_id)%2 else -1))
+	foe.next=maxf(foe.next,elapsed+.15)
+	_pose(foe,away,at.distance_to(foe.at),dt)
+	return true
+
 func _wall_begin(foe: Dictionary,row: Dictionary,look: Vector2) -> void:
 	var duration:=OrcPerformance.wind_time(foe)
 	var end:=elapsed+duration
@@ -677,6 +747,7 @@ func _wall_resolve(foe: Dictionary) -> Vector2:
 	var found:=_near_panel(foe,towards)
 	if not found.is_empty() and str(found.id)==str(row.id):
 		foe.strike=elapsed
+		if _skip_melee(foe): return towards
 		_structure_hit(row,foe)
 		var cue: Dictionary=foe.actor_attack
 		g.events.append({"kind":"orcWallContact","source":foe.id,"target":row.id,"at":elapsed,"planned":wind.contact,
@@ -711,7 +782,7 @@ func _hero_attack(foe: Dictionary) -> bool:
 		var delta: Vector2=target_at-at
 		var in_arc: bool=delta.length_squared()<.04 or delta.normalized().dot(order.aim)>=.53
 		var struck:=false
-		if in_arc:
+		if not _skip_melee(foe) and in_arc:
 			if guest:
 				if order.seat==g.crew.seat_revision and g.crew.melee_reachable(at,reach):
 					struck=g.crew.hurt(int(foe.stats.damage),String(foe.id))
@@ -952,6 +1023,7 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 		while foe.point<route.size() and at.distance_to(route[foe.point])<.56: foe.point+=1
 		if foe.point<route.size(): seek=route[foe.point]
 	var forward := at.direction_to(_lane_target(foe,seek))
+	if g.battle_forge and not g.battle_forge.combat.stones.is_empty() and _stone_contact(foe,forward,dt): return
 	if foe.stun>0:
 		_interrupt_orc(foe)
 		if foe.has("throw_order"): throwers.abort(foe,"displaced")
@@ -997,9 +1069,10 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 		if elapsed>=foe.next:
 			foe.strike=elapsed
 			foe.next=elapsed+float(foe.stats.interval)
-			fire=maxi(0,fire-incoming_damage(foe.id,"hearth",int(foe.stats.damage)))
 			_swing_cue(foe,elapsed-.11,elapsed,elapsed+.25)
-			g.events.append({"kind":"hearthHit","source":foe.id,"hp":fire})
+			if not _skip_melee(foe):
+				fire=maxi(0,fire-incoming_damage(foe.id,"hearth",int(foe.stats.damage)))
+				g.events.append({"kind":"hearthHit","source":foe.id,"hp":fire})
 	else:
 		var panel := _near_panel(foe,forward)
 		if foe.has("arcade_detour") and foe.point<foe.route.size() and not panel.is_empty() and panel.type=="fence":
@@ -1058,7 +1131,7 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 						_swing_cue(foe,elapsed-.10,elapsed,elapsed+.25)
 					foe.strike=elapsed
 					foe.next=elapsed+float(foe.stats.interval)
-					_structure_hit(panel,foe)
+					if not _skip_melee(foe): _structure_hit(panel,foe)
 			elif not foe.has("profile") and (OrcPerformance.orc(foe) or EnemyMelee.uses_weapon(foe)) and float(foe.next)-elapsed<=(OrcPerformance.wind_time(foe) if foe.family!="bone" else .24) and not foe.has("actor_attack"):
 				_swing_cue(foe,elapsed,float(foe.next),float(foe.next)+(.34 if foe.family=="champion" else .23))
 	if (foe.has("profile") or foe.has("raid")) and not locomoting:
@@ -1348,6 +1421,10 @@ func _target(row: Dictionary) -> Dictionary:
 	var nearest := INF
 	var target := {}
 	var at := _point(row)
+	if g.battle_forge:
+		var marked: Dictionary=g.battle_forge.combat.marked_target(row,cycle.range,cycle.flying)
+		if not marked.is_empty() and (not arcade_volley or not arcade_volley.covered(marked)) and _can_shoot(row,at,marked):
+			return marked
 	if horde_kernel:
 		var ranked: PackedInt32Array=horde_kernel.ranked_enemies(enemies,at,cycle.range,cycle.flying)
 		for i in ranked:
@@ -1366,28 +1443,27 @@ func _target(row: Dictionary) -> Dictionary:
 			target=foe
 	return target
 
-func _track_ballista(row: Dictionary,yaw: float,dt: float) -> void:
-	var model: Node3D=row.node
-	if not row.has("aim_head"):
-		row.aim_head=model.find_child("Ballista traverse head*",true,false)
-	var swivel: Node3D=row.aim_head
-	if is_instance_valid(swivel):
-		swivel.rotation.y=lerp_angle(swivel.rotation.y,yaw-model.rotation.y,1.0-exp(-15*dt))
-	else:
-		model.rotation.y=lerp_angle(model.rotation.y,yaw,1.0-exp(-15*dt))
+func _bolt_cycle(row: Dictionary, cycle: Dictionary) -> float:
+	var rhythm:=1.0
+	if arcade_volley: rhythm=.87 if row.get("branch","")=="power" else .80
+	return float(cycle.interval)*rhythm*(1.0-.09*String(row.get("forge_spares","")).count("B"))
 
 func _shot(row: Dictionary, target: Dictionary, manual: bool) -> void:
 	var from := _point(row)
 	var to: Vector2=target.at
 	var hp: int=target.hp
 	row.last_shot=elapsed
-	_track_ballista(row,_yaw(to-from),1.0)
 	var cycle: Dictionary=g.build.upgrades.profile("turret",row.get("branch",""))
+	var muzzle := ForgeMotion.fire(row,to-from,elapsed,_bolt_cycle(row,cycle))
+	if g.battle_forge: g.battle_forge.combat.consume_mark(row,target)
 	if arcade_volley:
-		arcade_volley.launch(row,target,_muzzle(row,BOLT_LIFT),cycle)
+		arcade_volley.launch(row,target,muzzle,cycle)
 		return
 	row.ammo-=1
-	_damage(target,int(cycle.damage),from,true,&"",0,DamageType.STRIKE if manual else DamageType.SUPPORT)
+	var extra: String=row.get("forge_spares","")
+	var damage:=int(cycle.damage)+7*extra.count("P")
+	_damage(target,damage,from,true,&"",0,DamageType.STRIKE if manual else DamageType.SUPPORT)
+	if not extra.is_empty() and g.battle_forge: g.battle_forge.bolt_contact(extra,target,from,damage)
 	g.events.append({"kind":"shoot","source":row.id,"target":target.id,"hp_before":hp,
 		"hp_after":target.hp,"branch":row.get("branch",""),"origin_y":_muzzle(row,BOLT_LIFT).y,"firstVolleyBy":"host" if manual else ""})
 	if DisplayServer.get_name()!="headless":
@@ -1401,7 +1477,7 @@ func _shot(row: Dictionary, target: Dictionary, manual: bool) -> void:
 		bolt.mesh=shape
 		bolt.set_meta("trial_effect",true)
 		add_child(bolt)
-		bolt.position=_muzzle(row,BOLT_LIFT)
+		bolt.position=muzzle
 		var end:=_world(to,.85+float(target.lift))
 		bolt.look_at(end)
 		var tween := create_tween()
@@ -1427,15 +1503,15 @@ func manual() -> bool:
 
 func _turrets(dt: float) -> void:
 	for row in g.build.records.values():
-		if row.type!="turret" or row.hp<=0 or row.ammo<=0 or int(row.get("forge_id",0))>3: continue
+		if row.type!="turret" or row.hp<=0 or int(row.get("forge_id",0))>3: continue
+		ForgeMotion.tick(row,elapsed)
+		if row.ammo<=0: continue
 		var target := _target(row)
 		if target.is_empty(): continue
 		var delta: Vector2=target.at-_point(row)
-		_track_ballista(row,_yaw(delta),dt)
+		ForgeMotion.track(row,delta,dt)
 		var cycle: Dictionary=g.build.upgrades.profile("turret",row.get("branch",""))
-		var rhythm:=1.0
-		if arcade_volley: rhythm=.87 if row.get("branch","")=="power" else .80
-		if elapsed-float(row.get("last_shot",-10))<float(cycle.interval)*rhythm: continue
+		if elapsed-float(row.get("last_shot",-10))<_bolt_cycle(row,cycle): continue
 		if row.id==first_rig and not first_shot:
 			if _operator(row):
 				if first_window_end<0: first_window_end=elapsed+VOLLEY_WINDOW
@@ -1443,8 +1519,11 @@ func _turrets(dt: float) -> void:
 			first_shot=true
 		_shot(row,target,false)
 
-func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_style := &"", axe_part := 0, number_kind := DamageType.SUPPORT) -> void:
+func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_style := &"", axe_part := 0, number_kind := DamageType.SUPPORT, direct := true) -> void:
 	if foe.hp<=0 or amount<=0: return
+	if direct and foe.has("forge_shell"):
+		if float(foe.forge_shell)>elapsed: amount+=19
+		foe.erase("forge_shell")
 	var before:=int(foe.hp)
 	foe.hp=maxi(0,before-amount)
 	if is_instance_valid(g.damage_type):
@@ -1485,6 +1564,7 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 	if foe.has("throw_order"): throwers.abort(foe,"hit")
 	interrupt_hex(foe)
 	if foe.hp==0:
+		if g.battle_forge: g.battle_forge.combat.foe_down(foe)
 		if not foe.get("lab",false):
 			kills+=1
 			if g.arcade_horde: g.arcade_horde.award(foe)
@@ -1590,10 +1670,13 @@ func tick(dt: float) -> void:
 	raid_path_budget=3
 	if horde_kernel:
 		horde_kernel.obstacles(g.build.records,g.position_xz,not g.crew.local_player and g.build.storeys.slots.is_empty())
+	var has_rocks: bool=g.battle_forge and not g.battle_forge.combat.stones.is_empty()
 	for foe in enemies:
 		if foe.hp<=0 or fire<=0: continue
+		if foe.has("forge_time"): _slow_attack(foe,dt)
+		if foe.has("forge_sheep") and _flee_as_sheep(foe,dt): continue
 		_guide(foe)
-		if horde_kernel and foe.has("native_gait"):
+		if horde_kernel and foe.has("native_gait") and (not has_rocks or g.battle_forge.combat.blocking_stone(foe.at,1.8).is_empty()):
 			var target: Vector2=foe.goal
 			foe.goal=_lane_target(foe,target)
 			var step: Vector3=horde_kernel.advance(foe,dt,raid_leads)

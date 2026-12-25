@@ -1,6 +1,7 @@
 extends Node
 ## One shared progression track for the current run. It survives wave changes.
-const XP_PER_KILL := 100
+const XP_PER_KILL := 100 # Base reward for an ordinary orc (threat 2).
+const XP_BY_THREAT := [80, XP_PER_KILL, 130, 170, 230, 360]
 const BASE_KINDS := ["turret", "catapult", "cannon"]
 const RECIPES = preload("res://scenes/fusion_recipes.gd")
 # Inclusive percentage intervals on waves 1, 5 and 9.
@@ -32,19 +33,23 @@ func setup(game: Node3D, ui: bool) -> void:
 		overlay.setup(game, self)
 
 func required() -> int:
-	# Three drafts in the 58-enemy opening, on kills 18, 37 and 55.
 	return 1800 + 10 * (level - 1)
 
-func award_kill() -> void:
-	xp += XP_PER_KILL
+static func reward_for(threat: int) -> int:
+	return XP_BY_THREAT[clampi(threat, 1, XP_BY_THREAT.size()) - 1]
+
+func award_kill(threat := 2) -> void:
+	var gain := reward_for(threat)
+	xp += gain
 	var cost := required()
-	if xp >= cost: # One kill is always worth less than the cheapest level.
+	while xp >= cost:
 		xp -= cost
 		level += 1
 		# A last kill can finish the wave before the next queued draft opens.
 		_earned_waves.append(_siege.wave if _siege else 1)
 		if pending == 1: _deal()
-	if overlay: overlay.gain()
+		cost = required()
+	if overlay: overlay.gain(gain)
 
 static func boost_range(stat: String, wave: int) -> Vector2i:
 	var limits: Array = BOOST_RANGES[stat]

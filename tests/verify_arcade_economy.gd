@@ -76,8 +76,10 @@ func _axe_and_pickup() -> void:
 	var xp: Node = g.experience
 	# Stage a nearly full bar so a three-orc drop and a level coincide.
 	xp._rng.seed = 7 # Third reward is the ballista used in the forge below.
-	xp.xp = xp.required() - 3*xp.XP_PER_KILL
-	for i in 3: _victim("orc",SITE)
+	xp.xp = xp.required()
+	for i in 3:
+		var foe := _victim("orc",SITE)
+		xp.xp -= xp.reward_for(foe.threat)
 	raid.axe(0.0)
 	_check(raid.kills==3 and mode.drops.size()==1 and g.progress.coins==18,"three orcs / deferred credit")
 	if mode.drops.size()!=1: return
@@ -280,8 +282,8 @@ func _forge() -> void:
 		not row.forge_alternate and hand==forge.hand and boosts==g.experience.boosts,"forge loadout changed")
 	var balance: float = g.progress.coins
 	g.experience._rng.seed = 7 # Two tower upgrades followed by a tower.
-	g.experience.xp = g.experience.required() - g.experience.XP_PER_KILL
 	var mage := _victim("mage",SITE+Vector2.RIGHT*3)
+	g.experience.xp = g.experience.required() - g.experience.reward_for(mage.threat)
 	forge.combat.launch(row,mage)
 	for i in 12:
 		raid.elapsed += STEP
@@ -348,7 +350,7 @@ func _ordinary_tower() -> void:
 	raid._damage(enemy,9,pos,false)
 	if not _check(enemy.hp==0 and mode.drops.size()==1 and mode.drops[0].value==4 and
 		mode.drops[0].at==enemy.at and g.progress.coins==balance,"champion drop"): return
-	_check(g.experience.level==3 and g.experience.xp==g.experience.XP_PER_KILL,"ordinary tower XP once")
+	_check(g.experience.level==3 and g.experience.xp==g.experience.reward_for(enemy.threat),"ordinary tower XP once")
 	raid.elapsed=59.99
 	raid.tick(STEP)
 	_check(raid.phase=="wave" and mode.last_bonus==7 and g.progress.coins==balance+7,"separate stage bonus")

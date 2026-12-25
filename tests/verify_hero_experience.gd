@@ -31,17 +31,31 @@ func _dispatch(s: Node3D, count: int) -> bool:
 		if s.enemies.size() >= count: return true
 	return _check(false,"missing combatants")
 
-# Advance the real spawn queue without yielding to the reward UI. The first
-# arcade wave caps live enemies at 42, below the third reward at 55 kills.
-func _kill_to(s: Node3D, count: int) -> bool:
+# Track the actual dispatched threats, since consecutive kills need not have equal value.
+func _fatal(s: Node3D, foe: Dictionary) -> bool:
+	var xp: Node = s.g.experience
+	if not _check(foe.has("threat") and foe.threat in range(1,7), "missing threat tier"): return false
+	var gain: int = xp.reward_for(foe.threat)
+	var before: int = xp.level
+	var cost: int = xp.required()
+	var sum: int = xp.xp + gain
+	var previous: int = xp.overlay._last_gain if xp.overlay._flash > .65 else 0
+	s._damage(foe, foe.hp, foe.at, false)
+	if not _check(xp.overlay._last_gain == previous + gain, "wrong XP feedback on multi-kill"): return false
+	if not _check(xp.level == before + int(sum >= cost), "wrong level for threat %d" % foe.threat): return false
+	return _check(xp.xp == sum % cost, "incorrect XP carry for threat %d" % foe.threat)
+
+func _kill_to_level(s: Node3D, goal: int) -> bool:
+	var xp: Node = s.g.experience
+	var wave: int = s.wave
 	for i in 1800:
 		for foe in s.enemies:
-			if s.kills >= count: break
-			if foe.hp>0: s._damage(foe,foe.hp,foe.at,false)
-		if s.kills >= count: return _check(s.kills==count,"skipped kill threshold")
-		if s.phase!="wave": break
+			if foe.hp <= 0: continue
+			if not _fatal(s, foe): return false
+			if xp.level >= goal: return _check(xp.level == goal, "skipped reward threshold")
+		if s.phase != "wave" or s.wave != wave: break
 		s.tick(.05)
-	return _check(false,"could not reach %d kills" % count)
+	return _check(false, "could not reach level %d" % goal)
 
 func _pick(g: Node3D, index: int) -> void:
 	var xp: Node = g.experience
@@ -115,20 +129,15 @@ func _combat(fort: Node3D) -> void:
 	var first: Dictionary = s.enemies[0]
 	s._damage(first,1,first.at,false)
 	_check(xp.xp==0,"nonlethal hit gave XP")
-	s._damage(first,first.hp,first.at,false)
+	if not _fatal(s, first): return
 	s._damage(first,100,first.at,false)
-	_check(xp.xp==100 and xp.level==1 and s.kills==1 and not paused,"duplicate kill or early pause")
-	var thresholds := [18,37,55]
-	var spent := 0
-	for i in thresholds.size():
-		var count: int = thresholds[i]
-		if not _kill_to(s,count-1): return
-		if not _check(xp.pending==i and xp.level==i+1,"early reward before kill %d" % count): return
+	_check(xp.xp==xp.reward_for(first.threat) and xp.level==1 and s.kills==1 and not paused,"duplicate kill or early pause")
+	for i in 3:
 		var cost: int = xp.required()
-		if not _kill_to(s,count): return
-		spent += cost
-		if not _check(xp.pending==i+1 and xp.level==i+2 and xp.xp==count*100-spent and xp.required()>cost,
-			"reward queue or overflow at kill %d" % count): return
+		if not _kill_to_level(s, i+2): return
+		if not _check(xp.pending==i+1 and xp.level==i+2 and xp.required()>cost,
+			"reward queue at level %d" % (i+2)): return
+
 	var mouse := Input.mouse_mode
 	await physics_frame
 	await physics_frame
@@ -164,16 +173,15 @@ func _next_wave(g: Node3D) -> void:
 	var earned: Array = xp.boosts.duplicate(true)
 	for i in 1800:
 		for foe in s.enemies:
-			if foe.hp>0: s._damage(foe,foe.hp,foe.at,false)
+			if foe.hp>0 and not _fatal(s, foe): return
 		s.tick(.05)
 		if s.wave==2 or s.phase!="wave": break
 	if not _check(s.kills==0 and s.wave==2 and s.phase=="wave","second stage did not start"): return
-	_check(count==58 and xp.level==4 and xp.xp==370 and xp.pending==0,"expected three rewards for 58 kills")
+	_check(count==58 and xp.level==4 and xp.pending==0,"expected three rewards in the opening wave")
 	_check(earned.size()==2 and xp.boosts==earned,"boost inventory reset with wave")
-	if not _kill_to(s,14): return
-	_check(xp.level==4 and xp.pending==0,"fourth reward before kill 73")
-	if not _kill_to(s,15): return
-	_check(xp.level==5 and xp.pending==1 and xp.xp==40,"fourth reward missing at kill 73")
+	if not _kill_to_level(s, 5): return
+	_check(xp.level==5 and xp.pending==1,"fourth reward missing in the second wave")
+
 	await physics_frame
 	await physics_frame
 	_check(paused,"queued choices did not reopen")
@@ -183,6 +191,15 @@ func _curve() -> void:
 	var milestones := {17:1, 18:2, 36:2, 37:3, 54:3, 55:4, 58:4, 72:4, 73:5, 300:17, 500:26, 700:36, 1000:50}
 	var xp := preload("res://scenes/hero_experience.gd").new()
 	xp._rng.seed = 430
+	var previous := 0
+	for threat in range(1, 7):
+		var reward := xp.reward_for(threat)
+		xp.award_kill(threat)
+		_check(reward > previous and xp.xp == reward, "reward must increase at threat %d" % threat)
+		previous = reward
+		xp.xp = 0
+	_check(xp.reward_for(2) == 100, "ordinary enemy reward changed")
+	# Check the original progression pace using only ordinary kills.
 	var cost := xp.required()
 	var spent := 0
 	for kills in range(1,1001):

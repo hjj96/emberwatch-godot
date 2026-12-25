@@ -1,0 +1,139 @@
+extends Node3D
+## One shared PackedScene per species, one skinned mesh per instance.
+## The siege clock drives living actors. Death continues after removal from enemies.
+const MELEE = preload("res://scenes/enemy_melee.gd")
+const BOSSES := {"B01-gorr":"B01", "B02-matriarch":"B02"}
+# Main contact frame in each authored one-second attack.
+const IMPACT := {
+	"01-drummer":.49, "02-horn":.56, "03-sapper":.43, "04-trapper":.57,
+	"05-cook":.56, "06-climber":.36, "07-ironmaw":.39, "08-reaver":.40,
+	"09-abyss":.49, "10-troll":.56, "11-stinger":.46, "12-hexer":.44,
+	"13-stump":.45, "14-toad":.49, "15-cap":.48, "B01-gorr":.56, "B02-matriarch":.51,
+}
+static var _sources := {}
+var actor: Node3D
+var skill: Node3D
+var player: AnimationPlayer
+var crown_height := 2.0
+var _impact := .5
+var _stride := 0.0
+var _hurt_at := -5.0
+var _next_sample := 0.0
+var _next_lod := 0.0
+var _period := 0.0
+var _dead := false
+
+func _init(id: String, serial: int) -> void:
+	var boss := BOSSES.has(id)
+	if not _sources.has(id):
+		var path := "res://scenes/bestiary/%s.tscn" % BOSSES[id] if boss else "res://assets/bestiary/models/%s.glb" % id
+		_sources[id] = load(path)
+	actor = (_sources[id] as PackedScene).instantiate()
+	if boss:
+		skill = actor
+		skill.manual = true
+	add_child(actor)
+	_impact = IMPACT[id]
+	_stride = fposmod(serial * .305573, .8)
+
+func _ready() -> void:
+	player = actor.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	var mesh: MeshInstance3D = actor.find_children("*", "MeshInstance3D", true, false)[0]
+	crown_height = mesh.mesh.get_aabb().end.y
+	mesh.extra_cull_margin = 3.0 if skill else .6
+	_sample(&"Move", _stride)
+
+func _sample(clip: StringName, moment: float) -> void:
+	if player.current_animation != clip:
+		player.play(clip, 0.0)
+	player.seek(moment, true)
+
+func sync_skill() -> void:
+	if skill and skill.is_casting() and not _dead:
+		_sample(&"Skill", skill.elapsed)
+
+func hurt(now: float) -> void:
+	if _dead or (skill and skill.is_casting()): return
+	# Repeated projectiles must let the flinch reach its peak.
+	if now - _hurt_at < .21: return
+	_hurt_at = now
+	_sample(&"Hurt", 0.0)
+
+func die() -> void:
+	if _dead: return
+	_dead = true
+	if skill: skill.cancel()
+	set_meta(&"trial_effect", true)
+	rotation.x = 0.0
+	rotation.z = 0.0
+	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+	player.play(&"Death", .06)
+	if DisplayServer.get_name() == "headless":
+		queue_free()
+		return
+	var collapse := create_tween()
+	collapse.tween_interval(player.get_animation(&"Death").length + .10)
+	collapse.tween_callback(queue_free)
+
+func _attack(foe: Dictionary, now: float) -> float:
+	# Follow the lighting-up of the actual attack marker, including clock slows.
+	var order: Dictionary
+	var contact := -1.0
+	if foe.has("hex_order"):
+		order = foe.hex_order
+		contact = foe.hex_end
+	elif foe.has("throw_order"):
+		order = foe.throw_order
+		contact = order.end
+	elif foe.has("heavy_order"):
+		order = foe.heavy_order
+		contact = order.contact
+	elif foe.has("actor_attack"):
+		order = foe.actor_attack
+		contact = order.contact
+	elif foe.has("hero_swing"):
+		order = foe.hero_swing
+		contact = order.contact
+	if contact > now:
+		return _impact * clampf(inverse_lerp(float(order.start), contact, now), 0.0, 1.0)
+	var last := maxf(float(foe.strike), float(foe.get("throw_released", -5.0)))
+	if last < 0.0 or last < _hurt_at or now - last >= .39: return -1.0
+	return lerpf(_impact, 1.0, (now - last) / .39)
+
+func pose(foe: Dictionary, forward: Vector2, distance: float, dt: float, now: float) -> void:
+	if _dead: return
+	if foe.has("actor_attack") and now >= float(foe.actor_attack.end):
+		foe.erase("actor_attack")
+	if skill and skill.is_casting():
+		sync_skill()
+		return
+	if forward.length_squared() > .001:
+		rotation.y = lerp_angle(rotation.y, -atan2(forward.x, -forward.y), 1.0 - exp(-14.0 * dt))
+	if foe.has("axe_recoil"):
+		var bounce: Vector4 = MELEE.recoil_pose(foe.axe_recoil, now)
+		position.y += bounce.x
+		rotation.x = bounce.y
+		rotation.z = bounce.z
+	elif not foe.has("gust"):
+		rotation.x = 0.0
+		rotation.z = 0.0
+	if now - _hurt_at < .42:
+		_sample(&"Hurt", now - _hurt_at)
+		return
+	var strike := _attack(foe, now)
+	if strike >= 0.0:
+		_sample(&"Attack", strike)
+		return
+	# Advance by actual travel even when a distant actor skips animation samples.
+	var stride_length := 4.8 if skill else 1.85
+	_stride = fposmod(_stride + minf(distance * .8 / stride_length, dt * 1.8), .8)
+	if now < _next_sample and player.current_animation == &"Move": return
+	if now >= _next_lod:
+		var camera := get_viewport().get_camera_3d()
+		if camera and not skill:
+			var range_sq := camera.global_position.distance_squared_to(global_position)
+			_period = .1 if range_sq > 2304.0 else .05 if range_sq > 625.0 else 0.0
+		_next_lod = now + .25 + _stride * .1
+	_next_sample = now + _period
+	_sample(&"Move", _stride)

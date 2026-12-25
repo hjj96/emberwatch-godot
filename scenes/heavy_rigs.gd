@@ -157,7 +157,7 @@ func tick(dt: float) -> void:
 		if shot.is_empty(): continue
 		var delta: Vector2=shot.aim-Vector2(row.x,row.z)
 		row.aim_to=battle._yaw(delta)
-		if battle.elapsed-float(row.get("last_shot",-10))>=_cycle(row):
+		if battle.boss_combat.ready(row, battle.elapsed, _cycle(row)):
 			launch(row,shot)
 	for i in range(in_flight.size()-1,-1,-1):
 		var shot: Dictionary=in_flight[i]

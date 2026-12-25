@@ -141,7 +141,7 @@ func hurt(amount: int, source: String) -> bool:
 	hp=maxi(0,hp-amount)
 	g.show_damage(&"Viking/guest",Vector3(at.x,g.ground(at)+1.76,at.y),before-hp,DamageType.INCOMING)
 	hurt_at=g.now
-	g.events.append({"kind":"crewHit","source":source,"hp":hp})
+	g.events.append({"kind":"crewHit","source":source,"hp":hp,"at":at})
 	if hp==0:
 		down_at=g.now
 		rescue_since=-1.0
@@ -149,7 +149,7 @@ func hurt(amount: int, source: String) -> bool:
 		impact_at=-1.0
 		wound_at=-5.0
 		pace=Vector2.ZERO
-		g.events.append({"kind":"crewDown","source":source})
+		g.events.append({"kind":"crewDown","source":source,"at":at})
 		g._say("Игрок 2 упал! Подойди, чтобы поднять его")
 	return true
 
@@ -249,7 +249,7 @@ func _local_hit() -> void:
 	if chosen.is_empty(): return
 	var before: int=chosen.hp
 	g.siege._damage(chosen,23,at,true,&"",0,DamageType.STRIKE)
-	g.events.append({"kind":"localVikingHit","target":chosen.id,"amount":before-int(chosen.hp)})
+	g.events.append({"kind":"localVikingHit","target":chosen.id,"amount":before-int(chosen.hp),"at":chosen.at})
 
 func _local_tick(dt: float) -> void:
 	if local_axes.length_squared()>.027 and impact_at<0.0:
@@ -261,6 +261,7 @@ func _local_tick(dt: float) -> void:
 			wound_at=g.now
 			impact_at=g.now+.15
 			next_swing=g.now+.54
+			g.siege_audio.actor_cue("attack",at,"hero")
 	if impact_at>=0.0 and g.now>=impact_at:
 		impact_at=-1.0
 		if g.siege.phase=="wave": _local_hit()
@@ -275,7 +276,9 @@ func _local_tick(dt: float) -> void:
 			at=step
 			break
 	var speed:=at.distance_to(old)/maxf(dt,.001)
+	var foot:=floori(gait/PI)
 	gait+=speed*dt*4.8
+	if speed>.7 and floori(gait/PI)!=foot: g.siege_audio.actors.planted(at)
 	_pose(speed,dt)
 
 func tick(dt: float) -> void:

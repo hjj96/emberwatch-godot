@@ -92,7 +92,7 @@ func update(foe: Dictionary) -> bool:
 			foe.hex_next=now+float(siege.db.mage.rest)
 			foe.strike=now
 			foe.cast_release=now
-			g.events.append({"kind":"hexLaunch","target":order.wall.id,"source":foe.id})
+			g.events.append({"kind":"hexLaunch","target":order.wall.id,"source":foe.id,"origin":foe.at})
 		return true
 	if now<float(foe.hex_next) or now<float(foe.get("hex_probe",0.0)): return false
 	foe.hex_probe=now+.25
@@ -126,7 +126,7 @@ func tick() -> void:
 		if hit:
 			siege._structure_hit(shot.wall,{"id":shot.source},int(shot.damage))
 			g.events.append({"kind":"hexHit","target":shot.wall.id,"wave":siege.wave})
-		g.events.append({"kind":"hexImpact","source":shot.source,"target":shot.wall.id,"blocked":blocked,"hit":hit})
+		g.events.append({"kind":"hexImpact","source":shot.source,"target":shot.wall.id,"at":Vector2(at.x,at.z),"blocked":blocked,"hit":hit})
 		var pulse:=_mesh(ring,at,.28)
 		if is_instance_valid(pulse):
 			var bloom:=create_tween()

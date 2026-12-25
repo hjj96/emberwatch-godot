@@ -80,7 +80,7 @@ func _release(foe: Dictionary, order: Dictionary) -> void:
 	if is_instance_valid(visual): visual.position=order.from
 	shots.append({"start":battle.elapsed,"from":order.from,"to":order.aim,"last":order.from,
 		"duration":order.from.distance_to(order.aim)/SPEED,"source":foe.id,"visual":visual})
-	g.events.append({"kind":"orcArrowLaunch","source":foe.id,"at":order.target})
+	g.events.append({"kind":"orcArrowLaunch","source":foe.id,"at":order.target,"origin":foe.at,"family":foe.family})
 
 func _clear_draw(foe: Dictionary) -> void:
 	if not foe.has("bow_order"): return
@@ -128,7 +128,7 @@ func tick() -> void:
 			var hit:=false
 			if touches and not blocked:
 				hit=g.hurt_hero(DAMAGE,shot.source)
-			g.events.append({"kind":"orcArrowImpact","source":shot.source,"hit":hit,"blocked":blocked})
+			g.events.append({"kind":"orcArrowImpact","source":shot.source,"at":Vector2(to.x,to.z),"hit":hit,"blocked":blocked})
 			if is_instance_valid(shot.visual): shot.visual.queue_free()
 			shots.remove_at(i)
 		else:

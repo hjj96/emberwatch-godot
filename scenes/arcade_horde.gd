@@ -287,7 +287,7 @@ func collect() -> void:
 				continue
 			g.progress.coins+=drop.value
 			updated=-10.0
-			g.events.append({"kind":"arcadeCoin","value":drop.value,"cash":g.progress.coins})
+			g.events.append({"kind":"arcadeCoin","value":drop.value,"cash":g.progress.coins,"at":drop.at})
 		if drop.has("node"):
 			drop.node.hide()
 			drop.node.queue_free()

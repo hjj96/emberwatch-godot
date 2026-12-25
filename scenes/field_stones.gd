@@ -148,7 +148,7 @@ func _launch() -> void:
 	carried-=1
 	released_at=g.now
 	g.attack_at=g.now+float(cfg.recovery)
-	g.events.append({"kind":"crewStoneLaunch","count":carried,"ground":end})
+	g.events.append({"kind":"crewStoneLaunch","count":carried,"ground":end,"origin":at})
 
 func _impact(shot: Dictionary, point: Vector3, covered: bool) -> void:
 	var at:=Vector2(point.x,point.z)

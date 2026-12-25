@@ -25,6 +25,8 @@ var prompt := Label.new()
 var stats: Label
 var resume_button: Button
 var sound_button: Button
+var sliders := {}
+var volume_changed := false
 var restart_button: Button
 var menu_button: Button
 var confirm_button: Button
@@ -51,10 +53,41 @@ func _action(stack: VBoxContainer, title: String, callback: Callable, primary :=
 	var button := Button.new()
 	button.text = title
 	UI.button(button,primary,18)
-	button.custom_minimum_size.y = 52
+	button.custom_minimum_size.y = 42 if stack==actions else 52
 	stack.add_child(button)
 	button.pressed.connect(callback)
 	return button
+
+func _volume(group: String, caption: String) -> void:
+	var row := HBoxContainer.new()
+	actions.add_child(row)
+	row.custom_minimum_size.y = 24
+	var label := Label.new()
+	label.text = caption
+	label.custom_minimum_size.x = 100
+	label.add_theme_font_size_override("font_size",16)
+	label.add_theme_color_override("font_color",UI.TEXT)
+	row.add_child(label)
+	var slider := HSlider.new()
+	sliders[group] = slider
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	slider.value = g.siege_audio.levels[group]
+	slider.add_theme_stylebox_override("slider",UI.box(UI.LINE,UI.LINE,3,0,3,0))
+	for key in ["grabber_area","grabber_area_highlight"]:
+		slider.add_theme_stylebox_override(key,UI.box(UI.GOLD,UI.GOLD,3,0,3,0))
+	row.add_child(slider)
+	var amount := Label.new()
+	amount.custom_minimum_size.x = 49
+	amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	amount.add_theme_color_override("font_color",UI.MINT)
+	amount.add_theme_font_size_override("font_size",16)
+	amount.text = "%d%%" % slider.value
+	row.add_child(amount)
+	slider.value_changed.connect(func(value: float):
+		amount.text = "%d%%" % value
+		g.siege_audio.set_level(group,roundi(value))
+		volume_changed = true)
 
 func setup(live: Node3D) -> void:
 	name = "PauseMenu"
@@ -75,8 +108,12 @@ func setup(live: Node3D) -> void:
 	_label("ПАУЗА",Vector2(40,66),48,UI.TEXT,true)
 	stats = _label("",Vector2(42,132),16,UI.MINT)
 	_stack(actions)
+	actions.add_theme_constant_override("separation",6)
 	resume_button = _action(actions,"Продолжить",close_menu,true)
 	sound_button = _action(actions,"",_toggle_sound)
+	_volume("effects","Эффекты")
+	_volume("nature","Окружение")
+	_volume("music","Музыка")
 	restart_button = _action(actions,"Начать заново",_ask.bind(true))
 	menu_button = _action(actions,"Главное меню",_ask.bind(false))
 	_stack(question)
@@ -95,7 +132,7 @@ func setup(live: Node3D) -> void:
 	panel.add_child(divider)
 	_label("УПРАВЛЕНИЕ",Vector2(402,38),24,UI.GOLD,true)
 	for i in GUIDES.size():
-		var y := 90 + i*38
+		var y := 90 + i*36
 		_label(GUIDES[i][0],Vector2(402,y),17,UI.MINT)
 		_label(GUIDES[i][1],Vector2(589,y),17,UI.TEXT)
 
@@ -121,6 +158,9 @@ func open_menu() -> void:
 
 func close_menu() -> void:
 	if not opened: return
+	if volume_changed:
+		g.siege_audio.save_levels()
+		volume_changed = false
 	opened = false
 	set_process_input(false)
 	get_viewport().gui_release_focus()

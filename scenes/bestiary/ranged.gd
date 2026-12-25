@@ -150,7 +150,7 @@ func _release(foe: Dictionary, order: Dictionary) -> void:
 			"damage":maxi(1, roundi(foe.stats.damage * profile[3])),
 			"duration":maxf(.24, origin.distance_to(order.to) / speed)})
 	shots.append(order)
-	battle.g.events.append({"kind":"bestiaryLaunch", "source":foe.id, "element":order.kind, "at":order.to})
+	battle.g.events.append({"kind":"bestiaryLaunch", "source":foe.id, "element":order.kind, "at":order.to, "origin":foe.at})
 
 func _dispose(order: Dictionary) -> void:
 	for node in [order.marker, order.orb]:
@@ -201,7 +201,7 @@ func tick() -> void:
 		if blocked or touches or u >= 1.0:
 			var hit: bool = not blocked and (touches or not shot.target.is_empty()) and _hit(shot)
 			battle.g.events.append({"kind":"bestiaryImpact", "source":shot.source,
-					"element":shot.kind, "hit":hit, "blocked":blocked})
+					"element":shot.kind, "hit":hit, "blocked":blocked, "at":Vector2(point.x,point.z)})
 			if is_instance_valid(battle.tide_fx):
 				battle.tide_fx.pulse(point, COLORS[shot.kind], .73)
 			_dispose(shot)

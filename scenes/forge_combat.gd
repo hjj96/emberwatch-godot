@@ -317,7 +317,8 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 	var tone := Color(TONES.get(rune.left(1),"ffc272"))
 	s.tone = tone
 	s.muzzle = muzzle
-	g.events.append({"kind":"forgeLaunch","type":row.type,"source":row.id,"tower":id,"target":target.id})
+	g.events.append({"kind":"forgeLaunch","type":row.type,"source":row.id,"tower":id,"target":target.id,
+		"at":origin,"branch":row.get("branch","")})
 	if g.arcade_horde: g.arcade_horde.targets.fired(target,row.id)
 	fx.cast(s,muzzle)
 	match id:
@@ -503,7 +504,11 @@ func _impact(s: Dictionary) -> void:
 				victims.append(focus)
 				if focus.thrower: aim_rules.mark(s,focus)
 		"snake_link":
+			var casting := not s.has("partner")
 			victims = fields.link(s)
+			# link() deals the first hit itself, before the venom can trigger.
+			if casting and s.has("partner"):
+				g.events.append({"kind":"forgeImpact","tower":id,"mode":"coil","hits":2,"at":s.target.at})
 			if victims.is_empty(): return
 		"hammer":
 			var outward := s.duplicate()
@@ -594,7 +599,9 @@ func _impact(s: Dictionary) -> void:
 	elif mode not in ["direct","line","field"]:
 		fx.burst(aim,radius,s.tone,id in [22,35,45,50,57,59,61],s)
 	fx.hit(s,aim,victims)
-	g.events.append({"kind":"forgeImpact","tower":id,"mode":mode,"hits":victims.size(),"at":aim})
+	# A beam can terminate far beyond the enemy actually struck.
+	g.events.append({"kind":"forgeImpact","tower":id,"mode":mode,"hits":victims.size(),"at":aim,
+		"contact":aim if victims.is_empty() else victims[0].at})
 
 func _victims(s: Dictionary, aim: Vector2) -> Array[Dictionary]:
 	var focus: Dictionary = s.target

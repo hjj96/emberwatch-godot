@@ -511,9 +511,9 @@ func _structure_hit(row: Dictionary, foe: Dictionary, spell := 0) -> void:
 	if spell<=0 and foe.has("bestiary"): raw=roundi(raw*float(foe.stats.get("siege",1.0)))
 	if spell<=0 and elapsed<float(foe.get("embers_until",0.0)): raw=roundi(raw*1.30)
 	row.hp=maxi(0,int(row.hp)-incoming_damage(foe.id,"building:"+str(row.id),raw))
-	g.events.append({"kind":"raidHit","target":row.id,"source":foe.id,"hp":row.hp})
+	g.events.append({"kind":"raidHit","target":row.id,"source":foe.id,"hp":row.hp,"type":row.type,"at":_point(row)})
 	if row.hp==0:
-		g.events.append({"kind":"breach","target":row.id})
+		g.events.append({"kind":"breach","target":row.id,"type":row.type,"at":_point(row)})
 		_destroy_structure(row)
 		g._say("Пролом! Орки идут к костру")
 	else:
@@ -527,7 +527,7 @@ func dismantle(row: Dictionary) -> bool:
 	row.hp=0
 	g.progress.coins+=refund
 	g.arcade_horde.updated=-10.0
-	g.events.append({"kind":"dismantled","target":row.id,"refund":refund})
+	g.events.append({"kind":"dismantled","target":row.id,"refund":refund,"at":_point(row)})
 	_destroy_structure(row)
 	g._say("Разобрано · %s · +%s" % [g.battle_forge._rig_name(row),g.UI.coins(refund)])
 	return true
@@ -597,7 +597,7 @@ func _start_bat_hunt(foe: Dictionary) -> bool:
 	var aim:=from.direction_to(mark)
 	foe.bat_hunt={"start":elapsed,"from":from,"aim":aim,"mark":mark,"height":float(foe.lift),"done":false}
 	foe.next=elapsed+float(foe.stats.interval)+1.2
-	g.events.append({"kind":"batHuntWindup","source":foe.id,"at":mark})
+	g.events.append({"kind":"batHuntWindup","source":foe.id,"at":mark,"origin":from})
 	return true
 
 func _finish_bat_hunt(foe: Dictionary, order: Dictionary, blocked: bool) -> void:
@@ -661,6 +661,7 @@ func _bat(foe: Dictionary, dt: float) -> void:
 	else:
 		if gap<5.3 and elapsed>=foe.next:
 			foe.dive=elapsed
+			g.siege_audio.actors.enemy("attack",foe)
 			foe.next=elapsed+float(foe.stats.interval)+.75
 			foe.hit_on_dive=false
 		var stage := elapsed-float(foe.dive)
@@ -694,6 +695,8 @@ func _cancel_hero_swing(foe: Dictionary) -> void:
 	g.events.append({"kind":"enemySwingInterrupted","source":foe.id})
 
 func _swing_cue(foe: Dictionary,start: float,contact: float,finish: float) -> void:
+	# All ground swings, including those without a separate windup event.
+	g.siege_audio.actors.enemy("attack",foe)
 	var armed:=EnemyMelee.uses_weapon(foe)
 	if not armed and not OrcPerformance.orc(foe): return
 	var previous: int=int(foe.get("attack_serial",0))
@@ -1101,7 +1104,7 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 			foe.push=Vector2.ZERO
 			foe.erase("axe_recoil")
 			foe.erase("walk")
-			g.events.append({"kind":"enemyRecoilLand","id":foe.id,"style":impulse.style,"at":foe.at})
+			g.events.append({"kind":"enemyRecoilLand","id":foe.id,"style":impulse.style,"at":foe.at,"family":foe.family})
 	elif foe.has("wall_order"):
 		forward=_wall_resolve(foe)
 	elif elapsed<float(foe.get("wall_recover",-1.0)):
@@ -1536,6 +1539,7 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 	var before:=int(foe.hp)
 	foe.hp=maxi(0,before-amount)
 	RALLY.revive(foe,elapsed)
+	if foe.hp>0 and direct: g.siege_audio.actors.enemy("hurt",foe)
 	if foe.get("arcade_elite",false):
 		g.arcade_horde.warlord.check_fury(g)
 		g.arcade_horde.updated=-10.0
@@ -1591,7 +1595,7 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 			kills+=1
 			if g.experience: g.experience.award_kill(foe.threat)
 			g.arcade_horde.award(foe)
-		g.events.append({"kind":"foeDown","id":foe.id,"threat":foe.threat})
+		g.events.append({"kind":"foeDown","id":foe.id,"threat":foe.threat,"at":foe.at,"family":foe.family,"bestiary":foe.get("bestiary","")})
 		if foe.has("bestiary"):
 			foe.node.die()
 			return

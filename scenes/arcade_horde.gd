@@ -27,10 +27,7 @@ var infinite_gold := false
 var auto_spawn := true
 var approaches: Control
 var minimap: Control
-var banner: Label
-var emblem: Label
-var prior_cue := ""
-var cue_animation: Tween
+var defeat_shown := false
 var updated := -10.0
 var light_backup: Dictionary={}
 var scrap: Dictionary={}
@@ -68,9 +65,6 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 	minimap.setup(g)
 	scout=SCOUT.new()
 	g.field_hud.add_child(scout)
-	banner = _top_label(18, 21, UI.MINT)
-	banner.add_theme_font_override("font", UI.heading())
-	emblem = _top_label(45, 15, UI.TEXT)
 	refresh_language()
 
 func refresh_language() -> void:
@@ -98,34 +92,6 @@ func refresh_language() -> void:
 		LANG.t("Enter   Начать волну досрочно и получить монеты"),
 		LANG.t("Монеты лежат на земле ") + UI.seconds(int(coin_lifetime)),
 	])
-
-func _top_label(top: int, px: int, tint: Color) -> Label:
-	var line := Label.new()
-	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	g.field_hud.add_child(line)
-	line.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	line.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	line.offset_top = top
-	line.offset_bottom = top + (26 if px > 15 else 21)
-	line.offset_left = -148
-	line.offset_right = 148
-	line.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	line.add_theme_font_override("font", UI.body())
-	line.add_theme_color_override("font_shadow_color", Color("#160b08"))
-	line.add_theme_constant_override("shadow_offset_y", 2)
-	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	line.add_theme_font_size_override("font_size", px)
-	line.add_theme_color_override("font_color", tint)
-	return line
-
-# Keep long phase names clear of the two carvings, including the 5% entry pulse.
-func _fit_title(line: Label, normal: int) -> void:
-	var face := line.get_theme_font("font")
-	var px := normal
-	while px > 11 and face.get_string_size(line.text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x > 286:
-		px -= 1
-	if line.get_theme_font_size("font_size") != px:
-		line.add_theme_font_size_override("font_size",px)
 
 func restore_light() -> void:
 	if light_backup.is_empty(): return
@@ -171,7 +137,7 @@ func start_early() -> bool:
 	g.progress.coins+=gold
 	g.events.append({"kind":"earlyWave","wave":raid.wave,"saved":saved,"bonus":gold})
 	g._say(LANG.t("Досрочный старт   +")+UI.coins(gold))
-	if is_instance_valid(banner): g._update_hud()
+	if is_instance_valid(g.field_hud): g._update_hud()
 	return true
 
 func tick(dt := 0.0) -> void:
@@ -218,11 +184,10 @@ func refresh_pressure() -> void:
 			g.progress.coins+=last_bonus
 			raid.fire=mini(CAMP_MAX,int(raid.fire)+48)
 			g.events.append({"kind":"arcadeBreak","wave":stage,"bonus":last_bonus})
-		if ceili(break_left)!=ceili(remaining): updated=-10.0
 		break_left=remaining
 		return
 	break_left=0.0
-	warlord.tick(g,self)
+	warlord.tick(g)
 
 func _prune_sources() -> void:
 	var raid: Node3D=g.siege
@@ -244,10 +209,6 @@ func compact_log() -> void:
 	var removed: int=g.events.size()-EVENT_LIMIT/2
 	g.events=g.events.slice(removed)
 	g.siege_audio.cursor=maxi(0,g.siege_audio.cursor-removed)
-
-func _time_string(seconds: float) -> String:
-	var stamp:=floori(seconds)
-	return "%02d:%02d" % [floori(stamp/60.0),stamp%60]
 
 func retire(id: String) -> void:
 	if UPGRADE.has(g.build.records[id].type): targets.destroyed(id)
@@ -440,57 +401,23 @@ func upgrade(path: String) -> bool:
 
 func hud() -> void:
 	var battle: Node3D=g.siege
-	if g.now-updated>=.09 or g.now<updated or (battle.phase=="lose" and not prior_cue.begins_with(battle.phase+"/")):
+	var lost: bool=battle.phase=="lose"
+	if is_instance_valid(scout):
+		if battle.phase=="wave" and auto_spawn and break_left>0 and is_finite(due):
+			scout.show_wave(forecast,rush_bonus() if g.hp>0 else 0)
+		elif scout.visible:
+			scout.show_wave({},0)
+	if g.now-updated>=.09 or g.now<updated or lost!=defeat_shown:
 		updated=g.now
+		defeat_shown=lost
 		if is_instance_valid(approaches):
-			var scouting: bool=battle.phase=="wave" and auto_spawn and break_left>0 and is_finite(due)
-			scout.show_wave(forecast if scouting else {},rush_bonus() if g.hp>0 else 0)
 			approaches.sample()
 			minimap.sample(approaches.cues)
 		g.readout.text = LANG.t("∞ монет") if infinite_gold else UI.coins(g.progress.coins)
 		if is_instance_valid(g.field_hud): g.field_hud.refresh()
-		if is_instance_valid(banner):
-			var cue:="%s/%d"%[battle.phase,battle.wave]
-			if battle.phase=="wave" and break_left>0: cue+="/break"
-			var prior_title := banner.text
-			var prior_hint := emblem.text
-			if cue!=prior_cue:
-				prior_cue=cue
-				banner.add_theme_color_override("font_color", UI.DANGER if battle.phase == "lose" else UI.MINT)
-				if cue_animation: cue_animation.kill()
-				banner.pivot_offset=banner.size*.5
-				banner.scale=Vector2.ONE*1.05
-				cue_animation=create_tween()
-				cue_animation.tween_property(banner,"scale",Vector2.ONE,.48).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			match battle.phase:
-				"prep":
-					banner.text=LANG.t("ОРДА ПРИБЛИЖАЕТСЯ   ·   %d") % ceili(maxf(0.0,due-g.now))
-					emblem.text=LANG.t("УКРЕПИ КОСТЁР")
-				"wave":
-					var stage := LANG.t("НАТИСК %02d") % battle.wave
-					if warlord.endless_from>0: stage=LANG.t("БЕСКОНЕЧНАЯ ОРДА")
-					elif not warlord.boss.is_empty(): stage=LANG.t("БИТВА С ВОЖДЁМ")
-					elif battle.wave==PRESSURE.PEAK_WAVE: stage=LANG.t("ОБЩИЙ ШТУРМ")
-					banner.text="%s   ·   %s" % [_time_string(battle.assault_time()),stage]
-					emblem.text=warlord.hint(battle.assault_time()+skipped_breaks)
-					var event: String=battle.opening.get("event","")
-					if not event.is_empty():
-						var title: String=LANG.t(PRESSURE.EVENTS.TITLES[event])
-						emblem.text=title+"   ·   "+emblem.text if warlord.endless_from==0 else title
-					if break_left>0:
-						banner.text=LANG.t("ПЕРЕДЫШКА   ·   ")+_time_string(ceili(break_left))
-						emblem.text=forecast.get("heading",LANG.t("ДО ВОЛНЫ %d") % (battle.wave+1))
-						if not warlord.boss.is_empty(): emblem.text+="   ·   "+warlord.hint(battle.assault_time())
-				"lose":
-					banner.text=LANG.t("КОСТЁР ПОГАС   ·   %s") % _time_string(battle.assault_time())
-					emblem.text=LANG.t("ПОВЕРЖЕНО  %d") % total_kills
-			if battle.phase in ["prep","wave"] and not auto_spawn:
-				if battle.phase=="prep": banner.text=LANG.t("ПОДГОТОВКА")
-				emblem.text=LANG.t("Автоматические волны выключены  ·  F3")
-			if prior_title != banner.text: _fit_title(banner,21)
-			if prior_hint != emblem.text: _fit_title(emblem,15)
-	if battle.phase=="lose":
-		g.prompt.text=LANG.t("Backspace — новый забег   ·   Esc — пауза")
+	if lost:
+		var result := LANG.t("ПОВЕРЖЕНО  %d") % total_kills
+		g.prompt.text=LANG.t("КОСТЁР ПОГАС   ·   %s") % result + "\n" + LANG.t("Backspace — новый забег   ·   Esc — пауза")
 		return
 	if g.hp<=0:
 		g.prompt.text=g.revive_hint()

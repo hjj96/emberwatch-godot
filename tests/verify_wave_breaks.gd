@@ -65,7 +65,10 @@ func build_and_service() -> void:
 
 func first_wave() -> void:
 	open_run()
-	check(mode.break_left==0 and raid.phase=="prep","opening prep")
+	check(mode.break_left==0 and raid.phase=="prep" and not mode.scout.visible,"opening prep")
+	for child in g.field_hud.get_children():
+		if child is Label:
+			check(child in [g.readout,g.preview,g.prompt],"unexpected permanent combat title")
 	raid.begin()
 	raid.fire=300
 	raid.elapsed=59.95
@@ -82,7 +85,7 @@ func first_wave() -> void:
 	g._update_hud()
 	check(raid.phase=="wave" and raid.wave==1 and raid.enemies.has(survivor),"entry lost survivor")
 	check(raid.spawn_index==1 and is_equal_approx(mode.break_left,25.0),"first frame of rest")
-	check(mode.banner.text.contains("00:25") and mode.emblem.text.contains("2"),"initial countdown")
+	check(mode.scout.visible and mode.scout.report.wave==2 and mode.scout.bonus==5,"next wave and early start bonus")
 	check(g.progress.coins==25 and raid.fire==348,"bonus and hearth repair on entry")
 	check(mode.approaches.cues.is_empty() and raid.rifts.charge_index==-1,"false arrival warning")
 	check(g.engineering.lab.spawn(0,0,1)==0 and raid.enemies.size()==1,"manual spawn bypass")
@@ -118,15 +121,15 @@ func first_wave() -> void:
 		if raid.spawn_index!=1 or raid.wave!=1 or raid.enemies.size()!=1: leaked=true
 		if i%40==0:
 			g._update_hud()
-			if not mode.banner.text.contains("00:%02d"%(25-i/40)): missed=true
-	check(not leaked and not missed,"25 seconds of quiet and every HUD second")
+			if not mode.scout.visible or mode.scout.bonus!=ceili((25.0-i*STEP)/5.0): missed=true
+	check(not leaked and not missed,"25 seconds of quiet and correct early start rewards")
 	check(raid.enemies.has(survivor) and survivor.at!=old,"lost active orc")
 	check(raid.rifts.charge_index==-1 and mode.approaches.cues.is_empty(),"stale forecast at end of break")
 	check(g.progress.coins==balance and raid.fire==348,"repeated bonus")
 	g.tick(STEP,Vector2.ZERO)
 	g._update_hud()
 	check(raid.wave==2 and raid.spawn_index>0 and raid.enemies.size()>1 and raid.enemies.has(survivor),"new wave with survivor")
-	check(mode.break_left==0 and not mode.banner.text.contains("ПЕРЕДЫШКА"),"stale HUD")
+	check(mode.break_left==0 and not mode.scout.visible and mode.scout.report.is_empty(),"stale forecast")
 	check(g.progress.coins==balance and raid.fire==348,"double payout at start")
 	check(g.events.filter(func(e): return e.kind=="arcadeBreak").size()==1,"duplicated rest event")
 	raid.elapsed=145.0+raid.held_spawns
@@ -135,7 +138,9 @@ func first_wave() -> void:
 	raid.fire=0
 	g.tick(STEP,Vector2.ZERO)
 	g._update_hud()
-	check(raid.phase=="lose" and not mode.banner.text.contains("ПЕРЕДЫШКА"),"defeat during rest")
+	check(raid.phase=="lose" and not mode.scout.visible,"defeat during rest")
+	check(g.prompt.visible and g.prompt.text.contains("КОСТЁР ПОГАС") and
+		g.prompt.text.contains("ПОВЕРЖЕНО  %d"%mode.total_kills) and g.prompt.text.contains("Backspace"),"loss summary")
 
 func boss_and_endless() -> void:
 	open_run()
@@ -145,7 +150,7 @@ func boss_and_endless() -> void:
 	raid.elapsed=PRESSURE.BOSS_AT-25.0-STEP
 	g.tick(STEP,Vector2.ZERO)
 	g._update_hud()
-	check(mode.banner.text.contains("00:25") and mode.emblem.text.contains("ВОЖДЬ"),"boss warning")
+	check(mode.scout.visible and mode.scout.report.heading.contains("ВОЖДЬ") and mode.scout.report.wave==PRESSURE.BOSS_WAVE,"boss warning")
 	for i in 999: g.tick(STEP,Vector2.ZERO)
 	check(raid.enemies.is_empty() and mode.warlord.boss.is_empty(),"early escort or warlord")
 	g.tick(STEP,Vector2.ZERO)

@@ -11,7 +11,6 @@ const STARTER_SLOT := Vector2(66, 62)
 const GAP := 4
 const PAGE_WIDTH := 60
 const RIBBON_TOP := UI.GAUGE_BOTTOM + UI.GAUGE_SIZE.y + GAP + STARTER_SLOT.y
-const TITLE_SIZE := Vector2(380, 60)
 const RUBY := Color("#ef3e31")
 const BRASS := Color("#b47129")
 const SHADE := Color("#1b0c08")
@@ -108,7 +107,7 @@ func refresh() -> void:
 	if active >= 2:
 		var offset: int = forge.pending.get("slot",-1) - start
 		active = offset+2 if offset >= 0 else -1
-	var state := [g.hp,g.siege.fire,g.arcade_horde.banner.visible,active,cards,compatible,
+	var state := [g.hp,g.siege.fire,active,cards,compatible,
 		forge.page,forge.page_count(),g.arcade_horde.infinite_gold,g.progress.coins]
 	if state == snapshot: return
 	snapshot = state
@@ -183,16 +182,6 @@ func _header() -> void:
 	_status(19, LANG.t("Герой"), g.hp, g.HERO_MAX_HP, RUBY)
 	_status(46, LANG.t("Костёр"), g.siege.fire, g.arcade_horde.CAMP_MAX, UI.GOLD)
 	_coin(Vector2(39,83),9)
-	if g.arcade_horde.banner.visible:
-		var cx := size.x*.5
-		UI.plank(self,Rect2(Vector2(cx-TITLE_SIZE.x*.5,14),TITLE_SIZE),9.0)
-		for side in [-1,1]:
-			var edge := Vector2(cx+side*166,44)
-			var wing := Vector2(9*side,0)
-			var carving := PackedVector2Array([edge-wing+Vector2.UP*10,edge,edge-wing+Vector2.DOWN*10])
-			draw_polyline(carving,SHADE,5.0,true)
-			draw_polyline(carving,UI.GOLD,2.4,true)
-			_diamond(edge+wing,3.5,BRASS)
 
 func _badge(p: Vector2, text: String, tint: Color, width: float) -> void:
 	draw_style_box(number, Rect2(p,Vector2(width,16)))

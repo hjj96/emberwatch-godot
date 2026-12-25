@@ -3,6 +3,7 @@ extends Node3D
 ## ghost and the click, and failed actions never spend resources.
 
 const UI = preload("res://scenes/ember_ui.gd")
+const BEVELS = preload("res://scenes/structure_bevels.gd")
 const PLATFORM = preload("res://scenes/forge_platform.gd")
 const NAMES := {"fence":"Забор","wall":"Каменная стена","turret":"Баллиста","catapult":"Катапульта","cannon":"Тяжёлая пушка","spikes":"Шипы","gustplate":"Вихревая плита","gate":"Ворота","parapet":"Парапет","snare":"Колючий ковёр","stoneBasket":"Корзина","watchtower":"Дозорная башня","rollstone":"Валун"}
 const SPECS := {"fence":[100,.15,1.05,2],"wall":[220,.27,1.89,1],"turret":[140,.92,100.0,1],"catapult":[146,1.04,100.0,1],"cannon":[230,1.10,100.0,1],"spikes":[80,.82,0.0,1],"gustplate":[82,.83,0.0,1],"rollstone":[126,.79,1.55,1],"stoneBasket":[72,.63,.58,1],"watchtower":[185,1.23,4.1,1]}
@@ -175,6 +176,11 @@ func setup(session: Node3D) -> void:
 	storeys=preload("res://scenes/storeys.gd").new()
 	add_child(storeys)
 	storeys.setup(game,self)
+	# Prototypes are hidden. Placements, repair copies and ghosts share their mesh.
+	for kind in ["wall","fence","gate","parapet","spikes","gustplate","snare","stoneBasket","rollstone"]:
+		if models.has(kind): BEVELS.apply(models[kind], kind == "wall")
+	for kind in storeys.KITS:
+		BEVELS.apply(storeys.models[kind], kind == "edge_wall")
 	plan_paint.albedo_color=Color("#68d0f9")
 	plan_paint.albedo_color.a=.30
 	plan_paint.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -844,7 +850,7 @@ func stake_blueprint(type: String, p: Vector2, turns: float) -> String:
 		child.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		child.material_override=paint
 		if child.is_visible_in_tree() and child.mesh:
-			bounds=bounds.merge((node.global_transform.affine_inverse()*child.global_transform)*child.get_aabb())
+			bounds=bounds.merge((node.global_transform.affine_inverse()*child.global_transform)*BEVELS.bounds(child))
 	var label := Label3D.new()
 	label.name="BlueprintReadout"
 	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
@@ -1052,7 +1058,7 @@ func _focus_hit(row: Dictionary, origin: Vector3, ray: Vector3) -> float:
 	# A spent round or transient effect can leave the model after caching.
 	for part in model.get_meta("focus_parts"):
 		if not is_instance_valid(part) or not part.is_visible_in_tree() or not part.mesh: continue
-		nearest = minf(nearest, _ray_distance(part, part.get_aabb().grow(.05), origin, ray))
+		nearest = minf(nearest, _ray_distance(part, BEVELS.bounds(part).grow(.05), origin, ray))
 	return nearest
 
 func _ray_distance(part: Node3D, box: AABB, origin: Vector3, ray: Vector3) -> float:

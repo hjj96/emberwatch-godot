@@ -1,9 +1,9 @@
 shader_type spatial;
 render_mode world_vertex_coords, cull_disabled, diffuse_lambert, specular_disabled;
-uniform vec4 root_color : source_color = vec4(.312,.438,.263,1.0);
-uniform vec4 tip_color : source_color = vec4(.447,.544,.317,1.0);
+uniform vec4 root_color : source_color = vec4(.265,.412,.293,1.0);
+uniform vec4 tip_color : source_color = vec4(.498,.579,.326,1.0);
 uniform float wind_clock = -1.0; // Negative uses the game clock; nonnegative is for matching capture frames.
-varying float tone;
+varying vec3 blade_color;
 varying vec3 leaf_world_normal;
 
 void vertex() {
@@ -39,11 +39,14 @@ void vertex() {
 	vec2 side=vec2(-lean.y,lean.x)*(UV.x-.5)*.40;
 	vec2 turn=-lean*(.15+.34*h)+side-wind_bend*.51;
 	leaf_world_normal=normalize(vec3(turn.x,1.0,turn.y));
-	tone=.14+.74*smoothstep(.02,.91,h)+.038*smoothstep(.16,.84,UV.x);
+	float tone=.14+.74*smoothstep(.02,.91,h)+.038*smoothstep(.16,.84,UV.x);
+	// A fixed hue per clump, independent of wind, time and camera.
+	float warmth=fract(dot(center.xz,vec2(.873,.413)))-.5;
+	blade_color=mix(root_color.rgb,tip_color.rgb,tone)*(vec3(1.0)+vec3(.21,.08,-.20)*warmth);
 }
 
 void fragment() {
 	NORMAL=normalize((VIEW_MATRIX*vec4(leaf_world_normal,0.0)).xyz);
-	ALBEDO=mix(root_color.rgb,tip_color.rgb,tone);
+	ALBEDO=blade_color;
 	ROUGHNESS=1.0;
 }

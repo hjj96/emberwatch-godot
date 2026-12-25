@@ -15,6 +15,7 @@ static func restore_world(root: Node3D) -> void:
 static func _restore_sky(node: MeshInstance3D) -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = SKY_SHADER
+	mat.set_shader_parameter("sunset_amount", .34)
 	node.material_override = mat
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 

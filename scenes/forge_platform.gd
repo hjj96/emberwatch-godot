@@ -34,49 +34,52 @@ static func _face(tool: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,d: Vector3,
 	tool.set_normal((c-a).cross(b-a).normalized())
 	for point in [a,b,c,a,c,d]: tool.add_vertex(point)
 
-# Chamfer the exposed top edges so a narrow highlight survives at play scale.
-static func _beam(tool: SurfaceTool,p: Vector3,size: Vector3,ink: Color,bevel := .014) -> void:
-	var half := size*.5
-	var side := []
-	var crown := []
-	for corner in [Vector3(-1,0,-1),Vector3(1,0,-1),Vector3(1,0,1),Vector3(-1,0,1)]:
-		side.append(p+corner*half+Vector3.UP*(half.y-bevel))
-		crown.append(p+corner*(half-Vector3.ONE*bevel)+Vector3.UP*half.y)
-	var down := Vector3.DOWN*(size.y-bevel)
-	for i in 4:
-		var j := (i+1)%4
-		_face(tool,side[i]+down,side[j]+down,side[j],side[i],ink.darkened(.11))
-		if bevel>0: _face(tool,side[i],side[j],crown[j],crown[i],ink.lightened(.18))
-	_face(tool,crown[0],crown[1],crown[2],crown[3],ink)
-	_face(tool,side[3]+down,side[2]+down,side[1]+down,side[0]+down,ink.darkened(.36))
-
-# Two staggered courses of ashlar. A broad chipped corner and a lighter
-# bevel keep individual stones legible from the elevated combat camera.
-static func _stone(tool: SurfaceTool,p: Vector3,half: Vector3,ink: Color) -> void:
+# Timber and ashlar share an eight-corner profile. Rounded edge normals
+# bridge each chamfer while the large painted fronts keep their flat finish.
+static func _course(tool: SurfaceTool,p: Vector3,half: Vector3,ink: Color,bevel: float,stone: bool) -> void:
 	var rim: Array[Vector3] = []
 	var top: Array[Vector3] = []
-	var bevel := .039
 	for corner: Vector3 in [Vector3(-1,0,-1),Vector3(1,0,-1),Vector3(1,0,1),Vector3(-1,0,1)]:
-		var chip := .047 if corner.x*corner.z>0 else .074
+		var chip := (.078 if corner.x*corner.z>0 else .098) if stone else minf(minf(half.x,half.z)*.4,bevel*2.35)
 		var first := Vector3(0,0,chip) if corner.x*corner.z>0 else Vector3(chip,0,0)
 		for cut: Vector3 in [first,Vector3(chip,0,chip)-first]:
 			var edge := p+corner*(half-cut)
 			rim.append(edge+Vector3.UP*(half.y-bevel))
 			top.append(edge-corner*bevel*.8+Vector3.UP*half.y)
-	# Shade the foot of the block so the seams stay visible even when
-	# shadow maps are disabled. Keep the bevel flat and bright.
-	var shade := ink.darkened(.42 if p.y<.3 else .22)
+	var shade := ink.darkened(.42 if p.y<.3 else .22) if stone else ink.darkened(.19)
 	var down := Vector3.DOWN*(2*half.y-bevel)
+	var sides: Array[Vector3] = []
+	for i in 8:
+		sides.append(Vector3.UP.cross(rim[(i+1)%8]-rim[i]).normalized())
 	for i in 8:
 		var j := (i+1)%8
-		tool.set_normal(Vector3.UP.cross(rim[j]-rim[i]).normalized())
-		for point: Vector3 in [rim[i]+down,rim[j]+down,rim[j],rim[i]+down,rim[j],rim[i]]:
-			tool.set_color(shade if point.y < p.y else ink)
-			tool.add_vertex(point)
-		_face(tool,rim[i],rim[j],top[j],top[i],ink.lightened(.19))
+		# The short diagonals interpolate most of the turn, so broad stone
+		# and wood faces stay planar instead of looking inflated.
+		var weight := .77 if i%2==0 else .08
+		var a := sides[i].lerp(sides[(i+7)%8],weight).normalized()
+		var b := sides[i].lerp(sides[j],weight).normalized()
+		for index in [0,1,2,0,2,3]:
+			var k: int = i if index==0 or index==3 else j
+			var normal := a if k == i else b
+			tool.set_normal(normal)
+			tool.set_color(shade if index<2 else ink)
+			tool.add_vertex(rim[k]+down if index<2 else rim[k])
+		# The top edge carries a narrower, brighter band towards the crown.
+		for index in [0,1,2,0,2,3]:
+			var k: int = i if index==0 or index==3 else j
+			var normal := a if k == i else b
+			tool.set_normal(normal.lerp(Vector3.UP,.76 if index>=2 else .21).normalized())
+			tool.set_color(ink.lightened(.16))
+			tool.add_vertex(top[k] if index>=2 else rim[k])
 	for i in [1,3,5]:
-		_face(tool,top[0],top[i],top[i+1],top[i+2],ink.lightened(.08))
+		_face(tool,top[0],top[i],top[i+1],top[i+2],ink.lightened(.08) if stone else ink)
 		_face(tool,rim[0]+down,rim[i+2]+down,rim[i+1]+down,rim[i]+down,ink.darkened(.3))
+
+static func _beam(tool: SurfaceTool,p: Vector3,size: Vector3,ink: Color,bevel := .014) -> void:
+	_course(tool,p,size*.5,ink,bevel,false)
+
+static func _stone(tool: SurfaceTool,p: Vector3,half: Vector3,ink: Color) -> void:
+	_course(tool,p,half,ink,.05,true)
 
 static func _foundation(tool: SurfaceTool) -> void:
 	# A recessed mortar core closes the gaps even on uneven terrain.

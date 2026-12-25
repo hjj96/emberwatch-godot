@@ -2,6 +2,7 @@ extends Node
 ## The hand belongs to this run. Both field actions use the same tower cards.
 const BOOK = preload("res://scenes/recipe_book.gd")
 const RECIPES = preload("res://scenes/fusion_recipes.gd")
+const BEVELS = preload("res://scenes/structure_bevels.gd")
 const COMBAT = preload("res://scenes/forge_combat.gd")
 const BASES := {"B":"turret", "K":"catapult", "P":"cannon"}
 const UPGRADES = preload("res://scenes/rig_upgrades.gd")
@@ -268,6 +269,8 @@ func _install(rig: Dictionary, kit: Dictionary) -> void:
 	rig.erase("aim_again")
 	rig.erase("forge_probe")
 	combat.fit_model(rig)
+	# ForgeParts must split the original vertex stream before changing the profile.
+	BEVELS.apply(rig.node)
 	game.build.upgrades.set_visual(rig)
 	game.events.append({"kind":"forgeInstalled","source":rig.id,"tower":kit.id,"layout":kit.layout,"alternate":kit.alternate})
 	game._say("Готово · " + combat.rules.catalog[kit.id].name)

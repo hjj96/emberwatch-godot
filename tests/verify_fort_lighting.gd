@@ -17,6 +17,7 @@ func run() -> void:
 	await process_frame
 	var output := OS.get_environment("EMBERWATCH_LIGHT_CAPTURE")
 	var begin := failures.size()
+	var menu_shadows: float = host.sun.shadow_opacity
 	host._open_live()
 	var map:String=host.session.map_id
 	var game: Node3D = host.session
@@ -25,6 +26,9 @@ func run() -> void:
 	var light: OmniLight3D = game.camp_life.glow
 	var environment: Environment = host.viewport_lighting.environment
 	var initial_fill := environment.ambient_light_energy
+	check(is_equal_approx(host.sun.shadow_opacity,.79),map+": wrong daylight shadows")
+	var sky := game.terrain.find_child("Clearing*sky", true, false) as MeshInstance3D
+	check(sky and sky.material_override and is_equal_approx(sky.material_override.get_shader_parameter("sunset_amount"), .34),map+": sky tint missing")
 	var shadows := 0
 	for source in host.find_children("*","Light3D",true,false):
 		if source.shadow_enabled: shadows += 1
@@ -55,13 +59,14 @@ func run() -> void:
 	if not output.is_empty() and DisplayServer.get_name()!="headless":
 		await capture(host,game,map,output)
 	host._leave_live()
-	check(is_equal_approx(environment.ambient_light_energy,.66),map+": menu lighting not restored")
+	check(is_equal_approx(environment.ambient_light_energy,.66) and is_equal_approx(host.sun.shadow_opacity,menu_shadows),map+": menu lighting not restored")
 	print("FORT_LIGHTING ",map," ok=",begin==failures.size()," shadows=",shadows," camp nodes=",nodelimit)
 	quit(0 if failures.is_empty() else 1)
 
 func capture(host: Node3D, game: Node3D, map: String, output: String) -> void:
 	var environment: Environment = host.viewport_lighting.environment
 	var sun := host.find_children("*","DirectionalLight3D",false,false)[0] as DirectionalLight3D
+	var shadow_opacity := sun.shadow_opacity
 	var world_cam: Camera3D = host.cam
 	var life: Node3D = game.camp_life
 	var fire: Vector3 = life.global_position
@@ -97,5 +102,5 @@ func capture(host: Node3D, game: Node3D, map: String, output: String) -> void:
 				check(root.get_texture().get_image().save_jpg(path,.94)==OK,map+": capture failed")
 			environment.fog_enabled=true
 			life.last_dark=-1.0
-			sun.shadow_opacity=.88
+			sun.shadow_opacity=shadow_opacity
 			life.glow.light_specular=.16

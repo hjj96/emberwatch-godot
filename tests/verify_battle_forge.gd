@@ -22,16 +22,30 @@ func _run() -> void:
 	var forge: Node = g.battle_forge
 	var combat: Node3D = forge.combat
 	var coins: int = g.progress.coins
+	check(forge.hand.is_empty(), "starting hand must be empty")
+	var xp: Node = g.experience
+	xp._rng.seed = 430
+	for i in 600:
+		xp.award_kill()
+		if xp.pending:
+			var choice: int = xp.choices.find_custom(func(card): return card.kind=="turret" and card.stat=="base")
+			if choice < 0: choice = xp.choices.find_custom(func(card): return card.stat=="base")
+			xp.choose(choice)
+		if forge.base_count("turret") == 1: break
+	check(forge.base_count("turret") == 1,"earn ballista from a level-up")
 	check(siege.begin(),"start wave")
 	siege.elapsed = 2.01
 	forge.tick_wave()
 	forge.tick_wave()
 	check(forge.offers.size()==1 and forge.offers[0].size()==3,"first card choice appears once")
-	check(forge.offers[0][0] in ["B","K","P"] and forge.offers[0][1] in ["F","M","Y","I","L"],"mixed draft")
+	var seen := {}
+	for rune in forge.offers[0]:
+		check(rune in ["F","M","Y","I","L"] and not seen.has(rune),"wave draft must offer three distinct runes")
+		seen[rune] = true
 	forge.open()
 	var workbench: Control = forge.workbench
 	check(paused and workbench._draft.visible,"open draft during combat")
-	workbench._offer_cards[1].pressed.emit()
+	workbench._offer_cards[forge.offers[0].find("F")].pressed.emit()
 	check(forge.hand.F==1 and forge.offers.is_empty() and not workbench._draft.visible,"take exactly one card")
 	workbench._cards.F.pressed.emit()
 	workbench._cells[1].pressed.emit()

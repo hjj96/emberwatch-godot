@@ -11,7 +11,9 @@ func _visible(row: Dictionary, foe: Dictionary, id: int) -> bool:
 	var heading: Vector2 = c._point(row).direction_to(foe.at)
 	var source := MOTION.muzzle(row,heading) if id > 3 else c.battle._muzzle(row,1.5) as Vector3
 	var arc := 2.8 if row.type == "catapult" or id in [25,28,50] else 0.0
-	return c.battle.projectile_clear(source,c._world(foe.at,.8+foe.lift),row.id,row.get("mount",""),arc)
+	# Non-projectile effects still require their original line of sight.
+	var round_in_flight := id not in [17,24,27,31,41,42,43,47]
+	return c.battle.projectile_clear(source,c._world(foe.at,.8+foe.lift),row.id,row.get("mount",""),arc,round_in_flight)
 
 func choose(row: Dictionary,id: int) -> Dictionary:
 	var origin: Vector2 = c._point(row)

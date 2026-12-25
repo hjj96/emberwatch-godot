@@ -145,7 +145,7 @@ func _process(_delta: float) -> void:
 		for i in range(lane.size()-1,-1,-1):
 			var clip: Dictionary = lane[i]
 			var sec := now - float(clip.start)
-			if sec >= clip.life:
+			if sec >= clip.life or (clip.has("shot") and clip.shot.has("stopped_at")):
 				_dispose(clip)
 				lane.remove_at(i)
 				continue

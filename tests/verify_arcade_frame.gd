@@ -21,9 +21,9 @@ func run() -> void:
 			if g.siege.enemies.size()>=150: break
 		# Measure the same number of live bodies and towers on every build.
 		for foe in g.siege.enemies: foe.hp=100000
-		g.progress.coins=200
+		g.battle_forge.grant_base("turret",4)
 		for pos in [Vector2(4,4),Vector2(-4,4),Vector2(4,-4),Vector2(-4,-4)]:
-			g.arcade_horde.place("turret",pos)
+			g.battle_forge.place_base("turret",pos)
 		if g.siege.enemies.size()!=150 or g.build.records.size()!=4:
 			push_error("Expected 150 enemies and 4 towers on "+map)
 			quit(1)

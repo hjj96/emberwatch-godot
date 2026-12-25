@@ -97,7 +97,8 @@ func tick(dt: float) -> void:
 		var next:=from.move_toward(goal,float(shot.speed)*dt)
 		shot.life+=dt
 		var reaches:=next.distance_squared_to(goal)<.0001
-		var blocked: bool=not battle.projectile_clear(from,next,shot.rig,shot.mount)
+		var blocked: bool=battle.tower_blocked(from,next,shot.rig,shot.mount,shot)
+		if blocked: next=shot.get("stopped_at",next)
 		if blocked or reaches or shot.life>shot.lifetime:
 			_hide(shot.slot)
 			_release(shot)

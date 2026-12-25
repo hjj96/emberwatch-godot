@@ -110,8 +110,6 @@ func reason(row: Dictionary, needs_resources := true, ignore_reach := false) -> 
 		var b := at+tangent
 		var camp: Dictionary=game.data.meta.camp
 		if builder._point_gap(Vector2(camp.x,camp.z),a,b)<3+rad: return "Оставь место вокруг костра"
-		for prop in [game.data.meta.chest,game.data.meta.workbench]:
-			if builder._point_gap(Vector2(prop.x,prop.z),a,b)<.8+rad: return "Оставь место у верстака и сундука"
 		var obstruction: String=builder.harvest_obstruction(a,b,rad)
 		if obstruction!="": return obstruction
 		for prop in game.data.solids:

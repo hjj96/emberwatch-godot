@@ -3,6 +3,13 @@ var bad:=0
 func check(v:bool,n:String) -> void:
 	if not v: bad+=1;push_error(n)
 func _initialize()->void: _run.call_deferred()
+func press_f3()->void:
+	for down in [true,false]:
+		var event:=InputEventKey.new()
+		event.physical_keycode=KEY_F3
+		event.pressed=down
+		root.push_input(event,true)
+
 func _run()->void:
 	var fort:Node3D=load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort);await process_frame
@@ -12,7 +19,8 @@ func _run()->void:
 	old._set_play_focus(true)
 	check(old.map_id==id,id+" wrong entry map")
 	var panel:Control=old.engineering
-	panel.launcher.pressed.emit()
+	press_f3()
+	check(panel.opened and paused,id+" F3 opens engineering panel")
 	panel.tabs[1].pressed.emit()
 	panel.heal()
 	check(old.siege.fire==old.arcade_horde.CAMP_MAX,id+" heal leaves a full Arcade hearth full")
@@ -31,10 +39,13 @@ func _run()->void:
 		quit(1)
 		return
 	var first_slot:Vector2=lab.spot
-	g.engineering.launcher.pressed.emit();var t:float=g.now
+	g._set_play_focus(true)
+	press_f3()
+	var t:float=g.now
 	await physics_frame;await physics_frame
-	check(lab.done==0 and g.now==t,id+" frozen panel shouldn't advance objectives")
-	g.engineering.toggle()
+	check(paused and g.engineering.opened and lab.done==0 and g.now==t,id+" frozen panel shouldn't advance objectives")
+	press_f3()
+	check(not paused and not g.engineering.opened,id+" F3 resumes rehearsal")
 	var money:int=-1
 	for i in 2000:
 		g.tick(.025,Vector2.ZERO);lab.observe()
@@ -52,7 +63,8 @@ func _run()->void:
 	check(g.progress.coins==0,id+" cannot pay twice")
 	for scenario in ["kill_scout","clear_squad","reverse_fence"]:
 		g._set_play_focus(true)
-		g.engineering.launcher.pressed.emit()
+		press_f3()
+		check(g.engineering.opened and paused,id+" F3 reopens during rehearsal")
 		lab.start_button.pressed.emit()
 		await process_frame;await process_frame
 		g=fort.session;g.updating=false;lab=g.engineering.breach

@@ -52,15 +52,14 @@ func _currency() -> void:
 func _hud_layout() -> void:
 	var hud: Control = g.field_hud
 	var bounds := hud.get_global_rect()
-	var forge: Rect2 = g.battle_forge.shortcut.get_global_rect()
-	var engineer: Rect2 = g.engineering.launcher.get_global_rect()
+	var radar: Rect2 = g.arcade_horde.minimap.get_global_rect()
 	_check(g.crosshair.global_position.distance_to(bounds.get_center()) < .6, "centred reticle")
-	_check(bounds.encloses(forge) and bounds.encloses(engineer) and not forge.intersects(engineer), "separate toolbar buttons")
-	_check(forge.end.y < 52 and engineer.end.y < 52, "toolbar clear of enemy counts")
+	_check(bounds.encloses(radar) and radar.position.y==14 and radar.end.x==bounds.end.x-UI.EDGE, "upper right minimap")
+	_check(hud.find_children("*","Button",true,false).is_empty(), "retired toolbar buttons")
 	_check(hud.RIBBON_TOP < bounds.size.y * .14, "compact construction ribbon")
 	_check(UI.GAUGE_SIZE.x == SLOTS.size() * hud.SLOT.x + (SLOTS.size()-1) * hud.GAP, "experience and slot alignment")
 	for i in SLOTS.size():
-		for label in [hud.LABELS[i], g.build_slot_price(i), "Бесплатно", "Карта ×99"]:
+		for label in [hud.LABELS[i], g.build_slot_price(i), "Бесплатно", "Карта ×99+"]:
 			var width := ThemeDB.fallback_font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 			_check(width <= hud.SLOT.x - 55, "slot text overflow " + label)
 
@@ -84,11 +83,27 @@ func _tower_rotation(kind: String) -> void:
 	_check(b.rotation_index == 0, kind+" shared R rotation")
 
 func _slots() -> void:
+	_check(g.battle_forge.hand.is_empty(), "starting tower cards")
+	for i in 3:
+		_key([KEY_3, KEY_4, KEY_5][i])
+		_check(g.build.selected=="" and g.battle_forge.pending.is_empty() and g.build_slot_price(i+2)=="Нет карты"
+			and g.prompt.text.contains("повышении уровня"),"missing card "+SLOTS[i+2])
+	await _capture("no-card")
+	_key(KEY_F)
+	_key(KEY_5)
+	_check(not paused and g.build.selected=="" and g.battle_forge.pending.is_empty(),"wheel bypassed empty hand")
+	g.experience._rng.seed = 430
+	for i in 600:
+		g.experience.award_kill()
+		if g.experience.pending:
+			g.experience.choose(g.experience.choices.find_custom(func(card): return card.stat=="base"))
+		if g.battle_forge.hand.size()==3: break
+	_check(g.battle_forge.hand.size()==3, "missing earned bases")
 	var hand: Dictionary = g.battle_forge.hand.duplicate()
 	for i in 5:
 		_key([KEY_1, KEY_2, KEY_3, KEY_4, KEY_5][i])
 		_check(g.build.selected == SLOTS[i], "slot " + str(i+1))
-		if i == 2: _check(g.battle_forge.pending.get("type") == "turret", "starter card")
+		if i >= 2: _check(g.battle_forge.pending.get("type") == SLOTS[i] and not g.prompt.text.contains("монет"), "card-only preview")
 		if i >= 2: await _tower_rotation(SLOTS[i])
 		_mouse(MOUSE_BUTTON_RIGHT)
 		_check(g.build.selected == "" and g.battle_forge.pending.is_empty(), "cancel " + SLOTS[i])

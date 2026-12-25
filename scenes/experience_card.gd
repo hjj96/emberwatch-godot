@@ -30,7 +30,7 @@ func configure(slot: int, track: Node) -> void:
 	kind = item.kind
 	stat = item.stat
 	if stat == "base":
-		reward = "Одна башня бесплатно"
+		reward = "Одна карта орудия"
 		detail = "Карта подходит для верстака"
 	else:
 		var step: int = track.BONUS_PERCENT[stat]

@@ -36,7 +36,8 @@ func _run()->void:
 	var batches:=0
 	var count:=0
 	var near_yard:=0
-	var yard_violation:=0
+	var camp_quarters: Array[int]=[0,0,0,0]
+	var hearth_violation:=0
 	var wet_violation:=0
 	var route_violation:=0
 	var portal_violation:=0
@@ -57,7 +58,10 @@ func _run()->void:
 	for i in range(0,placements.size(),5):
 		var p:=Vector2(placements[i],placements[i+2])
 		var edge:=maxf(absf(p.x),absf(p.y))
-		if edge<14.94: yard_violation+=1
+		if p.length()<5.2: hearth_violation+=1
+		if edge<10.0:
+			camp_quarters[int(p.x>0)+2*int(p.y>0)]+=1
+			check(placements[i+4]<=.87,id+" tall grass in construction area")
 		if edge<30.0: near_yard+=1
 		if g._surface(p,g.data.wet)>.065: wet_violation+=1
 		if absf(placements[i+1]-g.ground(p))>.203: height_violation+=1
@@ -69,9 +73,10 @@ func _run()->void:
 	var limit:=22913
 	var tile_limit:=196
 	check(count<=limit and batches<=tile_limit and near_yard>720,id+" geometry/draw budget or near-fort density")
-	check(yard_violation+wet_violation+route_violation+portal_violation+height_violation==0,id+" meadow overlaps a reserved surface or floats")
+	check(camp_quarters.min()>=12,id+" bare camp lawn "+str(camp_quarters))
+	check(hearth_violation+wet_violation+route_violation+portal_violation+height_violation==0,id+" meadow overlaps a reserved surface or floats")
 	print("MEADOW ",id," tufts=",count," near=",near_yard," perspective draws=",batches," tris=",count*16,
-		" yard=",yard_violation," wet=",wet_violation," paths=",route_violation," portal=",portal_violation," terrain=",height_violation)
+		" camp=",camp_quarters," hearth=",hearth_violation," wet=",wet_violation," paths=",route_violation," portal=",portal_violation," terrain=",height_violation)
 	var directory:=OS.get_environment("EMBERWATCH_CAPTURE_DIR")
 	if not directory.is_empty() and DisplayServer.get_name()!="headless":
 		await _capture(g, directory, "spawn")

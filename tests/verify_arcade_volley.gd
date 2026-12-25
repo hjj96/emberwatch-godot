@@ -14,8 +14,12 @@ func _run() -> void:
 		var b: Node3D=g.siege
 		var slot: Dictionary={}
 		for p in [Vector2(4,4),Vector2(-4,4),Vector2(4,-4),Vector2(-4,-4),Vector2(6,4)]:
-			var id: String=g.arcade_horde.place("turret",p)
-			if id!="": slot=g.build.records[id]; break
+			g.position_xz = p + Vector2.DOWN*2.7
+			var plan: Dictionary = g.build.snap("turret",p,0)
+			if g.build._placement(plan,"",false)!="": continue
+			g.build._finish_ground(plan,false)
+			slot=plan
+			break
 		if slot.is_empty(): push_error(map_id+" has no tower slot"); failed=true; continue
 		var fired:=Vector2(slot.x,slot.z)
 		var muzzle: Vector3=b._muzzle(slot,b.BOLT_LIFT)

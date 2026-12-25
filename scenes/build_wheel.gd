@@ -171,7 +171,7 @@ func _sector(slot: int) -> void:
 	var price: String = game.build_slot_price(slot)
 	var horde: Node = game.arcade_horde
 	var has_card: bool = slot >= 2 and game.battle_forge.base_count(kind) > 0
-	var shortfall: bool = not has_card and game.progress.coins < horde.coin_cost(horde.PRICES[kind])
+	var shortfall: bool = not has_card if slot >= 2 else game.progress.coins < horde.coin_cost(horde.PRICES[kind])
 	_line(game.build.NAMES[kind], p+Vector2(0,63), 18, UI.TEXT)
 	var cost_tint := UI.MINT if has_card or horde.infinite_gold else UI.GOLD
 	_line(price, p+Vector2(0,87), 17, UI.DANGER if shortfall else cost_tint)

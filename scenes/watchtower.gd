@@ -3,7 +3,6 @@ extends Node3D
 ## so unfinished blueprints stay inactive.
 const TYPE := "watchtower"
 const ART = preload("res://scenes/watchtower_art.gd")
-const MAP = preload("res://scenes/scout_minimap.gd")
 const TIERS := [
 	{"wood":5,"stone":2,"look":26.0},
 	{"wood":8,"stone":4,"look":42.0},
@@ -13,7 +12,6 @@ const MAX_CONTACTS := 30
 const MAX_LOS := 50
 const SCAN := .30
 var g: Node3D
-var minis: Control
 var sources: Array[String]=[]
 var marks: Dictionary={}
 var prototypes: Dictionary={}
@@ -38,16 +36,12 @@ static func point(row:Dictionary) -> Vector2:
 static func facing(row:Dictionary) -> Vector2:
 	return Vector2.UP.rotated(float(row.yaw))
 
-func setup(live:Node3D, ui:bool) -> void:
+func setup(live:Node3D) -> void:
 	g=live
 	rack=Node3D.new()
 	rack.name="WatchtowerTemplates"
 	add_child(rack)
 	rack.hide()
-	if ui:
-		minis=MAP.new()
-		g.canvas.add_child(minis)
-		minis.setup(g,self)
 
 func model(story:int) -> Node3D:
 	if not prototypes.has(story):
@@ -271,4 +265,3 @@ func tick(dt:float) -> void:
 	if countdown<=0:
 		countdown=SCAN
 		scan()
-		if is_instance_valid(minis): minis.queue_redraw()

@@ -3,7 +3,9 @@ extends Node
 const WORKBENCH = preload("res://scenes/tower_forge.gd")
 const COMBAT = preload("res://scenes/forge_combat.gd")
 const BASES := {"B":"turret", "K":"catapult", "P":"cannon"}
-const START_HAND := {"B":1}
+const START_HAND := {}
+const RUNES := "FYMIL"
+const NO_CARD := "Нет карты · Выбери это орудие при повышении уровня"
 const DROP_TIMES := [2.0, 15.0, 30.0, 50.0, 75.0]
 const DROP_KILLS := [1, 12, 28, 48, 75]
 const RANGE := 8.0
@@ -27,8 +29,6 @@ var hand := START_HAND.duplicate()
 var offers: Array[PackedStringArray] = []
 var pending := {}
 var workbench: Control
-const UI = preload("res://scenes/ember_ui.gd")
-var shortcut: Button
 var current_wave := 0
 var next_drop := 0
 var deal_number := 0
@@ -48,13 +48,6 @@ func setup(live: Node3D, ui: bool) -> void:
 		return
 	# Tab also navigates GUI focus. Consume it before the UI in both states.
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	shortcut = Button.new()
-	shortcut.name = "BattleForge"
-	shortcut.text = "Верстак  ·  Tab"
-	shortcut.focus_mode = Control.FOCUS_NONE
-	game.field_hud.add_child(shortcut)
-	UI.field_button(shortcut, UI.EDGE + 140, UI.TOOLS_WIDTH - 140)
-	shortcut.pressed.connect(open)
 
 func tick_wave() -> void:
 	if game.siege.wave != current_wave:
@@ -68,28 +61,23 @@ func tick_wave() -> void:
 	if game.siege.enemies.is_empty() and game.siege.spawn_index >= game.siege.opening.queue.size():
 		return
 	next_drop += 1
-	var runes := "FYMIL"
-	var base: String = "BKP"[deal_number % 3]
-	var a: String = runes[deal_number % runes.length()]
-	var b: String = runes[(deal_number + 1 + floori(deal_number / 5.0) % 4) % runes.length()]
-	offers.append(PackedStringArray([base, a, b]))
+	# All ten rune triplets rotate independently of XP and combat RNG.
+	var stride := 1 + floori(deal_number / 5.0) % 2
+	var draft := PackedStringArray()
+	for i in 3:
+		draft.append(RUNES[(deal_number + i * stride) % RUNES.length()])
+	offers.append(draft)
 	deal_number += 1
-	game.events.append({"kind":"forgeOffer","wave":current_wave,"cards":[base,a,b]})
-	_update_shortcut()
-
-func _update_shortcut() -> void:
-	if not is_instance_valid(shortcut):
-		return
-	shortcut.text = "Карты (%d)  ·  Tab" % offers.size() if not offers.is_empty() else "Верстак  ·  Tab"
-	shortcut.modulate = Color("#ffcf82") if not offers.is_empty() else Color.WHITE
+	game.events.append({"kind":"forgeOffer","wave":current_wave,"cards":Array(draft)})
 
 func pick_card(index: int) -> void:
 	if offers.is_empty() or index < 0 or index >= 3:
 		return
-	var key: String = offers.pop_front()[index]
+	var key: String = offers[0][index]
+	if key.length() != 1 or not RUNES.contains(key): return
+	offers.pop_front()
 	hand[key] = int(hand.get(key, 0)) + 1
 	game.events.append({"kind":"forgeCard","card":key})
-	_update_shortcut()
 	if is_instance_valid(workbench):
 		workbench.update_battle_hand(available(original_rig), offers)
 
@@ -159,13 +147,10 @@ func _new_tower() -> void:
 func base_count(kind: String) -> int:
 	return int(hand.get(BASES.find_key(kind), 0))
 
-func grant_base(kind: String) -> void:
+func grant_base(kind: String, count: int = 1) -> void:
+	if count <= 0 or not BASES.values().has(kind): return
 	var key: String = BASES.find_key(kind)
-	hand[key] = int(hand.get(key, 0)) + 1
-	# A level-up can interrupt an existing coin preview. Keep its position
-	# and rotation, but don't replace a customized layout.
-	if game.arcade_horde and game.build.selected == kind and pending.is_empty():
-		select_arcade_rig(kind)
+	hand[key] = int(hand.get(key, 0)) + count
 
 func select_arcade_rig(kind: String) -> void:
 	# Use the same hand, validation and deferred payment as a new workbench build.
@@ -175,7 +160,8 @@ func select_arcade_rig(kind: String) -> void:
 	if base_count(kind) > 0:
 		_submit("...."+str(BASES.find_key(kind))+"....", CHASSIS[kind], false)
 	else:
-		game.build.choose(kind)
+		game.build.hide_selection()
+		game._say(NO_CARD)
 
 func close() -> void:
 	if not is_instance_valid(workbench):
@@ -273,40 +259,41 @@ func bolt_contact(extra: String, victim: Dictionary, from: Vector2, damage: int)
 		if gap>radius or not game.siege.projectile_clear(impact,game.siege._world(other.at,.75),""): continue
 		game.siege._damage(other,roundi(damage*(.65-.35*gap/radius)),center,false)
 
-func deployment_reason(row: Dictionary) -> String:
-	row.planned_mount = false
-	if not pending.is_empty(): row.forge_id = pending.id
-	if game.arcade_horde:
-		var rigs := 0
-		for built in game.build.records.values():
-			if built.hp > 0 and BASES.values().has(built.type):
-				rigs += 1
-		if rigs >= game.arcade_horde.RIG_LIMIT:
-			return "Достигнут предел орудий"
+func deployment_reason(row: Dictionary, kit: Dictionary = pending) -> String:
+	if game.hp <= 0 or game.siege.phase == "lose": return "Забег окончен"
+	if kit.is_empty() or not _can_pay(kit.layout, hand): return NO_CARD
+	row.planned_mount = game.build.mounts.enabled
+	row.forge_id = kit.id
 	return game.build._placement(row, "", false, false, false, "", true)
 
 func placement_hint() -> String:
 	var name: String = combat.rules.catalog[int(pending.id)].name
-	return game.build.placement_hint(name, "По карте · 0 монет")
+	return game.build.placement_hint(name, "По карте")
+
+func place_base(kind: String, at: Vector2, turns := 0) -> String:
+	if not CHASSIS.has(kind): return ""
+	var layout := "...." + str(BASES.find_key(kind)) + "...."
+	return _deploy({"type":kind,"id":CHASSIS[kind],"layout":layout,"alternate":false}, at, turns)
 
 func place(at: Vector2, turns: int) -> bool:
 	if pending.is_empty():
 		return false
-	var row: Dictionary = game.build.snap(pending.type, at, turns)
-	var reason := deployment_reason(row)
+	if not _deploy(pending, at, turns).is_empty():
+		game.build.hide_selection()
+	return true
+
+func _deploy(kit: Dictionary, at: Vector2, turns: int) -> String:
+	if not at.is_finite(): return ""
+	var row: Dictionary = game.build.snap(kit.type, at, turns)
+	var reason := deployment_reason(row, kit)
 	if reason != "":
 		game._say(reason)
-		return true
-	if not at.is_finite() or not _can_pay(pending.layout, hand):
-		game.build.hide_selection()
-		return true
+		return ""
 	var id: String = game.build._finish_ground(row, false)
-	if id == "":
-		return true
-	_pay(pending.layout, hand)
-	_install(game.build.records[id], pending)
-	game.build.hide_selection()
-	return true
+	if id != "":
+		_pay(kit.layout, hand)
+		_install(game.build.records[id], kit)
+	return id
 
 func _install(rig: Dictionary, kit: Dictionary) -> void:
 	rig.forge_id = kit.id

@@ -1269,8 +1269,8 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 		var ahead:=Vector3(forward.x,0,forward.y)*.17
 		foe.rock_prop.global_position=hold+Vector3.UP*.13+ahead
 
-func _line_clear(from: Vector2,to: Vector2, ignore: String, height: float) -> bool:
-	if not g.build.storeys.slots.is_empty(): return projectile_clear(_world(from,height),_world(to,height),ignore)
+func _line_clear(from: Vector2,to: Vector2, ignore: String, height: float, tower_aim := false) -> bool:
+	if not g.build.storeys.slots.is_empty(): return projectile_clear(_world(from,height),_world(to,height),ignore,"",0.0,tower_aim)
 	var steps := ceili(from.distance_to(to)/.32)
 	for i in range(1,steps):
 		var at := from.lerp(to,float(i)/steps)
@@ -1278,7 +1278,7 @@ func _line_clear(from: Vector2,to: Vector2, ignore: String, height: float) -> bo
 		for s in g.buckets.get(key,[]):
 			if height>=float(s[5]): continue
 			var id: String="" if s[6]==null else str(s[6])
-			if id!="" and int(g.resources[id].hp)<=0: continue
+			if id!="" and (int(g.resources[id].hp)<=0 or (tower_aim and g.resources[id].has("hit_height"))): continue
 			if g._gap(at,s)<float(s[4])+.04: return false
 	for row in g.build.along(from,to):
 		if g.build.is_passable(row) or row.hp<=0 or row.id==ignore or row.has("mount") or g.build.storeys.KITS.has(row.type): continue
@@ -1287,7 +1287,17 @@ func _line_clear(from: Vector2,to: Vector2, ignore: String, height: float) -> bo
 		if g.build._gap_line(from,to,Vector2(s[0],s[1]),Vector2(s[2],s[3]))<float(s[4])+.04: return false
 	return true
 
-func projectile_clear(start: Vector3,finish: Vector3,ignore: String,own_deck := "",arc := 0.0) -> bool:
+# Aim queries may see an enemy behind destructible cover. Only the flight
+# resolver may spend a point of durability. All other sight checks stay pure.
+func tower_blocked(start: Vector3,finish: Vector3,source: String,mount: String,shot: Dictionary) -> bool:
+	var hit := {}
+	if projectile_clear(start,finish,source,mount,0.0,false,hit): return false
+	if not hit.is_empty():
+		shot.stopped_at = hit.point
+		g.scenery.hit(hit.row,source)
+	return true
+
+func projectile_clear(start: Vector3,finish: Vector3,ignore: String,own_deck := "",arc := 0.0,tower_aim := false,contact: Variant = null) -> bool:
 	var steps:=maxi(2,ceili(start.distance_to(finish)/.24))
 	var from:=Vector2(start.x,start.z)
 	var to:=Vector2(finish.x,finish.z)
@@ -1304,15 +1314,22 @@ func projectile_clear(start: Vector3,finish: Vector3,ignore: String,own_deck := 
 		var a:=Vector2(shape[0],shape[1])
 		var b:=Vector2(shape[2],shape[3])
 		candidates.append([row, bottom-.03, top+.03, radius, a, b])
-	for i in range(1,steps):
+	for i in range(1,steps+int(contact!=null)):
 		var u:=float(i)/steps
 		var point:=start.lerp(finish,u)
-		if arc!=0.0: point.y+=sin(u*PI)*arc
+		if arc!=0.0: point.y+=(4.0*u*(1.0-u) if contact!=null else sin(u*PI))*arc
 		var at:=Vector2(point.x,point.z)
 		var tile:=Vector2i(floori(at.x/5),floori(at.y/5))
 		for s in g.buckets.get(tile,[]):
-			if s[6]!=null and int(g.resources[s[6]].hp)<=0: continue
-			if g._gap(at,s)<float(s[4])+.04 and point.y<g.ground(at)+float(s[5]): return false
+			var obstacle: Variant = g.resources[s[6]] if s[6]!=null else null
+			if obstacle!=null and (obstacle.hp<=0 or (tower_aim and obstacle.has("hit_height"))): continue
+			if g._gap(at,s)>=float(s[4])+.04: continue
+			var height: float = obstacle.get("hit_height",s[5]) if obstacle!=null and contact!=null else s[5]
+			if point.y>=g.ground(at)+height: continue
+			if contact!=null and obstacle!=null and obstacle.has("hit_height"):
+				contact.row = obstacle
+				contact.point = point
+			return false
 		for hit in candidates:
 			if point.y<hit[1] or point.y>hit[2]: continue
 			var row: Dictionary=hit[0]
@@ -1334,8 +1351,8 @@ func _muzzle(row: Dictionary,y: float) -> Vector3:
 
 func _can_shoot(row: Dictionary,at: Vector2,foe: Dictionary) -> bool:
 	if float(foe.lift)>.67 or row.has("mount") or not g.build.storeys.slots.is_empty():
-		return projectile_clear(_muzzle(row,BOLT_LIFT),_world(foe.at,.85+float(foe.lift)),row.id,row.get("mount",""))
-	return _line_clear(at,foe.at,row.id,BOLT_LIFT)
+		return projectile_clear(_muzzle(row,BOLT_LIFT),_world(foe.at,.85+float(foe.lift)),row.id,row.get("mount",""),0.0,true)
+	return _line_clear(at,foe.at,row.id,BOLT_LIFT,true)
 
 func _target(row: Dictionary) -> Dictionary:
 	var cycle: Dictionary=g.build.upgrades.profile("turret",row.get("branch",""))
@@ -1403,8 +1420,9 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 	var before:=int(foe.hp)
 	foe.hp=maxi(0,before-amount)
 	if is_instance_valid(g.damage_type):
+		g.hit_flash.strike(foe,g.now)
 		var lift: float=foe.lift
-		var height:=1.98 if foe.family=="champion" else 1.12 if foe.family=="brute" else .85 if foe.family=="flyer" else 1.63
+		var height:=DamageType.crown(foe)
 		var kind:=number_kind if axe_style==&"" else DamageType.HEAVY if axe_style==&"overhead" and axe_part==0 else DamageType.STRIKE
 		g.show_damage(StringName(foe.id),_world(foe.at,lift+height),before-int(foe.hp),kind)
 	var impulse:float=g.engineering.lab.impact(foe) if g.engineering else 1.0

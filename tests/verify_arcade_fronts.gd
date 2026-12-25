@@ -69,18 +69,18 @@ func test(fort: Node3D, map_id: String) -> void:
 	b.opening.cap=0
 	check(SIGNS.forecast(h).is_empty(),map_id+" stalled cap must not promise incoming enemies")
 	b.opening.cap=150
-	# Two genuine purchased world rigs; diagnostic money only for the second.
-	g.progress.coins=24
+	# Use the same card deployment path as the quick slots.
+	g.battle_forge.grant_base("turret",2)
 	var rigs: Array[Dictionary]=[]
 	var locations: Array=[]
 	for p0 in [Vector2(4,4),Vector2(-4,4),Vector2(4,-4),Vector2(-4,-4)]:
-		var id: String=h.place("turret",p0)
+		var id: String=g.battle_forge.place_base("turret",p0)
 		if id!="":
 			rigs.append(g.build.records[id])
 			break
 	if not rigs.is_empty():
 		for p1 in [Vector2(6,4),Vector2(4,6),Vector2(6,2),Vector2(2,4),Vector2(4,2),Vector2(8,4)]:
-			var id: String=h.place("turret",p1)
+			var id: String=g.battle_forge.place_base("turret",p1)
 			if id!="":
 				rigs.append(g.build.records[id])
 				break

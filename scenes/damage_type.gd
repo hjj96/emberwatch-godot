@@ -1,14 +1,15 @@
 extends Node3D
 ## Values are accepted HP deltas; the bounded pool owns presentation only.
-## Labels live in 3D and leave depth testing on, including overhead mode.
+## Labels stay depth tested while their separation and lift use screen pixels.
 const FACE: Font = preload("res://assets/ember-hewn.ttf")
 const NUMERALS: Font = preload("res://assets/ember-pop.ttf")
-const CROWN_CLEARANCE := .66
+const CROWN_CLEARANCE := .40
 const INK_WIDTH := 10
 const LIMIT := 24
 const EMBERS := 6
 const FONT_SIZE := 68
-const LANES := [0.0,-1.0,1.0,-1.8,1.8]
+const LANES := [0.0,-1.0,1.0,-2.0,2.0]
+const ROWS := 5
 const STRIKE := &"strike"
 const HEAVY := &"heavy"
 const SUPPORT := &"support"
@@ -46,6 +47,19 @@ var slugs: Array[Slug]=[]
 var chips: Array[Chisel]=[]
 var by_target: Dictionary={}
 var ordinal := 0
+
+# Local tops of the imported meshes. The warlord carries a name at y=2.52.
+# The instance scale accounts for both the raid variants and the elite chief.
+static func crown(foe: Dictionary) -> float:
+	var top := 2.0
+	match foe.family:
+		"guardian": top = 2.93
+		"champion": top = 2.71 if foe.get("warlord",false) else 1.96
+		"mage": top = 2.52
+		"brute": top = 1.20
+		"flyer": top = .55
+		"bone": top = 2.05
+	return top * (foe.node as Node3D).scale.y
 
 func setup() -> void:
 	for i in LIMIT:
@@ -173,20 +187,20 @@ func push(target: StringName, p: Vector3, dealt: int, mode: StringName, now: flo
 	s.until=now+_life(mode)
 	s.ordinal=ordinal
 	ordinal+=1
+	s.mark.text=str(dealt)
 	_place(s,now,camera)
 	if _heavy(mode): _etch(i,now)
-	s.mark.text=str(dealt)
 	by_target[target]=i
 	return true
 
 static func _size(mode: StringName) -> float:
-	return 43.0 if _heavy(mode) else 34.0 if mode!=SUPPORT else 24.0
+	return 43.0 if _heavy(mode) else 34.0 if mode!=SUPPORT else 27.0
 
 static func _rise(s:Slug,now:float)->float:
-	var phase:=clampf((now-s.first)/maxf(.1,s.until-s.first),0,1)
 	var age:=maxf(0.0,now-s.first)
-	var lift:=.12 if s.mode==SUPPORT else .40 if _heavy(s.mode) else .25
-	return .05+lift*smoothstep(.018,.19,age)+.56*smoothstep(.32,1.0,phase)
+	# Age keeps increasing even if another hit extends the number's lifetime.
+	var lift:=9.0 if s.mode==SUPPORT else 18.0 if _heavy(s.mode) else 13.0
+	return lift*smoothstep(0,.18,age)+32.0*smoothstep(.04,.94,age)
 
 # Squash -> spring -> rest. With both axes explicit, no wobble persists
 # into the reading phase. Adding another pip only gives a tiny pulse.
@@ -201,57 +215,59 @@ static func _stamp(mode: StringName, age: float, update_age: float) -> Vector2:
 static func _character_basis(view: Basis, stretch: Vector2, tilt: float) -> Basis:
 	return view * Basis(Vector3.BACK, tilt) * Basis.from_scale(Vector3(stretch.x,stretch.y,1.0))
 
-# Keep the number above the hit even at the steepest camera angle.
-# Move in world space (never in front of geometry), compensating only when
-# projection would put the digits back on top of the victim's silhouette.
-func _seat(s:Slug,camera:Camera3D)->Vector3:
-	var up:=camera.global_basis.y
-	var min_gap:=_world_pixel(camera,s.anchor)*_size(s.mode)*.70
-	return s.anchor+Vector3.UP*CROWN_CLEARANCE+up*maxf(0.0,min_gap-up.y*CROWN_CLEARANCE)
+static func _lift(s:Slug,now:float,up_y:float,unit:float)->float:
+	return _rise(s,now)+s.tier+maxf(0.0,_size(s.mode)*.73-up_y*CROWN_CLEARANCE/unit)
+
+static func _project(s:Slug,time:float,camera:Camera3D,scale_per_metre:float)->Vector2:
+	var point:=s.anchor+Vector3.UP*CROWN_CLEARANCE
+	var unit:=scale_per_metre * maxf(1.25,-camera.to_local(point).z)
+	return camera.unproject_position(point)+Vector2(s.splay,-_lift(s,time,camera.global_basis.y.y,unit))
 
 func _place(s:Slug,now:float,camera:Camera3D)->void:
-	# Bounded emission-only parking. Project each neighboring claim at
-	# most once, then reserve one of five positions beside the strike.
-	# In the absence of another number, p stays directly above its target.
-	var screen:=camera.unproject_position(_seat(s,camera)+Vector3.UP*_rise(s,now+.12))
-	var right:=camera.global_basis.x
-	var unit:=_world_pixel(camera,s.anchor)
-	var stride:=_size(s.mode)*.92
-	var half:=_size(s.mode)*.31*str(s.amount).length()+3.0
-	var mask:=0
-	var stack:=0
-	var side:=1.0 if s.ordinal%2==0 else -1.0
-	for other in slugs:
-		if other==s or other.until<=now or other.anchor.distance_squared_to(s.anchor)>3.24: continue
-		var place:=_seat(other,camera)+Vector3.UP*(_rise(other,now+.12)+other.tier)+right*other.splay
-		var offset:=camera.unproject_position(place)-screen
-		var their_size:=_size(other.mode)
-		if absf(offset.y)>(their_size+_size(s.mode))*.39: continue
-		var their_half:=their_size*.31*str(other.amount).length()
-		for q in LANES.size():
-			if absf(offset.x-float(LANES[q])*stride*side)<half+their_half+5.0:
-				mask|=(1<<q)
-		stack+=1
+	# Reserve a stable slot at emission. A distant row can line up with a near
+	# one in perspective, so compare projected bounds instead of world distance.
 	s.splay=0.0
 	s.tier=0.0
-	for q in LANES.size():
-		if not mask&(1<<q):
-			s.splay=clampf(float(LANES[q])*stride*side*unit,-.63,.63)
-			return
-	s.tier=clampf(float(stack)*.069+.16,.17,.42)
-	s.splay=side*.20
+	var projection:=_pixel_scale(camera)
+	var screen:=_project(s,now+.12,camera,projection)
+	var size:=_size(s.mode)
+	var half:=size*.35*s.mark.text.length()+4.0
+	var stride:=maxf(size*1.52,half*2.0+2.0)
+	var step:=size+5.0
+	var mask:=0
+	var side:=1.0 if s.ordinal%2==0 else -1.0
+	for other in slugs:
+		if other==s or other.until<=now: continue
+		var offset:=_project(other,now+.12,camera,projection)-screen
+		var their_size:=_size(other.mode)
+		var clearance:=(their_size+size)*.47
+		var first:=maxi(0,ceili((-offset.y-clearance)/step))
+		var last:=mini(ROWS-1,floori((-offset.y+clearance)/step))
+		if first>last: continue
+		var width:=half+their_size*.35*other.mark.text.length()+4.0
+		var blocked:=0
+		for q in LANES.size():
+			if absf(offset.x-float(LANES[q])*stride*side)<width: blocked|=1<<q
+		for row in range(first,last+1): mask|=blocked<<(row*LANES.size())
+	for row in ROWS:
+		for q in LANES.size():
+			if not mask&(1<<(q+row*LANES.size())):
+				s.splay=float(LANES[q])*stride*side
+				s.tier=row*step
+				return
 
-static func _world_pixel(camera: Camera3D, at: Vector3) -> float:
+static func _pixel_scale(camera: Camera3D) -> float:
 	var view:=camera.get_viewport().get_visible_rect().size
 	var across:=camera.keep_aspect==Camera3D.KEEP_WIDTH
 	var measured:=view.x if across else view.y
-	var depth:=maxf(1.25,-camera.to_local(at).z)
-	return 2.0*depth*tan(deg_to_rad(camera.fov)*.5)/maxf(1.0,measured)
+	return 2.0*tan(deg_to_rad(camera.fov)*.5)/maxf(1.0,measured)
 
 func draw_at(now: float,camera: Camera3D) -> void:
 	if not is_instance_valid(camera): return
 	var view:=camera.global_basis.orthonormalized()
 	var right:=view.x
+	var projection:=_pixel_scale(camera)
+	var eye:=camera.global_position
 	for i in slugs.size():
 		var s:=slugs[i]
 		if now>=s.until:
@@ -260,25 +276,23 @@ func draw_at(now: float,camera: Camera3D) -> void:
 		var age:=maxf(0.0,now-s.first)
 		var total:=maxf(.1,s.until-s.first)
 		var u:=clampf(age/total,0.0,1.0)
-		var draw_p:=_seat(s,camera)+Vector3.UP*(_rise(s,now)+s.tier)+right*s.splay*(.96+.12*u)
-		if camera.is_position_behind(draw_p):
+		var draw_p:=s.anchor+Vector3.UP*CROWN_CLEARANCE
+		var depth:=view.z.dot(eye-draw_p)
+		if depth<=camera.near:
 			s.mark.hide()
 			continue
 		var heavy:=_heavy(s.mode)
 		var side:=1.0 if s.ordinal%2==0 else -1.0
-		var up:=view.y
-		var pixel_world:=_world_pixel(camera,draw_p)
-		# A fast screen-space kick works even looking straight down.
-		var kick:=smoothstep(.016,.095,age)*(1.0-smoothstep(.115,.29,age))
-		draw_p+=up*pixel_world*(8.0 if heavy else 3.0)*kick
+		var pixel_world:=projection*maxf(1.25,depth)
+		draw_p+=(view.y*_lift(s,now,view.y.y,pixel_world)+right*s.splay)*pixel_world
 		var stretch:=_stamp(s.mode,age,now-s.last if s.last>s.first else 1.0)
 		var tilt:=side*(.10 if heavy else .034)*(1.0-smoothstep(.04,.23,age))
 		s.mark.pixel_size=clampf(pixel_world*_size(s.mode)/float(FONT_SIZE),.0024,.049)
 		s.mark.global_transform=Transform3D(_character_basis(view,stretch,tilt),draw_p)
 		var ink:=_color(s.mode)
 		if heavy: ink=ink.lerp(STAMP_FLASH,.74*(1.0-smoothstep(.019,.087,age)))
-		var alpha:=smoothstep(0,.015,age)*(1.0-smoothstep(.65,1.0,u))
-		var density:=.79 if s.mode==SUPPORT else 1.0
+		var alpha:=smoothstep(0,.035,age)*(1.0-smoothstep(.60,1.0,u))
+		var density:=.94 if s.mode==SUPPORT else 1.0
 		s.mark.modulate=Color(ink,alpha*density)
 		s.mark.outline_modulate=Color(GRIT,alpha*density)
 		s.mark.visible=alpha>.025
@@ -292,8 +306,8 @@ func draw_at(now: float,camera: Camera3D) -> void:
 			continue
 		var glow:=smoothstep(.02,.16,phase)*(1.0-smoothstep(.23,1.0,phase))
 		var travel:=1.0-pow(1.0-phase,2.4)
-		var unit:=_world_pixel(camera,s.mark.global_position)
-		var width:=_size(s.mode)*(.31*str(s.amount).length()+.25)
+		var unit:=projection*maxf(1.25,view.z.dot(eye-s.mark.global_position))
+		var width:=_size(s.mode)*(.31*s.mark.text.length()+.25)
 		var spot:=s.mark.global_position+right*c.turn*unit*(width+14.0*travel)+view.y*unit*(5.0+10.0*travel)
 		var stretch:=Vector2(1.0+travel*.29,1.0-travel*.28)
 		c.mark.global_transform=Transform3D(_character_basis(view,stretch,c.turn*(.12+travel*.44)),spot)

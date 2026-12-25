@@ -83,7 +83,7 @@ func _combat(fort: Node3D) -> void:
 	var xp: Node = g.experience
 	if not _check(is_instance_valid(xp),"no progression in live mode"): return
 	_check(xp.level==1 and xp.xp==0 and xp.pending==0 and xp.bonuses.is_empty(),"progress carried across sessions")
-	_check(g.battle_forge.hand==g.battle_forge.START_HAND,"cards carried across sessions")
+	_check(g.battle_forge.hand.is_empty(),"starting cards or cards carried across sessions")
 	if not _check(g.engineering.lab.spawn(0,0,1)==1,"lab spawn"): return
 	var dummy: Dictionary = s.enemies.back()
 	s._damage(dummy,dummy.hp,dummy.at,false)
@@ -193,7 +193,7 @@ func _run() -> void:
 	fort._open_live(MAP_ID,"arcade_horde")
 	g = fort.session
 	_check(g.experience.level==1 and g.experience.xp==0 and g.experience.pending==0
-		and g.experience.bonuses.is_empty() and g.battle_forge.hand==g.battle_forge.START_HAND,"rewards leaked into a new run")
+		and g.experience.bonuses.is_empty() and g.battle_forge.hand.is_empty(),"rewards leaked into a new run")
 	fort._leave_live()
 	print("HERO XP ",tag," ok=",failures.is_empty())
 	fort.queue_free()

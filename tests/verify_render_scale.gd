@@ -75,7 +75,7 @@ func _check_layout() -> void:
 func _expect_language(code: String, caption: String) -> void:
 	_check(LANG.current == code and _menu.tr("Настройки") == caption, "Expected " + caption)
 	var start := _menu.find_child("MainMode",true,false) as Button
-	_check(start.tr(start.text) == ("Start Defense" if code == "en" else "Начать оборону"), "Start button label")
+	_check(start.tr(start.text) == ("Start Defense!" if code == "en" else "Начать оборону!"), "Start button label")
 	for key in LANG.CODES:
 		var button := _menu.find_child("Language_" + key, true, false) as Button
 		_check(button.button_pressed == (key == code), "Language selection " + key)

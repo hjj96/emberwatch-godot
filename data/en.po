@@ -244,8 +244,8 @@ msgstr "Player 2 · Arrows and . or stick and A · Revive with / or X"
 msgid "Второй игрок отключён"
 msgstr "Player 2 disconnected"
 
-msgid "Начать оборону"
-msgstr "Start Defense"
+msgid "Начать оборону!"
+msgstr "Start Defense!"
 
 msgid "Камнемет целится в тебя. Выйди из круга!"
 msgstr "A rock is coming your way! Leave the circle!"

@@ -105,11 +105,11 @@ func switches(fort:Node3D)->void:
 	await capture("engineering")
 	press(KEY_F3)
 	var prep:float=mode.due-g.now
-	var boss_left:float=mode.warlord.due-g.now
+	var countdown:String=mode.warlord.hint(raid.assault_time())
 	for i in 80: g.tick(.1,Vector2.ZERO)
 	g._update_hud()
 	ok(not paused and raid.phase=="prep" and raid.enemies.is_empty() and raid.spawn_index==0,"no automatic wave")
-	ok(is_equal_approx(mode.due-g.now,prep) and is_equal_approx(mode.warlord.due-g.now,boss_left),"both countdowns held")
+	ok(is_equal_approx(mode.due-g.now,prep) and mode.warlord.hint(raid.assault_time())==countdown,"both countdowns held")
 	ok(mode.approaches.cues.is_empty() and mode.emblem.text.contains("выключен") and g.readout.text.contains("∞"),"quiet HUD")
 	await capture("quiet-frontier")
 	press(KEY_F3)
@@ -130,7 +130,7 @@ func switches(fort:Node3D)->void:
 	var at:Vector2=first.at
 	var index:int=raid.spawn_index
 	var clock:float=raid.elapsed-raid.departure_delay
-	mode.warlord.due=g.now+.35
+	var assault_time:float=raid.assault_time()
 	press(KEY_F3)
 	p.spawn_switch.button_pressed=false
 	ok(p.lab.spawn(0,0,1)==1 and raid.spawn_index==index,"manual test unit allowed")
@@ -139,15 +139,15 @@ func switches(fort:Node3D)->void:
 	for i in 60: g.tick(.025,Vector2.ZERO)
 	g._update_hud()
 	ok(raid.spawn_index==index and is_equal_approx(raid.elapsed-raid.departure_delay,clock),"dispatch frozen")
-	ok(first.at!=at and mode.warlord.boss.is_empty() and is_equal_approx(mode.warlord.due-g.now,.35),"live actors, delayed boss")
+	ok(first.at!=at and mode.warlord.boss.is_empty() and is_equal_approx(raid.assault_time(),assault_time),"live actors, delayed boss")
 	ok(mode.approaches.cues.is_empty() and raid.rifts.charge_index==-1,"no false arrival cues")
 	press(KEY_F3)
 	p.spawn_switch.button_pressed=true
 	press(KEY_F3)
 	g.tick(.025,Vector2.ZERO)
 	ok(raid.spawn_index==index and mode.warlord.boss.is_empty(),"no catch-up burst")
-	for i in 16: g.tick(.025,Vector2.ZERO)
-	ok(not mode.warlord.boss.is_empty() and g.events.filter(func(e): return e.kind=="arcadeBoss").size()==1,"single boss on resume")
+	for i in 80: g.tick(.025,Vector2.ZERO)
+	ok(raid.spawn_index>index and raid.assault_time()>assault_time,"waves resume")
 	press(KEY_F3)
 	press(KEY_F3)
 	press(KEY_BACKSPACE)

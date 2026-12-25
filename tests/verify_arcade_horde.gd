@@ -246,7 +246,7 @@ func _stress(fort: Node3D) -> void:
 	var g: Node3D = fort.session
 	_check(g.map_id==MAP_ID,"stress scenario launched the wrong map")
 	g.updating = false
-	g.siege.wave = 8
+	g.siege.wave = g.arcade_horde.PRESSURE.PEAK_WAVE
 	g.siege.fire = 100000
 	g.recover_at = 100000
 	var seen := {}

@@ -12,7 +12,7 @@ func run() -> void:
 		var g:Node3D=game.session
 		g.updating=false
 		g.engineering.spawn_switch.button_pressed=true
-		g.siege.wave=8
+		g.siege.wave=g.arcade_horde.PRESSURE.PEAK_WAVE
 		g.siege.fire=100000
 		g.recover_at=100000
 		g.siege.begin()

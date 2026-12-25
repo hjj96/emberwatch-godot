@@ -50,7 +50,7 @@ godot --headless --path . --script res://tests/verify_arcade_horde.gd
 | --- | --- |
 | Запуск и игровой процесс | `verify_mode_parity.gd`, `verify_arcade_horde.gd` |
 | Колесо строительства F, клавиши 1–5, меню паузы и полные подписи | `verify_field_ui.gd` |
-| Инженерная панель F3, автоматические волны, верстак по Tab и повторные встречи с вождём | `verify_engineering_panel.gd`, `verify_arcade_endless.gd` |
+| Инженерная панель F3, автоматические волны, верстак по Tab и бой с вождём и переход к бесконечным волнам | `verify_engineering_panel.gd`, `verify_arcade_endless.gd` |
 | Враги, выбор целей и прорыв стен | `verify_mob_combat.gd`, `verify_arcade_targets.gd`, `verify_arcade_fences.gd`, `verify_arcade_fronts.gd` |
 | Строительство, монеты, ремонт и разборка | `verify_arcade_economy.gd`, `verify_building_focus.gd` |
 | Опыт, карточки и усиления | `verify_hero_experience.gd`, `verify_xp_workbench.gd`, `verify_xp_towers.gd` |

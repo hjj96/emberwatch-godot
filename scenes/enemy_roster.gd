@@ -57,8 +57,13 @@ static func arcade(queue: Array, wave: int) -> void:
 		place(reinforcements,SKELETON,.29)
 		place(reinforcements,SKELETON,.62)
 		place(reinforcements,{"type":"brute","hp":84+mini(wave,10)*3},.52)
-	if wave >= 5:
-		place(reinforcements,GUARDIAN,.41)
-		place(reinforcements,ARCHER,.81)
+	if wave >= 4:
+		place(reinforcements,ARCHER,.40)
+		place(reinforcements,THROWER,.65)
+		place(reinforcements,MAGE,.85)
 	if wave >= 7:
+		place(reinforcements,GUARDIAN,.41)
+		place(reinforcements,SPIDER,.69)
+		place(reinforcements,ARCHER,.81)
+	if wave >= 9:
 		place(reinforcements,WARLORD,.56)

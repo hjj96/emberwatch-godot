@@ -73,6 +73,7 @@ static func verify(fort: Node3D) -> void:
 		failures.append("Return to menu or stale restart")
 	for issue in failures: push_error(issue)
 	print("MAIN Frontier 1 mode, 1 map, automatic wave, restart and Escape ok=",failures.is_empty())
+	await menu.stop_music_for_exit()
 	fort.get_tree().quit(0 if failures.is_empty() else 1)
 
 static func _capture(fort: Node3D,tag: String) -> void:

@@ -217,5 +217,6 @@ func _run() -> void:
 	fort._leave_live()
 	await process_frame
 	_check(buses==AudioServer.bus_count,"bus leaked after leaving")
+	await fort.menu.stop_music_for_exit()
 	print("FRONTIER SOUND failures=",failures)
 	quit(0 if failures==0 else 1)

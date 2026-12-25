@@ -433,6 +433,9 @@ msgstr "Heavy ×%d"
 msgid "Стрелки ×%d"
 msgstr "Ranged ×%d"
 
+msgid "Передышка  %02d:%02d"
+msgstr "Respite  %02d:%02d"
+
 msgid "Начать сейчас    +"
 msgstr "Start now    +"
 

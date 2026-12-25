@@ -119,7 +119,8 @@ func reset_forecast() -> void:
 	next_plan={}
 
 func rush_bonus() -> int:
-	return ceili(break_left/5.0)
+	# A longer break should not increase the maximum early-call payout.
+	return mini(5,ceili(break_left/5.0))
 
 func _prepare_next() -> void:
 	var number: int=g.siege.wave+1
@@ -422,7 +423,7 @@ func hud() -> void:
 	var lost: bool=battle.phase=="lose"
 	if is_instance_valid(scout):
 		if battle.phase=="wave" and auto_spawn and break_left>0 and is_finite(due):
-			scout.show_wave(forecast,rush_bonus() if g.hp>0 else 0)
+			scout.show_wave(forecast,rush_bonus() if g.hp>0 else 0,ceili(break_left))
 		elif scout.visible:
 			scout.show_wave({},0)
 	if g.now-updated>=.09 or g.now<updated or lost!=defeat_shown:

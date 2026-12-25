@@ -39,13 +39,13 @@ func key(code: Key, echo:=false) -> void:
 		e.physical_keycode=code
 		root.push_input(e,true)
 
-func advance_to_rest(left:=25.0) -> void:
+func advance_to_rest(left:=PRESSURE.BREAK_SECONDS) -> void:
 	var dt: float=raid.wave*PRESSURE.STAGE_SECONDS-mode.skipped_breaks-raid.assault_time()-left-STEP
 	raid.elapsed+=dt
 	g.now+=dt
 	g.tick(STEP,Vector2.ZERO)
 	g._update_hud()
-	check(is_equal_approx(mode.break_left,left) and mode.scout.visible,"rest/forecast")
+	check(is_equal_approx(mode.break_left,left) and mode.scout.visible and mode.scout.seconds_left==ceili(left),"rest/forecast")
 	check(mode.forecast.wave==raid.wave+1 and is_same(mode.scout.report,mode.forecast),"stale forecast")
 
 func capture(label: String) -> void:
@@ -138,7 +138,7 @@ func controls() -> void:
 	check(mode.scout.bonus==2,"reward boundary")
 	before=g.progress.coins
 	key(KEY_KP_ENTER)
-	check(raid.wave==4 and g.progress.coins==before+2 and mode.skipped_breaks>34,"accumulated offset")
+	check(raid.wave==4 and g.progress.coins==before+2 and mode.skipped_breaks>54,"accumulated offset")
 	advance_to_rest(.05)
 	check(mode.scout.bonus==1,"last second")
 	before=g.progress.coins

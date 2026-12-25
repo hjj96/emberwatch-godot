@@ -7,8 +7,8 @@ const EVENTS = preload("res://scenes/wave_events.gd")
 const THREATS = preload("res://scenes/bestiary/threat_roster.gd")
 const PALETTES := ["Moss", "Crest", "Slate", "Ash", "RedAsh", "CreamCrest"]
 const STYLES := ["crest", "rush", "hook", "column"]
-const ACTIVE_SECONDS := 60.0
-const BREAK_SECONDS := 25.0
+const ACTIVE_SECONDS := 30.0
+const BREAK_SECONDS := 45.0
 const STAGE_SECONDS := ACTIVE_SECONDS + BREAK_SECONDS
 # Added to march pace for the leading ranks on each opening front.
 const OPENING_RUSH := [4.2,1.35,.8]

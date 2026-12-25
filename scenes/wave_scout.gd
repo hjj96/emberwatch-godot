@@ -14,6 +14,7 @@ const BOSS := {
 }
 var report := {}
 var bonus := 0
+var seconds_left := 0
 
 static func summarize(plan: Dictionary, wave: int) -> Dictionary:
 	var fronts: Array=plan.fronts.duplicate()
@@ -61,14 +62,15 @@ func _ready() -> void:
 	offset_bottom=14
 	hide()
 
-func show_wave(data: Dictionary, gold: int) -> void:
-	if is_same(data,report) and bonus==gold: return
+func show_wave(data: Dictionary, gold: int, seconds := 0) -> void:
+	if is_same(data,report) and bonus==gold and seconds_left==seconds: return
 	visible=not data.is_empty()
 	report=data
 	bonus=gold
+	seconds_left=seconds
 	if visible:
 		var height := 38 if report.tags.is_empty() else 60
-		offset_bottom=offset_top+height+(30 if bonus>0 else 0)
+		offset_bottom=offset_top+height+30
 	queue_redraw()
 
 static func fronts_on_map(map: Control, data: Dictionary) -> void:
@@ -128,11 +130,14 @@ func _draw() -> void:
 		_icon(Vector2(x+10,42),tag[0],tag[2])
 		draw_string(UI.body(),Vector2(x+23,47),tag[1],HORIZONTAL_ALIGNMENT_LEFT,-1,px,tag[2])
 		x+=UI.body().get_string_size(tag[1],HORIZONTAL_ALIGNMENT_LEFT,-1,px).x+35
-	if bonus<=0: return
 	var y:=size.y-33
 	draw_line(Vector2(24,y-5),Vector2(size.x-24,y-5),Color(UI.LINE,.7),1)
+	var clock:=LANG.t("Передышка  %02d:%02d")%[floori(seconds_left/60.0),seconds_left%60]
+	draw_string(UI.body(),Vector2(12,y+16),clock,HORIZONTAL_ALIGNMENT_CENTER,144 if bonus>0 else size.x-24,15,UI.GOLD)
+	if bonus<=0: return
 	var label:=LANG.t("Начать сейчас    +")+UI.coins(bonus)
-	x=roundf((size.x-65-UI.body().get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x)*.5)
-	draw_style_box(UI.box(UI.RAISED,UI.GOLD,4),Rect2(x,y,54,21))
-	draw_string(UI.body(),Vector2(x,y+16),"Enter",HORIZONTAL_ALIGNMENT_CENTER,54,15,UI.TEXT)
-	draw_string(UI.body(),Vector2(x+65,y+16),label,HORIZONTAL_ALIGNMENT_LEFT,-1,16,UI.MINT)
+	px=15
+	while px>11 and UI.body().get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>size.x-228: px-=1
+	draw_style_box(UI.box(UI.RAISED,UI.GOLD,4),Rect2(158,y,50,21))
+	draw_string(UI.body(),Vector2(158,y+16),"Enter",HORIZONTAL_ALIGNMENT_CENTER,50,14,UI.TEXT)
+	draw_string(UI.body(),Vector2(216,y+16),label,HORIZONTAL_ALIGNMENT_LEFT,-1,px,UI.MINT)

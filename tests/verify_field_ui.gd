@@ -323,7 +323,7 @@ func _run() -> void:
 	await _capture("hud")
 	_key(KEY_F1)
 	_check(g.preview.visible and g.preview.text.contains("Журнал рецептов") and not g.preview.text.contains("Колесо строительства") and
-		g.preview.text.contains("У (E)   Бесплатный ремонт · держать 5 с") and
+		g.preview.text.contains("У (E)") and g.preview.text.contains("ремонта") and g.preview.text.contains("20%") and
 		g.preview.text.contains("Й (Q)   Разобрать · держать 0,5 с") and g.preview.text.contains("Пауза"), "F1 help")
 	await _capture("help")
 	_key(KEY_ESCAPE)

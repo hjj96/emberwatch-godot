@@ -14,6 +14,7 @@ const GUIDES := [
 	["Z   /   X", "Мощь или контроль"],
 	["Tab", "Книга рецептов"],
 	["F3", "Инженерное меню"],
+	["Enter", "Начать волну досрочно"],
 ]
 var g: Node3D
 var opened := false
@@ -159,7 +160,7 @@ func setup(live: Node3D) -> void:
 	guide.hide()
 	_label("УПРАВЛЕНИЕ",Vector2(28,20),22,UI.GOLD,true,guide)
 	for i in GUIDES.size():
-		var y := 61 + i*26
+		var y := 59 + i*25
 		_label(GUIDES[i][0],Vector2(28,y),15,UI.MINT,false,guide)
 		_label(GUIDES[i][1],Vector2(190,y),15,UI.TEXT,false,guide)
 

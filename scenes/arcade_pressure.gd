@@ -3,6 +3,7 @@ extends RefCounted
 ## keeps its clock, living enemies and projectiles across schedule changes.
 
 const ROSTER = preload("res://scenes/enemy_roster.gd")
+const EVENTS = preload("res://scenes/wave_events.gd")
 const THREATS = preload("res://scenes/bestiary/threat_roster.gd")
 const PALETTES := ["Moss", "Crest", "Slate", "Ash", "RedAsh", "CreamCrest"]
 const STYLES := ["crest", "rush", "hook", "column"]
@@ -43,7 +44,7 @@ static func plan(number: int, portals: Array, perimeter := true, endless_from :=
 	var active_routes: Array[int] = []
 	var started_at := (wave-1)*STAGE_SECONDS
 	var result := {"queue":queue, "packets":packets, "routes":active_routes, "fronts":fronts, "started_at":started_at,
-		"cap":cap, "maxBurst":4, "endless":endless}
+		"cap":cap, "maxBurst":4, "endless":endless, "event":EVENTS.kind(wave,endless,endless_step)}
 	if routes.is_empty():
 		return result
 	var rng := RandomNumberGenerator.new()
@@ -103,6 +104,7 @@ static func plan(number: int, portals: Array, perimeter := true, endless_from :=
 		return a.startAt < b.startAt)
 	var reserved := ROSTER.arcade(queue, wave, endless_step)
 	THREATS.distribute(queue, wave, cap, reserved, endless_step)
+	EVENTS.apply(queue,reserved,result.event)
 	var first: float = queue.front().startAt
 	var span := maxf(.01,float(queue.back().startAt)-first)
 	# The main escalation is the composition and density. Keep per-target
@@ -114,6 +116,9 @@ static func plan(number: int, portals: Array, perimeter := true, endless_from :=
 		var fraction := (float(row.startAt)-first)/span
 		row.startAt = snappedf(started_at+lerpf(.55 if wave==1 else 0.0,ACTIVE_SECONDS-.35,fraction),.001)
 		row.hp = THREATS.scaled_hp(row, toughness)
+		if row.get("armored",false):
+			row.plate=ceili(row.hp*.20)
+			row.hp+=row.plate
 		if row.threat == 6: row.wave_toughness = toughness
 		row.raid_pace *= pace
 	return result

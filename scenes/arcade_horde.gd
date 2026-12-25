@@ -2,6 +2,7 @@ extends Node
 ## A session-local arcade economy. Nothing here touches campaign inventories.
 const UI = preload("res://scenes/ember_ui.gd")
 const PRESSURE = preload("res://scenes/arcade_pressure.gd")
+const SCOUT = preload("res://scenes/wave_scout.gd")
 const PRICES := {"fence": 5, "wall": 9, "turret": 12, "catapult": 19, "cannon": 26}
 const PICKUP_RADIUS:=.95
 const SPEED := 1.28
@@ -17,6 +18,10 @@ var total_kills := 0
 var common_credit := 0
 var last_bonus := 0
 var break_left := 0.0
+var skipped_breaks := 0.0
+var forecast := {}
+var next_plan := {}
+var scout: Control
 var infinite_gold := false
 var auto_spawn := true
 var approaches: Control
@@ -60,6 +65,8 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 	minimap=preload("res://scenes/scout_minimap.gd").new()
 	g.field_hud.add_child(minimap)
 	minimap.setup(g)
+	scout=SCOUT.new()
+	g.field_hud.add_child(scout)
 	g.preview.text = "\n".join([
 		"УПРАВЛЕНИЕ     ·     F1",
 		"WASD   Движение      Shift   Бег",
@@ -78,6 +85,7 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 		"Tab   Книга рецептов      F3   Инженерное меню",
 		"F2   Второй игрок      F5   Звук",
 		"Backspace   Начать заново     Esc   Пауза",
+		"Enter   Начать волну досрочно и получить монеты",
 		"Монеты лежат на земле " + UI.seconds(int(coin_lifetime)),
 	])
 	banner = _top_label(18, 21, UI.MINT)
@@ -129,6 +137,36 @@ func restore_light() -> void:
 func plan(number: int) -> Dictionary:
 	return PRESSURE.plan(number,g.data.meta.portals,is_instance_valid(g.raid_forest),warlord.endless_from)
 
+func reset_forecast() -> void:
+	skipped_breaks=0.0
+	break_left=0.0
+	forecast={}
+	next_plan={}
+
+func rush_bonus() -> int:
+	return ceili(break_left/5.0)
+
+func _prepare_next() -> void:
+	var number: int=g.siege.wave+1
+	next_plan=plan(number)
+	forecast=SCOUT.summarize(next_plan,number)
+	updated=-10.0
+
+func start_early() -> bool:
+	var raid: Node3D=g.siege
+	if break_left<=0.0 or not auto_spawn or not is_finite(due): return false
+	if raid.phase!="wave" or raid.fire<=0 or g.hp<=0 or get_tree().paused: return false
+	var gold:=rush_bonus()
+	var saved:=break_left
+	# Only move the dispatch cursor. Never fast-forward the live simulation.
+	skipped_breaks=raid.wave*PRESSURE.STAGE_SECONDS-raid.assault_time()
+	refresh_pressure()
+	g.progress.coins+=gold
+	g.events.append({"kind":"earlyWave","wave":raid.wave,"saved":saved,"bonus":gold})
+	g._say("Досрочный старт   +"+UI.coins(gold))
+	if is_instance_valid(banner): g._update_hud()
+	return true
+
 func tick(dt := 0.0) -> void:
 	targets.budget=targets.DECISIONS
 	for id in scrap.keys():
@@ -149,14 +187,16 @@ func refresh_pressure() -> void:
 	if not auto_spawn or not is_finite(due) or raid.fire<=0: return
 	# Only the dispatch schedule rests. Combat, projectiles and the player
 	# keep their live clocks, including while a surviving boss is on the map.
-	var clock: float=raid.assault_time()+.000001
+	var clock: float=raid.assault_time()+skipped_breaks+.000001
 	var stage := 1+floori(clock/PRESSURE.STAGE_SECONDS)
 	if stage>raid.wave:
 		raid.wave=stage
 		raid.kills=0
-		raid.opening=plan(stage)
+		raid.opening=next_plan if forecast.get("wave",0)==stage else plan(stage)
+		forecast={}
+		next_plan={}
 		raid.spawn_index=0
-		raid.departure_delay=raid.held_spawns
+		raid.departure_delay=raid.held_spawns-skipped_breaks
 		raid.rifts.schedule_changed()
 		_prune_sources()
 		g.events.append({"kind":"arcadeStage","wave":stage,"bonus":last_bonus})
@@ -165,6 +205,7 @@ func refresh_pressure() -> void:
 	var remaining := stage*PRESSURE.STAGE_SECONDS-clock
 	if remaining<=PRESSURE.BREAK_SECONDS:
 		if break_left<=0.0:
+			_prepare_next()
 			# Pay once on entry so the player can use the money immediately.
 			last_bonus=5+mini(10,stage*2)
 			g.progress.coins+=last_bonus
@@ -267,6 +308,7 @@ func award(foe: Dictionary) -> void:
 	total_kills+=1
 	var value:=0
 	if foe.get("arcade_elite",false) and warlord.defeat(g,foe,CAMP_MAX):
+		if break_left>0: _prepare_next()
 		updated=-10.0
 		value=warlord.LOOT
 	elif foe.type=="champion": value=4
@@ -394,6 +436,8 @@ func hud() -> void:
 	if g.now-updated>=.09 or g.now<updated or (battle.phase=="lose" and not prior_cue.begins_with(battle.phase+"/")):
 		updated=g.now
 		if is_instance_valid(approaches):
+			var scouting: bool=battle.phase=="wave" and auto_spawn and break_left>0 and is_finite(due)
+			scout.show_wave(forecast if scouting else {},rush_bonus() if g.hp>0 else 0)
 			approaches.sample()
 			minimap.sample(approaches.cues)
 		g.readout.text = "∞ монет" if infinite_gold else UI.coins(g.progress.coins)
@@ -421,12 +465,15 @@ func hud() -> void:
 					elif not warlord.boss.is_empty(): stage="БИТВА С ВОЖДЁМ"
 					elif battle.wave==PRESSURE.PEAK_WAVE: stage="ОБЩИЙ ШТУРМ"
 					banner.text="%s   ·   %s" % [_time_string(battle.assault_time()),stage]
-					emblem.text=warlord.hint(battle.assault_time())
+					emblem.text=warlord.hint(battle.assault_time()+skipped_breaks)
+					var event: String=battle.opening.get("event","")
+					if not event.is_empty():
+						var title: String=PRESSURE.EVENTS.TITLES[event]
+						emblem.text=title+"   ·   "+emblem.text if warlord.endless_from==0 else title
 					if break_left>0:
 						banner.text="ПЕРЕДЫШКА   ·   "+_time_string(ceili(break_left))
-						emblem.text="ДО ВОЛНЫ %d" % (battle.wave+1)
-						if not warlord.boss.is_empty(): emblem.text=warlord.hint(battle.assault_time())
-						elif battle.wave+1==PRESSURE.BOSS_WAVE: emblem.text="СЛЕДОМ ВОЖДЬ С СЕВЕРА"
+						emblem.text=forecast.get("heading","ДО ВОЛНЫ %d" % (battle.wave+1))
+						if not warlord.boss.is_empty(): emblem.text+="   ·   "+warlord.hint(battle.assault_time())
 				"lose":
 					banner.text="КОСТЁР ПОГАС   ·   %s" % _time_string(battle.assault_time())
 					emblem.text="ПОВЕРЖЕНО  %d" % total_kills

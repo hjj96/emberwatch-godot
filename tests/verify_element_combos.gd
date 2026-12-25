@@ -1,0 +1,229 @@
+extends "res://tests/verify_forge_abilities.gd"
+## Real Frontier actors, trajectories, damage, regular artillery, XP and loot.
+## Use the same deterministic, manual siege clock as the forge ability suite.
+
+func reactions(kind: StringName) -> int:
+	var total := 0
+	for event in g.events:
+		if event.kind == "forgeCombo" and event.mode == kind: total += 1
+	return total
+
+func cannon(target: Dictionary) -> void:
+	AIM.MOTION.tick(rig,raid.elapsed)
+	check(AIM.face(rig,target),"ordinary gun aimed")
+	raid.heavy.launch(rig,raid.heavy.plan(rig,target.at))
+	rig.last_shot = 9000.0
+	for i in 18:
+		raid.elapsed += STEP
+		raid.heavy.tick(STEP)
+		c.tick()
+
+func ice() -> void:
+	for id in [52,54,55,56,62,64]:
+		reset(id)
+		var target := enemy(5)
+		fire(target)
+		advance(1.2)
+		if id != 64:
+			check(target.get("combo_frost_source","") == rig.id,"ice contact from "+str(id))
+		if id in [62,64]:
+			check(target.get("combo_wet_source","") == rig.id,"soaking wave from "+str(id))
+			check(reactions(&"steam") == 0,"no steam from own volley")
+	reset(51)
+	var foe := enemy(5)
+	fire(foe)
+	advance(.25)
+	check(foe.get("combo_frost_source","") == rig.id and foe.slow_until > raid.elapsed,"cold mark follows ice")
+	rig = tower(point(0,3),3)
+	var base: int = g.build.upgrades.profile("cannon","").damage
+	var before: int = foe.hp
+	cannon(foe)
+	check(before-foe.hp == roundi(base*1.5) and reactions(&"shatter") == 1,"ordinary cannon shatters")
+	c.fx._process(0.0)
+	check(c.fx.count[c.fx.Shape.GEM] > 0,"visible shards")
+	advance(3.0)
+	before = foe.hp
+	cannon(foe)
+	check(before-foe.hp == base and reactions(&"shatter") == 1,"consumed frost cannot trigger twice")
+
+	reset(51)
+	foe = enemy(5)
+	fire(foe)
+	advance(2.2)
+	rig = tower(point(0,3),12)
+	fire(foe)
+	advance(.27)
+	check(reactions(&"shatter") == 0,"expiry before contact")
+	reset(51)
+	foe = enemy(5)
+	fire(foe)
+	advance(.25)
+	before = foe.hp
+	rig = tower(point(0,3),12)
+	fire(foe)
+	advance(.27)
+	check(before-foe.hp == roundi(37*1.5) and reactions(&"shatter") == 1,"forged shot shatters")
+	before = foe.hp
+	advance(2.4)
+	check(before-foe.hp == 4*roundi(37*.19) and reactions(&"shatter") == 1,"poison ticks do not inherit shatter")
+
+	reset(53)
+	foe = enemy(5)
+	fire(foe)
+	advance(.3)
+	before = foe.hp
+	fire(foe)
+	advance(.3)
+	check(before-foe.hp == 41+19 and reactions(&"shatter") == 0,"ice shell keeps its own native bonus only")
+	foe.frost_until = raid.elapsed+1.0
+	foe.ice_hp = 25
+	before = foe.hp
+	rig = tower(point(0,3),3)
+	cannon(foe)
+	check(foe.ice_hp == 0 and before-foe.hp == roundi(base*1.5)+19-25,"enemy ice armor is independent")
+
+func steam() -> void:
+	reset(51)
+	var foe := enemy(5)
+	fire(foe)
+	advance(.25)
+	rig = tower(point(0,3),7)
+	fire(foe)
+	advance(.30)
+	check(reactions(&"steam") == 1 and not foe.has("combo_frost_until"),"fire consumes frost")
+	check(foe.get("combo_wet_source","") == rig.id and foe.forge_burn > raid.elapsed,"steam coexists with burning")
+	c.fx._process(0.0)
+	check(c.fx.count[c.fx.Shape.MIST] > 0,"visible steam")
+	enemy(6)
+	var extra := enemy(7)
+	rig = tower(point(0,-3),6)
+	fire(foe)
+	advance(.30)
+	check(extra.hp == HP and reactions(&"conduction") == 0,"no immediate combo cascade")
+	advance(1.3)
+	fire(foe)
+	advance(.3)
+	check(extra.hp == HP-12 and reactions(&"conduction") == 1,"steam conducts after cooldown")
+	advance(2.4)
+	fire(foe)
+	advance(.3)
+	check(extra.hp == HP-12 and reactions(&"conduction") == 1,"water expires on the siege clock")
+
+func lightning() -> void:
+	reset(24)
+	var foe := enemy(5)
+	fire(foe)
+	advance(.6)
+	check(foe.get("combo_wet_source","") == rig.id,"cyclone wets its target")
+	var first := enemy(6)
+	var a := enemy(6.6)
+	var b := enemy(7.5)
+	var spare := enemy(8)
+	var far := enemy(9.2)
+	var before: int = foe.hp
+	rig = tower(point(0,3),6)
+	fire(foe)
+	advance(.3)
+	check(before-foe.hp == 34 and first.hp == HP-19,"original hit and native arc each resolve once")
+	check(a.hp == HP-12 and b.hp == HP-12 and spare.hp == HP and far.hp == HP,"nearest two new targets only")
+	check(reactions(&"conduction") == 1,"one discharge per strike")
+	c.fx._process(0.0)
+	check(c.fx.count[c.fx.Shape.WAVE] > 0,"visible discharge")
+	fire(foe)
+	advance(.3)
+	check(a.hp == HP-12 and reactions(&"conduction") == 1,"repeat strike observes recovery")
+
+	reset(24)
+	foe = enemy(5)
+	fire(foe)
+	advance(.6)
+	enemy(6)
+	a = enemy(7)
+	rig.forge_id = 6
+	c.fit_model(rig)
+	fire(foe)
+	advance(.3)
+	check(a.hp == HP and reactions(&"conduction") == 0,"same placed tower after conversion cannot trigger itself")
+
+func stream() -> void:
+	reset(6)
+	var foe := enemy(5)
+	var tile := Vector2i(foe.at.round())
+	foe.at = Vector2(tile)
+	var limit := int(g.data.meta.limit)
+	var pos := (tile.y+limit)*(2*limit+1)+tile.x+limit
+	var old_depth: float = g.data.wet[pos]
+	g.data.wet[pos] = 1.0
+	g.build.boardwalk[tile] = true
+	check(not c.COMBOS._conducts(c,foe,rig.id),"bridge is dry")
+	g.build.boardwalk.erase(tile)
+	foe.lift = 1.2
+	check(not c.COMBOS._conducts(c,foe,rig.id),"airborne over the stream")
+	foe.lift = 0.0
+	check(c.COMBOS._conducts(c,foe,rig.id),"feet in the stream")
+	var native := enemy(5.5)
+	var blocked := enemy(7.7)
+	var exposed := enemy(5,2.4)
+	var at := point(6.6)
+	g.build._finish_ground({"type":"wall","x":at.x,"z":at.y,"yaw":axis.angle()+PI/2},false)
+	fire(foe)
+	advance(.35)
+	check(native.hp == HP-19 and exposed.hp == HP-12 and blocked.hp == HP,"water conducts around cover only")
+	g.data.wet[pos] = old_depth
+
+func rewards() -> void:
+	reset(24)
+	var foe := enemy(5)
+	var a := enemy(6.7)
+	var b := enemy(7.5)
+	fire(foe)
+	advance(.6)
+	foe.hp = 1
+	check(a.get("combo_wet_source","") == rig.id and b.get("combo_wet_source","") == rig.id,"wet secondary targets")
+	a.hp = 1
+	b.hp = 1
+	enemy(6).at = foe.at+axis
+	var spare := enemy(8)
+	spare.at = foe.at+axis*3.2
+	var horde: Node = g.arcade_horde
+	var prior: int = horde.total_kills
+	var drops: int = horde.drops.size()
+	var expected_xp: int = g.experience.xp
+	for target in [foe,a,b]: expected_xp += g.experience.reward_for(target.threat)
+	rig = tower(point(0,3),6)
+	fire(foe)
+	advance(.6)
+	check(foe.hp == 0 and a.hp == 0 and b.hp == 0 and spare.hp == HP,"lethal discharge does not recurse")
+	check(horde.total_kills == prior+3 and horde.drops.size() == drops+1,"three ordinary kills, one coin")
+	check(g.experience.xp == expected_xp,"one XP reward per enemy")
+	var ids := {}
+	for event in g.events:
+		if event.kind == "foeDown": ids[event.id] = true
+	check(ids.size() == 3 and reactions(&"conduction") == 1,"three unique deaths and one discharge")
+
+func run() -> void:
+	fort = load("res://scenes/fort.tscn").instantiate()
+	root.add_child(fort)
+	await process_frame
+	fort._open_live(preload("res://scenes/main_mode.gd").MAP_ID,"arcade_horde")
+	g = fort.session
+	g.updating = false
+	g.position_xz = Vector2(-2,1)
+	raid = g.siege
+	c = g.battle_forge.combat
+	raid.begin()
+	if not c.fx.visible_fx: c.fx.setup(c,true)
+	axis = Vector2(1,1).normalized()
+	ice()
+	await process_frame
+	steam()
+	await process_frame
+	lightning()
+	await process_frame
+	stream()
+	await process_frame
+	rewards()
+	print("ELEMENT COMBOS ",g.map_id," checks=",checks," errors=",failures)
+	fort._leave_live()
+	await process_frame
+	quit(0 if failures == 0 else 1)

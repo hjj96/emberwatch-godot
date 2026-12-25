@@ -1005,6 +1005,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if hp<=0 or siege.phase=="lose": return
 				match event.physical_keycode:
 					KEY_C: build_wheel.open_wheel()
+					KEY_ENTER, KEY_KP_ENTER: arcade_horde.start_early()
 					KEY_1, KEY_2: select_build_slot(event.physical_keycode - KEY_1)
 					KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0:
 						battle_forge.use_slot(battle_forge.HOTKEYS.find(event.physical_keycode))

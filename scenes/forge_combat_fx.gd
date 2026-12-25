@@ -2,6 +2,39 @@ extends "res://scenes/forge_fx_strikes.gd"
 ## Public VFX entry points for the forge. The siege owns every collision, HP
 ## and expiry decision. Effects read strike records without modifying them.
 
+func reaction(point: Vector3, kind: StringName) -> void:
+	if not visible_fx or clips[Layer.DEBRIS].size() >= BUDGET[Layer.DEBRIS]: return
+	_cue(Layer.DEBRIS,_reaction,.62 if kind == &"steam" else .42,{"p":point,"kind":kind})
+
+func _reaction(c: Dictionary,t: float,_sec: float) -> void:
+	var p: Vector3 = c.p
+	var fade := 1.0-t
+	var u := 1.0-fade*fade
+	if c.kind == &"steam":
+		p += UP*.84+view.z*.32
+		_halo(p,2.1,EMBER,.46*fade)
+		for i in 4:
+			var puff := p+_dir(i*2.39+t)*(.28+.45*u)+UP*(t*1.52+i*.17)
+			_mist(puff,1.08+u,PEARL,.98*fade)
+			_draw_part(Shape.POOL,puff,ONE*(.26+.54*u),Color(PEARL,.7*fade))
+			var drop := p+view.x*(-1 if i%2 else 1)*(.35+u*(1.12-.13*i))+UP*(u*1.48-t*t*2.35-i*.2)
+			_rod(drop,drop+UP*.23*fade,.14*fade,Color("53cafa"),Shape.CONE)
+			_orb(drop,.14*fade,ICE)
+	elif c.kind == &"shatter":
+		p += UP*.44
+		_wave(p,.32+u*1.51,ICE,.94*fade,view.z)
+		var count_shards := 5 if crowded else 9
+		for i in count_shards:
+			var dir := _dir(i*TAU/count_shards)+UP*(.24+.39*(i%3))
+			var tip := p+dir*(.48+u*1.46)-UP*t*t*1.8
+			var base := tip-dir*.56*fade
+			_rod(base,tip,.26*fade,Color("29adf8"),Shape.GEM)
+			_rod(base+view.z*.065,tip,.13*fade,ICE if i%2 else PEARL,Shape.CONE)
+	else:
+		_halo(p,2.3,ICE,.72*fade)
+		_wave(p,.27+u,PEARL,fade)
+		_wave(p,.22+.61*u,ICE,fade,view.z)
+
 func cast(s: Dictionary,muzzle: Vector3) -> void:
 	if not visible_fx: return
 	var tone := _tint(s.id,s.tone)

@@ -2,6 +2,7 @@ extends Node3D
 ## Two fictional siege rigs. A payload resolves at its visible endpoint,
 ## not when the machine starts rotating. Flight and cover share one path.
 const ForgeMotion = preload("res://scenes/forge_motion.gd")
+const COMBOS = preload("res://scenes/forge_combos.gd")
 const CONFIG := {
 	"catapult":{"min":4.7,"range":16.5,"radius":2.55,"cycle":3.85,"flight":.72,"arc":2.86},
 	"cannon":{"min":.85,"range":15.5,"radius":2.65,"cycle":3.25,"flight":.34,"arc":0.0}}
@@ -133,6 +134,8 @@ func impact(shot: Dictionary,p: Vector3,covered: bool) -> void:
 			var arcade_arc: StringName=&""
 			if g.arcade_horde and slow<=0 and shock<=0 and weight>.28 and foe.family!="champion":
 				arcade_arc=[&"rising", &"side", &"overhead"][posmod(int(foe.march_id)*5+count,3)]
+			if not is_catapult:
+				damage=COMBOS.shatter(g.battle_forge.combat,foe,shot.rig,damage)
 			battle._damage(foe,damage,at,true,arcade_arc)
 			if foe.hp>0:
 				if slow>0:

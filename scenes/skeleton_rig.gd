@@ -115,7 +115,7 @@ var bind_to_body: Transform3D
 var feet: Array[Node3D]=[]
 var hands: Array[Node3D]=[]
 var arm_axes: Array[Basis]=[]
-var step_scale: Vector3
+var forward_scale: float
 var weight := 0.0
 
 func _init(model: Node3D, parts: Dictionary) -> void:
@@ -130,19 +130,22 @@ func _init(model: Node3D, parts: Dictionary) -> void:
 		feet.append(parts["Foot"+side][0])
 		hands.append(parts["Hand"+side][0])
 		arm_axes.append(hands[-1].get_parent_node_3d().global_basis.inverse()*chest.global_basis)
-	step_scale=feet[0].get_parent_node_3d().global_basis.get_scale().inverse()
+	forward_scale=feet[0].get_parent_node_3d().global_basis.get_scale().z
 
-# Both gait backends advance stride in radians per metre. Hold the supporting
-# foot on the ground over half the stride, then swing it forward in the air.
-const RAD_PER_METRE := 5.25
-func pose(foe: Dictionary, travel: float, dt: float) -> void:
-	var stagger: bool=foe.stun>0 or foe.has("axe_recoil") or foe.has("gust")
+# Use the same physical footprints as the grounded orcs. The visible stride
+# and arm swing stay together even on a bend or while yielding in a queue.
+const Steps = preload("res://scenes/orc_tide_locomotion.gd")
+func pose(foe: Dictionary, game: Node3D, now: float, travel: float, dt: float) -> void:
+	var stagger: bool=foe.stun>0 or foe.has("axe_recoil") or foe.has("gust") or foe.lift>=.1
+	if stagger: foe.erase("walk")
+	else: Steps.apply(foe,game,dt,now)
 	var target:=0.0 if stagger else smoothstep(0,.6,travel/maxf(dt,.001))
 	weight=lerpf(weight,target,1.0-exp(-22.0*dt))
 	if weight<.001: weight=0.0
-	var phase:=fposmod(float(foe.stride)/TAU,1.0)
-	var rock:=sin(phase*TAU)*weight
-	var twist:=cos(phase*TAU)*weight
+	var walk: Dictionary=foe.get("walk",{})
+	var phase:=0.0 if stagger else (float(walk.next)+(float(walk.u) if walk.swing>=0 else 0.0))*PI
+	var rock:=sin(phase)*weight
+	var twist:=cos(phase)*weight
 	var body:=chest_rest
 	body.origin+=Vector3(-rock*.041,absf(rock)*.058,0)
 	body.basis*=Basis.from_euler(Vector3(-.064*weight,-twist*.10,rock*.061))
@@ -150,16 +153,9 @@ func pose(foe: Dictionary, travel: float, dt: float) -> void:
 	var head:=head_rest
 	head.basis*=Basis.from_euler(Vector3(.047*weight,-.018*rock+.075*twist,-.049*rock))
 	skull.transform=head
-	if stagger or weight==0.0: return
-	var swinging:=foe.has("actor_attack") or foe.has("hero_swing")
+	if stagger or weight==0.0 or foe.has("actor_attack") or foe.has("hero_swing"): return
 	for i in 2:
-		var u:=fposmod(phase+.5*i,1.0)
-		var lift:=maxf(0.0,sin(u*TAU))
-		var reach:=smoothstep(.0,.5,u)-.5 if u<.5 else 1.5-2.0*u
-		var forward:=reach*PI/RAD_PER_METRE*weight
 		var foot: Array=foe.parts.FootL if i==0 else foe.parts.FootR
-		feet[i].position=foot[1]+Vector3(0,lift*.20*weight,forward)*step_scale
-		feet[i].basis=Basis(Vector3.RIGHT,-lift*forward)*Basis.from_euler(foot[2])
-		if not swinging:
-			var hand: Array=foe.parts.HandL if i==0 else foe.parts.HandR
-			hands[i].position=hand[1]+arm_axes[i]*Vector3(0,absf(forward)*.20,-forward*.78)
+		var forward:=clampf((feet[i].position.z-float(foot[1].z))*forward_scale,-.36,.36)*weight
+		var hand: Array=foe.parts.HandL if i==0 else foe.parts.HandR
+		hands[i].position=hand[1]+arm_axes[i]*Vector3(0,absf(forward)*.20,-forward*.78)

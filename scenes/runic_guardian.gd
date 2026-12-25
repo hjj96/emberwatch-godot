@@ -19,11 +19,18 @@ var ready_at := 0.0
 var aim := Vector2.UP
 var attack_count := 0
 var cue_paint: StandardMaterial3D
+var boots: Array[Node3D]
+var planted := [Vector2.INF,Vector2.INF]
+var corrections := [Vector2.ZERO,Vector2.ZERO]
+var release := [Vector2.ZERO,Vector2.ZERO]
+var release_time := 0.0
 
 func _ready() -> void:
 	actor=MODEL.instantiate()
 	add_child(actor)
 	player=actor.find_child("AnimationPlayer",true,false) as AnimationPlayer
+	boots=[actor.find_child("Boot_L",true,false),actor.find_child("Boot_R",true,false)]
+	player.mixer_applied.connect(_support)
 	for clip in [&"Idle",&"Walk"]:
 		player.get_animation(clip).loop_mode=Animation.LOOP_LINEAR
 	_play(&"Idle")
@@ -55,9 +62,48 @@ func _sector(radius:float, spread:float) -> Mesh:
 
 func _play(next:StringName, blend:=.10) -> void:
 	if next==state and player.current_animation==next and player.is_playing(): return
+	release_time=blend if state==&"Walk" else 0.0
+	planted.fill(Vector2.INF)
+	corrections.fill(Vector2.ZERO)
 	state=next
 	player.speed_scale=1.0
 	player.play(next,blend)
+
+# The imported +Z walk covers 1.19 m per second. Advance only by the actual
+# ground distance. Restore the normal player clock in _play for all attacks.
+func _walk(distance: float, dt: float) -> void:
+	var moving:=distance>dt*.015
+	_play(&"Walk" if moving else &"Idle",.13)
+	if not moving: return
+	player.speed_scale=1.0
+	player.advance(minf(distance/SPEED,dt*2.0))
+	player.speed_scale=0.0
+
+# The right boot supports the first half of Walk, the left the second.
+# Keep the authored vertical track and release any turn correction in the air.
+func _support() -> void:
+	if state!=&"Walk" or player.current_animation!=&"Walk":
+		if release_time>0.0:
+			var fade:=1.0-smoothstep(0.0,release_time,player.current_animation_position)
+			if fade<=0.0: release_time=0.0
+			for i in 2:
+				boots[i].global_position+=Vector3(release[i].x,0,release[i].y)*fade
+		return
+	var phase:=player.current_animation_position/player.current_animation_length
+	for i in 2:
+		var foot:=boots[i]
+		var raw:=foot.global_position
+		var at:=Vector2(raw.x,raw.z)
+		var t:=fposmod(phase*2+1-i,2.0)
+		if t<1.0:
+			if not planted[i].is_finite(): planted[i]=at
+			corrections[i]=(planted[i]-at).limit_length(.31)
+			at+=corrections[i]
+		else:
+			planted[i]=Vector2.INF
+			at+=corrections[i]*(1.0-smoothstep(1.0,1.7,t))
+		release[i]=at-Vector2(raw.x,raw.z)
+		foot.global_position=Vector3(at.x,raw.y,at.y)
 
 func react(now:float, dead:bool, heavy:bool) -> void:
 	if is_instance_valid(tell) and (dead or heavy or state not in [&"CrossStrike",&"GroundSlam"]): tell.hide()
@@ -119,9 +165,7 @@ func tick(system:Node3D, site:Dictionary, foe:Dictionary, hero:Vector2, dt:float
 			if system._walk(site,foe,at+facing.rotated(bend)*minf(distance,SPEED*dt)): break
 	var walked:=at.distance_to(foe.at)
 	_place(system,foe.at,facing,dt)
-	_play(&"Walk" if walked>.0001 else &"Idle",.13)
-	if state==&"Walk": player.speed_scale=clampf(walked/maxf(dt,.001)/SPEED,.65,1.15)
-	else: player.speed_scale=1.0
+	_walk(walked,dt)
 
 func _place(system:Node3D, at:Vector2, facing:Vector2, dt:float, snap:=false) -> void:
 	position=system._world(at,0)
@@ -149,6 +193,4 @@ func raid_pose(foe: Dictionary, time: float, distance: float, dt: float) -> void
 			cue_paint.albedo_color.a=lerpf(.18,.58,progress)
 		return
 	if time<float(foe.get("heavy_recover",0.0)) or foe.stun>0: return
-	var moving := distance>.0001
-	_play(&"Walk" if moving else &"Idle",.13)
-	if moving: player.speed_scale=clampf(distance/maxf(dt,.001)/SPEED,.64,1.2)
+	_walk(distance,dt)

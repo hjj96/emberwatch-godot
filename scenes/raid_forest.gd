@@ -2,14 +2,15 @@ extends Node3D
 ## Spruce groves and preflighted approaches. The trees use the
 ## same harvest/solid records as the existing frontier forest.
 const SIDES := [Vector2.UP,Vector2.LEFT,Vector2.RIGHT,Vector2.DOWN]
-const OFFSETS := [0.0,-.8,.4,-.4,.8]
+const CLEARINGS = preload("res://scenes/frontier_clearings.gd")
+const OFFSETS := CLEARINGS.GATE_OFFSETS
 var gates: Array[Dictionary]=[]
 const WIND=preload("res://scenes/camp_life.gd")
 const TREASURE=preload("res://scenes/guarded_treasure.gd")
 const STEMS:="RaidForestSpruce"
 const ROCKS:="RaidForestOutcrops"
 const STUMPS:="RaidForestStumps"
-const MAX_PER_GROVE:=21
+const MAX_PER_GROVE:=7
 const WIDTH:=.90 # room for the champion, not just for light orcs
 const LOW_WATER:=.44
 const MAX_POCKETS:=13
@@ -312,6 +313,7 @@ func _fill_groves() -> void:
 			var depth:=rng.randf_range(-6.25,12.85)
 			var lateral:=rng.randf_range(3.75,11.55)+sin(depth*.43+index)*1.12
 			var at:=center+outward*depth+right*lateral*side
+			if CLEARINGS.approach(at,game.data.meta.limit): continue
 			if not _clear(at,1.28) or game._surface(at,game.data.wet)>.065 or _reserved(at,group) or _treasure_reserved(at): continue
 			if at.length_squared()<24.0*24.0: continue
 			var y:float=game.ground(at)
@@ -367,20 +369,10 @@ func _fill_outcrops() -> void:
 	var matrices:= []
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=284239+int(game.data.meta.limit)
-	for index in 10:
-		var at:=Vector2.INF
-		if index<6:
-			at=_supply_spot(rng,index%4,1.65,60)
-		else:
-			var group:Dictionary=groves[index-6]
-			for i in 60:
-				var side:=1.0 if i%2==0 else -1.0
-				var across:Vector2=group.right
-				var outward:Vector2=group.out
-				var guess:Vector2=group.center+across*side*rng.randf_range(6.7,11.0)-outward*rng.randf_range(6.9,12.5)
-				if _clear(guess,1.7) and not _reserved(guess,group) and not _treasure_reserved(guess) and game._surface(guess,game.data.wet)<.065:
-					at=guess
-					break
+	# Keep the six supply deposits. The far approaches use only their
+	# authored boulders, so a depleted grove cannot grow a new blocker.
+	for index in 6:
+		var at:=_supply_spot(rng,index%4,1.65,60)
 		if not at.is_finite(): continue
 		var scale:=rng.randf_range(.82,1.07)
 		var root:=Transform3D(Basis(Vector3.UP,rng.randf_range(-PI,PI)).scaled(Vector3(scale,scale*.86,scale)),Vector3(at.x,game.ground(at),at.y))
@@ -461,7 +453,7 @@ func _approach(gate: int) -> Dictionary:
 	var right:=Vector2(-axis.y,axis.x)
 	var limit:=float(game.data.meta.limit)
 	var lateral:float=OFFSETS[gate/4]*limit
-	for inset in [2.6,4.2,5.8,7.4]:
+	for inset in [CLEARINGS.GATE_INSET,4.2,5.8,7.4]:
 		for shift in [0.0,1.4,-1.4,2.8,-2.8,4.2,-4.2,5.6,-5.6,7.0,-7.0]:
 			var start:=axis*(limit-float(inset))+right*(lateral+float(shift))
 			if not _clear(start,WIDTH): continue

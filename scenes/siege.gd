@@ -51,7 +51,11 @@ var enemies: Array = []
 var last_axe_impacts: Array[Dictionary] = []
 var paths := AStarGrid2D.new()
 var nav_ready := false
-const CROWD_CELL := 1.8
+const CROWD_CELL := 2.4
+const CrowdSpawn = preload("res://scenes/crowd_spawn.gd")
+const CrowdMotion = preload("res://scenes/crowd_motion.gd")
+var motion: RefCounted=CrowdMotion.new()
+var planning_steps:=false
 var crowd := {}
 var raid_leads := {}
 var raid_path_budget := 3
@@ -113,6 +117,10 @@ func setup(live: Node3D) -> void:
 		GDExtensionManager.load_extension(HORDE_EXTENSION)
 	if ClassDB.class_exists("EmberCrowd") and not OS.get_cmdline_user_args().has("--script-horde"):
 		horde_kernel=ClassDB.instantiate("EmberCrowd")
+		# Older local DLLs do not know the per-model spacing contract.
+		if not ClassDB.class_exists("EmberMotion"): horde_kernel=null
+	if horde_kernel:
+		motion=ClassDB.instantiate("EmberMotion")
 		horde_terrain=PackedFloat64Array(g.data.ground)
 		if DisplayServer.get_name()!="headless" and not Engine.is_editor_hint() and not OS.get_cmdline_user_args().has("--default-cpu"):
 			horde_kernel.prefer_game_cores()
@@ -314,7 +322,9 @@ func _motion_parts(model: Node3D) -> Dictionary:
 	if model.has_meta(&"articulated_skeleton"): SkeletonRig.render_joints(model,parts)
 	return parts
 
-func _spawn(entry: Dictionary) -> void:
+# Return false only for a temporarily occupied entrance. Keep that
+# dispatch queued rather than pushing a new body into the front rank.
+func _spawn(entry: Dictionary) -> bool:
 	# Long approaches can outlast a wave. Never duplicate a living named boss.
 	if String(entry.get("bestiary", "")).begins_with("B"):
 		for active in enemies:
@@ -344,7 +354,7 @@ func _spawn(entry: Dictionary) -> void:
 			spawn-=to_center*.42
 		if is_instance_valid(g.raid_forest):
 			forest=g.raid_forest.departure(entry)
-			if forest.is_empty() and entry.has("gate"): return
+			if forest.is_empty() and entry.has("gate"): return true
 			if not forest.is_empty():
 				if forest.has("gate"): entry.gate=forest.gate
 				spawn=forest.start
@@ -397,7 +407,7 @@ func _spawn(entry: Dictionary) -> void:
 	var src: Node3D=cast.get(model_key)
 	if skin.is_empty() and not guardian and not is_instance_valid(src):
 		push_error("Missing native siege model: "+model_key)
-		return
+		return true
 	var parts := {}
 	var model: Node3D
 	if not skin.is_empty(): model=BestiaryActor.new(skin,spawn_index)
@@ -483,6 +493,12 @@ func _spawn(entry: Dictionary) -> void:
 			title.modulate=Color("#ffd17a")
 			model.add_child(title)
 			title.position=Vector3.UP*2.52
+	foe.crowd_radius=_crowd_radius(foe)
+	if entry.has("raid_pack") or entry.get("lab_scatter",false):
+		spawn=CrowdSpawn.place(g,foe,forest)
+		if not spawn.is_finite():
+			model.free()
+			return false
 	foe.march_axis=spawn.direction_to(goal)
 	foe.probe_at=elapsed+.013*(spawn_index%17)
 	var slot:=int(entry.get("raid_slot",rank%5))
@@ -501,7 +517,7 @@ func _spawn(entry: Dictionary) -> void:
 	var rates := Vector2i(112,245) if perimeter else Vector2i(400,400)
 	damage_rates[foe.id] = rates * int(ThreatRoster.DAMAGE_PERCENT[foe.threat - 1])
 	enemies.append(foe)
-	if foe.get("lab",false): return
+	if foe.get("lab",false): return true
 	_open_portal(portal)
 	var gate:=int(forest.get("gate",entry.get("gate",portal)))
 	if perimeter and gate%4!=portal: gate=portal
@@ -516,6 +532,7 @@ func _spawn(entry: Dictionary) -> void:
 		if is_instance_valid(tide_fx):
 			var color:=Color.from_string(str(p.color),Color("#cba87c")).lerp(Color("#e1b478"),.62)
 			tide_fx.pulse(_world(spawn,.18),color,.74,false)
+	return true
 
 const NO_PANEL := {}
 
@@ -533,10 +550,15 @@ func _near_panel(foe: Dictionary, toward: Vector2) -> Dictionary:
 		var a := Vector2(shape[0],shape[1])
 		var b := Vector2(shape[2],shape[3])
 		var gap: float=g.build._point_gap(at,a,b)
-		if gap>=best or gap>float(shape[4])+float(foe.stats.reach): continue
+		if gap>float(shape[4])+float(foe.stats.reach): continue
 		if g.build._gap_line(at,next,a,b)>float(shape[4])+float(foe.stats.radius)+.05: continue
-		if g.build._point_gap(next,a,b)>gap+.08: continue
-		best=gap
+		var ahead: float=g.build._point_gap(next,a,b)
+		if ahead>gap+.08: continue
+		# A wider formation straddles the seam between two sections. When
+		# both are in reach, breach the one directly across this route.
+		var score:=ahead if g.build.is_panel(row.type) else gap
+		if score>=best: continue
+		best=score
 		panel=row
 	return panel
 
@@ -934,6 +956,23 @@ func _hero_attack(foe: Dictionary, forward := Vector2.ZERO) -> bool:
 		"style":foe.hero_swing.get("style",&""),"at":elapsed,"planned":elapsed+duration})
 	return true
 
+# Personal space is only used between enemies. Keep the smaller navigation
+# capsule for paths, buildings, the hero and melee range. The rigid cast
+# shares meshes between actors, so use its measured torso/limb spans.
+func _crowd_radius(foe: Dictionary) -> float:
+	var model: Node3D=foe.node
+	var span:=.59
+	if foe.has("bestiary"):
+		span=model.crowd_radius
+	else:
+		match foe.family:
+			"bone": span=.74
+			"brute": span=.84
+			"guardian": span=.98
+			"flyer": span=.76
+		span*=absf(model.scale.x)
+	return maxf(foe.body_radius,span)+.06
+
 func _crowd_cell(at: Vector2) -> Vector2i:
 	return Vector2i(floori(at.x/CROWD_CELL),floori(at.y/CROWD_CELL))
 
@@ -944,11 +983,11 @@ func _sample_crowd() -> void:
 	for foe in enemies:
 		if foe.hp<=0 or foe.family=="flyer" or float(foe.lift)>.6: continue
 		if horde_kernel:
-			horde_kernel.sample(foe.march_id,foe.at,foe.stats.radius)
+			horde_kernel.sample(foe.march_id,foe.at,foe.crowd_radius)
 		else:
 			var cell := _crowd_cell(foe.at)
 			if not crowd.has(cell): crowd[cell]=[]
-			crowd[cell].append([foe.march_id,foe.at,float(foe.stats.radius)])
+			crowd[cell].append([foe.march_id,foe.at,float(foe.crowd_radius)])
 		if foe.get("raid_link",false) and _raid_can_follow(foe):
 			var key: int=foe.raid.raid_pack
 			var priority:=absf(float(foe.raid.raid_lane)) + (2.5 if foe.family not in ["runner","orc"] or foe.thrower else 0.0)
@@ -983,7 +1022,7 @@ func _march(foe: Dictionary, forward: Vector2) -> Vector2:
 	var sway := 0.0
 	var pressure := 0.0
 	if horde_kernel:
-		var steering: PackedFloat64Array=horde_kernel.steering(foe.march_id,at,foe.stats.radius,forward)
+		var steering: PackedFloat64Array=horde_kernel.steering(foe.march_id,at,foe.crowd_radius,forward)
 		sway=steering[0]
 		pressure=steering[1]
 	else:
@@ -995,9 +1034,10 @@ func _march(foe: Dictionary, forward: Vector2) -> Vector2:
 					var offset: Vector2=peer[1]-at
 					var side := offset.dot(left)
 					var ahead := offset.dot(forward)
-					var width := float(foe.stats.radius)+float(peer[2])+.23
-					if ahead<-.26 or ahead>1.3 or absf(side)>=width: continue
-					var influence := (1.0-absf(side)/width)*(1.0-maxf(ahead,0.0)/1.3)
+					var width := minf(2.0,float(foe.crowd_radius)+float(peer[2]))
+					var reach := width+.40
+					if ahead<-.26 or ahead>=reach or absf(side)>=width: continue
+					var influence := (1.0-absf(side)/width)*(1.0-maxf(ahead,0.0)/reach)
 					var sign_side := -signf(side) if absf(side)>.055 else (-1.0 if foe.march_id<peer[0] else 1.0)
 					sway+=influence*sign_side
 					if ahead>=-.05: pressure=maxf(pressure,influence)
@@ -1321,6 +1361,18 @@ func _native_pose(foe: Dictionary, forward: Vector2, dist: float, dt: float, pas
 	_woodland_pose(foe,passage,dist,dt,false,not recoil and not overlay and swing<.04 and contact.w<.035)
 
 func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
+	if planning_steps and foe.has("walk_origin"):
+		var origin: Vector2=foe.walk_origin
+		var wish: Vector2=foe.at-origin
+		if dist>0.0 and not foe.has("axe_recoil") and not foe.has("bat_hunt") and foe.stun<=0:
+			var step: Vector2=motion.plan(foe,origin,wish,dt)
+			if not step.is_equal_approx(wish):
+				if foe.family!="flyer" and g._blocked(origin,origin+step,0.0,foe.stats.radius):
+					step=motion.straight(wish)
+				foe.at=origin+step
+				if step.length_squared()>.00001: forward=step.normalized()
+		dist=origin.distance_to(foe.at)
+		foe.walk_velocity=(foe.at-origin)/maxf(dt,.001)
 	var node: Node3D=foe.node
 	if foe.has("bestiary"):
 		node.position=_world(foe.at,float(foe.lift))
@@ -1342,8 +1394,8 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 	if foe.has("native_gait"):
 		_native_pose(foe,forward,dist,dt,passage,bounce,not recoil.is_empty())
 		if foe.carries_bow: archers.pose(foe)
-		if foe.family=="brute": heavy_attacks.spider_pose(foe)
-		if foe.has("skeleton_rig"): foe.skeleton_rig.pose(foe,dist,dt)
+		if foe.family=="brute": heavy_attacks.spider_pose(foe,dist,dt)
+		if foe.has("skeleton_rig"): foe.skeleton_rig.pose(foe,g,elapsed,dist,dt)
 		if hurt and hurt.active: hurt.sample(elapsed)
 		return
 	node.position=_world(foe.at,float(foe.lift)+bounce.x)
@@ -1455,8 +1507,8 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 		_woodland_pose(foe,passage,dist,dt,false,relaxed)
 
 	if foe.carries_bow: archers.pose(foe)
-	if foe.family=="brute": heavy_attacks.spider_pose(foe)
-	if foe.has("skeleton_rig"): foe.skeleton_rig.pose(foe,dist,dt)
+	if foe.family=="brute": heavy_attacks.spider_pose(foe,dist,dt)
+	if foe.has("skeleton_rig"): foe.skeleton_rig.pose(foe,g,elapsed,dist,dt)
 	if hurt and hurt.active: hurt.sample(elapsed)
 
 	if true_orc and foe.has("throw_order") and is_instance_valid(foe.get("rock_prop")) and foe.parts.has("HandL") and foe.parts.has("HandR"):
@@ -1858,10 +1910,14 @@ func tick(dt: float) -> void:
 		if enemies.size()>=cap:
 			departure_delay+=dt
 			break
-		_spawn(opening.queue[spawn_index])
+		if not _spawn(opening.queue[spawn_index]):
+			departure_delay+=.15
+			break
 		spawn_index+=1
 		remaining_burst-=1
 	_sample_crowd()
+	motion.begin(enemies)
+	planning_steps=true
 	raid_path_budget=3
 	if horde_kernel:
 		horde_kernel.obstacles(g.build.records,g.position_xz,not g.crew.local_player and g.build.storeys.slots.is_empty())
@@ -1891,6 +1947,7 @@ func tick(dt: float) -> void:
 				_pose(foe,Vector2(step.x,step.y),step.z,dt)
 				continue
 		_enemy(foe,dt)
+	planning_steps=false
 	if fire<=0:
 		phase="lose"
 		g.arcade_horde.targets.reset()

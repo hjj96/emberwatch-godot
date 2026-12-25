@@ -1,115 +1,135 @@
 #pragma once
+#include <godot_cpp/variant/utility_functions.hpp>
 
-// Mirror scenes/body_contacts.gd for ordinary, equally weighted actors. Work on
-// one snapshot, preserve cell/pair order, return positions only. GDScript owns
-// scene nodes and updates transforms AFTER all iterations, as in the fallback.
-class ContactSolver {
-	struct Shape {
-		Vector2 a,b;
-		double width,height;
-		Shape(const Array &row) : a(float(row[0]),float(row[1])), b(float(row[2]),float(row[3])),
-			width(row[4]), height(row[5]) {}
-		double gap(Vector2 p) const {
-			if (a==b) return p.distance_to(a);
-			const Vector2 d=b-a;
-			const float t=std::clamp((p-a).dot(d)/d.length_squared(),0.f,1.f);
-			return p.distance_to(a+d*t);
-		}
-		bool blocks(Vector2 from, Vector2 to, double lift, double pad) const {
-			if (lift>=height) return false;
-			const double dist=gap(to);
-			return dist<width+pad && dist<=gap(from)+.0001;
-		}
+// Mirror scenes/crowd_motion.gd. Spatial membership is fixed for this tick,
+// but a peer can already have committed its movement by the time we plan.
+class EmberMotion : public RefCounted {
+	GDCLASS(EmberMotion, RefCounted)
+
+	struct Plane {
+		Vector2 normal;
+		double ceiling;
 	};
-	std::vector<Shape> structures;
-	std::unordered_map<uint64_t, std::vector<Shape>> tiles;
-	std::unordered_map<uint64_t, std::vector<int>> bins;
-	std::vector<std::pair<int,int>> pairs;
-	static uint64_t key(int x,int y) { return uint64_t(uint32_t(x))<<32 | uint32_t(y); }
+	std::vector<Plane> planes;
+	std::unordered_map<uint64_t, std::vector<Dictionary>> cells;
+	double cell_size = 2.4;
+	const Variant at_key = "at", hp_key = "hp", gust_key = "gust", lift_key = "lift";
+	const Variant radius_key = "crowd_radius", body_key = "body_radius";
+	const Variant origin_key = "walk_origin", velocity_key = "walk_velocity";
+	const Variant point_key = "point", route_key = "route", bypass_key = "bypass_heading";
 
-	// Read only touched tiles each solve, so opened chests, chopped trees,
-	// destroyed rocks and new forest props never leave stale colliders.
-	const std::vector<Shape> &tile(Vector2 p, const Dictionary &buckets, const Dictionary &resources) {
-		Vector2i cell(int(std::floor(p.x/5.)),int(std::floor(p.y/5.)));
-		auto [it,inserted]=tiles.try_emplace(key(cell.x,cell.y));
-		if (inserted && buckets.has(cell)) {
-			const Array rows=buckets[cell];
-			for (int i=0;i<rows.size();i++) {
-				const Array row=rows[i];
-				if (row.size()<7) continue;
-				if (row[6].get_type()!=Variant::NIL && resources.has(row[6])) {
-					const Dictionary resource=resources[row[6]];
-					if (int(resource["hp"])<=0) continue;
-				}
-				it->second.emplace_back(row);
-			}
-		}
-		return it->second;
+	static uint64_t key(int x, int z) {
+		return (uint64_t(uint32_t(x)) << 32) | uint32_t(z);
+	}
+	Vector2i cell(Vector2 p) const {
+		return Vector2i((p / float(cell_size)).floor());
 	}
 
-	void candidates(const Vector2 *p,const double *data,int count) {
-		bins.clear();
-		pairs.clear();
-		for (int i=0;i<count;i++) {
-			const Vector2 cell=(p[i]/1.8f).floor();
-			for (int x=int(cell.x)-1;x<=int(cell.x)+1;x++) {
-				for (int y=int(cell.y)-1;y<=int(cell.y)+1;y++) {
-					const auto it=bins.find(key(x,y));
-					if (it==bins.end()) continue;
-					for (int j:it->second) {
-						const double reach=data[3*i]+data[3*j]+.18;
-						if (std::abs(data[3*i+1]-data[3*j+1])<1.32 && p[i].distance_squared_to(p[j])<reach*reach)
-							pairs.emplace_back(j,i);
+	// Project each violated plane against all earlier constraints. Never
+	// reverse the desired motion, even when the actor is surrounded.
+	Vector2 clip(Vector2 wish, Vector2 axis) const {
+		Vector2 step = wish;
+		for (size_t i = 0; i < planes.size(); ++i) {
+			const auto &[n, limit] = planes[i];
+			if (step.dot(n) <= limit + .000001) continue;
+			const Vector2 origin = n * float(limit), tangent = n.orthogonal();
+			double high = std::sqrt(std::max(0., wish.length_squared() - limit * limit));
+			double low = -high;
+			for (size_t j = 0; j < i; ++j) {
+				const double denom = tangent.dot(planes[j].normal);
+				const double room = planes[j].ceiling - origin.dot(planes[j].normal);
+				if (denom > .000001) high = std::min(high, room / denom);
+				else if (denom < -.000001) low = std::max(low, room / denom);
+			}
+			const double along = wish.dot(tangent);
+			step = origin + tangent * float(along < low ? low : std::min(along, high));
+		}
+		return step.dot(axis) < .00001 ? Vector2() : step;
+	}
+
+protected:
+	static void _bind_methods() {
+		ClassDB::bind_method(D_METHOD("begin", "enemies"), &EmberMotion::begin);
+		ClassDB::bind_method(D_METHOD("plan", "foe", "origin", "wish", "dt"), &EmberMotion::plan);
+		ClassDB::bind_method(D_METHOD("straight", "wish"), &EmberMotion::straight);
+	}
+
+public:
+	void begin(const Array &enemies) {
+		cells.clear();
+		cell_size = 2.4;
+		for (int i = 0; i < enemies.size(); ++i) {
+			const Dictionary actor = enemies[i];
+			cell_size = std::max(cell_size, 2. * double(actor[radius_key]) + .42);
+		}
+		for (int i = 0; i < enemies.size(); ++i) {
+			Dictionary actor = enemies[i];
+			if (double(actor[hp_key]) <= 0 || actor.has(gust_key)) continue;
+			const Vector2 at = actor[at_key];
+			const Vector2i bin = cell(at);
+			cells[key(bin.x, bin.y)].push_back(actor);
+			actor[origin_key] = at;
+		}
+	}
+
+	Vector2 plan(const Dictionary &foe, Vector2 from, Vector2 wish, double dt) {
+		const double speed = wish.length();
+		if (speed < .00001) return {};
+		const Vector2i bin = cell(from);
+		const double radius = foe[radius_key], body = foe[body_key], lift = foe[lift_key];
+		Vector2 axis = wish / float(speed);
+		const PackedVector2Array route = foe[route_key];
+		const int point = foe[point_key];
+		if (point >= 0 && point < route.size() && !foe.has(bypass_key)) {
+			const Vector2 heading = from.direction_to(route[point]);
+			if (heading.dot(axis) > .7) axis = heading;
+		}
+		const Vector2 side(-axis.y, axis.x);
+		double steer = 0., pace = 1.;
+		planes.clear();
+		for (int z = bin.y - 1; z <= bin.y + 1; ++z) {
+			for (int x = bin.x - 1; x <= bin.x + 1; ++x) {
+				const auto it = cells.find(key(x, z));
+				if (it == cells.end()) continue;
+				for (const Dictionary &peer : it->second) {
+					const Vector2 at = peer[at_key], diff = at - from;
+					const double sum = radius + double(peer[radius_key]);
+					const double d2 = diff.length_squared();
+					if (d2 > (sum + .42) * (sum + .42) || d2 < .00000001 ||
+							std::abs(lift - double(peer[lift_key])) >= 1.32 ||
+							double(peer[hp_key]) <= 0 || UtilityFunctions::is_same(foe, peer)) continue;
+					const double d = std::sqrt(d2);
+					const Vector2 n = diff / float(d);
+					const double ahead = axis.dot(n);
+					const double hard = body + double(peer[body_key]) + .045;
+					double gap = std::max(0., d - hard);
+					const Vector2 other = peer.get(velocity_key, Vector2());
+					const double drift = std::max(0., double(other.dot(n))) * dt;
+					if (from.length_squared() > at.length_squared()) {
+						const double bound = drift * .95 + std::max(0., gap - (hard < 1.0 ? .20 : .31)) * dt * 9.;
+						gap = std::min(gap, bound);
+					}
+					if (gap < speed) planes.push_back({n, gap});
+					if (ahead < -.25) continue;
+					if (d < sum) steer -= side.dot(n) * std::clamp((sum - d) * 2.8, 0., .62);
+					if (ahead > .35 && d < sum + .34) {
+						const double approach = drift + std::max(0., d - sum) * dt * 6.;
+						const double closing = std::clamp(ahead - approach / speed, 0., 1.);
+						pace = std::min(pace, 1. - .1 * closing * closing);
 					}
 				}
 			}
-			bins[key(int(cell.x),int(cell.y))].push_back(i);
 		}
+		const Vector2 step = (axis + side * float(std::clamp(steer, -.56, .56))).normalized() * float(speed) * float(pace);
+		return clip(step, axis);
 	}
-public:
-	PackedVector2Array solve(PackedVector2Array points,const PackedFloat64Array &meta,double limit,
-			const Array &walls,const Dictionary &buckets,const Dictionary &resources) {
-		const int count=int(points.size());
-		ERR_FAIL_COND_V(meta.size()!=3LL*count,points);
-		structures.clear();
-		for (int i=0;i<walls.size();i++) {
-			const Array row=walls[i];
-			ERR_FAIL_COND_V(row.size()<6,points);
-			structures.emplace_back(row);
+
+	Vector2 straight(Vector2 wish) const {
+		double ratio = 1.;
+		for (const Plane &p : planes) {
+			const double along = wish.dot(p.normal);
+			if (along > p.ceiling) ratio = std::min(ratio, p.ceiling / along);
 		}
-		tiles.clear();
-		auto *p=points.ptrw();
-		const double *data=meta.ptr();
-		auto shift=[&](int i,Vector2 d) {
-			const Vector2 to=p[i]+d;
-			if (std::max(std::abs(to.x),std::abs(to.y))>limit && to.length_squared()>p[i].length_squared()) return false;
-			const double lift=data[3*i+1],pad=data[3*i+2];
-			for (const Shape &s:structures)
-				if (to.distance_squared_to((s.a+s.b)*.5f)<=9 && s.blocks(p[i],to,lift,pad)) return false;
-			for (const Shape &s:tile(to,buckets,resources))
-				if (s.blocks(p[i],to,lift,pad)) return false;
-			p[i]=to;
-			return true;
-		};
-		candidates(p,data,count);
-		for (int n=0;n<4;n++) {
-			double worst=0;
-			for (const auto &[a,b]:pairs) {
-				const Vector2 axis=p[b]-p[a];
-				const double width=data[3*a]+data[3*b];
-				if (axis.length_squared()>=width*width) continue;
-				const double dist=axis.length(), depth=width-dist;
-				if (depth<.001) continue;
-				worst=std::max(worst,depth);
-				const float angle=float(b*2.39996);
-				const Vector2 normal=dist>.0001 ? axis/float(dist) : Vector2(std::cos(angle),std::sin(angle));
-				const Vector2 corr=normal*float(std::min(depth*.5,.135));
-				const bool moved=shift(a,-corr);
-				if (!shift(b,moved?corr:corr*2.f) && moved) shift(a,-corr);
-			}
-			if (worst<.006) break;
-			if (n==1 && worst>.15) candidates(p,data,count);
-		}
-		return points;
+		return wish * float(ratio);
 	}
 };

@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scenes/bestiary/skill.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/bestiary/models/B01-gorr.glb" id="2"]
+
+[node name="Gorr" type="Node3D"]
+script = ExtResource("1")
+radius = 5.3
+duration = 1.25
+[node name="Body" parent="." instance=ExtResource("2")]

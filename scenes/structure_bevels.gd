@@ -2,6 +2,12 @@ extends RefCounted
 ## Shared, single-segment bevels on structural timber, metal and dressed stone.
 ## Only call on building prototypes or on a finished rig, after ForgeParts
 ## has used the original exporter triangle offsets to separate moving parts.
+const PLATFORM = preload("res://scenes/forge_platform.gd")
+# Packed RGB8 swatches imported from Kit_wall and Storey_wall. The cap has
+# a fifth pigment. Leave timber, ironwork, moss and contact shadows intact.
+const WALL_SLATE := {
+	0x151b18: 2, 0x202723: 0, 0x2f3529: 4, 0x494e3d: 3, 0x3a4a40: 1
+}
 static var _cache := {}
 static var _blocks := {}
 
@@ -100,7 +106,7 @@ static func _box(out: Batch, v: PackedVector3Array, n: PackedVector3Array, c: Pa
 
 # Rough masonry already has an irregular ring around each block. Let adjacent
 # facets share part of their lighting while keeping the hand-cut stone planes.
-static func _stone(points: PackedVector3Array, normals: PackedVector3Array) -> void:
+static func _stone(points: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray) -> void:
 	var sums := {}
 	for i in points.size():
 		var p := points[i]
@@ -109,6 +115,21 @@ static func _stone(points: PackedVector3Array, normals: PackedVector3Array) -> v
 		var around: Vector3 = sums[points[i]]
 		if around.dot(normals[i]) > 0.0:
 			normals[i] = normals[i].lerp(around.normalized(), .53).normalized()
+
+		# Use the platform's slate and the same raised rim / shaded foot.
+		# Bake this into the shared mesh once, without an extra material pass.
+		var swatch := colors[i].to_rgba32() >> 8
+		if not WALL_SLATE.has(swatch): continue
+		var ink := Color(PLATFORM.SLATE[WALL_SLATE[swatch]])
+		var bottom := points[i].y < PLATFORM.STONE_HEIGHT * .5
+		# Rounded faces catch more sky light than the flat plinth.
+		ink = ink.darkened(.17 if bottom else .075)
+		var up := normals[i].y
+		if up < 0:
+			ink = ink.darkened((.42 if bottom else .22) * smoothstep(0,.60,-up))
+		else:
+			ink = ink.lightened(smoothstep(.04,.55,up) * (.16 - .08 * smoothstep(.7,1,up)))
+		colors[i] = ink
 
 static func _surface(data: Array, masonry: bool, limits: AABB) -> Array:
 	var v: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
@@ -143,7 +164,7 @@ static func _surface(data: Array, masonry: bool, limits: AABB) -> Array:
 	# protrude past the former extremes, including on oblique braces.
 	for j in out.points.size():
 		out.points[j] = out.points[j].clamp(limits.position, limits.end)
-	if masonry: _stone(out.points, out.normals)
+	if masonry: _stone(out.points, out.normals, out.colors)
 	return out.arrays()
 
 static func _finish(source: Mesh, masonry: bool) -> Mesh:

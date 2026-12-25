@@ -49,7 +49,8 @@ func progression(mode: Node) -> void:
 				check(int(spec.get("debut", 1)) <= wave, "premature " + row.bestiary)
 				var previous_hp := orc_hp * (int(spec.hp) / 43) if int(spec.hp) % 43 == 0 else roundi(spec.hp * toughness)
 				var hp := roundi(previous_hp * (1.8 + .2 * spec.threat))
-				check(row.threat == spec.threat and row.hp == hp, "stats for " + row.bestiary)
+				var plate := ceili(hp*.20) if wave==8 and spec.threat in [4,5] and not ROSTER.shoots(row) else 0
+				check(row.threat == spec.threat and row.get("plate",0)==plate and row.hp == hp+plate, "stats for " + row.bestiary)
 		var share: float = float(heavy) / plan.queue.size()
 		if wave == 1:
 			check(heavy == 0, "heavy enemies in scout wave")

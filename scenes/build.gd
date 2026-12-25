@@ -38,6 +38,7 @@ var _indexed_size := -1
 
 func invalidate_index() -> void:
 	_indexed_size=-1
+	tower_range.invalidate()
 
 func _tile(at: Vector2) -> Vector2i:
 	return Vector2i(floori(at.x/CELL),floori(at.y/CELL))
@@ -94,6 +95,7 @@ var rotation_index := 0.0
 var cursor := Vector2.ZERO
 var last_hint := ""
 var overlay := MeshInstance3D.new()
+var tower_range := preload("res://scenes/tower_range.gd").new()
 var ghost: Node3D
 var ghost_key := ""
 var last_grid := ""
@@ -167,6 +169,7 @@ func setup(session: Node3D) -> void:
 	mounts.b=self
 	add_child(mounts)
 	add_child(overlay)
+	add_child(tower_range)
 	overlay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for pair in [[valid_paint,Color(.42,.93,.70,.42)],[invalid_paint,Color(1.0,.37,.31,.44)]]:
 		var paint: StandardMaterial3D = pair[0]
@@ -192,6 +195,7 @@ func hide_selection() -> void:
 	if game.battle_forge: game.battle_forge.pending.clear()
 	selected=""
 	overlay.hide()
+	tower_range.hide()
 	if is_instance_valid(ghost): ghost.hide()
 
 func choose(key: String) -> void:
@@ -709,6 +713,11 @@ func preview() -> void:
 	if mounts.RIGS.has(selected): ghost.position.y+=PLATFORM.HEIGHT
 	if storeys.KITS.has(selected): storeys.pose(ghost,row)
 	ghost.show()
+	if mounts.RIGS.has(selected):
+		if forged>0: row.forge_id=forged
+		tower_range.present(self,row,ghost)
+	else:
+		tower_range.hide()
 	var valid := last_hint==""
 	if ghost_paint!=int(valid):
 		ghost_paint=int(valid)
@@ -1158,6 +1167,9 @@ func obstructs_placement(point: Vector2) -> bool:
 
 func update_focus() -> void:
 	var row := _center_target()
+	if selected=="":
+		if mounts.RIGS.has(row.get("type","")): tower_range.present(self,row,row.node)
+		else: tower_range.hide()
 	focused_id = row.get("id","")
 	if focused_id != dismantle_id: cancel_dismantle()
 	game.crosshair.show_target(_focus_hint(row))

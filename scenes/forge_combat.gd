@@ -7,6 +7,7 @@ const MOTION = preload("res://scenes/forge_motion.gd")
 const AIM = preload("res://scenes/forge_targeting.gd")
 const LANES = preload("res://scenes/forge_lanes.gd")
 const FIELDS = preload("res://scenes/forge_fields.gd")
+const COMBOS = preload("res://scenes/forge_combos.gd")
 const MODEL := "res://assets/forge/preview/%d.glb"
 const TONES := {"Y":"a4e84c", "M":"d493ff", "L":"77daff", "F":"ff9a32", "I":"b9f4ff"}
 # Numbered in recipe-book order. Each row gives action, damage, seconds,
@@ -599,16 +600,23 @@ func _impact(s: Dictionary) -> void:
 		var lift: bool = id in [55,61,64] or (id == 63 and s.get("draw","") == "aftershock")
 		if (lift and n < 4) or (s.get("lift_first",false) and n == 0): _lift(s,foe)
 	if not victims.is_empty():
+		var originals := victims.size()
+		var struck := victims
 		if mode == "arc":
-			if id == 14: _chain(s,[],1,aim)
+			if id == 14:
+				# This cannon's native arc can strike inside its own blast.
+				var arc: Array[Dictionary] = []
+				_chain(s,arc,1,aim)
+				struck = victims + arc
 			else: _chain(s,victims,1,victims[0].at if id == 6 else aim)
 		elif id == 31 and mode == "line":
-			var used := victims.duplicate()
+			struck = victims.duplicate()
 			for i in range(2,victims.size(),3):
-				_chain(s,used,1,victims[i].at)
+				_chain(s,struck,1,victims[i].at)
 		elif s.get("chain",false): _chain(s,victims,2,victims[0].at)
 		if String(s.extra).contains("L") and mode != "field" and id != 6:
-			_chain(s,victims,1,victims[0].at)
+			_chain(s,struck,1,victims[0].at)
+		COMBOS.discharge(self,s,struck,originals)
 	if mode == "odin" and not victims.is_empty():
 		fx.beam(_world(aim,9.0),battle.arcade_volley.aim_point(focus,1.0),s.tone,.35,.32,s)
 	elif id == 45 and mode == "collapse":
@@ -673,7 +681,7 @@ func _chain(s: Dictionary, used: Array, count: int, origin: Vector2) -> void:
 		var source := _world(origin,.9)
 		if source.distance_squared_to(end) < .02: source += Vector3.UP*1.1
 		fx.beam(source,end,Color("#a1eeff"),.1,.29,s)
-		_hurt(s,nearest,roundi(float(s.damage)*.55),"",false)
+		_hurt(s,nearest,roundi(float(s.damage)*.55),"L",false)
 		origin = nearest.at
 
 func _slow(foe:Dictionary, duration:float) -> void:
@@ -724,8 +732,11 @@ func _hurt(s: Dictionary, foe: Dictionary, damage: int, rune: String, primary: b
 	# Snapshot once per launch, scale once per hit. Poison already includes the
 	# original tower's bonus, as do spare effects on ordinary artillery.
 	damage = roundi(damage*float(s.get("damage_scale",1.0))) + stored_poison
+	# Resolve lightning after all natural arcs and blast contacts are known.
+	# A shatter boosts the impact alone, not future ticks of poison or fire.
+	var impact := damage if rune == "L" else COMBOS.impact(self,s,foe,rune,damage)
 	var direct: bool = s.mode != "field"
-	battle._damage(foe,damage,s.origin,id in SHOVE and foe.family != "champion",&"",0,&"support",direct)
+	battle._damage(foe,impact,s.origin,id in SHOVE and foe.family != "champion",&"",0,&"support",direct)
 	if foe.hp <= 0: return
 	# Secondary targets of chains, fields and area attacks did not see the launch.
 	if g.arcade_horde: g.arcade_horde.targets.fired(foe,s.get("source",""))
@@ -741,7 +752,7 @@ func _hurt(s: Dictionary, foe: Dictionary, damage: int, rune: String, primary: b
 
 func _element(foe: Dictionary, rune: String, damage: int, origin: Vector2, stack:=false) -> void:
 	if rune == "I":
-		_slow(foe,1.85)
+		_slow(foe,COMBOS.FROST_SECONDS)
 		return
 	if rune not in ["Y","F"]: return
 	var key := str(foe.id)+rune

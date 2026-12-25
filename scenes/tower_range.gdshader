@@ -1,0 +1,75 @@
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+
+// The plane follows Frontier's 1 m bilinear heightfield. Coverage is sampled
+// per grid vertex, not per screen pixel. Both textures are static while aimed.
+uniform sampler2D terrain : filter_linear, repeat_disable;
+uniform sampler2D cover : filter_nearest, repeat_disable;
+uniform float span;
+uniform float reach;
+uniform float minimum;
+uniform bool indirect;
+uniform float arc;
+uniform float target_height;
+uniform vec3 muzzle;
+uniform vec3 clear_ink : source_color = vec3(.38, .97, .81);
+uniform vec3 danger_ink : source_color = vec3(1., .285, .165);
+varying vec2 offset;
+varying float blocked;
+
+float floor_at(vec2 p) {
+	return textureLod(terrain, p/float(textureSize(terrain,0).x)+0.5, 0.).r;
+}
+
+void vertex() {
+	offset = VERTEX.xz;
+	vec2 at = offset + MODEL_MATRIX[3].xz;
+	float floor_y = floor_at(at);
+	VERTEX.y = floor_y+.065;
+	float d = length(offset);
+	blocked = 0.;
+	if (!indirect && d>0.1 && d<reach+1.1) {
+		vec2 fwd = offset/d;
+		vec2 source = -fwd*muzzle.z + vec2(-fwd.y, fwd.x)*muzzle.x;
+		float finish = floor_y + target_height;
+		int steps = max(2, int(ceil(length(vec3(offset-source, finish-muzzle.y))/.24)));
+		for (int i=1; i<steps; i++) {
+			float u = float(i)/float(steps);
+			vec2 point = mix(source, offset, u);
+			float top = textureLod(cover,point/span+.5,0.).r;
+			if (top == 0.) continue;
+			top = top < 0. ? floor_at(point+MODEL_MATRIX[3].xz)-top : top-16.;
+			float y = mix(muzzle.y, finish, u) + sin(u*PI)*arc;
+			if (top >= y) {
+				blocked = 1.;
+				break;
+			}
+		}
+	}
+}
+
+void fragment() {
+	float d = length(offset);
+	float edge = max(.018,fwidth(d)*.62);
+	float inner = 1.-smoothstep(minimum+.05, minimum+.1+edge, d);
+	float mask = max(inner,smoothstep(.01,.99,blocked));
+	float alpha = 1.-smoothstep(reach-edge,reach+edge,d);
+	if (alpha <= 0.) discard;
+	// Continuous border with a mark every 15 degrees. Faint 5 m dashes
+	// make the radius visible even with its far edge outside the camera.
+	float inset = reach-d;
+	float rim = 1.-smoothstep(.102-edge, .102+edge, inset);
+	float dial = atan(offset.y,offset.x)*12./PI;
+	float tick = 1.-smoothstep(.012,.036,abs(fract(dial+.5)-.5));
+	tick *= 1.-smoothstep(.32,.43,inset);
+	float fade = 1.-smoothstep(0.,1.05,inset);
+	float limit = 1.-smoothstep(.036,.065+edge,abs(d-minimum));
+	float graduations = 1.-smoothstep(.012,.036+edge,abs(mod(d+2.5,5.)-2.5));
+	graduations *= smoothstep(.1,.45,sin(dial*TAU*3.))*smoothstep(.5,.8,inset);
+	graduations *= smoothstep(1.0,1.2,d-minimum)*(1.-smoothstep(.05,.17,edge));
+	float line = max(max(max(rim,tick),graduations*.30),limit*step(.75,minimum));
+	float band = (offset.x+offset.y)*1.6;
+	float hatch = smoothstep(.62,.85,sin(band*TAU))*(1.-smoothstep(.10,.43,fwidth(band)));
+	ALBEDO = mix(clear_ink,danger_ink,mask);
+	ALPHA = alpha*min(.92,.073+fade*.16+mask*(.112+.097*hatch)+line*.73);
+}

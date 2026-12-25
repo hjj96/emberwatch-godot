@@ -1,0 +1,130 @@
+extends Control
+## A preview of the actual next dispatch queue, not a second wave generator.
+const UI = preload("res://scenes/ember_ui.gd")
+const PRESSURE = preload("res://scenes/arcade_pressure.gd")
+const SIDES = preload("res://scenes/raid_forest.gd").SIDES
+const SKY := Color("#a5eaff")
+const BOSS := {
+	"B01-gorr":"Горр Крушитель","B02-matriarch":"Мать выводка",
+	"B03-lich":"Костяной царь","B04-crab":"Краб-бастион",
+	"B05-elder":"Ярость рощи","B06-eclipse":"Владычица затмения",
+	"B07-kraken":"Кракен глубин","B08-minotaur":"Хозяин лабиринта",
+	"B09-glacier":"Живой ледник","B10-dragon":"Пожиратель солнца",
+}
+var report := {}
+var bonus := 0
+
+static func summarize(plan: Dictionary, wave: int) -> Dictionary:
+	var fronts: Array=plan.fronts.duplicate()
+	var chief: String=""
+	var bats:=0
+	var heavy:=0
+	var shooters:=0
+	var special:=0
+	var total: int=plan.queue.size()
+	for row: Dictionary in plan.queue:
+		if row.type=="flyer": bats+=1
+		if row.get("warlord",false): chief="Вождь подкрепления"
+		elif row.threat==6: chief=BOSS.get(row.bestiary,"Босс")
+		elif row.threat>=4: heavy+=1
+		if PRESSURE.THREATS.shoots(row): shooters+=1
+		if row.has("plate") or row.get("haste",false) or (plan.event=="siege" and row.get("bestiary","")=="03-sapper"):
+			special+=1
+	if wave==PRESSURE.BOSS_WAVE and not fronts.is_empty():
+		# The Warlord is dispatched separately from his escort.
+		fronts[0]+=1
+		total+=1
+		chief="Вождь с севера"
+	var stage:="Волна %d"%wave
+	if not plan.event.is_empty(): stage+="  ·  "+PRESSURE.EVENTS.TITLES[plan.event]
+	if wave==PRESSURE.BOSS_WAVE: stage+="  ·  ВОЖДЬ ОРДЫ"
+	var heading:="%s  ·  %d %s" % [stage,total,UI.form(total,"враг","врага","врагов")]
+	var tags: Array=[]
+	if not chief.is_empty(): tags.append(["crown",chief,UI.DANGER])
+	if bats: tags.append(["bat","Летающие ×%d"%bats,SKY])
+	match plan.event:
+		"armor": tags.append(["shield","Броня ×%d"%special,SKY])
+		"rush": tags.append(["rush","Быстрые ×%d"%special,UI.MINT])
+		"siege": tags.append(["siege","Сапёры ×%d"%special,UI.GOLD])
+	if heavy and tags.size()<3: tags.append(["shield","Тяжёлые ×%d"%heavy,UI.MINT])
+	if shooters and tags.size()<3: tags.append(["arrow","Стрелки ×%d"%shooters,UI.TEXT])
+	return {"wave":wave,"fronts":fronts,"total":total,"heading":heading,"tags":tags,"bats":bats,"chief":chief,"special":special}
+
+func _ready() -> void:
+	name="WaveScout"
+	mouse_filter=MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(PRESET_CENTER_TOP)
+	offset_left=-190
+	offset_right=190
+	offset_top=76
+	offset_bottom=140
+	hide()
+
+func show_wave(data: Dictionary, gold: int) -> void:
+	visible=not data.is_empty()
+	if is_same(data,report) and bonus==gold: return
+	report=data
+	bonus=gold
+	queue_redraw()
+
+static func fronts_on_map(map: Control, data: Dictionary) -> void:
+	for i in mini(SIDES.size(),data.fronts.size()):
+		var amount: int=data.fronts[i]
+		if amount<=0: continue
+		var axis: Vector2=SIDES[i]
+		var side:=axis.orthogonal()
+		var p: Vector2=map.MID+axis*68
+		var arrow:=PackedVector2Array([p-axis*10-side*8,p-axis*17,p-axis*10+side*8])
+		map.draw_polyline(arrow,UI.INK,6.0,true)
+		map.draw_polyline(arrow,SKY,3.0,true)
+		map.draw_circle(p,12,UI.INK,true,-1,true)
+		map.draw_circle(p,11,SKY,false,1.8,true)
+		map.draw_string(UI.body(),p+Vector2(-12,5),str(amount),HORIZONTAL_ALIGNMENT_CENTER,24,14,SKY)
+
+func _icon(at: Vector2, symbol: String, tint: Color) -> void:
+	var shape:=PackedVector2Array()
+	match symbol:
+		"bat":
+			shape=PackedVector2Array([Vector2(-11,-5),Vector2(-5,-4),Vector2(-2,0),Vector2(-2,-5),Vector2(0,-3),Vector2(2,-5),Vector2(2,0),Vector2(5,-4),Vector2(11,-5),Vector2(8,3),Vector2(5,2),Vector2(0,7),Vector2(-5,2),Vector2(-8,3)])
+		"crown":
+			shape=PackedVector2Array([Vector2(-9,-5),Vector2(-4,-1),Vector2(0,-8),Vector2(4,-1),Vector2(9,-5),Vector2(6,5),Vector2(-6,5)])
+			draw_line(at+Vector2(-6,7),at+Vector2(6,7),tint,1.5)
+		"rush":
+			for x in [-7,1]:
+				draw_polyline(PackedVector2Array([at+Vector2(x,-6),at+Vector2(x+6,0),at+Vector2(x,6)]),tint,3,true)
+		"shield":
+			shape=PackedVector2Array([Vector2(-7,-5),Vector2(0,-8),Vector2(7,-5),Vector2(6,3),Vector2(0,8),Vector2(-6,3)])
+		"siege":
+			draw_line(at+Vector2(-6,7),at+Vector2(4,-3),tint,3,true)
+			draw_line(at+Vector2(-1,-8),at+Vector2(9,2),tint,6,true)
+		"arrow":
+			draw_line(at+Vector2(-7,7),at+Vector2(5,-5),tint,2,true)
+			shape=PackedVector2Array([Vector2(8,-8),Vector2(6,1),Vector2(-1,-6)])
+	if not shape.is_empty():
+		for i in shape.size(): shape[i]+=at
+		draw_colored_polygon(shape,tint)
+		if symbol=="shield": draw_line(at+Vector2(0,-5),at+Vector2(0,4),UI.PANEL,1.7)
+
+func _row_width(px: int) -> float:
+	var width: float=-12.0
+	for tag: Array in report.tags:
+		width+=UI.body().get_string_size(tag[1],HORIZONTAL_ALIGNMENT_LEFT,-1,px).x+35
+	return width
+
+func _draw() -> void:
+	if report.is_empty(): return
+	UI.plank(self,Rect2(Vector2.ZERO,size),9.0)
+	var px:=15
+	while px>11 and _row_width(px)>size.x-26: px-=1
+	var x:=roundf((size.x-_row_width(px))*.5)
+	for tag: Array in report.tags:
+		_icon(Vector2(x+10,18),tag[0],tag[2])
+		draw_string(UI.body(),Vector2(x+23,23),tag[1],HORIZONTAL_ALIGNMENT_LEFT,-1,px,tag[2])
+		x+=UI.body().get_string_size(tag[1],HORIZONTAL_ALIGNMENT_LEFT,-1,px).x+35
+	draw_line(Vector2(24,31),Vector2(size.x-24,31),Color(UI.LINE,.7),1)
+	if bonus<=0: return
+	var label:="Начать сейчас    +"+UI.coins(bonus)
+	x=roundf((size.x-65-UI.body().get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x)*.5)
+	draw_style_box(UI.box(UI.RAISED,UI.GOLD,4),Rect2(x,36,54,21))
+	draw_string(UI.body(),Vector2(x,52),"Enter",HORIZONTAL_ALIGNMENT_CENTER,54,15,UI.TEXT)
+	draw_string(UI.body(),Vector2(x+65,52),label,HORIZONTAL_ALIGNMENT_LEFT,-1,16,UI.MINT)

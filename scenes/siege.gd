@@ -151,6 +151,7 @@ func begin() -> bool:
 	throwers.reset()
 	hexes.reset()
 	elapsed=(wave-1)*g.arcade_horde.PRESSURE.STAGE_SECONDS
+	g.arcade_horde.reset_forecast()
 	held_spawns=0.0
 	departure_delay=0.0
 	spawn_index=0
@@ -426,6 +427,9 @@ func _spawn(entry: Dictionary) -> void:
 	if not entry.has("hp"):
 		foe.hp = ThreatRoster.combat_hp(foe.hp, foe.threat)
 	if not skin.is_empty(): stats.hp = foe.hp
+	if entry.get("haste",false):
+		foe.stats=stats.duplicate()
+		foe.stats.speed*=g.arcade_horde.PRESSURE.EVENTS.HASTE
 	# The roster's archer is tougher than a light runner. The Crest skin
 	# alone also appears on ordinary units and does not change their armour.
 	if entry.get("archer",false): foe.archer = true
@@ -481,6 +485,8 @@ func _spawn(entry: Dictionary) -> void:
 		if gait.setup(LegacyGaze.gait_view(foe),horde_terrain,int(g.data.meta.limit),OrcPerformance.PROFILES[tag],OrcPerformance.WEIGHT[tag],habit):
 			foe.native_gait=gait
 	foe.max_hp = foe.hp
+	if entry.has("plate"):
+		g.arcade_horde.PRESSURE.EVENTS.equip(foe,entry.plate,DamageType.crown(foe))
 	var perimeter := entry.has("gate") and is_instance_valid(g.raid_forest)
 	var rates := Vector2i(112,245) if perimeter else Vector2i(400,400)
 	damage_rates[foe.id] = rates * int(ThreatRoster.DAMAGE_PERCENT[foe.threat - 1])
@@ -543,6 +549,8 @@ func _structure_hit(row: Dictionary, foe: Dictionary, spell := 0) -> void:
 	g.events.append({"kind":"raidHit","target":row.id,"source":foe.id,"hp":row.hp,"type":row.type,"at":_point(row)})
 	if row.hp==0:
 		g.events.append({"kind":"breach","target":row.id,"type":row.type,"at":_point(row)})
+		if is_instance_valid(g.arcade_horde.minimap):
+			g.arcade_horde.minimap.defense.breach(row,g.now)
 		_destroy_structure(row)
 		g._say("Пролом! Орки идут к костру")
 	else:
@@ -1596,6 +1604,7 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 	if amount<=0: return
 	var before:=int(foe.hp)
 	foe.hp=maxi(0,before-amount)
+	if foe.has("plate_floor"): g.arcade_horde.PRESSURE.EVENTS.check_plate(foe)
 	RALLY.revive(foe,elapsed)
 	if foe.hp>0 and direct: g.siege_audio.actors.enemy("hurt",foe)
 	if foe.get("arcade_elite",false):

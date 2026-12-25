@@ -18,11 +18,14 @@ var domain := 104.0
 var contacts := PackedVector2Array()
 var markers: MultiMesh
 var chiefs := PackedVector2Array()
+var defense = preload("res://scenes/defense_damage.gd").new()
 var fronts := {}
 var urgent := false
 
 func setup(live: Node3D) -> void:
 	g = live
+	g.add_child(defense)
+	defense.setup(g)
 	name = "ScoutMinimap"
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -93,6 +96,7 @@ func _mark(at: Vector2, level: int) -> void:
 		fronts[sector] = {"dir":at.normalized(),"level":level}
 
 func sample(cues: Array) -> void:
+	defense.sample()
 	contacts.clear()
 	chiefs.clear()
 	fronts.clear()
@@ -156,6 +160,8 @@ func _stud(ray: Vector2) -> void:
 func _draw() -> void:
 	if not is_instance_valid(g): return
 	_dial()
+	if is_instance_valid(g.arcade_horde.scout) and g.arcade_horde.scout.visible:
+		g.arcade_horde.SCOUT.fronts_on_map(self,g.arcade_horde.scout.report)
 	var pulse := .5+.5*sin(g.now*6.0)
 	if urgent:
 		draw_arc(MID,91.0,-PI*.5+.11,PI*1.5-.11,128,UI.GOLD.lerp(ALERT,pulse),2.3,true)
@@ -176,6 +182,7 @@ func _draw() -> void:
 	draw_circle(MID,6.0,UI.INK,true,-1.0,true)
 	draw_colored_polygon(PackedVector2Array([MID+Vector2(-4,1),MID+Vector2(-3,-3),MID+Vector2(-1,-1),MID+Vector2(1,-6),MID+Vector2(4,1),MID+Vector2(2,4),MID+Vector2(-2,4)]),HOT)
 	if markers and not contacts.is_empty(): draw_multimesh(markers,null)
+	defense.draw_marks(self,pulse)
 	for p in chiefs:
 		draw_circle(p,6.5,UI.INK)
 		draw_colored_polygon(PackedVector2Array([p+Vector2.UP*6,p+Vector2.RIGHT*5,p+Vector2.DOWN*6,p+Vector2.LEFT*5]),UI.GOLD)

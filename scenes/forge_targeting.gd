@@ -9,7 +9,7 @@ var marks := {}
 func _visible(row: Dictionary, foe: Dictionary, id: int) -> bool:
 	if id in c.INDIRECT: return true
 	var heading: Vector2 = c._point(row).direction_to(foe.at)
-	var source := MOTION.muzzle(row,heading) if id > 3 else c.battle._muzzle(row,1.5) as Vector3
+	var source := MOTION.muzzle(row,heading) if id > 3 else c.battle._muzzle(row,c.battle.BOLT_LIFT) as Vector3
 	var arc := 2.8 if row.type == "catapult" or id in [25,28,50] else 0.0
 	# Non-projectile effects still require their original line of sight.
 	var round_in_flight := id not in [17,24,27,31,41,42,43,47]

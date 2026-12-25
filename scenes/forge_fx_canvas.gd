@@ -10,7 +10,7 @@ const EMBER := Color("ff6a21")
 const INK := Color("25213a")
 const VENOM := Color("cafa59")
 const MAGIC := Color("df90ff")
-enum Shape { ROD, CONE, GEM, METAL, ORB, RING, FAINT, POOL, AURA, BLOCK }
+enum Shape { ROD, CONE, GEM, METAL, ORB, RING, FAINT, POOL, AURA, BLOCK, STREAK, WAVE, MIST }
 enum Layer { FLIGHT, AREA, DEBRIS }
 const BUDGET := [192, 160, 112]
 var combat: Node3D
@@ -58,16 +58,25 @@ func setup(layer: Node3D, force_draw := false) -> void:
 	_batch(loop, 384, false, true)
 	_batch(rods, 1024, false, true)
 	_batch(ball, 512, false, true)
-	_batch(QuadMesh.new(), 256, false, true, true)
+	_batch(QuadMesh.new(), 256, false, true)
 	_batch(BoxMesh.new(), 384, true)
+	# One shared set of light strokes, shock fronts and smoke per battlefield.
+	_batch(QuadMesh.new(), 1024, false, true)
+	_batch(QuadMesh.new(), 256, false, true)
+	_batch(QuadMesh.new(), 384, false, true)
 
-func _batch(mesh: Mesh, capacity: int, lit := false, translucent := false, halo := false) -> void:
+func _batch(mesh: Mesh, capacity: int, lit := false, translucent := false) -> void:
+	var shape := batches.size()
 	var paint := StandardMaterial3D.new()
 	paint.vertex_color_use_as_albedo = true
 	paint.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL if lit else BaseMaterial3D.SHADING_MODE_UNSHADED
 	if translucent:
 		paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	if halo:
+	if shape == Shape.STREAK:
+		paint.albedo_texture = _stroke_texture()
+		paint.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+	elif shape in [Shape.AURA,Shape.WAVE,Shape.MIST]:
 		var texture := GradientTexture2D.new()
 		texture.width = 64
 		texture.height = 64
@@ -77,8 +86,18 @@ func _batch(mesh: Mesh, capacity: int, lit := false, translucent := false, halo 
 		texture.gradient = Gradient.new()
 		texture.gradient.offsets = PackedFloat32Array([0.0,.32,1.0])
 		texture.gradient.colors = PackedColorArray([Color.WHITE,Color(1,1,1,.28),Color(1,1,1,0)])
+		if shape == Shape.WAVE:
+			paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+			texture.width = 192
+			texture.height = 192
+			texture.gradient.offsets = PackedFloat32Array([0,.56,.83,.9,.935,.96,1])
+			texture.gradient.colors = PackedColorArray([Color.TRANSPARENT,Color.TRANSPARENT,
+				Color(1,1,1,.21),Color(1,1,1,.39),Color.WHITE,Color(1,1,1,.19),Color.TRANSPARENT])
+		if shape != Shape.MIST:
+			paint.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		else:
+			paint.render_priority = -1
 		paint.albedo_texture = texture
-		paint.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	var pool := MultiMesh.new()
 	pool.transform_format = MultiMesh.TRANSFORM_3D
 	pool.use_colors = true
@@ -92,6 +111,22 @@ func _batch(mesh: Mesh, capacity: int, lit := false, translucent := false, halo 
 	add_child(node)
 	batches.append(pool)
 	count.append(0)
+
+# Constant-width core, soft penumbra and feathered ends for joining pieces
+# of a curved trail. Generated once on load, also works without HDR or bloom.
+static var _stroke_map: ImageTexture
+
+static func _stroke_texture() -> ImageTexture:
+	if not _stroke_map:
+		var pixels := Image.create_empty(64,32,false,Image.FORMAT_RGBA8)
+		for y in 32:
+			var v := absf(y-15.5)/15.5
+			var light := .56*pow(1.0-v,2.4)+.44*(1.0-smoothstep(.04,.19,v))
+			for x in 64:
+				var end := smoothstep(0,.15,minf(x,63-x)/63.0)
+				pixels.set_pixel(x,y,Color(1,1,1,light*end))
+		_stroke_map = ImageTexture.create_from_image(pixels)
+	return _stroke_map
 
 func clear() -> void:
 	for lane: Array in clips:
@@ -129,6 +164,11 @@ func _cue(layer: Layer, render: Callable, life: float, clip: Dictionary, delay :
 	set_process(true)
 	last_frame = -1.0
 
+# The base kits have authoritative live projectile arrays in the siege.
+# The subclass samples them alongside the forge clips, including after reset.
+func _standard_rounds() -> bool:
+	return false
+
 func _process(_delta: float) -> void:
 	if not visible_fx: return
 	var now: float = combat.battle.elapsed
@@ -140,7 +180,7 @@ func _process(_delta: float) -> void:
 	night = 0.0
 	var size: int = clips[0].size()+clips[1].size()+clips[2].size()
 	crowded = size > 22 or clips[Layer.FLIGHT].size() >= 8
-	var any := false
+	var any := _standard_rounds()
 	for lane: Array in clips:
 		for i in range(lane.size()-1,-1,-1):
 			var clip: Dictionary = lane[i]
@@ -197,6 +237,23 @@ func _ribbon(a: Vector3,b: Vector3,width: float,tone: Color,power: float) -> voi
 	var frame := Basis(axis,cross_axis,axis.cross(cross_axis))
 	var size := Vector3(a.distance_to(b)*1.31,width,1)
 	_draw_part(Shape.AURA,(a+b)*.5,size,Color(tone,power),frame)
+
+func _streak(a: Vector3,b: Vector3,width: float,tone: Color,alpha := 1.0) -> void:
+	var axis := b-a
+	var length := axis.length()
+	if length < .001 or width < .001 or alpha < .005: return
+	axis /= length
+	var across := view.z.cross(axis).normalized()
+	if across.is_zero_approx(): return
+	var axes := Basis(axis,across,axis.cross(across))
+	_draw_part(Shape.STREAK,(a+b)*.5,Vector3(length*1.14,width,1),Color(tone,alpha),axes)
+
+func _wave(p: Vector3,r: float,tone: Color,alpha: float,normal := UP) -> void:
+	if r < .01 or alpha < .01: return
+	_draw_part(Shape.WAVE,p,ONE*(2.12*r),Color(tone,alpha),Basis(Quaternion(Vector3.BACK,normal)))
+
+func _mist(p: Vector3,d: float,tone: Color,alpha: float) -> void:
+	_draw_part(Shape.MIST,p,ONE*d,Color(tone,alpha),view)
 
 func _orb(p: Vector3,d: float,tone: Color) -> void:
 	_draw_part(Shape.ORB,p,ONE*d,tone)

@@ -80,6 +80,7 @@ func fit_model(row: Dictionary) -> void:
 		# Godot may rename a duplicate when adding another rig of the same kind.
 		if row.node.name == template.name or row.node.get_meta("forge_base","") == row.type:
 			row.node.set_meta("forge_base",row.type)
+			MOTION.fit(row)
 			return
 	var before: Node3D = row.node
 	var model: Node3D
@@ -94,10 +95,11 @@ func fit_model(row: Dictionary) -> void:
 		model.set_meta("forge_mesh", true)
 		# The catalogue models share one ground datum with the live kits.
 		model.scale = Vector3.ONE * 0.88
+		g.build.PLATFORM.attach(model)
 	before.hide()
 	before.queue_free()
 	row.node = model
-	if id > 3: MOTION.fit(row)
+	MOTION.fit(row)
 
 func _clear_cycle(row: Dictionary) -> void:
 	for key in ["forge_tracking","forge_cycle","forge_heat","forge_axis","forge_crows","forge_probe","forge_ready"]:

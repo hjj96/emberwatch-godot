@@ -4,6 +4,7 @@ extends RefCounted
 ## geometry is immutable. Replacing the model discards its pose as well.
 
 const PARTS = preload("res://scenes/forge_parts.gd")
+const TRIM = preload("res://scenes/forge_trim.gd")
 const KEY := &"forge_motion"
 const STANDARD := {"turret":1,"catapult":2,"cannon":3}
 const ROTATING := [17,19,32,34,44,57]
@@ -52,6 +53,7 @@ static func fit(row: Dictionary) -> Dictionary:
 	rig.volley = false
 	rig.port = _port(rig)
 	rig.bias = _bias(id)
+	TRIM.install(model,rig)
 	model.set_meta(KEY,rig)
 	return rig
 
@@ -119,6 +121,7 @@ static func tick(row: Dictionary, now: float) -> void:
 	r.volley = age<float(HOLD_BEARING.get(id,0.0)) or (BURSTS.has(id) and age<(BURSTS[id]-1)*r.step)
 	r.loaded = loaded
 	r.done = u >= 1.0
+	TRIM.charge(r,age,u)
 	if id in PARTS.BOWS:
 		_bow(r,age,u)
 	elif id in PARTS.SLINGS:

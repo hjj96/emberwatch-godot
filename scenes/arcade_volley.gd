@@ -87,6 +87,7 @@ func launch(row: Dictionary, foe: Dictionary, muzzle: Vector3, damage: int) -> v
 		"mount":row.get("mount",""),"damage":damage,"extra":extra,"style":style,"tone":tone,
 		"life":0.0,"lifetime":lifetime,"speed":speed,"branch":branch,"part":0 if branch=="power" else posmod(spin,3)})
 	_draw(slot,muzzle,next,tone,branch=="power")
+	g.battle_forge.combat.fx.standard_cast(muzzle,initial,"turret",branch)
 	g.events.append({"kind":"arcadeBoltLaunch","source":row.id,"target":foe.id,"at":from,"branch":branch})
 	if is_instance_valid(battle.tide_fx) and from.distance_squared_to(g.position_xz)<361.0:
 		battle.tide_fx.pulse(muzzle,tone,.37,false)
@@ -124,6 +125,8 @@ func tick(dt: float) -> void:
 					g.battle_forge.bolt_contact(shot.extra,foe,shot.from,shot.damage)
 				g.events.append({"kind":"arcadeBoltHit","source":shot.rig,"target":foe.id,"at":foe.at,
 					"damage":prior-int(foe.hp),"style":shot.style,"branch":shot.branch})
+			if blocked or reaches:
+				g.battle_forge.combat.fx.standard_hit(next,"turret",shot.branch,.48,blocked)
 			if is_instance_valid(battle.tide_fx) and Vector2(next.x,next.z).distance_squared_to(g.position_xz)<529.0:
 				battle.tide_fx.pulse(next,shot.tone,.88 if shot.branch=="power" else .62,shot.branch=="power")
 			continue

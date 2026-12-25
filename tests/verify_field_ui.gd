@@ -294,9 +294,10 @@ func _restart_and_leave() -> void:
 	_check(not paused and fort.session == null and fort.menu.visible, "return to title")
 
 func _run() -> void:
-	_currency()
 	fort = load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
+	preload("res://scenes/language.gd").select("ru")
+	_currency()
 	await process_frame
 	fort._open_live()
 	g = fort.session

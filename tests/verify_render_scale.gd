@@ -1,5 +1,6 @@
 extends SceneTree
 ## Exercise the real menu with a disposable config, including pre-scale saves.
+const LANG = preload("res://scenes/language.gd")
 const MENU = preload("res://scenes/title_menu.gd")
 var _path := "user://verify-render-scale-%d-%d.cfg" % [OS.get_process_id(), Time.get_ticks_usec()]
 var _host := Control.new()
@@ -21,6 +22,11 @@ func _open() -> void:
 	_host.add_child(_menu)
 	_menu.setup(_path)
 
+func _press(id: String) -> void:
+	var button := _menu.find_child(id,true,false) as Button
+	_check(button.is_visible_in_tree(), "Button not visible: " + id)
+	button.pressed.emit()
+
 func _select(id: String) -> void:
 	var button := _menu.find_child(id, true, false) as Button
 	button.button_pressed = true
@@ -41,20 +47,37 @@ func _check_layout() -> void:
 		_host.size = dims
 		await process_frame
 		await process_frame
+		var settings := _menu.find_child("Settings",true,false) as Button
 		var panel := _menu.find_child("Graphics", true, false) as Control
-		var bounds := panel.get_global_rect()
-		_check(_host.get_global_rect().encloses(bounds), "Graphics panel out of bounds at %s" % dims)
+		_check(not panel.is_visible_in_tree(), "Graphics should start hidden")
 		for id in ["MainMode","TowerForge"]:
 			var other := _menu.find_child(id, true, false) as Control
-			_check(not other.get_global_rect().intersects(bounds), "Graphics panel obscures "+id)
+			_check(not settings.get_global_rect().intersects(other.get_global_rect()), "Settings overlaps "+id)
+		_press("Settings")
+		await process_frame
+		await process_frame
+		_check(panel.is_visible_in_tree(), "Missing settings panel")
+		var bounds := panel.get_global_rect()
+		_check(_host.get_global_rect().encloses(bounds), "Graphics panel out of bounds at %s" % dims)
+		_check(not settings.is_visible_in_tree(), "Title buttons still active behind settings")
 		for child in panel.find_children("*","Button",true,false):
 			_check(bounds.encloses(child.get_global_rect()), "Option outside graphics panel: "+str(child.name))
+
+		_press("Back")
+		_check(settings.has_focus(), "Closing settings did not restore focus")
+
+func _expect_language(code: String, caption: String) -> void:
+	_check(LANG.current == code and _menu.tr("Настройки") == caption, "Expected " + caption)
+	for key in LANG.CODES:
+		var button := _menu.find_child("Language_" + key, true, false) as Button
+		_check(button.button_pressed == (key == code), "Language selection " + key)
 
 func _run() -> void:
 	root.add_child(_host)
 	_host.size = Vector2(1440,810)
 	_open()
 	_expect(Viewport.MSAA_2X, 1.0)
+	_expect_language("en","Settings")
 	_check(not FileAccess.file_exists(_path), "Opening the menu should not write defaults")
 
 	var old := ConfigFile.new()
@@ -64,6 +87,20 @@ func _run() -> void:
 	_open()
 	_expect(Viewport.MSAA_4X, 1.0)
 	await _check_layout()
+	_press("Settings")
+	_select("Language_ru")
+	_expect_language("ru","Настройки")
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	root.push_input(escape,true)
+	_check(not _menu.find_child("Graphics",true,false).is_visible_in_tree(), "Esc should close settings")
+	_open()
+	_expect_language("ru","Настройки")
+	await _check_layout()
+	_press("Settings")
+	await process_frame
+	await process_frame
 	var panel := _menu.find_child("Graphics", true, false) as Control
 	var before := panel.get_global_rect()
 	var canvas := panel.get_global_transform_with_canvas()
@@ -76,22 +113,29 @@ func _run() -> void:
 		_expect(MENU.MSAA_MODES[index], 1.25)
 	_open()
 	_expect(Viewport.MSAA_4X, 1.25)
+	_expect_language("ru","Настройки")
+	_press("Settings")
+	_select("Language_en")
+	_expect_language("en","Settings")
 	_select("RenderScale100")
 	_expect(Viewport.MSAA_4X, 1.0)
 	_open()
 	_expect(Viewport.MSAA_4X, 1.0)
 
+	_expect_language("en","Settings")
 	var saved := ConfigFile.new()
 	_check(saved.load(_path) == OK and saved.get_value("graphics","other",0) == 17, "Unrelated graphics setting was lost")
+	saved.set_value("interface", "language", "invalid")
 	saved.set_value("graphics", "scaling_3d_scale", 9.0)
 	_check(saved.save(_path) == OK, "Could not write invalid scale fixture")
 	_open()
 	_expect(Viewport.MSAA_4X, 1.0)
+	_expect_language("en","Settings")
 	saved.set_value("graphics", "scaling_3d_scale", 1.25)
 	saved.set_value("graphics", "msaa_3d", "invalid")
 	_check(saved.save(_path) == OK, "Could not write invalid MSAA fixture")
 	_open()
 	_expect(Viewport.MSAA_2X, 1.25)
 	_check(DirAccess.remove_absolute(ProjectSettings.globalize_path(_path)) == OK, "Could not remove temporary graphics config")
-	print("3D scale 100/125%, MSAA, layout, save and reload ok=", _failures.is_empty())
+	print("RU/EN, 3D scale 100/125%, MSAA, layout, save and reload ok=", _failures.is_empty())
 	quit(0 if _failures.is_empty() else 1)

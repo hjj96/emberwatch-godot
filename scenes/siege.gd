@@ -1,5 +1,6 @@
 extends Node3D
 ## Main-mode siege. Wave planning and rewards belong to ArcadeHorde.
+const LANG = preload("res://scenes/language.gd")
 const TideLocomotion = preload("res://scenes/orc_tide_locomotion.gd")
 const OrcPerformance = preload("res://scenes/orc_performance.gd")
 const EnemyMelee = preload("res://scenes/enemy_melee.gd")
@@ -178,7 +179,7 @@ func begin() -> bool:
 	for portal in opening.routes: _open_portal(portal)
 	rifts.tick()
 	g.events.append({"kind":"waveOpen","wave":wave})
-	g._say("Орки выходят из леса")
+	g._say(LANG.t("Орки выходят из леса"))
 	return true
 
 func _open_portal(index: int) -> void:
@@ -467,7 +468,7 @@ func _spawn(entry: Dictionary) -> void:
 			foe.body_radius=maxf(.82,foe.body_radius)
 		if DisplayServer.get_name()!="headless":
 			var title:=Label3D.new()
-			title.text="Вождь Орды" if foe.get("arcade_elite",false) else "Вождь подкрепления"
+			title.text=LANG.t("Вождь Орды") if foe.get("arcade_elite",false) else LANG.t("Вождь подкрепления")
 			title.font_size=42
 			title.outline_size=8
 			title.pixel_size=.007/BestiaryActor.BOSS_SCALE if elite else .007
@@ -554,7 +555,7 @@ func _structure_hit(row: Dictionary, foe: Dictionary, spell := 0) -> void:
 		if is_instance_valid(g.arcade_horde.minimap):
 			g.arcade_horde.minimap.defense.breach(row,g.now)
 		_destroy_structure(row)
-		g._say("Пролом! Орки идут к костру")
+		g._say(LANG.t("Пролом! Орки идут к костру"))
 	else:
 		g._chips(_point(row),"wood" if row.type=="fence" else "stone")
 
@@ -568,7 +569,7 @@ func dismantle(row: Dictionary) -> bool:
 	g.arcade_horde.updated=-10.0
 	g.events.append({"kind":"dismantled","target":row.id,"refund":refund,"at":_point(row)})
 	_destroy_structure(row)
-	g._say("Разобрано · %s · +%s" % [g.battle_forge._rig_name(row),g.UI.coins(refund)])
+	g._say(LANG.t("Разобрано · %s · +%s") % [g.battle_forge._rig_name(row),g.UI.coins(refund)])
 	return true
 
 func _destroy_structure(row: Dictionary) -> void:
@@ -1854,7 +1855,7 @@ func tick(dt: float) -> void:
 		throwers.reset()
 		hexes.reset()
 		traps.reset()
-		g._say("Костёр погас. Esc — пауза")
+		g._say(LANG.t("Костёр погас. Esc — пауза"))
 		return
 	boss_combat.apply(g.build.records, dt)
 	traps.tick()

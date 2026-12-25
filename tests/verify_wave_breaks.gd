@@ -169,6 +169,7 @@ func boss_and_endless() -> void:
 func run() -> void:
 	fort=load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
+	preload("res://scenes/language.gd").select("ru")
 	await process_frame
 	await first_wave()
 	boss_and_endless()

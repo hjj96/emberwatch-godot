@@ -1,5 +1,6 @@
 extends RefCounted
 ## Local playtest tools; never serialised. Inject actors using the real siege rigs.
+const LANG = preload("res://scenes/language.gd")
 const FOES:=["Рядовой","Вожак","Метатель","Маг","Скелет","Паук","Летучая мышь"]
 const POINTS:=["Вокруг героя","Перед героем","Из северного леса","Из западного леса","Из восточного леса","Из южного леса"]
 const LIMIT:=150
@@ -63,8 +64,8 @@ func supply_keys()->Array:
 
 func supply_name(key:String)->String:
 	var id:=key.get_slice(":",1) if ":" in key else key
-	var prefix:Dictionary={"stock":"Склад","bag":"Сумка","item":"Снаряжение"}
-	var label:=str(NAMES.get(id,g.build.NAMES.get(id,id)))
+	var prefix:Dictionary={"stock":LANG.t("Склад"),"bag":LANG.t("Сумка"),"item":LANG.t("Снаряжение")}
+	var label:=LANG.t(NAMES.get(id,g.build.NAMES.get(id,id)))
 	return str(prefix[key.get_slice(":",0)])+" · "+label if ":" in key else label
 
 func grant(key:String,count:int)->int:

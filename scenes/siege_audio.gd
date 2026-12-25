@@ -1,6 +1,7 @@
 extends Node3D
 ## Sound belongs to a run. Reuse a fixed spatial pool, reserving three channels
 ## for rewards / warnings. All decisions use a private RNG, never combat RNG.
+const LANG = preload("res://scenes/language.gd")
 const WEAPON = preload("res://scenes/weapon_audio.gd")
 const WORLD = preload("res://scenes/world_audio.gd")
 const BANK = preload("res://scenes/audio_bank.gd")
@@ -77,7 +78,7 @@ func save_levels() -> void:
 	var config := ConfigFile.new()
 	for group in levels: config.set_value("volume",group,levels[group])
 	var result := config.save(VOLUME_FILE)
-	if result!=OK: push_warning("Громкость не сохранена (%s)"%error_string(result))
+	if result!=OK: push_warning(LANG.t("Громкость не сохранена (%s)")%error_string(result))
 
 func _level_voice(slot: Dictionary) -> void:
 	var db: float=slot.dry_db+group_gain(slot.group)
@@ -181,7 +182,7 @@ func toggle() -> void:
 		for slot in voices:
 			slot.node.stop()
 			slot.until = -1.0
-	g._say("Звуки выключены · F5" if muted else "Звуки включены · F5")
+	g._say(LANG.t("Звуки выключены · F5") if muted else LANG.t("Звуки включены · F5"))
 
 func actor_cue(kind: String, at: Vector2, family: String, heavy := false) -> void:
 	if muted or not _focused: return

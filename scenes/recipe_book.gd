@@ -1,5 +1,6 @@
 extends Control
 ## Read-only catalogue. The run owns the pause, mouse and inventory.
+const LANG = preload("res://scenes/language.gd")
 signal closed
 
 const UI = preload("res://scenes/ember_ui.gd")
@@ -31,6 +32,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_catalog = game.battle_forge.combat.rules.catalog if game else RULES.new().catalog
 	_balance = game.build.upgrades.config if game else JSON.parse_string(FileAccess.get_file_as_string("res://data/artillery-v430.json")).balance
+	if not game: LANG.localize_rows(_balance)
 	for id in _catalog:
 		_icons[id] = load("res://assets/forge/%d.webp" % id)
 	var shade := ColorRect.new()
@@ -42,11 +44,11 @@ func _ready() -> void:
 	_place(self,_window,Rect2(0,0,1360,750))
 	resized.connect(_fit)
 	_fit()
-	_label(_window, Rect2(34,12,312,52), "ЖУРНАЛ РЕЦЕПТОВ", 31, UI.GOLD, false, true)
-	_label(_window, Rect2(362,14,158,50), "%d башен" % _catalog.size(), 19, UI.MUTED)
-	_preview = _button(_window, Rect2(908,16,222,42), "Посмотреть атаку", _play)
+	_label(_window, Rect2(34,12,312,52), LANG.t("ЖУРНАЛ РЕЦЕПТОВ"), 31, UI.GOLD, false, true)
+	_label(_window, Rect2(362,14,158,50), LANG.t("%d башен") % _catalog.size(), 19, UI.MUTED)
+	_preview = _button(_window, Rect2(908,16,222,42), LANG.t("Посмотреть атаку"), _play)
 	UI.button(_preview,true,17,true)
-	_button(_window, Rect2(1140,16,188,42), "Закрыть   ·   Esc", func(): closed.emit())
+	_button(_window, Rect2(1140,16,188,42), LANG.t("Закрыть   ·   Esc"), func(): closed.emit())
 	_rule(_window,Rect2(24,68,1312,1),UI.LINE)
 	_build_catalogue()
 	_filter(-1)
@@ -161,7 +163,7 @@ func _build_catalogue() -> void:
 	var x := 24
 	for index in FILTERS.size():
 		var width: int = [68,91,109,109,109][index]
-		var tab := _button(_window,Rect2(x,82,width,40),FILTERS[index],_filter.bind(index-1))
+		var tab := _button(_window,Rect2(x,82,width,40),LANG.t(FILTERS[index]),_filter.bind(index-1))
 		tab.add_theme_font_override("font",UI.body())
 		tab.add_theme_font_size_override("font_size",15)
 		_filters.append(tab)
@@ -226,7 +228,7 @@ func _reveal_active(id: int) -> void:
 	if is_visible_in_tree() and id == active: _scroll.ensure_control_visible(_tiles[id])
 
 func _number(value: float) -> String:
-	return str(snappedf(value,.01)).replace(".",",")
+	return LANG.decimal(str(snappedf(value,.01)))
 
 func _draw_stats(id: int) -> void:
 	var damage: String
@@ -250,16 +252,16 @@ func _draw_stats(id: int) -> void:
 		interval = attack[2]
 		reach = attack[3]
 	var strip := _panel(_page,Rect2(20,200,742,68),UI.INK,UI.LINE)
-	var titles := ["Базовый урон","Интервал","Дальность","Цели"]
-	if id in [1,2]: titles[0] = "Урон  ·  орк / бегун"
+	var titles := [LANG.t("Базовый урон"),LANG.t("Интервал"),LANG.t("Дальность"),LANG.t("Цели")]
+	if id in [1,2]: titles[0] = LANG.t("Урон  ·  орк / бегун")
 	if id in COMBAT.ICE_TOWERS:
-		titles[0] = "Замедление"
+		titles[0] = LANG.t("Замедление")
 		var duration := COMBAT.SHELL_SECONDS if id == 53 else COMBAT.ICE_SECONDS
-		damage = "50% · " + _number(duration) + " с"
+		damage = "50% · " + _number(duration) + LANG.t(" с")
 	elif id in COMBAT.FIRE_TOWERS:
-		titles[0] = "Уязвимость"
-		damage = "+50% · " + _number(COMBAT.BURN_SECONDS) + " с"
-	var stats := [damage,_number(interval)+" с",_number(reach)+" м","Земля и воздух"]
+		titles[0] = LANG.t("Уязвимость")
+		damage = "+50% · " + _number(COMBAT.BURN_SECONDS) + LANG.t(" с")
+	var stats := [damage,_number(interval)+LANG.t(" с"),_number(reach)+LANG.t(" м"),LANG.t("Земля и воздух")]
 	for i in stats.size():
 		if i > 0: _rule(strip,Rect2(i*185,13,1,42),UI.LINE)
 		_label(strip,Rect2(i*185,5,185,24),titles[i],15,UI.MUTED,true)
@@ -267,8 +269,8 @@ func _draw_stats(id: int) -> void:
 
 func _draw_steps(id: int) -> void:
 	var chain := RECIPES.chain(id)
-	_label(_page,Rect2(20,278,742,36),"КАК СОБРАТЬ",23,UI.GOLD,false,true)
-	var heads := ["На поле","Из инвентаря","Результат"]
+	_label(_page,Rect2(20,278,742,36),LANG.t("КАК СОБРАТЬ"),23,UI.GOLD,false,true)
+	var heads := [LANG.t("На поле"),LANG.t("Из инвентаря"),LANG.t("Результат")]
 	for i in heads.size():
 		_label(_page,Rect2(20+i*258,317,226,28),heads[i],16,UI.MUTED,true)
 	for step in range(1,chain.size()):
@@ -280,12 +282,12 @@ func _draw_steps(id: int) -> void:
 		_tile(_page,Rect2(278,y,226,70),pair[1])
 		_label(_page,Rect2(504,y,32,70),"=",25,UI.GOLD,true)
 		_tile(_page,Rect2(536,y,226,70),result,result == id)
-	_label(_page,Rect2(20,590,742,40),"Наведи прицел на башню и нажми цифру подсвеченной карты.",17,UI.MINT,true)
+	_label(_page,Rect2(20,590,742,40),LANG.t("Наведи прицел на башню и нажми цифру подсвеченной карты."),17,UI.MINT,true)
 
 func _draw_base(id: int) -> void:
-	_label(_page,Rect2(20,278,742,36),"БАЗОВАЯ БАШНЯ",23,UI.GOLD,false,true)
-	_label(_page,Rect2(20,321,742,60),"Наведи прицел на землю и нажми цифру карты над шкалой опыта. Поверни силуэт колёсиком. Левая кнопка мыши ставит башню, правая отменяет установку.",17,UI.TEXT)
-	_label(_page,Rect2(20,392,742,34),"Рецепты с этой башней",19,UI.MINT)
+	_label(_page,Rect2(20,278,742,36),LANG.t("БАЗОВАЯ БАШНЯ"),23,UI.GOLD,false,true)
+	_label(_page,Rect2(20,321,742,60),LANG.t("Наведи прицел на землю и нажми цифру карты над шкалой опыта. Поверни силуэт колёсиком. Левая кнопка мыши ставит башню, правая отменяет установку."),17,UI.TEXT)
+	_label(_page,Rect2(20,392,742,34),LANG.t("Рецепты с этой башней"),19,UI.MINT)
 	var scroll := _shelf()
 	_place(_page,scroll,Rect2(20,438,742,188))
 	var grid := GridContainer.new()

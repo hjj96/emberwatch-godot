@@ -1,6 +1,7 @@
 extends Control
 ## A single run, plus the tower reference and graphics settings.
 signal launch_requested(map_id: String, mode: String)
+const LANG = preload("res://scenes/language.gd")
 const MAIN = preload("res://scenes/main_mode.gd")
 const AUDIO = preload("res://scenes/siege_audio.gd")
 const UI = preload("res://scenes/ember_ui.gd")
@@ -14,9 +15,13 @@ var _book_open := false
 var mode_buttons := {}
 var _graphics := ConfigFile.new()
 var _graphics_path: String
+var _home := Control.new()
+var _settings := ColorRect.new()
+var _settings_button: Button
 
 func setup(graphics_path: String = GRAPHICS_PATH) -> void:
 	_graphics_path = graphics_path
+	_load_settings()
 	AUDIO.read_levels()
 	click.stream=preload("res://assets/siege_audio/socketLatch.wav")
 	add_child(click)
@@ -84,20 +89,17 @@ func setup(graphics_path: String = GRAPHICS_PATH) -> void:
 	motto.add_theme_font_override("font",spaced)
 	brand.add_child(motto)
 
+	content.add_child(_home)
+	_home.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var stack:=VBoxContainer.new()
 	stack.add_theme_constant_override("separation",4)
-	content.add_child(stack)
+	_home.add_child(stack)
 	stack.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	stack.offset_left=-158
 	stack.offset_right=158
-	stack.offset_top=-174
+	stack.offset_top=-149
 	stack.offset_bottom=-28
 	stack.grow_vertical=Control.GROW_DIRECTION_BEGIN
-	var place:=_label("FRONTIER",17,UI.TEXT)
-	place.add_theme_constant_override("outline_size",6)
-	place.add_theme_color_override("font_outline_color",UI.INK)
-	place.add_theme_font_override("font",spaced)
-	stack.add_child(place)
 	var start:=_button(MAIN.TITLE,true,25)
 	start.name="MainMode"
 	start.tooltip_text="Защити костёр и повергни вождя"
@@ -106,13 +108,23 @@ func setup(graphics_path: String = GRAPHICS_PATH) -> void:
 	stack.add_child(start)
 	mode_buttons[MAIN.ID]=start
 
-	var forge:=_button("Журнал рецептов   ·   65 башен",false,19)
+	var forge:=_button("Журнал рецептов",false,19)
 	forge.name="TowerForge"
 	forge.custom_minimum_size.y=42
 	forge.tooltip_text="Все башни и последовательности слияния"
 	forge.pressed.connect(_open_forge.bind(forge))
 	stack.add_child(forge)
-	_setup_graphics(content)
+
+	_settings_button = _button("Настройки",false,19)
+	_settings_button.name = "Settings"
+	_home.add_child(_settings_button)
+	_settings_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_settings_button.offset_left = -228
+	_settings_button.offset_right = -24
+	_settings_button.offset_top = -76
+	_settings_button.offset_bottom = -32
+	_settings_button.pressed.connect(_show_settings.bind(true))
+	_setup_settings(content)
 
 func _fit_menu(content: Control) -> void:
 	# Leave room between the central buttons and the bottom-right panel
@@ -193,7 +205,7 @@ func reopen() -> void:
 	if not menu_music.has_stream_playback():
 		menu_music.play()
 
-func _setup_graphics(content: Control) -> void:
+func _load_settings() -> void:
 	var mode := Viewport.MSAA_2X
 	var render_scale := 1.0
 	if _graphics.load(_graphics_path) == OK:
@@ -203,21 +215,47 @@ func _setup_graphics(content: Control) -> void:
 		var saved_scale: Variant = _graphics.get_value("graphics", "scaling_3d_scale", render_scale)
 		if (saved_scale is float or saved_scale is int) and saved_scale in RENDER_SCALES:
 			render_scale = float(saved_scale)
+	var language: Variant = _graphics.get_value("interface","language",LANG.DEFAULT)
+	LANG.select(language if language is String else LANG.DEFAULT)
 	get_viewport().msaa_3d = mode
 	get_viewport().scaling_3d_scale = render_scale
 
+func _setup_settings(content: Control) -> void:
+	_settings.name = "SettingsOverlay"
+	_settings.color = Color("#140c0899")
+	content.add_child(_settings)
+	_settings.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_settings.hide()
+	var center := CenterContainer.new()
+	_settings.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var panel := PanelContainer.new()
 	panel.name = "Graphics"
-	panel.add_theme_stylebox_override("panel",UI.oak_box(16,12))
-	content.add_child(panel)
-	panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	panel.offset_right = -18
-	panel.offset_bottom = -20
+	panel.add_theme_stylebox_override("panel",UI.oak_box(32,28))
+	panel.custom_minimum_size.x = 432
+	center.add_child(panel)
 	var stack := VBoxContainer.new()
-	stack.add_theme_constant_override("separation",7)
+	stack.add_theme_constant_override("separation",10)
 	panel.add_child(stack)
+	var title := _label("НАСТРОЙКИ",32,UI.TEXT)
+	title.add_theme_font_override("font",UI.heading())
+	stack.add_child(title)
+	var rule := ColorRect.new()
+	rule.color = UI.LINE
+	rule.custom_minimum_size.y = 2
+	stack.add_child(rule)
+
+	var languages := _graphics_row(stack, "Язык")
+	var group := ButtonGroup.new()
+	for code in LANG.CODES:
+		var caption := "Русский" if code == "ru" else "English"
+		var button := _choice("Language_" + code, caption, group, LANG.current == code)
+		button.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		button.pressed.connect(_set_language.bind(code))
+		languages.add_child(button)
+
+	var mode := get_viewport().msaa_3d
+	var render_scale := get_viewport().scaling_3d_scale
 	var msaa_row := _graphics_row(stack, "Сглаживание 3D")
 	var msaa_group := ButtonGroup.new()
 	var labels := ["Выкл.", "MSAA 2×", "MSAA 4×"]
@@ -235,18 +273,42 @@ func _setup_graphics(content: Control) -> void:
 		button.pressed.connect(_set_render_scale.bind(factor))
 		scale_row.add_child(button)
 
+	var back := _button("Назад   ·   Esc",true,20)
+	back.name = "Back"
+	back.pressed.connect(_show_settings.bind(false))
+	stack.add_child(Control.new())
+	stack.add_child(back)
+
+func _show_settings(open: bool) -> void:
+	_home.visible = not open
+	_settings.visible = open
+	if open:
+		_settings.find_child("Language_" + LANG.current,true,false).grab_focus()
+	else:
+		_settings_button.grab_focus()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _settings.is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_show_settings(false)
+
+func _set_language(code: String) -> void:
+	LANG.select(code)
+	_graphics.set_value("interface","language",code)
+	_save_graphics()
+
 func _graphics_row(stack: VBoxContainer, title: String) -> HBoxContainer:
-	stack.add_child(_label(title,14,UI.TEXT))
+	stack.add_child(_label(title,17,UI.GOLD))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation",6)
 	stack.add_child(row)
 	return row
 
 func _choice(id: String, caption: String, group: ButtonGroup, selected: bool) -> Button:
-	var button := _button(caption, false, 14)
+	var button := _button(caption, false, 17)
 	button.add_theme_constant_override("outline_size",0)
 	button.name = id
-	button.custom_minimum_size = Vector2(65,29)
+	button.custom_minimum_size = Vector2(94,39)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for state in ["normal","hover"]:
 		button.add_theme_stylebox_override(state, UI.face(false,10,3))

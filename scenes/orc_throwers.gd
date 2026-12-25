@@ -1,6 +1,7 @@
 extends Node3D
 ## Specialized raiders use a fixed, readable windup and a detached shot.
 ## Panels take priority. An exposed hero can be targeted when no panel is available.
+const LANG = preload("res://scenes/language.gd")
 const HERO_SLOT := "@hero"
 var g: Node3D
 var s: Node3D
@@ -140,7 +141,7 @@ func update(foe: Dictionary) -> bool:
 	prop.show()
 	foe.strike=-5.0
 	g.events.append({"kind":"orcBoulderWindup","target":foe.id,"wall":choice.wall.get("id",""),"hero":choice.hero,"at":choice.seat,"ends":choice.end})
-	g._say("Камнемет целится в тебя. Выйди из круга!" if choice.hero else "Камнемет метит в стену. Сбей замах!")
+	g._say(LANG.t("Камнемет целится в тебя. Выйди из круга!") if choice.hero else LANG.t("Камнемет метит в стену. Сбей замах!"))
 	return true
 
 func _release(foe: Dictionary, order: Dictionary) -> void:

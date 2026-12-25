@@ -1,6 +1,7 @@
 extends Node
 ## Committed choices, scoped to the one reachable rig. Economy and
 ## combat tooltips are derived from the same v430 balance fixture.
+const LANG = preload("res://scenes/language.gd")
 const COMBAT = preload("res://scenes/forge_combat.gd")
 var b: Node3D
 var g: Node3D
@@ -10,6 +11,7 @@ func setup(builder: Node3D,game: Node3D) -> void:
 	b=builder
 	g=game
 	config=JSON.parse_string(FileAccess.get_file_as_string("res://data/artillery-v430.json")).balance
+	LANG.localize_rows(config)
 
 func profile(kind: String,path := "") -> Dictionary:
 	return config[kind].get(path,config[kind].base)
@@ -47,21 +49,21 @@ func offer(row: Dictionary, path: String) -> Dictionary:
 	# Keep the cost and capacity of the chassis. Forged weapons have their
 	# own fire cycle, so the base artillery's tooltip would be misleading.
 	var forged := info.duplicate()
-	forged.name = "Мощь" if path == "power" else "Контроль"
+	forged.name = LANG.t("Мощь") if path == "power" else LANG.t("Контроль")
 	if path == "power":
-		forged.description = "+7 к базовому урону"
-		if int(row.forge_id) in COMBAT.ICE_TOWERS: forged.description = "+0,35 с замедления льдом"
-		if int(row.forge_id) in COMBAT.FIRE_TOWERS: forged.description = "+0,35 с уязвимости"
+		forged.description = LANG.t("+7 к базовому урону")
+		if int(row.forge_id) in COMBAT.ICE_TOWERS: forged.description = LANG.t("+0,35 с замедления льдом")
+		if int(row.forge_id) in COMBAT.FIRE_TOWERS: forged.description = LANG.t("+0,35 с уязвимости")
 	else:
-		forged.description = "Перезарядка короче на 11 %"
+		forged.description = LANG.t("Перезарядка короче на 11 %")
 	return forged
 
 func _reason(row: Dictionary,info: Dictionary) -> String:
-	if g.siege.phase!="prep": return "Улучшай орудия между волнами"
-	if row.get("branch","")!="": return "У этого орудия уже выбрана ветка"
-	if g.progress.camp_level<int(info.camp): return "Сначала нужен костёр уровня %d (P)"%int(info.camp)
-	if not b._affords(info.cost): return "Не хватает материалов в сундуке"
-	if g.siege.wave>=4 and g.progress.coins<int(info.late): return "Не хватает монет"
+	if g.siege.phase!="prep": return LANG.t("Улучшай орудия между волнами")
+	if row.get("branch","")!="": return LANG.t("У этого орудия уже выбрана ветка")
+	if g.progress.camp_level<int(info.camp): return LANG.t("Сначала нужен костёр уровня %d (P)")%int(info.camp)
+	if not b._affords(info.cost): return LANG.t("Не хватает материалов в сундуке")
+	if g.siege.wave>=4 and g.progress.coins<int(info.late): return LANG.t("Не хватает монет")
 	return ""
 
 func set_visual(row: Dictionary) -> void:
@@ -106,7 +108,7 @@ func buy(path: String) -> bool:
 	if path not in ["power","control"]: return false
 	var row: Dictionary=b._serviceable("bolt")
 	if row.is_empty():
-		g._say("Подойди к орудию на его уровне")
+		g._say(LANG.t("Подойди к орудию на его уровне"))
 		return false
 	var info := offer(row,path)
 	var why:=_reason(row,info)
@@ -132,6 +134,6 @@ func label(row: Dictionary) -> String:
 	var text: Array[String]=[]
 	for p in ["power","control"]:
 		var info:=offer(row,p)
-		var tail: String=" / %d монет"%int(info.late) if g.siege.wave>=4 else ""
-		text.append("%s %s (дерево ×%d / камень ×%d / осколки ×%d%s)"%["Z" if p=="power" else "X",info.name,int(info.cost.wood),int(info.cost.stone),int(info.cost.shard),tail])
+		var tail: String=LANG.t(" / %d монет")%int(info.late) if g.siege.wave>=4 else ""
+		text.append(LANG.t("%s %s (дерево ×%d / камень ×%d / осколки ×%d%s)")%["Z" if p=="power" else "X",info.name,int(info.cost.wood),int(info.cost.stone),int(info.cost.shard),tail])
 	return "    ·    ".join(text)

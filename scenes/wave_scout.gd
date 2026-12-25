@@ -1,5 +1,6 @@
 extends Control
 ## A preview of the actual next dispatch queue, not a second wave generator.
+const LANG = preload("res://scenes/language.gd")
 const UI = preload("res://scenes/ember_ui.gd")
 const PRESSURE = preload("res://scenes/arcade_pressure.gd")
 const SIDES = preload("res://scenes/raid_forest.gd").SIDES
@@ -24,8 +25,8 @@ static func summarize(plan: Dictionary, wave: int) -> Dictionary:
 	var total: int=plan.queue.size()
 	for row: Dictionary in plan.queue:
 		if row.type=="flyer": bats+=1
-		if row.get("warlord",false): chief="Вождь подкрепления"
-		elif row.threat==6: chief=BOSS.get(row.bestiary,"Босс")
+		if row.get("warlord",false): chief=LANG.t("Вождь подкрепления")
+		elif row.threat==6: chief=LANG.t(BOSS.get(row.bestiary,"Босс"))
 		elif row.threat>=4: heavy+=1
 		if PRESSURE.THREATS.shoots(row): shooters+=1
 		if row.has("plate") or row.get("haste",false) or (plan.event=="siege" and row.get("bestiary","")=="03-sapper"):
@@ -34,20 +35,20 @@ static func summarize(plan: Dictionary, wave: int) -> Dictionary:
 		# The Warlord is dispatched separately from his escort.
 		fronts[0]+=1
 		total+=1
-		chief="Вождь с севера"
-	var stage:="Волна %d"%wave
-	if not plan.event.is_empty(): stage+="  ·  "+PRESSURE.EVENTS.TITLES[plan.event]
-	if wave==PRESSURE.BOSS_WAVE: stage+="  ·  ВОЖДЬ ОРДЫ"
-	var heading:="%s  ·  %d %s" % [stage,total,UI.form(total,"враг","врага","врагов")]
+		chief=LANG.t("Вождь с севера")
+	var stage:=LANG.t("Волна %d")%wave
+	if not plan.event.is_empty(): stage+="  ·  "+LANG.t(PRESSURE.EVENTS.TITLES[plan.event])
+	if wave==PRESSURE.BOSS_WAVE: stage+=LANG.t("  ·  ВОЖДЬ ОРДЫ")
+	var heading:="%s  ·  %d %s" % [stage,total,UI.form(total,LANG.t("враг"),LANG.t("врага"),LANG.t("врагов"))]
 	var tags: Array=[]
 	if not chief.is_empty(): tags.append(["crown",chief,UI.DANGER])
-	if bats: tags.append(["bat","Летающие ×%d"%bats,SKY])
+	if bats: tags.append(["bat",LANG.t("Летающие ×%d")%bats,SKY])
 	match plan.event:
-		"armor": tags.append(["shield","Броня ×%d"%special,SKY])
-		"rush": tags.append(["rush","Быстрые ×%d"%special,UI.MINT])
-		"siege": tags.append(["siege","Сапёры ×%d"%special,UI.GOLD])
-	if heavy and tags.size()<3: tags.append(["shield","Тяжёлые ×%d"%heavy,UI.MINT])
-	if shooters and tags.size()<3: tags.append(["arrow","Стрелки ×%d"%shooters,UI.TEXT])
+		"armor": tags.append(["shield",LANG.t("Броня ×%d")%special,SKY])
+		"rush": tags.append(["rush",LANG.t("Быстрые ×%d")%special,UI.MINT])
+		"siege": tags.append(["siege",LANG.t("Сапёры ×%d")%special,UI.GOLD])
+	if heavy and tags.size()<3: tags.append(["shield",LANG.t("Тяжёлые ×%d")%heavy,UI.MINT])
+	if shooters and tags.size()<3: tags.append(["arrow",LANG.t("Стрелки ×%d")%shooters,UI.TEXT])
 	return {"wave":wave,"fronts":fronts,"total":total,"heading":heading,"tags":tags,"bats":bats,"chief":chief,"special":special}
 
 func _ready() -> void:
@@ -123,7 +124,7 @@ func _draw() -> void:
 		x+=UI.body().get_string_size(tag[1],HORIZONTAL_ALIGNMENT_LEFT,-1,px).x+35
 	draw_line(Vector2(24,31),Vector2(size.x-24,31),Color(UI.LINE,.7),1)
 	if bonus<=0: return
-	var label:="Начать сейчас    +"+UI.coins(bonus)
+	var label:=LANG.t("Начать сейчас    +")+UI.coins(bonus)
 	x=roundf((size.x-65-UI.body().get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x)*.5)
 	draw_style_box(UI.box(UI.RAISED,UI.GOLD,4),Rect2(x,36,54,21))
 	draw_string(UI.body(),Vector2(x,52),"Enter",HORIZONTAL_ALIGNMENT_CENTER,54,15,UI.TEXT)

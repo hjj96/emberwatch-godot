@@ -25,7 +25,7 @@ func _run() -> void:
 	_check(stream and stream.loop and stream.get_length() > 90.0, "Missing title loop")
 	_check(track.playing == audible, "Title playback on boot")
 	var poster := menu.get_node("Daylight") as TextureRect
-	_check(poster.texture.get_width() >= 1440, "Missing daylight illustration")
+	_check(poster.texture.get_size() == Vector2(3840, 2160), "Expected a 4K daylight illustration")
 	if audible:
 		var first := track.get_stream_playback().get_instance_id()
 		var book := menu.find_child("TowerForge", true, false) as Button

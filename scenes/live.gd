@@ -1,6 +1,7 @@
 extends Node3D
 ## One playable session on the chosen map. The arcade controller owns the wave
 ## clock, economy and recurring bosses. The live scene handles movement, input and aiming.
+const LANG = preload("res://scenes/language.gd")
 
 signal return_to_menu
 signal restart_fort(staged: bool)
@@ -202,7 +203,7 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 		canvas.add_child(pause_menu)
 		pause_menu.setup(self)
 		var starter: int = battle_forge.starter_id
-		_say("Стартовая карта  ·  %s  ·  3" % battle_forge.combat.rules.catalog[starter].name)
+		_say(LANG.t("Стартовая карта  ·  %s  ·  3") % battle_forge.combat.rules.catalog[starter].name)
 	_update_view(0.0,true)
 	if ui: _update_hud()
 
@@ -243,9 +244,9 @@ func build_slot_price(index: int) -> String:
 	var kind: String = BUILD_SLOTS[index]
 	if index >= 2:
 		var count: int = battle_forge.base_count(kind)
-		if count == 0: return "Нет карты"
-		return "Карта ×%d" % count if count < 100 else "Карта ×99+"
-	return "Бесплатно" if arcade_horde.infinite_gold else UI.coins(arcade_horde.PRICES[kind])
+		if count == 0: return LANG.t("Нет карты")
+		return LANG.t("Карта ×%d") % count if count < 100 else LANG.t("Карта ×99+")
+	return LANG.t("Бесплатно") if arcade_horde.infinite_gold else UI.coins(arcade_horde.PRICES[kind])
 
 func select_build_slot(index: int) -> void:
 	if index < 0 or index >= BUILD_SLOTS.size() or hp <= 0 or siege.phase == "lose": return
@@ -538,8 +539,8 @@ func _enemy_contact(from: Vector2, style: StringName, damage: int, source: Strin
 const RESPAWN_SECONDS := 10.0
 
 func revive_hint() -> String:
-	if crew.local_player and rescue_since>=0.0: return "Второй игрок поднимает тебя…"
-	return "До возвращения к костру  ·  " + UI.seconds(ceili(maxf(0,RESPAWN_SECONDS-(now-down_at))))
+	if crew.local_player and rescue_since>=0.0: return LANG.t("Второй игрок поднимает тебя…")
+	return LANG.t("До возвращения к костру  ·  ") + UI.seconds(ceili(maxf(0,RESPAWN_SECONDS-(now-down_at))))
 
 func _update_rescue() -> void:
 	if hp>0 or not siege.phase in ["wave","prep"]: return
@@ -570,7 +571,7 @@ func _revive_hero(fallback: bool) -> void:
 	rescue_since=-1.0
 	recover_at=now+1.25
 	events.append({"kind":"heroRevived","method":"camp" if fallback else "companion","hp":hp})
-	_say("Костёр вернул тебя в бой" if fallback else "Второй игрок поставил тебя на ноги")
+	_say(LANG.t("Костёр вернул тебя в бой") if fallback else LANG.t("Второй игрок поставил тебя на ноги"))
 
 func _step_length() -> float:
 	return .88+1.71*clampf(stride_speed/8.5,0,1)
@@ -902,7 +903,7 @@ func deposit() -> bool:
 	for key in ["wood","stone","shard"]:
 		stock[key]+=bag[key]
 		bag[key]=0
-	_say("Ресурсы в общем сундуке")
+	_say(LANG.t("Ресурсы в общем сундуке"))
 	return true
 
 func _shake(id: String) -> void:
@@ -993,7 +994,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_update_hud()
 			KEY_F2:
 				crew.set_local(not crew.local_player)
-				_say("Игрок 2 · стрелки и точка или стик и A · помощь / или X" if crew.local_player else "Второй игрок отключён")
+				_say(LANG.t("Игрок 2 · стрелки и точка или стик и A · помощь / или X") if crew.local_player else LANG.t("Второй игрок отключён"))
 			KEY_F5: siege_audio.toggle()
 			KEY_PERIOD: crew.local_key(true)
 			KEY_SLASH: crew.local_key(false)

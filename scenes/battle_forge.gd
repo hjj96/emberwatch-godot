@@ -1,14 +1,15 @@
 extends Node
 ## The hand belongs to this run. Both field actions use the same tower cards.
+const LANG = preload("res://scenes/language.gd")
 const BOOK = preload("res://scenes/recipe_book.gd")
 const RECIPES = preload("res://scenes/fusion_recipes.gd")
 const BEVELS = preload("res://scenes/structure_bevels.gd")
 const COMBAT = preload("res://scenes/forge_combat.gd")
 const BASES := {"B":"turret", "K":"catapult", "P":"cannon"}
 const UPGRADES = preload("res://scenes/rig_upgrades.gd")
-const NO_CARD := "Нет карты · Выбери это орудие при повышении уровня"
-const NO_FUSION := "Такого слияния не существует"
-const NO_ROOM := "Для поворота этого орудия не хватает места рядом с другой башней."
+var NO_CARD := LANG.t("Нет карты · Выбери это орудие при повышении уровня")
+var NO_FUSION := LANG.t("Такого слияния не существует")
+var NO_ROOM := LANG.t("Для поворота этого орудия не хватает места рядом с другой башней.")
 
 # Circumscribed radius in centimetres, measured in the installed scale.
 # Only used between rotating machines. Character and wall colliders stay small.
@@ -152,9 +153,9 @@ func use_slot(slot: int) -> void:
 			select_card(card,index)
 			game.build.preview()
 		else:
-			game._say("Наведи прицел на башню")
+			game._say(LANG.t("Наведи прицел на башню"))
 	elif not CHASSIS.has(rig.type):
-		game._say("Для улучшения нужна башня")
+		game._say(LANG.t("Для улучшения нужна башня"))
 	elif (fuse(rig.id,card,index) if card is int else apply_boost(rig.id,card)):
 		game.build.hide_selection()
 	game._update_hud()
@@ -211,7 +212,7 @@ func _exit_tree() -> void:
 func _rig_name(rig: Dictionary) -> String:
 	if rig.is_empty():
 		return ""
-	return combat.rules.catalog[int(rig.forge_id)].name if rig.has("forge_id") else game.build.NAMES[rig.type]
+	return combat.rules.catalog[int(rig.forge_id)].name if rig.has("forge_id") else LANG.t(game.build.NAMES[rig.type])
 
 func _kit(id: int) -> Dictionary:
 	# Keep the catalogue loadout metadata for existing models and combat FX.
@@ -237,15 +238,15 @@ func apply_boost(target: String, card: Dictionary) -> bool:
 	var current := int(rig.get("boosts",{}).get(card.stat,0))
 	var gained := UPGRADES.boost_gain(current,card)
 	if gained == 0:
-		game._say("Предел достигнут  ·  Выбери другую башню")
+		game._say(LANG.t("Предел достигнут  ·  Выбери другую башню"))
 		return false
 	if not rig.has("boosts"): rig.boosts = {}
 	var total := current + gained
 	rig.boosts[card.stat] = total
 	stock.remove_at(slot)
 	_remove_card(cards.find_custom(func(item): return is_same(item,card)))
-	var label: String = preload("res://scenes/experience_card.gd").TRAIT[card.stat]
-	game._say("%s   ·   %s +%d%%   ·   Всего +%d%%" % [_rig_name(rig),label,gained,total])
+	var label: String = LANG.t(preload("res://scenes/experience_card.gd").TRAIT[card.stat])
+	game._say(LANG.t("%s   ·   %s +%d%%   ·   Всего +%d%%") % [_rig_name(rig),label,gained,total])
 	game.events.append({"kind":"towerBoost","source":target,"stat":card.stat,"percent":gained,"nominal":card.percent,"total":total})
 	upgrade_fx.play(rig,card.stat)
 	return true
@@ -298,7 +299,7 @@ func bolt_contact(extra: String, victim: Dictionary, from: Vector2, damage: int)
 		game.siege._damage(other,roundi(damage*(.65-.35*gap/radius)),center,false)
 
 func deployment_reason(row: Dictionary, kit: Dictionary = pending) -> String:
-	if game.hp <= 0 or game.siege.phase not in ["prep","wave"]: return "Забег окончен"
+	if game.hp <= 0 or game.siege.phase not in ["prep","wave"]: return LANG.t("Забег окончен")
 	if kit.is_empty() or kit.id not in RECIPES.BASES or card_count(kit.id) <= 0: return NO_CARD
 	if kit.has("slot") and (kit.slot < 0 or kit.slot >= cards.size() or not is_same(cards[kit.slot],kit.id)): return NO_CARD
 	row.planned_mount = game.build.mounts.enabled
@@ -307,7 +308,7 @@ func deployment_reason(row: Dictionary, kit: Dictionary = pending) -> String:
 
 func placement_hint() -> String:
 	var name: String = combat.rules.catalog[int(pending.id)].name
-	return game.build.placement_hint(name, "По карте")
+	return game.build.placement_hint(name, LANG.t("По карте"))
 
 func place_base(kind: String, at: Vector2, turns := 0.0) -> String:
 	return place_card(CHASSIS.get(kind, 0), at, turns)
@@ -353,4 +354,4 @@ func _install(rig: Dictionary, kit: Dictionary) -> void:
 	BEVELS.apply(rig.node)
 	game.build.upgrades.set_visual(rig)
 	game.events.append({"kind":"forgeInstalled","source":rig.id,"tower":kit.id,"layout":kit.layout,"alternate":kit.alternate})
-	game._say("Готово · " + combat.rules.catalog[kit.id].name)
+	game._say(LANG.t("Готово · ") + combat.rules.catalog[kit.id].name)

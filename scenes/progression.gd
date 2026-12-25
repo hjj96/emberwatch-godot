@@ -1,6 +1,7 @@
 extends Node3D
 ## Camp upgrades and shared purse. Campaign v430 awards coins directly in
 ## nights I–III, then uses physical coin piles.
+const LANG = preload("res://scenes/language.gd")
 const COIN_LIMIT := 96
 var game: Node3D
 var camp_level := 1
@@ -30,27 +31,27 @@ func camp_hint() -> String:
 	var quote: Dictionary=rules.camp.get(str(camp_level+1),{})
 	if quote.is_empty(): return ""
 	var ready:=coins>=int(quote.coins) and bool(game.build._affords(quote))
-	var unlock:="откроет Мьёльнир" if camp_level==1 else "+45 к здоровью костра"
-	if ready: return "P · Улучшить костёр (%s)"%unlock
-	return "Костёр: дерево %d / камень %d / монеты %d"%[quote.wood,quote.stone,quote.coins]
+	var unlock:=LANG.t("откроет Мьёльнир") if camp_level==1 else LANG.t("+45 к здоровью костра")
+	if ready: return LANG.t("P · Улучшить костёр (%s)")%unlock
+	return LANG.t("Костёр: дерево %d / камень %d / монеты %d")%[quote.wood,quote.stone,quote.coins]
 
 func buy_camp() -> bool:
 	if game.siege.phase!="prep" or game.position_xz.length()>4.4:
-		game._say("Костёр улучшается рядом с ним между волнами")
+		game._say(LANG.t("Костёр улучшается рядом с ним между волнами"))
 		return false
 	var quote: Dictionary=rules.camp.get(str(camp_level+1),{})
 	if quote.is_empty():
-		game._say("Костёр уже на максимальном уровне")
+		game._say(LANG.t("Костёр уже на максимальном уровне"))
 		return false
 	if coins<int(quote.coins) or not game.build._affords(quote):
-		game._say("Костёр: %d дерева, %d камня, %d монет"%[quote.wood,quote.stone,quote.coins])
+		game._say(LANG.t("Костёр: %d дерева, %d камня, %d монет")%[quote.wood,quote.stone,quote.coins])
 		return false
 	game.build._apply_cost(quote)
 	coins-=int(quote.coins)
 	camp_level+=1
 	game.siege.fire=mini(int(game.siege.campaign.maxFire),int(game.siege.fire)+45)
 	game.events.append({"kind":"campUpgrade","level":camp_level,"cost":quote})
-	game._say("Костёр II: открыт Мьёльнир. После первой волны нажми 5 у верстака" if camp_level==2 else "Костёр III")
+	game._say(LANG.t("Костёр II: открыт Мьёльнир. После первой волны нажми 5 у верстака") if camp_level==2 else LANG.t("Костёр III"))
 	return true
 
 func award(foe: Dictionary) -> void:

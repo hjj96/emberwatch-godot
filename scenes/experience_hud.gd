@@ -1,5 +1,6 @@
 extends Control
 ## The gauge ignores input. Only the draft owns pause, focus and mouse capture.
+const LANG = preload("res://scenes/language.gd")
 const CARD = preload("res://scenes/experience_card.gd")
 const UI = preload("res://scenes/ember_ui.gd")
 const GAUGE_SIZE := UI.GAUGE_SIZE
@@ -106,9 +107,9 @@ func after_choice(item: Dictionary) -> void:
 	if item.stat == "base":
 		var id: int = item.get("tower", game.battle_forge.CHASSIS[item.kind])
 		var title: String = game.battle_forge.combat.rules.catalog[id].name
-		game._say("В запасе   ·   %s" % title)
+		game._say(LANG.t("В запасе   ·   %s") % title)
 	else:
-		game._say("В запасе   ·   %s +%d%%" % [CARD.TRAIT[item.stat], item.percent])
+		game._say(LANG.t("В запасе   ·   %s +%d%%") % [LANG.t(CARD.TRAIT[item.stat]), item.percent])
 	Input.mouse_mode = _old_mouse
 	get_tree().paused = false
 	queue_redraw()
@@ -159,7 +160,7 @@ func _draw_gauge() -> void:
 	var frame := Rect2(corner, GAUGE_SIZE)
 	UI.plank(self, frame, 9.0)
 	var middle := frame.get_center().y
-	_text("УРОВЕНЬ  %d" % track.level, Vector2(corner.x+86, middle), 132, 18, UI.TEXT, UI.heading())
+	_text(LANG.t("УРОВЕНЬ  %d") % track.level, Vector2(corner.x+86, middle), 132, 18, UI.TEXT, UI.heading())
 	# A recessed amber gauge with a bright lip on the advancing edge.
 	var bar := Rect2(corner+Vector2(158,5), GAUGE_SIZE-Vector2(176,10))
 	draw_style_box(UI.box(Color("#190f0b"), UI.LINE.lerp(UI.GOLD, _flash), 7), bar)
@@ -172,7 +173,7 @@ func _draw_gauge() -> void:
 		if fill.size.x > 8:
 			draw_line(fill.position+Vector2(4,2), Vector2(fill.end.x-3,fill.position.y+2), UI.MINT, 1.5, true)
 			draw_line(Vector2(fill.end.x-1,fill.position.y+4), fill.end-Vector2(1,4), UI.MINT, 2, true)
-	_text("ОПЫТ    %d / %d" % [track.xp,required], bar.get_center(), bar.size.x-192, 17, UI.TEXT, UI.heading())
+	_text(LANG.t("ОПЫТ    %d / %d") % [track.xp,required], bar.get_center(), bar.size.x-192, 17, UI.TEXT, UI.heading())
 	if _flash > 0:
 		_text("+%d" % _last_gain, Vector2(bar.end.x-50,middle), 88, 16, Color(UI.MINT,minf(1,_flash*3)), UI.heading())
 
@@ -182,4 +183,4 @@ func _draw_draft() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#1b0e08cc"))
 	var heading := mid + Vector2(0,CARD_OFFSET-CARD_SIZE.y*.5-63)
 	UI.plank(self, Rect2(heading-Vector2(204,36), Vector2(408,72)), 12.0)
-	_text("УРОВЕНЬ  %d" % earning, heading, 344, 39, UI.TEXT, UI.heading())
+	_text(LANG.t("УРОВЕНЬ  %d") % earning, heading, 344, 39, UI.TEXT, UI.heading())

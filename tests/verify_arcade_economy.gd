@@ -558,6 +558,7 @@ func _cleanup(map_id: String, outcome: String) -> void:
 func _run() -> void:
 	fort = load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
+	preload("res://scenes/language.gd").select("ru")
 	await process_frame
 	for map_id in [preload("res://scenes/main_mode.gd").MAP_ID]:
 		current_map = map_id

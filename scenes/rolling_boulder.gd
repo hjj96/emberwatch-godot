@@ -1,6 +1,7 @@
 extends Node3D
 ## Ground boulders: exact v430 release and roll curve, with the native
 ## terrain/fort collision pipeline. No simulation depends on the draw rate.
+const LANG = preload("res://scenes/language.gd")
 var g: Node3D
 var siege: Node3D
 var shots: Array=[]
@@ -51,9 +52,9 @@ func nearby() -> Dictionary:
 	return selected
 
 func hint(row: Dictionary) -> String:
-	if siege.phase!="wave": return "Осадный валун · рычаг доступен во время волны"
-	if int(row.get("rolled_wave",-1))==int(siege.wave): return "Осадный валун · зарядится к следующей волне"
-	return "L · Потянуть рычаг валуна (1 на волну)"
+	if siege.phase!="wave": return LANG.t("Осадный валун · рычаг доступен во время волны")
+	if int(row.get("rolled_wave",-1))==int(siege.wave): return LANG.t("Осадный валун · зарядится к следующей волне")
+	return LANG.t("L · Потянуть рычаг валуна (1 на волну)")
 
 func pull() -> bool:
 	var row:=nearby()
@@ -70,7 +71,7 @@ func pull() -> bool:
 		else: create_tween().tween_property(lever,"rotation:x",-.80,float(spec.releaseDelay))
 	shots.append({"rig":row,"origin":p,"direction":Vector2.UP.rotated(float(row.yaw)),"spec":spec,"start":float(siege.elapsed)+float(spec.releaseDelay),"last":0.0,"hit":{},"model":null,"launched":false})
 	g.events.append({"kind":"rollingLever","target":row.id,"wave":siege.wave})
-	g._say("Камень пошёл!")
+	g._say(LANG.t("Камень пошёл!"))
 	return true
 
 func _point(origin: Vector2,direction: Vector2,spec: Dictionary, t: float) -> Vector2:

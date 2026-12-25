@@ -1,28 +1,22 @@
 extends Control
-## A single run, plus the tower reference and graphics settings.
+## A single run, plus the recipe journal and shared settings.
 signal launch_requested(map_id: String, mode: String)
-const LANG = preload("res://scenes/language.gd")
+const SETTINGS = preload("res://scenes/settings_menu.gd")
 const MAIN = preload("res://scenes/main_mode.gd")
 const AUDIO = preload("res://scenes/siege_audio.gd")
 const UI = preload("res://scenes/ember_ui.gd")
-const GRAPHICS_PATH := "user://graphics.cfg"
-const MSAA_MODES := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X]
-const RENDER_SCALES := [1.0, 1.25]
+const MSAA_MODES := SETTINGS.MSAA_MODES
 const MENU_DB := -9.0
 var click := AudioStreamPlayer.new()
 var menu_music := AudioStreamPlayer.new()
 var _book_open := false
+var _quitting := false
 var mode_buttons := {}
-var _graphics := ConfigFile.new()
-var _graphics_path: String
 var _home := Control.new()
-var _settings := ColorRect.new()
+var _settings := SETTINGS.new()
 var _settings_button: Button
 
-func setup(graphics_path: String = GRAPHICS_PATH) -> void:
-	_graphics_path = graphics_path
-	_load_settings()
-	AUDIO.read_levels()
+func setup(graphics_path: String = SETTINGS.GRAPHICS_PATH) -> void:
 	click.stream=preload("res://assets/siege_audio/socketLatch.wav")
 	add_child(click)
 	menu_music.name = "MenuTheme"
@@ -97,8 +91,8 @@ func setup(graphics_path: String = GRAPHICS_PATH) -> void:
 	stack.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	stack.offset_left=-158
 	stack.offset_right=158
-	stack.offset_top=-149
-	stack.offset_bottom=-28
+	stack.offset_top=-16
+	stack.offset_bottom=-16
 	stack.grow_vertical=Control.GROW_DIRECTION_BEGIN
 	var start:=_button(MAIN.TITLE,true,25)
 	start.name="MainMode"
@@ -117,18 +111,25 @@ func setup(graphics_path: String = GRAPHICS_PATH) -> void:
 
 	_settings_button = _button("Настройки",false,19)
 	_settings_button.name = "Settings"
-	_home.add_child(_settings_button)
-	_settings_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_settings_button.offset_left = -228
-	_settings_button.offset_right = -24
-	_settings_button.offset_top = -76
-	_settings_button.offset_bottom = -32
-	_settings_button.pressed.connect(_show_settings.bind(true))
-	_setup_settings(content)
+	stack.add_child(_settings_button)
+	_settings_button.pressed.connect(_open_settings)
+	var exit := Button.new()
+	exit.name = "ExitGame"
+	exit.text = "Выйти из игры"
+	UI.button(exit,false,19,false,true)
+	exit.pressed.connect(_quit_game)
+	stack.add_child(exit)
+
+	content.add_child(_settings)
+	_settings.graphics_path = graphics_path
+	_settings.load_preferences()
+	_settings.setup()
+	_settings.closed.connect(_close_settings)
+	_settings.clicked.connect(_click)
+	_settings.audio_changed.connect(_refresh_music)
 
 func _fit_menu(content: Control) -> void:
-	# Leave room between the central buttons and the bottom-right panel
-	# even when the menu is embedded in a smaller logical viewport.
+	# Scale the logo, four-button stack and settings together on small viewports.
 	if size.x <= 0 or size.y <= 0: return
 	var ratio := minf(1.0, minf(size.x / 1160.0, size.y / 590.0))
 	content.size = size / ratio
@@ -180,22 +181,34 @@ func _notification(what: int) -> void:
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		menu_music.stream_paused = false
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST and menu_music.has_stream_playback() and get_tree().auto_accept_quit:
-		# Let the mixer release its Vorbis playback before the audio server exits.
-		var tree := get_tree()
-		tree.auto_accept_quit = false
-		await stop_music_for_exit()
-		tree.quit()
+		_quit_game()
+
+func _quit_game() -> void:
+	if _quitting: return
+	_quitting = true
+	var tree := get_tree()
+	tree.auto_accept_quit = false
+	_home.hide()
+	await stop_music_for_exit()
+	tree.quit()
 
 func stop_music_for_exit() -> void:
 	if not menu_music.has_stream_playback(): return
 	menu_music.stop()
 	var tree := get_tree()
+	# The mixer and the main thread release the playback on separate ticks.
+	# Wait past the closing frame even when its delta exceeds the timeout.
+	await tree.process_frame
 	await tree.process_frame
 	await tree.create_timer(.15, true, false, true).timeout
+	await tree.process_frame
 
 func reopen() -> void:
 	show()
 	mode_buttons[MAIN.ID].grab_focus()
+	_refresh_music()
+
+func _refresh_music() -> void:
 	if AUDIO.muted_for_run or AUDIO.levels.music == 0:
 		menu_music.stop()
 		return
@@ -205,135 +218,13 @@ func reopen() -> void:
 	if not menu_music.has_stream_playback():
 		menu_music.play()
 
-func _load_settings() -> void:
-	var mode := Viewport.MSAA_2X
-	var render_scale := 1.0
-	if _graphics.load(_graphics_path) == OK:
-		var saved: Variant = _graphics.get_value("graphics", "msaa_3d", mode)
-		if saved is int and saved in MSAA_MODES:
-			mode = saved
-		var saved_scale: Variant = _graphics.get_value("graphics", "scaling_3d_scale", render_scale)
-		if (saved_scale is float or saved_scale is int) and saved_scale in RENDER_SCALES:
-			render_scale = float(saved_scale)
-	var language: Variant = _graphics.get_value("interface","language",LANG.DEFAULT)
-	LANG.select(language if language is String else LANG.DEFAULT)
-	get_viewport().msaa_3d = mode
-	get_viewport().scaling_3d_scale = render_scale
+func _open_settings() -> void:
+	_home.hide()
+	_settings.open()
 
-func _setup_settings(content: Control) -> void:
-	_settings.name = "SettingsOverlay"
-	_settings.color = Color("#140c0899")
-	content.add_child(_settings)
-	_settings.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_settings.hide()
-	var center := CenterContainer.new()
-	_settings.add_child(center)
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var panel := PanelContainer.new()
-	panel.name = "Graphics"
-	panel.add_theme_stylebox_override("panel",UI.oak_box(32,28))
-	panel.custom_minimum_size.x = 432
-	center.add_child(panel)
-	var stack := VBoxContainer.new()
-	stack.add_theme_constant_override("separation",10)
-	panel.add_child(stack)
-	var title := _label("НАСТРОЙКИ",32,UI.TEXT)
-	title.add_theme_font_override("font",UI.heading())
-	stack.add_child(title)
-	var rule := ColorRect.new()
-	rule.color = UI.LINE
-	rule.custom_minimum_size.y = 2
-	stack.add_child(rule)
-
-	var languages := _graphics_row(stack, "Язык")
-	var group := ButtonGroup.new()
-	for code in LANG.CODES:
-		var caption := "Русский" if code == "ru" else "English"
-		var button := _choice("Language_" + code, caption, group, LANG.current == code)
-		button.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		button.pressed.connect(_set_language.bind(code))
-		languages.add_child(button)
-
-	var mode := get_viewport().msaa_3d
-	var render_scale := get_viewport().scaling_3d_scale
-	var msaa_row := _graphics_row(stack, "Сглаживание 3D")
-	var msaa_group := ButtonGroup.new()
-	var labels := ["Выкл.", "MSAA 2×", "MSAA 4×"]
-	for i in MSAA_MODES.size():
-		var button := _choice("MSAA%d" % i, labels[i], msaa_group, mode == MSAA_MODES[i])
-		button.pressed.connect(_set_msaa.bind(MSAA_MODES[i]))
-		msaa_row.add_child(button)
-
-	var scale_row := _graphics_row(stack, "Масштаб рендера 3D")
-	var scale_group := ButtonGroup.new()
-	for factor in RENDER_SCALES:
-		var percent := roundi(factor * 100)
-		var button := _choice("RenderScale%d" % percent, "%d%%" % percent, scale_group, render_scale == factor)
-		button.tooltip_text = "Исходное разрешение 3D" if factor == 1.0 else "Более гладкие контуры. Повышает нагрузку на видеокарту. Размер интерфейса сохраняется."
-		button.pressed.connect(_set_render_scale.bind(factor))
-		scale_row.add_child(button)
-
-	var back := _button("Назад   ·   Esc",true,20)
-	back.name = "Back"
-	back.pressed.connect(_show_settings.bind(false))
-	stack.add_child(Control.new())
-	stack.add_child(back)
-
-func _show_settings(open: bool) -> void:
-	_home.visible = not open
-	_settings.visible = open
-	if open:
-		_settings.find_child("Language_" + LANG.current,true,false).grab_focus()
-	else:
-		_settings_button.grab_focus()
-
-func _unhandled_input(event: InputEvent) -> void:
-	if _settings.is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
-		get_viewport().set_input_as_handled()
-		_show_settings(false)
-
-func _set_language(code: String) -> void:
-	LANG.select(code)
-	_graphics.set_value("interface","language",code)
-	_save_graphics()
-
-func _graphics_row(stack: VBoxContainer, title: String) -> HBoxContainer:
-	stack.add_child(_label(title,17,UI.GOLD))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation",6)
-	stack.add_child(row)
-	return row
-
-func _choice(id: String, caption: String, group: ButtonGroup, selected: bool) -> Button:
-	var button := _button(caption, false, 17)
-	button.add_theme_constant_override("outline_size",0)
-	button.name = id
-	button.custom_minimum_size = Vector2(94,39)
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for state in ["normal","hover"]:
-		button.add_theme_stylebox_override(state, UI.face(false,10,3))
-	for state in ["pressed","hover_pressed"]:
-		button.add_theme_stylebox_override(state,UI.face(true,10,3))
-		button.add_theme_color_override("font_"+state+"_color",UI.INK)
-	button.toggle_mode = true
-	button.button_group = group
-	button.button_pressed = selected
-	return button
-
-func _set_msaa(mode: Viewport.MSAA) -> void:
-	get_viewport().msaa_3d = mode
-	_save_graphics()
-
-func _set_render_scale(factor: float) -> void:
-	get_viewport().scaling_3d_scale = factor
-	_save_graphics()
-
-func _save_graphics() -> void:
-	_graphics.set_value("graphics", "msaa_3d", get_viewport().msaa_3d)
-	_graphics.set_value("graphics", "scaling_3d_scale", get_viewport().scaling_3d_scale)
-	var error := _graphics.save(_graphics_path)
-	if error != OK:
-		push_warning("Не удалось сохранить настройки графики (%s)" % error_string(error))
+func _close_settings() -> void:
+	_home.show()
+	_settings_button.grab_focus()
 
 func _open_forge(button: Button) -> void:
 	var forge := preload("res://scenes/recipe_book.gd").new()

@@ -53,7 +53,7 @@ func setup(live: Node3D) -> void:
 		add_child(chest)
 		chest.position=_world(at,0)
 		chest.rotation.y=float(info[3])
-		var site:Dictionary={"id":info[0],"name":LANG.t(info[1]),"at":at,"reward":info[5],"chest":chest,"guards":[],"claimed":false,"alert":false,"visit":false}
+		var site:Dictionary={"id":info[0],"name":info[1],"at":at,"reward":info[5],"chest":chest,"guards":[],"claimed":false,"alert":false,"visit":false}
 		if native_art:
 			site.art=ART.forge(chest,info[0]=="quarry-grave")
 			site.title=ART.marker(chest,Vector3(0,1.50,0),ART.WATCH)
@@ -153,12 +153,12 @@ func hint(at:Vector2) -> String:
 	if not _phase_open() or g.hp<=0 or g.air>.80: return ""
 	var site:=_site_near(at)
 	if site.is_empty(): return ""
-	if site.claimed: return LANG.t("%s · Уже открыт")%site.name
+	if site.claimed: return LANG.t("%s · Уже открыт")%LANG.t(site.name)
 	var remaining:=_alive(site)
 	if remaining>0:
 		var runic_alive:bool=site.guards.any(func(foe): return foe.runic and foe.hp>0)
-		return LANG.t("%s · Стражи: %d%s")%[site.name,remaining,LANG.t(" · Страж рун") if runic_alive else LANG.t(". Сначала одолей их.")]
-	return LANG.t("F · Открыть: %s\n%s")%[site.name,_loot(site)]
+		return LANG.t("%s · Стражи: %d%s")%[LANG.t(site.name),remaining,LANG.t(" · Страж рун") if runic_alive else LANG.t(". Сначала одолей их.")]
+	return LANG.t("F · Открыть: %s\n%s")%[LANG.t(site.name),_loot(site)]
 
 func interact() -> bool:
 	var site:=_site_near(g.position_xz) if g.hp>0 and g.air<=.80 and _phase_open() else {}
@@ -239,7 +239,7 @@ func _damage(site:Dictionary,foe:Dictionary,damage:int,from:Vector2,kind:=&"stri
 	else: foe.node.hide()
 	if _alive(site)==0:
 		g.events.append({"kind":"treasure_unsealed","id":site.id})
-		g._say(LANG.t("%s · Теперь открой клад (F)")%site.name)
+		g._say(LANG.t("%s · Теперь открой клад (F)")%LANG.t(site.name))
 		if native_art:
 			var art:Dictionary=site.art
 			art.rune.material_override=art.coin

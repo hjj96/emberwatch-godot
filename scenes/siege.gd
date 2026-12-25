@@ -471,7 +471,7 @@ func _spawn(entry: Dictionary) -> void:
 			foe.body_radius=maxf(.82,foe.body_radius)
 		if DisplayServer.get_name()!="headless":
 			var title:=Label3D.new()
-			title.text=LANG.t("Вождь Орды") if foe.get("arcade_elite",false) else LANG.t("Вождь подкрепления")
+			title.text="Вождь Орды" if foe.get("arcade_elite",false) else "Вождь подкрепления"
 			title.font_size=42
 			title.outline_size=8
 			title.pixel_size=.007/BestiaryActor.BOSS_SCALE if elite else .007

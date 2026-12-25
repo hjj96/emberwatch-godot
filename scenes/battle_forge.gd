@@ -7,9 +7,12 @@ const BEVELS = preload("res://scenes/structure_bevels.gd")
 const COMBAT = preload("res://scenes/forge_combat.gd")
 const BASES := {"B":"turret", "K":"catapult", "P":"cannon"}
 const UPGRADES = preload("res://scenes/rig_upgrades.gd")
-var NO_CARD := LANG.t("Нет карты · Выбери это орудие при повышении уровня")
-var NO_FUSION := LANG.t("Такого слияния не существует")
-var NO_ROOM := LANG.t("Для поворота этого орудия не хватает места рядом с другой башней.")
+var NO_CARD: String:
+	get: return LANG.t("Нет карты · Выбери это орудие при повышении уровня")
+var NO_FUSION: String:
+	get: return LANG.t("Такого слияния не существует")
+var NO_ROOM: String:
+	get: return LANG.t("Для поворота этого орудия не хватает места рядом с другой башней.")
 
 # Circumscribed radius in centimetres, measured in the installed scale.
 # Only used between rotating machines. Character and wall colliders stay small.
@@ -37,6 +40,11 @@ var starter_id := 0
 var pending := {}
 var workbench: Control
 var old_mouse: Input.MouseMode
+
+func refresh_language() -> void:
+	# The recipe definitions have no run state. Recreate from the source
+	# language so switching back to Russian also restores alternate attacks.
+	combat.rules = COMBAT.RULES.new()
 
 func setup(live: Node3D, ui: bool) -> void:
 	game = live

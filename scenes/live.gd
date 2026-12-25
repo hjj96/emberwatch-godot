@@ -207,6 +207,25 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 	_update_view(0.0,true)
 	if ui: _update_hud()
 
+# Pause keeps this session alive. Refresh text and drawing caches only, without
+# ticking combat, changing the focused tower or dealing a new hand.
+func refresh_language() -> void:
+	battle_forge.refresh_language()
+	build.upgrades.refresh_language()
+	if not is_instance_valid(field_hud): return
+	engineering.refresh_language()
+	field_hud.journal.text = LANG.t("Журнал рецептов")
+	field_hud.queue_redraw()
+	experience.overlay.queue_redraw()
+	# Drop a short-lived notification assembled in the previous language.
+	message_until = 0.0
+	build.preview()
+	if build.records.has(build.focused_id):
+		crosshair.show_target(build._focus_hint(build.records[build.focused_id]))
+	arcade_horde.refresh_language()
+	arcade_horde.hud()
+	prompt.visible = not prompt.text.is_empty()
+
 func _clear_legacy_camp() -> void:
 	# The export also contains a baked copy of each loose throwing stone.
 	for pattern in ["Camp watch*", "Preparation approach signs*", "Frontier yard*paired workcourt*", "Stoneborn workshop*", "Field stone*ready to pick up*"]:

@@ -316,6 +316,15 @@ msgstr "PAUSED"
 msgid "Продолжить"
 msgstr "Resume"
 
+msgid "Выйти из игры"
+msgstr "Exit Game"
+
+msgid "Выйти из игры?"
+msgstr "Exit the game?"
+
+msgid "Звук"
+msgstr "Sound"
+
 msgid "Эффекты"
 msgstr "Effects"
 

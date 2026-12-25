@@ -10,6 +10,9 @@ var config: Dictionary
 func setup(builder: Node3D,game: Node3D) -> void:
 	b=builder
 	g=game
+	refresh_language()
+
+func refresh_language() -> void:
 	config=JSON.parse_string(FileAccess.get_file_as_string("res://data/artillery-v430.json")).balance
 	LANG.localize_rows(config)
 

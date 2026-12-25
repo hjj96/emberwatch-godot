@@ -68,6 +68,16 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 	minimap.setup(g)
 	scout=SCOUT.new()
 	g.field_hud.add_child(scout)
+	banner = _top_label(18, 21, UI.MINT)
+	banner.add_theme_font_override("font", UI.heading())
+	emblem = _top_label(45, 15, UI.TEXT)
+	refresh_language()
+
+func refresh_language() -> void:
+	updated=-10.0
+	if not forecast.is_empty():
+		# Translate the already planned wave without touching its dispatch queue.
+		forecast=SCOUT.summarize(next_plan,forecast.wave)
 	g.preview.text = "\n".join([
 		LANG.t("УПРАВЛЕНИЕ     ·     F1"),
 		LANG.t("WASD   Движение      Shift   Бег"),
@@ -88,9 +98,6 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 		LANG.t("Enter   Начать волну досрочно и получить монеты"),
 		LANG.t("Монеты лежат на земле ") + UI.seconds(int(coin_lifetime)),
 	])
-	banner = _top_label(18, 21, UI.MINT)
-	banner.add_theme_font_override("font", UI.heading())
-	emblem = _top_label(45, 15, UI.TEXT)
 
 func _top_label(top: int, px: int, tint: Color) -> Label:
 	var line := Label.new()

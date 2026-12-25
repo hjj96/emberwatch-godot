@@ -22,6 +22,7 @@ var origin_time := 0.
 var marker: Node3D
 var card: PanelContainer
 var checklist: Label
+var hint_key := ""
 var next_action: Button
 var start_button: Button
 var warning: Label
@@ -32,18 +33,18 @@ func setup(ui: Control, column: Control) -> void:
 	panel=ui
 	g=panel.g
 	var toolbar: HBoxContainer=panel.row(column)
-	panel.grow(panel.label(toolbar,LANG.t(TITLE),17,UI.TEXT))
-	start_button=panel.button(LANG.t("Репетиция…"),start_pressed,true)
+	panel.grow(panel.label(toolbar,TITLE,17,UI.TEXT))
+	start_button=panel.button("Репетиция…",start_pressed,true)
 	toolbar.add_child(start_button)
-	warning=panel.label(column,LANG.t("Короткий обход, закрытый фланг, новый забор за 5 монет."),16,UI.MUTED)
+	warning=panel.label(column,"Короткий обход, закрытый фланг, новый забор за 5 монет.",16,UI.MUTED)
 	warning.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 
 func disarm() -> void:
 	confirm=false
 	if is_instance_valid(start_button):
-		start_button.text=LANG.t("Повторить…") if phase!=0 else LANG.t("Репетиция…")
+		start_button.text="Повторить…" if phase!=0 else "Репетиция…"
 		warning.add_theme_color_override("font_color",UI.MUTED)
-		warning.text=LANG.t("Сначала выйдет один орк, затем отряд из четырёх.")
+		warning.text="Сначала выйдет один орк, затем отряд из четырёх."
 
 func start_pressed() -> void:
 	if pending or not panel.opened: return
@@ -91,17 +92,17 @@ func begin() -> void:
 			out=axis
 			break
 	if not spot.is_finite() or not g.siege.begin():
-		_fail(LANG.t("Не найдена свободная испытательная площадка."))
+		_fail("Не найдена свободная испытательная площадка.")
 		return
 	g.siege.opening.queue=[]
 	cursor=g.events.size()
 	scout=_foe(spot+out*2.7,0)
 	if scout.is_empty():
-		_fail(LANG.t("Разведчик не вышел на поле."))
+		_fail("Разведчик не вышел на поле.")
 		return
 	_mark_slot()
 	phase=1
-	_view(LANG.t("Разведчик ищет свободный край забора."))
+	_view("Разведчик ищет свободный край забора.")
 
 func _foe(at: Vector2, order: int) -> Dictionary:
 	# Lab and scripted actors share a serial namespace; don't advance the
@@ -138,29 +139,29 @@ func observe() -> void:
 					# The drill ends its scripted attack without a wave-clear payout.
 					g.siege.phase="rehearsal"
 					g._say(LANG.t("Пролом подтверждён. Площадка освобождена для ремонта."))
-					_view(LANG.t("Отряд отозван. Восстанови отмеченную клетку."))
+					_view("Отряд отозван. Восстанови отмеченную клетку.")
 			"arcadeBuild":
 				if phase==3 and e.get("type","")=="fence" and int(e.get("cost",-1))==g.arcade_horde.coin_cost(COST) and e.get("id","")!=fence:
 					var row: Dictionary=g.build.records.get(e.id,{})
 					# Both 0° and 180° close the same horizontal edge.
 					if not row.is_empty() and Vector2(row.x,row.z).is_equal_approx(spot) and is_zero_approx(sin(float(row.yaw))):
 						phase=4;done=3
-						_view(LANG.t("Участок снова защищён. Повтори испытание через F3."))
+						_view("Участок снова защищён. Повтори испытание через F3.")
 						g.get("arcade_horde").updated=-10.0
 						g._update_hud()
 						panel.set_physics_process(false)
 						return
 	if phase==1:
 		if int(scout.get("hp",0))<=0 or not is_instance_valid(scout.get("node")):
-			_fail(LANG.t("Разведчик выбыл до обхода."))
+			_fail("Разведчик выбыл до обхода.")
 		elif saw_detour and out.dot(Vector2(scout.at)-spot)<-.52:
 			var row: Dictionary=g.build.records.get(fence,{})
 			if row.is_empty() or row.hp!=row.max_hp:
-				_fail(LANG.t("Центральная секция повреждена до обхода."))
+				_fail("Центральная секция повреждена до обхода.")
 				return
 			_close_sides()
 	if phase in [1,2] and (g.siege.phase!="wave" or g.now-origin_time>60.):
-		_fail(LANG.t("Условия испытания изменились. Можно повторить."))
+		_fail("Условия испытания изменились. Можно повторить.")
 
 func _retire_drill_foes(ids: Dictionary) -> void:
 	for i in range(g.siege.enemies.size()-1,-1,-1):
@@ -175,34 +176,34 @@ func _close_sides() -> void:
 	_retire_drill_foes({scout.id:true})
 	var a: Node=g.get("arcade_horde")
 	if a.place("fence",spot-Vector2(2,0))=="" or a.place("fence",spot+Vector2(2,0))=="":
-		_fail(LANG.t("Нет места для боковых секций."))
+		_fail("Нет места для боковых секций.")
 		return
 	for i in 4:
 		var foe:=_foe(spot+out*(1.9+float(i)*.78)+Vector2((i%2)*.42,0),i+1)
 		if not foe.is_empty(): squad[foe.id]=true
 	if squad.size()!=4:
-		_fail(LANG.t("Не удалось собрать отряд."))
+		_fail("Не удалось собрать отряд.")
 		return
 	phase=2
-	_view(LANG.t("Фланги закрыты. Смотри, куда бьёт отряд."))
+	_view("Фланги закрыты. Смотри, куда бьёт отряд.")
 
 func rebuild() -> void:
 	if phase!=3 or panel.opened or g.get_tree().paused: return
 	var a: Node=g.get("arcade_horde")
 	var id: String=a.place("fence",spot)
-	if id=="": _view(LANG.t("Пока нельзя построить. ")+str(g.message))
+	if id=="": _view("Пока нельзя построить. ",str(g.message))
 	else: observe()
 
 func intercept_empty_wave() -> bool:
 	if phase not in [1,2]: return false
-	_fail(LANG.t("Тестовый отряд выбыл до цели. Волна и монеты не начислены."))
+	_fail("Тестовый отряд выбыл до цели. Волна и монеты не начислены.")
 	return true
 
 func _fail(reason: String) -> void:
 	phase=-1
 	g.siege.phase="rehearsal"
 	panel.set_physics_process(false)
-	_view(reason+LANG.t("  Повтори через F3."))
+	_view(reason)
 
 func _make_card() -> void:
 	card=PanelContainer.new()
@@ -216,7 +217,7 @@ func _make_card() -> void:
 	col.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	col.add_theme_constant_override("separation",8)
 	card.add_child(col)
-	var title: Label=panel.label(col,LANG.t("ПОЛИГОН   /   ПРОЛОМ"),17,UI.GOLD)
+	var title: Label=panel.label(col,"ПОЛИГОН   /   ПРОЛОМ",17,UI.GOLD)
 	title.add_theme_font_override("font",UI.heading())
 	checklist=panel.label(col,"",16,UI.TEXT)
 	checklist.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -228,7 +229,16 @@ func refresh_price() -> void:
 	if is_instance_valid(next_action):
 		next_action.text=LANG.t("Восстановить здесь   ·   ")+g.arcade_horde.coin_label(COST)
 
-func _view(hint: String) -> void:
+func refresh_language() -> void:
+	if not is_instance_valid(checklist): return
+	refresh_price()
+	_view(hint_key)
+
+func _view(source: String, extra := "") -> void:
+	# A placement failure is temporary. Keep the underlying objective for translation.
+	if extra.is_empty(): hint_key = source
+	var hint := LANG.t(source) + extra
+	if phase == -1: hint += LANG.t("  Повтори через F3.")
 	var steps:=PackedStringArray()
 	for i in 3:
 		steps.append(("✓ " if i<done else "· ")+[LANG.t("Обход"),LANG.t("Пролом"),LANG.t("Ремонт")][i])

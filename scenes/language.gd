@@ -1,6 +1,6 @@
 extends RefCounted
-## Only the title screen can change language. Battle and journal data are
-## localized as they are loaded for a new run or a newly opened journal.
+## Both settings screens share the current language. A paused session also
+## refreshes formatted messages and the loaded tower catalogue on changes.
 const ENGLISH: Translation = preload("res://data/en.po")
 const CODES := ["ru", "en"]
 const DEFAULT := "en"

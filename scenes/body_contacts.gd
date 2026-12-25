@@ -1,5 +1,6 @@
 extends RefCounted
-## Position constraints after movement. Keep combat and knockback timers independent.
+## Physical contacts involving the player. Enemy pairs plan their own steps
+## in crowd_motion.gd and must never translate each other after animation.
 const CELL := 1.8
 const HOST := 1
 const ALLY := 2
@@ -35,19 +36,19 @@ func add_body(at: Vector2, radius: float, height: float, kind: int, actor: Dicti
 func candidates() -> void:
 	bins.clear()
 	pairs.clear()
+	# Players and guards are registered first. Check each enemy against
+	# that short prefix only. Footstep audio still needs all occupied bins.
+	var prefix:=0
 	for i in count:
 		var b:=bodies[i]
 		var cell:=Vector2i((b.at/CELL).floor())
-		for x in range(cell.x-1,cell.x+2):
-			for y in range(cell.y-1,cell.y+2):
-				var key:=Vector2i(x,y)
-				if not bins.has(key): continue
-				for j: int in bins[key]:
-					var other:=bodies[j]
-					var reach:=b.radius+other.radius+.18
-					if absf(b.height-other.height)<1.32 and b.at.distance_squared_to(other.at)<reach*reach:
-						pairs.append(j)
-						pairs.append(i)
+		for j in prefix:
+			var other:=bodies[j]
+			var reach:=b.radius+other.radius+.18
+			if absf(b.height-other.height)<1.32 and b.at.distance_squared_to(other.at)<reach*reach:
+				pairs.append(j)
+				pairs.append(i)
+		if b.kind: prefix+=1
 		if not bins.has(cell): bins[cell]=[]
 		bins[cell].append(i)
 
@@ -59,29 +60,6 @@ func shift(g: Node3D, b: Body, delta: Vector2) -> bool:
 	elif g._blocked(b.at,dest,b.height,minf(.32,b.radius) if b.kind else float(b.actor.stats.radius)):
 		return false
 	b.at=dest
-	return true
-
-func _native(g: Node3D) -> bool:
-	var kernel: RefCounted=g.siege.horde_kernel
-	if not kernel or not kernel.has_method("solve_contacts"): return false
-	if not g.build.storeys.slots.is_empty() or not g.battle_forge.combat.stones.is_empty(): return false
-	var walls: Array=[]
-	for row: Dictionary in g.build.records.values():
-		if row.has("mount") or row.type=="parapet" or g.build.storeys.KITS.has(row.type): return false
-		if row.hp>0 and not g.build.is_passable(row): walls.append(g.build.shape(row))
-	var points:=PackedVector2Array()
-	var meta:=PackedFloat64Array()
-	points.resize(count)
-	meta.resize(count*3)
-	for i in count:
-		var b:=bodies[i]
-		if b.kind==GUARD: return false
-		points[i]=b.at
-		meta[3*i]=b.radius
-		meta[3*i+1]=b.height
-		meta[3*i+2]=minf(.32,b.radius) if b.kind else float(b.actor.stats.radius)
-	var solved: PackedVector2Array=kernel.solve_contacts(points,meta,limit,walls,g.buckets,g.resources)
-	for i in count: bodies[i].at=solved[i]
 	return true
 
 func solve(g: Node3D) -> void:
@@ -100,7 +78,7 @@ func solve(g: Node3D) -> void:
 				add_body(foe.at,foe.body_radius,foe.lift,0,foe)
 	if count<2: return
 	var weighted:bool=g.engineering!=null and g.engineering.lab.weighted
-	if count<12 or weighted or not _native(g): _resolve(g,weighted)
+	_resolve(g,weighted)
 	_commit(g)
 
 func _resolve(g: Node3D, weighted: bool) -> void:

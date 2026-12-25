@@ -111,7 +111,7 @@ func spawn(kind:int,point:int,count:int)->int:
 				break
 		if not at.is_finite(): continue
 		var tag:=sequence+j+1
-		var entry:Dictionary={"type":"runner","portal":portal,"x":at.x,"z":at.y,"rank":tag,"lab_tag":tag}
+		var entry:Dictionary={"type":"runner","portal":portal,"x":at.x,"z":at.y,"rank":tag,"lab_tag":tag,"lab_scatter":true}
 		match kind:
 			1: entry.type="champion"
 			2: entry.thrower=true;entry.palette="Ash"

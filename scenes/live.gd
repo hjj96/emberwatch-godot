@@ -131,6 +131,7 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 	woodland_walk.setup(actor,motion_keys,-1)
 	for node in terrain.find_children("Gather_*", "Node3D", true, false):
 		meshes[String(node.name).trim_prefix("Gather_")] = node
+	preload("res://scenes/frontier_clearings.gd").apply(data,meshes)
 	for row in data.resources:
 		resources[row.id] = row
 	_restore_batches()

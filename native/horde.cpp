@@ -40,9 +40,8 @@ class EmberCrowd : public RefCounted {
 	std::vector<Vector2> buildings;
 	Vector2 hero;
 	bool can_advance = false;
-	ContactSolver contacts;
 	const Variant at_key = "at", goal_key = "goal", stats_key = "stats", stun_key = "stun";
-	const Variant radius_key = "radius", speed_key = "speed", route_key = "route";
+	const Variant radius_key = "radius", crowd_radius_key = "crowd_radius", speed_key = "speed", route_key = "route";
 	const Variant id_key = "march_id", stuck_key = "stuck";
 	const Variant raid_key = "raid", point_key = "point", link_key = "raid_link", axis_key = "raid_axis";
 	const Variant forest_key = "forest_edge", lane_key = "raid_lane", pack_key = "raid_pack";
@@ -83,10 +82,6 @@ class EmberCrowd : public RefCounted {
 	}
 
 public:
-	PackedVector2Array solve_contacts(const PackedVector2Array &points, const PackedFloat64Array &meta,
-			double limit, const Array &walls, const Dictionary &buckets, const Dictionary &resources) {
-		return contacts.solve(points, meta, limit, walls, buckets, resources);
-	}
 	void index_world(const Dictionary &buckets) {
 		solids.clear();
 		Array keys = buckets.keys();
@@ -161,9 +156,11 @@ public:
 		Vector2 forward = at.direction_to(seek);
 		if (forward.is_zero_approx()) return fallback;
 		double side = 0;
+		// Personal space for neighbours, original navigation radius for solids.
+		const double space = foe[crowd_radius_key];
 		const Vector2 velocity = raid
-			? raid_motion(foe, leads, point < path.size(), at, forward, radius, speed, dt, side)
-			: march(foe[id_key], at, radius, forward) * float(speed);
+			? raid_motion(foe, leads, point < path.size(), at, forward, space, speed, dt, side)
+			: march(foe[id_key], at, space, forward) * float(speed);
 		const Vector2 want = at + velocity * float(dt);
 		Vector2 moved = want - at;
 		if (moved.length_squared() > .04 || moved.length_squared() < std::pow(speed * dt * .42, 2)) return fallback;
@@ -254,7 +251,6 @@ protected:
 		ClassDB::bind_method(D_METHOD("ranked_aims", "points", "from", "minimum", "radius_squared", "area"), &EmberCrowd::ranked_aims);
 		ClassDB::bind_method(D_METHOD("ranked_enemies", "enemies", "at", "range", "air"), &EmberCrowd::ranked_enemies);
 		ClassDB::bind_method(D_METHOD("index_world", "buckets"), &EmberCrowd::index_world);
-		ClassDB::bind_method(D_METHOD("solve_contacts", "points", "meta", "limit", "walls", "buckets", "resources"), &EmberCrowd::solve_contacts);
 		ClassDB::bind_method(D_METHOD("nav_candidates", "half", "spacing", "padding"), &EmberCrowd::nav_candidates);
 		ClassDB::bind_method(D_METHOD("obstacles", "records", "host", "enabled"), &EmberCrowd::obstacles);
 		ClassDB::bind_method(D_METHOD("advance", "foe", "dt", "leads"), &EmberCrowd::advance);
@@ -286,11 +282,11 @@ public:
 					if (p.id == id) continue;
 					Vector2 offset = p.at - at;
 					double ahead = offset.dot(forward);
-					if (ahead < -.26 || ahead > 1.3) continue;
 					double side = offset.dot(left);
-					double width = radius + p.radius + .23;
-					if (std::abs(side) >= width) continue;
-					double influence = (1 - std::abs(side) / width) * (1 - std::max(ahead, 0.) / 1.3);
+					double width = std::min(2., radius + p.radius);
+					double reach = width + .40;
+					if (ahead < -.26 || ahead >= reach || std::abs(side) >= width) continue;
+					double influence = (1 - std::abs(side) / width) * (1 - std::max(ahead, 0.) / reach);
 					bool right = std::abs(side) > .055 ? side > 0 : id < p.id;
 					sway += right ? -influence : influence;
 					if (ahead >= -.05) pressure = std::max(pressure, influence);
@@ -385,6 +381,7 @@ public:
 static void initialize(ModuleInitializationLevel level) {
 	if (level != MODULE_INITIALIZATION_LEVEL_SCENE) return;
 	GDREGISTER_CLASS(EmberCrowd);
+	GDREGISTER_CLASS(EmberMotion);
 	GDREGISTER_CLASS(EmberDraw);
 	GDREGISTER_CLASS(EmberGait);
 }

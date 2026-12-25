@@ -132,7 +132,63 @@ func reset() -> void:
 		if is_instance_valid(foe.node): _clear_order(foe)
 	active.clear()
 
-func spider_pose(foe: Dictionary) -> void:
+# Two diagonal groups of four legs share one support transform apiece.
+# While a group is down, compensate the body's advance and turn in its local
+# frame. The other group steps forward in the air. Keep the original root
+# transforms for the windup, lunge and recoil.
+class SpiderSteps:
+	const LENGTH := .24
+	var feet: Array[Array]=[[],[]]
+	var holding := 0
+	var phase := .5
+	var planted := Transform3D.IDENTITY
+	var takeoff := Transform3D.IDENTITY
+	var landing := Transform3D.IDENTITY
+	var weight := 0.0
+
+	func _init(foe: Dictionary) -> void:
+		for i in 8: feet[(i+i/4)%2].append(foe.parts["Leg%d"%i])
+		holding=int(foe.march_id)%2
+		planted=foe.node.transform
+		takeoff=planted
+		landing=planted
+
+	func apply(foe: Dictionary, travel: float, dt: float) -> void:
+		var root: Transform3D=foe.node.transform
+		var move:=minf(travel,dt*2.0)
+		weight=lerpf(weight,smoothstep(.015,.10,move/maxf(.001,dt)),1.0-exp(-24*dt))
+		if weight<.001:
+			phase=.5
+			planted=root
+			takeoff=root
+			landing=root
+			weight=0.0
+		phase+=move/LENGTH
+		if phase>=1.0:
+			phase=fposmod(phase,1.0)
+			holding=1-holding
+			takeoff=planted
+			planted=landing
+		var inv:=root.affine_inverse()
+		for side in 2:
+			var stance:=side==holding
+			var frame: Transform3D=inv*(planted if stance else takeoff)
+			# Limit reach on sharp turns, where a spider should pivot.
+			var yaw:=clampf(frame.basis.get_euler().y,-.20,.20)
+			var offset:=frame.origin.limit_length(.165)
+			var lift:=0.0
+			if not stance:
+				var ease:=smoothstep(0.0,1.0,phase)
+				yaw*=1.0-ease
+				offset=offset.lerp(Vector3.FORWARD*((1.5-phase)*LENGTH),ease)
+				lift=sin(phase*PI)*.145*weight
+			var pivot:=Basis(Vector3.UP,yaw*weight)
+			if not stance: landing=root*Transform3D(pivot,offset*weight)
+			for row: Array in feet[side]:
+				var leg: Node3D=row[0]
+				leg.transform=Transform3D(pivot*Basis(Vector3.BACK,signf(row[1].x)*lift),pivot*row[1]+offset*weight)
+
+func spider_pose(foe: Dictionary, travel: float, dt: float) -> void:
 	var order: Dictionary=foe.get("heavy_order",{})
 	var time: float=battle.elapsed
 	var draw:=0.0
@@ -141,6 +197,11 @@ func spider_pose(foe: Dictionary) -> void:
 	else:
 		var age := time-float(foe.strike)
 		if age<.31: draw=-sin(PI*smoothstep(0,.31,age))
+	if is_zero_approx(draw) and order.is_empty() and foe.stun<=0 and not foe.has("gust") and not foe.has("axe_recoil"):
+		if not foe.has("spider_steps"): foe.spider_steps=SpiderSteps.new(foe)
+		foe.spider_steps.apply(foe,travel,dt)
+		return
+	foe.erase("spider_steps")
 	if is_zero_approx(draw): return
 	var node: Node3D=foe.node
 	node.position.y+=draw*.19

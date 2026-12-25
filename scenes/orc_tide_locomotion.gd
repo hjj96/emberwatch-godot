@@ -17,6 +17,7 @@ static func apply(foe: Dictionary,game: Node3D,dt: float,clock: float) -> Dictio
 	var parts: Dictionary=foe.parts
 	if not parts.has(FEET[0]) or not parts.has(FEET[1]): return {}
 	var center: Vector2=foe.at
+	var skeleton: bool=foe.family=="bone"
 	var walk: Dictionary=foe.get("walk",{})
 	var heading := Vector2(-sin(root.rotation.y),-cos(root.rotation.y))
 	if walk.is_empty() or center.distance_squared_to(walk.root)>2.25 or clock-float(walk.clock)>.09:
@@ -27,6 +28,8 @@ static func apply(foe: Dictionary,game: Node3D,dt: float,clock: float) -> Dictio
 			var limb: Node3D=row[0]
 			var neutral: Vector3=limb.get_parent_node_3d().to_global(row[1])
 			var sole:=float(row[1].y)*limb.get_parent_node_3d().global_basis.get_scale().y
+			# The skeleton's boots are children of its elevated pelvis.
+			if skeleton: sole=neutral.y-root.global_position.y
 			stamps.append(_floor(game,neutral,sole))
 			offsets.append(sole)
 		walk={"stamp":stamps,"sole":offsets,"yaw":[root.rotation.y,root.rotation.y],
@@ -47,6 +50,7 @@ static func apply(foe: Dictionary,game: Node3D,dt: float,clock: float) -> Dictio
 	var load:=clampf(smoothed.length()/(6.1 if hero else 3.15),0.0,1.0)
 	var tempo: float=foe.get("profile",{}).get("tempo",.52)
 	var span:=lerpf(.69,.86,load)*lerpf(1.055,.94,tempo)
+	if skeleton: span=lerpf(.28,.595,smoothstep(.04,1.35,smoothed.length()))
 	if hero: span=lerpf(.46,.94,smoothstep(.35,8.2,smoothed.length()))
 	if foe.family=="champion": span*=1.22
 	elif orc and foe.get("thrower",false): span*=1.06
@@ -60,7 +64,7 @@ static func apply(foe: Dictionary,game: Node3D,dt: float,clock: float) -> Dictio
 		# settle plants an airborne foot even when the actor abruptly stops.
 		var delta:=maxf(0,movement.dot(walk.dir))
 		var settle := speed<STOP_SPEED or strike_slip or (not hero and velocity.dot(walk.dir)<-.15)
-		if (hero or orc) and not settle:
+		if (hero or orc or skeleton) and not settle:
 			# Predict the footfall from where the body will be at touchdown,
 			# not from the position at toe-off. A turn must still advance a
 			# step across the arc, even when it is orthogonal to its first frame.
@@ -113,7 +117,11 @@ static func apply(foe: Dictionary,game: Node3D,dt: float,clock: float) -> Dictio
 			var foot: Node3D=row[0]
 			foot.global_position=point
 			var turn:=angle_difference(root.rotation.y,lerp_angle(walk.from_yaw,root.rotation.y,ease))
-			foot.rotation=(row[2] as Vector3)+Vector3(-root.rotation.x-(.14*sin(t*TAU) if not settle else 0.0),turn,-root.rotation.z)
+			var pitch:=-root.rotation.x-(.14*sin(t*TAU) if not settle else 0.0)
+			if skeleton:
+				foot.basis=Basis.from_euler(Vector3(pitch,turn,-root.rotation.z))*Basis.from_euler(row[2])
+			else:
+				foot.rotation=(row[2] as Vector3)+Vector3(pitch,turn,-root.rotation.z)
 	if int(walk.swing)<0:
 		var i: int=walk.next
 		var row: Array=parts[FEET[i]]
@@ -125,7 +133,7 @@ static func apply(foe: Dictionary,game: Node3D,dt: float,clock: float) -> Dictio
 		var go: bool=speed>STOP_SPEED and (err.dot(direction)>span*.31 or walk.starting)
 		var recover:=err.length()>(span*.50 if speed<STOP_SPEED else span*.65)
 		if go or recover:
-			var prediction:=1.47 if hero else 1.10 if orc else .57
+			var prediction:=1.47 if hero else 1.10 if orc or skeleton else .57
 			var target:=neutral+_vector(direction)*span*(prediction if speed>STOP_SPEED else .0)
 			target=_floor(game,target,float(walk.sole[i]))
 			walk.swing=i
@@ -137,6 +145,7 @@ static func apply(foe: Dictionary,game: Node3D,dt: float,clock: float) -> Dictio
 			walk.span=span
 			walk.height=lerpf(.075,.17,load) if speed>STOP_SPEED else .067
 			if hero: walk.height*=1.24
+			elif skeleton: walk.height=lerpf(.05,.20,smoothstep(.1,1.35,smoothed.length()))
 			elif orc: walk.height*=.73 if foe.family=="champion" else 1.13 if foe.family=="runner" else .93
 			if strike_slip: walk.height=.09
 			walk.settling=speed<STOP_SPEED
@@ -146,7 +155,9 @@ static func apply(foe: Dictionary,game: Node3D,dt: float,clock: float) -> Dictio
 		var row: Array=parts[FEET[i]]
 		var foot: Node3D=row[0]
 		foot.global_position=walk.stamp[i]
-		foot.rotation=(row[2] as Vector3)+Vector3(-root.rotation.x,angle_difference(root.rotation.y,walk.yaw[i]),-root.rotation.z)
+		var tilt:=Vector3(-root.rotation.x,angle_difference(root.rotation.y,walk.yaw[i]),-root.rotation.z)
+		if skeleton: foot.basis=Basis.from_euler(tilt)*Basis.from_euler(row[2])
+		else: foot.rotation=(row[2] as Vector3)+tilt
 	var side := 1.0 if int(walk.next)==0 else -1.0
 	var phase := (float(walk.u) if int(walk.swing)>=0 else 0.0)
 	walk.support=lerpf(float(walk.support),side*cos(phase*PI)*load,1.0-exp(-16.0*dt))

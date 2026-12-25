@@ -6,6 +6,7 @@ const LOOK = preload("res://scenes/mob_gaze.gd")
 const RALLY = preload("res://scenes/bestiary/rally.gd")
 const BOSSES := {"B01-gorr":"B01", "B02-matriarch":"B02"}
 const ROSTER = preload("res://scenes/bestiary/threat_roster.gd")
+const Stride = preload("res://scenes/bestiary/bestiary_stride.gd")
 const BOSS_SCALE := .50
 # Main contact frame in each authored one-second attack.
 const IMPACT := {
@@ -29,9 +30,11 @@ var player: AnimationPlayer
 var _mesh: MeshInstance3D
 var body_scale := 1.0
 var crown_height := 2.0
+var crowd_radius := 0.0
 var hit_height := .93
 var _impact := .5
 var _stride := 0.0
+var _gait: Stride
 var _hurt_at := -5.0
 var _next_sample := 0.0
 var _next_lod := 0.0
@@ -90,21 +93,27 @@ func _init(id: String, serial: int) -> void:
 	_serial = serial
 	_mesh=actor.find_children("*","MeshInstance3D",true,false)[0]
 	eyes.bind(id,rig,_mesh)
-	_stride = fposmod(serial * .305573, .8)
+	_gait = Stride.new(id,rig,body_scale)
+	_stride = fposmod(serial * .305573, Stride.CYCLE)
 
 func _ready() -> void:
 	player = actor.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	var bounds:=_mesh.mesh.get_aabb()
+	# Mean horizontal half-extent, trimmed to the occupied silhouette.
+	# A weapon tip, wing or tail should not claim a whole empty lane.
+	crowd_radius = (bounds.size.x + bounds.size.z) * body_scale * .19
 	crown_height = bounds.end.y * body_scale
 	hit_height = (bounds.position.y + bounds.size.y * .52) * body_scale
 	_mesh.extra_cull_margin = 3.0 if skill else .6 * maxf(1.0, body_scale)
 	_sample(&"Move", _stride)
 
 func _sample(clip: StringName, moment: float) -> void:
+	if player.current_animation==&"Move": _gait.release(rig)
 	if player.current_animation != clip:
 		player.play(clip, 0.0)
 	player.seek(moment, true)
+	if clip==&"Move": _gait.apply(rig,moment)
 
 func sync_skill() -> void:
 	if skill and skill.is_casting() and not _dead:
@@ -122,6 +131,7 @@ func hurt(now: float) -> void:
 func die() -> void:
 	if _dead: return
 	_dead = true
+	_gait.release(rig)
 	eyes.apply(rig,Vector2.ZERO)
 	if skill: skill.cancel()
 	set_meta(&"trial_effect", true)
@@ -220,8 +230,13 @@ func pose(foe: Dictionary, forward: Vector2, distance: float, dt: float, now: fl
 		_sample(&"Attack", strike)
 		return
 	# Advance by actual travel even when a distant actor skips animation samples.
-	var stride_length := (4.8 if skill else 1.85) * body_scale
-	_stride = fposmod(_stride + minf(distance * .8 / stride_length, dt * 1.8), .8)
+	var advance := 0.0
+	if _gait.metres>0.0:
+		advance=distance*Stride.CYCLE/_gait.metres
+	else:
+		# Gliding, burrowing and airborne creatures have no supporting feet.
+		advance=minf(distance*Stride.CYCLE/((4.8 if skill else 1.85)*body_scale),dt*1.8)
+	if dt>0.0: _stride=fposmod(_stride+advance,Stride.CYCLE)
 	if now < _next_sample and player.current_animation == &"Move": return
 	if now >= _next_lod:
 		var camera := get_viewport().get_camera_3d()

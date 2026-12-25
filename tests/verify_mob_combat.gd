@@ -48,7 +48,7 @@ func _roster(wave: int, expected: Array, sides: int) -> void:
 		if seen.has_all(expected) and fronts.size()==sides: break
 	for role in expected: _check(seen.has(role),"missing wave %d role "%wave + role)
 	if wave==1: _check(not seen.has("warlord") and not seen.has("champion"),"premature heavy")
-	_check(fronts.size()==sides and raid.wave==wave and raid.assault_time()-(wave-1)*60.0<15.0,"mixed groups missed the start")
+	_check(fronts.size()==sides and raid.wave==wave and raid.assault_time()-(wave-1)*g.arcade_horde.PRESSURE.STAGE_SECONDS<15.0,"mixed groups missed the start")
 	_check(g.arcade_horde.warlord.boss.is_empty(),"premature timed boss")
 	print("WAVE ",wave," ",g.map_id," front_count=",fronts.size()," spawn_seconds=",seen)
 	_clear_actors()

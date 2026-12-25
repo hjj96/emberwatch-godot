@@ -21,7 +21,9 @@ func hint(assault_time: float) -> String:
 
 func tick(game: Node3D, arcade: Node) -> void:
 	var raid: Node3D=game.siege
-	if endless_from>0 or not boss.is_empty() or raid.assault_time()<PRESSURE.BOSS_AT or raid.opening.queue.is_empty(): return
+	# The scheduler has already crossed the boundary, even if accumulated
+	# floating-point time is a fraction of a microsecond below BOSS_AT.
+	if endless_from>0 or not boss.is_empty() or raid.wave<PRESSURE.BOSS_WAVE or raid.opening.queue.is_empty(): return
 	var entry: Dictionary=raid.opening.queue.front().duplicate()
 	for role in ["archer","thrower","mage","bone","shard"]: entry.erase(role)
 	entry.merge({"type":"champion","warlord":true,"arcade_elite":true,"hp":HP,

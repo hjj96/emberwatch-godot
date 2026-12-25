@@ -147,8 +147,10 @@ func run() -> void:
 	for wave in range(1,10): scheduled += g.arcade_horde.plan(wave).queue.size()
 	check(raid.begin(), "start live schedule")
 	# Resolve encounters at the actual gates. Drive the siege directly so the
-	# pending drafts do not pause this deterministic nine-minute replay.
-	for i in 10800:
+	# pending drafts do not pause the replay. Stop inside the ninth break,
+	# before the first pack of the tenth wave enters on the cycle boundary.
+	var stop: float = 8.0*g.arcade_horde.PRESSURE.STAGE_SECONDS + g.arcade_horde.PRESSURE.ACTIVE_SECONDS + 1.0
+	for i in ceili(stop/.05):
 		g.now += .05
 		raid.tick(.05)
 		for foe: Dictionary in raid.enemies:

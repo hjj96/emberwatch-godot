@@ -16,6 +16,7 @@ var due := INTRO
 var total_kills := 0
 var common_credit := 0
 var last_bonus := 0
+var break_left := 0.0
 var infinite_gold := false
 var auto_spawn := true
 var approaches: Control
@@ -146,7 +147,10 @@ func tick(dt := 0.0) -> void:
 func refresh_pressure() -> void:
 	var raid: Node3D=g.siege
 	if not auto_spawn or not is_finite(due) or raid.fire<=0: return
-	var stage := 1+floori(raid.assault_time()/PRESSURE.STAGE_SECONDS)
+	# Only the dispatch schedule rests. Combat, projectiles and the player
+	# keep their live clocks, including while a surviving boss is on the map.
+	var clock: float=raid.assault_time()+.000001
+	var stage := 1+floori(clock/PRESSURE.STAGE_SECONDS)
 	if stage>raid.wave:
 		raid.wave=stage
 		raid.kills=0
@@ -155,10 +159,21 @@ func refresh_pressure() -> void:
 		raid.departure_delay=raid.held_spawns
 		raid.rifts.schedule_changed()
 		_prune_sources()
-		last_bonus=5+mini(10,(stage-1)*2)
-		g.progress.coins+=last_bonus
-		raid.fire=mini(CAMP_MAX,int(raid.fire)+48)
 		g.events.append({"kind":"arcadeStage","wave":stage,"bonus":last_bonus})
+		break_left=0.0
+		updated=-10.0
+	var remaining := stage*PRESSURE.STAGE_SECONDS-clock
+	if remaining<=PRESSURE.BREAK_SECONDS:
+		if break_left<=0.0:
+			# Pay once on entry so the player can use the money immediately.
+			last_bonus=5+mini(10,stage*2)
+			g.progress.coins+=last_bonus
+			raid.fire=mini(CAMP_MAX,int(raid.fire)+48)
+			g.events.append({"kind":"arcadeBreak","wave":stage,"bonus":last_bonus})
+		if ceili(break_left)!=ceili(remaining): updated=-10.0
+		break_left=remaining
+		return
+	break_left=0.0
 	warlord.tick(g,self)
 
 func _prune_sources() -> void:
@@ -385,6 +400,7 @@ func hud() -> void:
 		if is_instance_valid(g.field_hud): g.field_hud.refresh()
 		if is_instance_valid(banner):
 			var cue:="%s/%d"%[battle.phase,battle.wave]
+			if battle.phase=="wave" and break_left>0: cue+="/break"
 			var prior_title := banner.text
 			var prior_hint := emblem.text
 			if cue!=prior_cue:
@@ -406,6 +422,11 @@ func hud() -> void:
 					elif battle.wave==PRESSURE.PEAK_WAVE: stage="ОБЩИЙ ШТУРМ"
 					banner.text="%s   ·   %s" % [_time_string(battle.assault_time()),stage]
 					emblem.text=warlord.hint(battle.assault_time())
+					if break_left>0:
+						banner.text="ПЕРЕДЫШКА   ·   "+_time_string(ceili(break_left))
+						emblem.text="ДО ВОЛНЫ %d" % (battle.wave+1)
+						if not warlord.boss.is_empty(): emblem.text=warlord.hint(battle.assault_time())
+						elif battle.wave+1==PRESSURE.BOSS_WAVE: emblem.text="СЛЕДОМ ВОЖДЬ С СЕВЕРА"
 				"lose":
 					banner.text="КОСТЁР ПОГАС   ·   %s" % _time_string(battle.assault_time())
 					emblem.text="ПОВЕРЖЕНО  %d" % total_kills

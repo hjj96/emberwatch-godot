@@ -140,7 +140,8 @@ func run() -> void:
 	g._set_play_focus(true)
 	var mode:Node=g.arcade_horde
 	var raid:Node3D=g.siege
-	check(g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE and mode.warlord.hint(raid.assault_time()).contains("11:00"),"initial state")
+	var cycle: float=mode.PRESSURE.STAGE_SECONDS
+	check(g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE and mode.warlord.hint(raid.assault_time()).contains("15:35"),"initial state")
 	check(not graphical or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED,"cursor at game start")
 	check(mode.auto_spawn and g.engineering.spawn_switch.button_pressed,"initial spawn setting")
 	for i in 310: g.tick(.025,Vector2.ZERO)
@@ -156,19 +157,24 @@ func run() -> void:
 
 	var survivor: Dictionary=raid.enemies.back()
 	var built:int=g.build.records.size()
-	raid.elapsed=59.99
+	var wallet: float=g.progress.coins
+	raid.elapsed=mode.PRESSURE.ACTIVE_SECONDS-.01
+	g.tick(.025,Vector2.ZERO)
+	check(raid.phase=="wave" and raid.wave==1 and raid.enemies.has(survivor),"break removed a live enemy")
+	check(g.build.records.size()==built and mode.last_bonus==7 and g.progress.coins==wallet+7,"break lost construction or payout")
+	raid.elapsed=cycle-.01
 	g.tick(.025,Vector2.ZERO)
 	check(raid.phase=="wave" and raid.wave==2 and raid.enemies.has(survivor),"stage change removed a live enemy")
-	check(g.build.records.size()==built and mode.last_bonus==7,"stage change broke construction or payout")
-	advance(g,60.9)
+	check(g.build.records.size()==built and g.progress.coins==wallet+7,"stage change lost construction or paid twice")
+	advance(g,cycle+.9)
 	check(raid.spawn_index>0,"no next stage arrivals")
 
 	var peak: Dictionary=mode.plan(mode.PRESSURE.PEAK_WAVE)
 	var before_boss: Dictionary=mode.plan(mode.PRESSURE.BOSS_WAVE-1)
 	var escort: Dictionary=mode.plan(mode.PRESSURE.BOSS_WAVE)
 	check(peak.queue.size()>before_boss.queue.size() and before_boss.queue.size()>escort.queue.size(),"no space after peak assault")
-	for minute in [5,9]:
-		raid.elapsed=minute*60.0-.01
+	for completed in [5,9]:
+		raid.elapsed=completed*cycle-.01
 		g.tick(.025,Vector2.ZERO)
 		check(mode.warlord.boss.is_empty(),"boss appeared before the climax")
 	var arrival: float=mode.PRESSURE.BOSS_AT
@@ -180,7 +186,7 @@ func run() -> void:
 	advance(g,arrival+.2)
 	g._update_hud()
 	var boss:Dictionary=mode.warlord.boss
-	check(not boss.is_empty() and raid.wave==mode.PRESSURE.BOSS_WAVE,"boss missing at 11:00")
+	check(not boss.is_empty() and raid.wave==mode.PRESSURE.BOSS_WAVE,"boss missing at 15:35")
 	if not boss.is_empty():
 		var birth:Vector2=g.events.filter(func(e): return e.kind=="spawn" and e.id==boss.id).back().at
 		check(maxf(absf(birth.x),absf(birth.y))>=96.0 and boss.hp==5400 and mode.warlord.FURY_HEALTH==2700,"perimeter boss and HP")
@@ -196,7 +202,7 @@ func run() -> void:
 		var hp:int=boss.hp
 		await check_engineering(g)
 		check(is_same(boss,mode.warlord.boss) and boss.hp==hp,"warlord reset")
-		raid.elapsed=arrival+120.2+raid.held_spawns
+		raid.elapsed=arrival+2.0*cycle+.2+raid.held_spawns
 		g.tick(.025,Vector2.ZERO)
 		check(raid.enemies.has(boss) and not raid.opening.endless,"elapsed time replaced the boss encounter")
 		raid.fire=200
@@ -206,15 +212,15 @@ func run() -> void:
 		g._update_hud()
 		check(mode.banner.text.contains("БЕСКОНЕЧНАЯ ОРДА"),"endless HUD")
 
-	for minute in [14,20,30]:
-		raid.elapsed=minute*60.0-.01+raid.held_spawns
+	for completed in [14,20,30]:
+		raid.elapsed=completed*cycle-.01+raid.held_spawns
 		g.tick(.025,Vector2.ZERO)
-		advance(g,minute*60.0+.9)
-		check(raid.phase=="wave" and raid.opening.endless and raid.wave==minute+1 and raid.spawn_index>0,
+		advance(g,completed*cycle+.9)
+		check(raid.phase=="wave" and raid.opening.endless and raid.wave==completed+1 and raid.spawn_index>0,
 			"ordinary endless dispatch did not continue")
 	check(g.events.filter(func(e): return e.kind=="arcadeBoss").size()==1,"extra boss spawned")
 	g._update_hud()
-	check(mode.banner.text.begins_with("30:00"),"timer restarted")
+	check(mode.banner.text.begins_with("42:30"),"timer restarted")
 	raid.fire=0
 	g.tick(.025,Vector2.ZERO)
 	check(raid.phase=="lose","hearth loss did not end run")
@@ -230,5 +236,5 @@ func run() -> void:
 	fort._leave_live()
 	await process_frame
 	await check_boss_approach(fort)
-	print("ENDLESS ",map_id," two opening fronts, 11-minute climax, fury, victory bonus, endless through 30 minutes, errors=",errors)
+	print("ENDLESS ",map_id," two opening fronts, breaks, wave 12 climax, fury, victory bonus, endless through 30 cycles, errors=",errors)
 	quit(1 if errors else 0)

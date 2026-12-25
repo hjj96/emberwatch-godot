@@ -60,12 +60,11 @@ func _hud_layout() -> void:
 	_check(g.crosshair.global_position.distance_to(bounds.get_center()) < .6, "centred reticle")
 	_check(bounds.encloses(radar) and radar.position.y==14 and radar.end.x==bounds.end.x-UI.EDGE, "upper right minimap")
 	_check(hud.find_children("*","Button",true,false).is_empty(), "retired toolbar buttons")
-	_check(hud.RIBBON_TOP < bounds.size.y * .14, "compact construction ribbon")
-	_check(UI.GAUGE_SIZE.x == SLOTS.size() * hud.SLOT.x + (SLOTS.size()-1) * hud.GAP, "experience and slot alignment")
-	for i in SLOTS.size():
-		for label in [hud.LABELS[i], g.build_slot_price(i), "Бесплатно", "Карта ×99+"]:
-			var width := ThemeDB.fallback_font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
-			_check(width <= hud.SLOT.x - 55, "slot text overflow " + label)
+	_check(hud.RIBBON_TOP < bounds.size.y * .14, "compact inventory ribbon")
+	var full: int = hud.RECIPES.BASES.size()+hud.STATS.size()
+	_check((hud.SLOT.x+hud.GAP)*full-hud.GAP <= UI.GAUGE_SIZE.x,"all owned cards fit over the gauge")
+	hud.refresh()
+	_check(not hud.inventory.has("wall") and not hud.inventory.has("fence"),"shop entries in inventory")
 
 func _tower_rotation(kind: String) -> void:
 	var zoom: float = g.distance

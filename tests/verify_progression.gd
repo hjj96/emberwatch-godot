@@ -56,17 +56,18 @@ func _axe(fort: Node3D, g: Node3D) -> void:
 	g.siege.spawn_index = g.siege.opening.queue.size()
 	g.position_xz = Vector2(0,8)
 	g.yaw = 0.0
-	g.experience.hero_bonuses.hero_damage = 200
-	g.experience.hero_bonuses.hero_rate = 100
+	# Unused tower cards never affect the hero's attack.
+	g.experience.boosts.append({"stat":"damage","percent":50})
+	g.experience.boosts.append({"stat":"rate","percent":100})
 	var foe: Dictionary = fort._rune_fixture(g,g.position_xz+Vector2.UP*1.72,"runner")
 	foe.hp = 470
 	var start: float = g.now
 	if not _check(g.attack(""),"accept swing"): return
-	_check(absf(g.contact_at-start-.0425)<.0001 and absf(g.attack_at-start-.19)<.0001 and
-		absf(g.hero_motion.strike_end-g.attack_at)<.0001,"contact and animation scale together")
-	for tick in 24:
+	_check(absf(g.contact_at-start-.085)<.0001 and absf(g.attack_at-start-.38)<.0001 and
+		absf(g.hero_motion.strike_end-g.attack_at)<.0001,"base axe timing and animation")
+	for tick in 48:
 		g.tick(1.0/120.0,Vector2.ZERO)
-		_check(foe.hp==(470 if tick<5 else 383),"single triple-damage axe hit on frame six")
+		_check(foe.hp==(470 if tick<10 else 441),"single 29-damage axe hit on frame eleven")
 
 func _run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
@@ -81,8 +82,7 @@ func _run() -> void:
 		var id: int = f.starter_id
 		g.position_xz = SITE + Vector2.DOWN*2
 		_check(f.hand.size()==1 and id in [1,2,3] and f.card_count(id)==1,"one starting card per run")
-		_check(g.experience.boosts.is_empty() and g.experience.hero_multiplier("damage")==1.0 and
-			g.experience.hero_multiplier("rate")==1.0,"clean restart")
+		_check(g.experience.boosts.is_empty(),"clean restart")
 		g.progress.coins = 0
 		if i==0:
 			_boosts(g)

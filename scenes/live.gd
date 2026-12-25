@@ -878,7 +878,7 @@ func attack(_id: String) -> bool:
 		contact_at=now+float(rune_hammer.cfg.melee.windup)
 		attack_at=now+float(rune_hammer.cfg.melee.finish if melee_held or melee_queued else rune_hammer.cfg.melee.period)
 	else:
-		var timing:Vector2=hero_motion.axe_timing(now,false,experience.hero_multiplier("rate"))
+		var timing:Vector2=hero_motion.axe_timing(now,false)
 		contact_at=now+float(timing.x)
 		attack_at=now+float(timing.y)
 	hero_motion.swing(yaw,now,contact_at,now+float(rune_hammer.cfg.melee.finish) if rune_hammer.equipped else attack_at,rune_hammer.equipped)

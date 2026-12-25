@@ -75,12 +75,16 @@ func _ground() -> Dictionary:
 	forge.grant_base("catapult")
 	var camp: Dictionary = g.data.meta.camp
 	_view(Vector2(camp.x, camp.z) + Vector2.DOWN*3)
+	_check(not g.fusion.visible,"unexpected ground prompt")
 	_key(KEY_F)
 	_check(g.fusion.opened and g.fusion.keys == [2] and not paused, "filtered inventory")
 	_key(KEY_1)
-	_check(g.build.records.size() == 1 and forge.base_count("catapult") == 1 and g.build.selected == "",
-		"placement at camp cost a card or leaked to construction")
-	if g.fusion.opened: _key(KEY_ESCAPE)
+	_check(not g.fusion.opened and g.build.ghost.visible and g.build.ghost_paint==0,"blocked preview at camp")
+	_mouse(MOUSE_BUTTON_LEFT)
+	_check(g.build.records.size() == 1 and forge.base_count("catapult") == 1 and g.build.selected == "catapult",
+		"failed placement spent the card or lost the preview")
+	_mouse(MOUSE_BUTTON_RIGHT)
+	_check(g.build.selected=="" and forge.pending.is_empty() and not g.build.ghost.visible,"cancel preview")
 	forge.grant_base("turret")
 	forge.grant_base("cannon")
 	# Hero is two metres from the first tower but looks to its side, at open ground.
@@ -91,8 +95,11 @@ func _ground() -> Dictionary:
 		not paused and g.fusion.keys == [1,2,3], "ground aim near a tower"): return {}
 	await _capture("ground")
 	_key(KEY_1)
+	if not _check(not g.fusion.opened and g.build.ghost.visible and g.build.records.size()==1 and
+			forge.pending.id==1 and forge.base_count("turret")==1,"selection must only preview"): return {}
+	_mouse(MOUSE_BUTTON_LEFT)
 	if not _check(not g.fusion.opened and g.build.records.size() == 2 and forge.base_count("turret") == 0 and
-		g.build.selected == "", "instant placement from inventory"): return {}
+		g.build.selected == "", "confirm placement from inventory"): return {}
 	var other: Dictionary = g.build.records.values().back()
 	_check(Vector2(other.x,other.z) == OTHER and other.forge_id == 1, "incorrect ground target")
 	return other

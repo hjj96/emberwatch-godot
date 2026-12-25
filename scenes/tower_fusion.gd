@@ -5,6 +5,8 @@ const UI = preload("res://scenes/ember_ui.gd")
 const RECIPES = preload("res://scenes/fusion_recipes.gd")
 const CARD = preload("res://scenes/experience_card.gd")
 const UPGRADES = preload("res://scenes/rig_upgrades.gd")
+const WHEEL = preload("res://scenes/build_wheel.gd")
+const BARRIERS := ["Забор", "Стена"]
 const WIDTH := 294
 const ROW := 47
 const PAGE_SIZE := 8
@@ -20,6 +22,7 @@ var page := 0
 var _quantities: Array[int] = []
 var _icons := {}
 var _source := 0
+var _coins := -1.0
 
 func setup(live: Node3D) -> void:
 	game = live
@@ -36,6 +39,7 @@ func dismiss() -> void:
 	if opened: game.field_hud.queue_redraw()
 	opened = false
 	target_id = ""
+	_source = 0
 	keys.clear()
 	boost_cards.clear()
 	_quantities.clear()
@@ -49,8 +53,8 @@ func _rows() -> int:
 	return mini(PAGE_SIZE, keys.size()+boost_cards.size()-page*PAGE_SIZE)
 
 func _height() -> int:
-	var top := UPGRADE_TOP if _source else GROUND_TOP
-	return top + maxi(_rows(),1)*ROW + (FOOTER if page_count() > 1 else 5)
+	if not _source: return GROUND_TOP + (_rows()+1)*ROW + 5
+	return UPGRADE_TOP + maxi(_rows(),1)*ROW + (FOOTER if page_count() > 1 else 5)
 
 func _turn(step: int) -> void:
 	if page_count() <= 1: return
@@ -70,10 +74,11 @@ func refresh() -> void:
 	if not current.is_empty() and not merging:
 		dismiss()
 		return
-	if not merging:
-		if not _ground().is_finite():
-			dismiss()
-			return
+	# Only an aimed tower has an idle F prompt. On bare ground the ray
+	# test is needed only for opening or keeping the build menu open.
+	if not merging and (not opened or not _ground().is_finite()):
+		if visible or opened: dismiss()
+		return
 	var changed := not visible or current != target_id
 	target_id = current
 	var center: Vector2 = game.aim_pixel()
@@ -82,10 +87,13 @@ func refresh() -> void:
 		center = game.cam.unproject_position(rig.node.global_position + Vector3.UP)
 	else:
 		_source = 0
+		if _coins != game.progress.coins:
+			_coins = game.progress.coins
+			changed = true
 	if not opened and (game.build.selected != "" or game.shortcuts_open):
 		hide()
 		return
-	var w := WIDTH if opened else (162 if merging else 208)
+	var w := WIDTH if opened else 162
 	var h := _height() if opened else 34
 	var viewport: Vector2 = game.field_hud.size
 	# Keep the reticle, status plates and transient combat message clear.
@@ -94,7 +102,6 @@ func refresh() -> void:
 	var extent := Vector2(w,h)*ratio
 	var corner := center - Vector2(extent.x+143, extent.y*.5)
 	corner.x = minf(corner.x, game.aim_pixel().x - extent.x - 26)
-	if not merging and not opened: corner = center + Vector2(26, 22)
 	position = corner.clamp(Vector2(UI.EDGE,106), viewport - extent - Vector2(UI.EDGE,145)).round()
 	show()
 	if changed: queue_redraw()
@@ -110,8 +117,10 @@ func _open() -> void:
 	game.build.cancel_dismantle()
 	game.build.hide_selection()
 	game.build.update_focus()
+	target_id = game.build.focused_id
+	opened = true
 	refresh()
-	if not visible:
+	if not opened:
 		if game.hp > 0 and game.siege.phase in ["prep","wave"]:
 			game._say("Подойди к башне или наведи прицел на землю")
 		return
@@ -128,13 +137,13 @@ func _open() -> void:
 				boost_cards.append(card)
 				_quantities.append(0)
 			_quantities[stacks[key]] += 1
-	opened = true
 	game.field_hud.queue_redraw()
 	refresh()
 	queue_redraw()
 
 func _choose(index: int) -> void:
-	if index < 0 or index >= _rows(): return
+	var count := _rows() + (0 if _source else BARRIERS.size())
+	if index < 0 or index >= count: return
 	index += page*PAGE_SIZE
 	# Revalidate on the actual input frame, including a disappearing target.
 	var rig: Dictionary = game.build._center_target()
@@ -142,18 +151,21 @@ func _choose(index: int) -> void:
 		dismiss()
 		return
 	var forge: Node = game.battle_forge
-	var success := false
 	if target_id == "":
-		var at := _ground()
-		if not at.is_finite():
+		if not _ground().is_finite():
 			dismiss()
 			return
-		success = not forge.place_card(keys[index], at, game.build.rotation_index).is_empty()
-	elif index < keys.size():
-		success = forge.fuse(target_id,keys[index])
-	else:
-		success = forge.apply_boost(target_id,boost_cards[index-keys.size()])
-	if success: dismiss()
+		var barrier := index - keys.size()
+		var card := keys[index] if barrier < 0 else 0
+		dismiss()
+		if barrier >= 0: game.select_build_slot(barrier)
+		else: forge.select_card(card)
+		game.build.preview()
+		return
+	if index < keys.size():
+		if forge.fuse(target_id,keys[index]): dismiss()
+	elif forge.apply_boost(target_id,boost_cards[index-keys.size()]):
+		dismiss()
 
 func handle(event: InputEvent) -> bool:
 	if event is InputEventMouseButton and event.pressed and opened:
@@ -176,6 +188,8 @@ func handle(event: InputEvent) -> bool:
 			_turn(1 if code == KEY_PAGEDOWN else -1)
 		elif opened and code >= KEY_1 and code <= KEY_9:
 			_choose(code - KEY_1)
+		elif opened and code == KEY_0:
+			_choose(9)
 		else: return false
 	else: return false
 	game.field_hud.refresh()
@@ -189,8 +203,8 @@ func _text(value: String, rect: Rect2, px: int, tint: Color, middle := false) ->
 	var baseline := roundf(rect.get_center().y + (font.get_ascent(px)-font.get_descent(px))*.5)
 	draw_string(font, Vector2(rect.position.x,baseline), value, HORIZONTAL_ALIGNMENT_CENTER if middle else HORIZONTAL_ALIGNMENT_LEFT, rect.size.x, px, tint)
 
-func _key(value: String, y: float, tone: Color) -> void:
-	var bounds := Rect2(9,y-12,24,24)
+func _key(value: String, y: float, tone: Color, x := 9) -> void:
+	var bounds := Rect2(x,y-12,24,24)
 	draw_style_box(UI.box(tone,tone,5),bounds)
 	_text(value,bounds,16,UI.INK,true)
 
@@ -218,6 +232,19 @@ func _tower_row(slot: int, y: int, id: int, catalog: Dictionary) -> void:
 	if _source: subtitle = catalog[result].name if result else "Нет рецепта"
 	_text(subtitle,Rect2(120,y+21,WIDTH-130,21),13,tone)
 
+# Keep both paid sections on the same page even with all eight tower cards.
+func _barriers(y: int) -> void:
+	for i in BARRIERS.size():
+		var x := 5 + i*143
+		var kind: String = game.BUILD_SLOTS[i]
+		var price: int = game.arcade_horde.coin_cost(game.arcade_horde.PRICES[kind])
+		var tone := UI.GOLD if game.progress.coins >= price else UI.DANGER
+		draw_style_box(UI.box(UI.PANEL,UI.LINE,6),Rect2(x,y,141,ROW-3))
+		_key(str((keys.size()+i+1)%10),y+22,tone,x+4)
+		WHEEL.draw_icon(self,i,Vector2(x+48,y+22),32)
+		_text(BARRIERS[i],Rect2(x+68,y+1,70,22),15,UI.TEXT)
+		_text(game.build_slot_price(i),Rect2(x+68,y+21,70,21),13,tone)
+
 func _boost_row(slot: int, y: int, index: int, boosts: Dictionary) -> void:
 	var card := boost_cards[index]
 	var tone: Color = CARD.TONES[card.stat]
@@ -235,21 +262,21 @@ func _boost_row(slot: int, y: int, index: int, boosts: Dictionary) -> void:
 
 func _draw() -> void:
 	if not opened:
-		var title := "Улучшение" if _source else "Поставить башню"
-		var w := 162 if _source else 208
+		var w := 162
 		draw_style_box(UI.box(Color(UI.INK,.93),UI.LINE,7),Rect2(0,0,w,34))
 		_key("F",17,UI.GOLD)
-		_text(title,Rect2(43,0,w-49,34),16,UI.TEXT)
+		_text("Улучшение",Rect2(43,0,w-49,34),16,UI.TEXT)
 		return
 	var catalog: Dictionary = game.battle_forge.combat.rules.catalog
 	var top := UPGRADE_TOP if _source else GROUND_TOP
 	var boosts: Dictionary = game.build.records.get(target_id,{}).get("boosts",{})
 	draw_style_box(UI.box(Color(UI.INK,.97),UI.GOLD.darkened(.4),9),Rect2(0,0,WIDTH,_height()))
-	_text("Улучшение" if _source else "Установка",Rect2(14,0,174,35),18,UI.GOLD)
+	_text("Улучшение" if _source else "Строительство",Rect2(14,0,174,35),18,UI.GOLD)
 	_text("F   Закрыть",Rect2(WIDTH-100,0,96,35),14,UI.MUTED,true)
 	if _source: _totals(catalog[_source].name,boosts)
-	if _rows() == 0:
-		_text("Нет карт для улучшения" if _source else "Нет карт башен",Rect2(0,top,WIDTH,ROW),16,UI.TEXT,true)
+	else: _barriers(top+_rows()*ROW)
+	if _source and _rows() == 0:
+		_text("Нет карт для улучшения",Rect2(0,top,WIDTH,ROW),16,UI.TEXT,true)
 	for slot in _rows():
 		var index := page*PAGE_SIZE+slot
 		var y := top + slot*ROW

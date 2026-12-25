@@ -22,6 +22,8 @@ var matches: Array[bool] = []
 var _page := 0
 var _pages := 1
 var _icons := {}
+var _gray_icons := {}
+var _targeting_structure := false
 var _active_slot := -1
 var plate := UI.box(Color("#29150f"), UI.LINE, 5)
 var chosen := UI.box(UI.RAISED, UI.GOLD, 5, 0, 0, 2)
@@ -35,7 +37,12 @@ func setup(game: Node3D) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for id in RECIPES.BASES:
-		_icons[id] = load("res://assets/forge/%d.webp" % id)
+		var icon: Texture2D = load("res://assets/forge/%d.webp" % id)
+		_icons[id] = icon
+		# Keep the original art for construction and the recipe book.
+		var gray := icon.get_image()
+		gray.convert(Image.FORMAT_LA8)
+		_gray_icons[id] = ImageTexture.create_from_image(gray)
 	for label: Label in [g.readout, g.prompt, g.preview]:
 		label.reparent(self, false)
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -94,11 +101,13 @@ func refresh() -> void:
 	var start: int = forge.page * forge.HOTKEYS.size()
 	var cards: Array = forge.cards.slice(start,start+forge.HOTKEYS.size())
 	var rig: Dictionary = g.build.records.get(g.build.focused_id,{})
+	# No target and no matching recipes can both produce an all-false list.
+	var targeting := not rig.is_empty()
 	var compatible: Array[bool] = []
 	# A repeated tower card needs only one clearance check per type.
 	var cache := {}
 	for card in cards:
-		if rig.is_empty(): compatible.append(false)
+		if not targeting: compatible.append(false)
 		elif card is Dictionary: compatible.append(forge.compatible(rig,card))
 		else:
 			if not cache.has(card): cache[card] = forge.compatible(rig,card)
@@ -107,12 +116,13 @@ func refresh() -> void:
 	if active >= 2:
 		var offset: int = forge.pending.get("slot",-1) - start
 		active = offset+2 if offset >= 0 else -1
-	var state := [g.hp,g.siege.fire,active,cards,compatible,
+	var state := [g.hp,g.siege.fire,active,cards,compatible,targeting,
 		forge.page,forge.page_count(),g.arcade_horde.infinite_gold,g.progress.coins]
 	if state == snapshot: return
 	snapshot = state
 	inventory = cards
 	matches = compatible
+	_targeting_structure = targeting
 	_active_slot = active
 	_page = forge.page
 	_pages = forge.page_count()
@@ -188,6 +198,11 @@ func _badge(p: Vector2, text: String, tint: Color, width: float) -> void:
 	var px := 13 if UI.body().get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x <= width-2 else 11
 	_text(p+Vector2(0,13),text,px,tint,width,HORIZONTAL_ALIGNMENT_CENTER)
 
+func _tower_icon(index: int) -> Texture2D:
+	var id: int = inventory[index]
+	if _targeting_structure and not matches[index]: return _gray_icons[id]
+	return _icons[id]
+
 func _ribbon() -> void:
 	# Two permanent barrier keys plus at most eight separate rewards.
 	var count := inventory.size()+2
@@ -217,7 +232,7 @@ func _ribbon() -> void:
 			var card = inventory[slot-2]
 			if card is int:
 				var icon := Vector2.ONE * (tile.y-6)
-				draw_texture_rect(_icons[card],Rect2(center+Vector2(2,0)-icon*.5,icon),false)
+				draw_texture_rect(_tower_icon(slot-2),Rect2(center+Vector2(2,0)-icon*.5,icon),false)
 			else:
 				CARD.draw_boost(self,card.stat,center+Vector2(4,-7),25+extra)
 				_badge(pos+Vector2(2+extra*.5,tile.y-18),"+%d%%"%card.percent,CARD.TONES[card.stat],44)

@@ -47,6 +47,17 @@ func _capture(tag: String) -> void:
 	_check(root.get_texture().get_image().save_png(dir.path_join("fusion-"+tag+".png")) == OK, "save "+tag)
 	g.set_process_unhandled_input(true)
 
+func _check_icons(gray: Array, context: String) -> void:
+	var hud: Control = g.field_hud
+	for i in hud.inventory.size():
+		var card = hud.inventory[i]
+		if card is int:
+			var icon: Texture2D = hud._tower_icon(i)
+			if gray.has(i):
+				_check(icon is ImageTexture and icon.get_format()==Image.FORMAT_LA8,context+" expected gray "+str(i))
+			else:
+				_check(icon==load("res://assets/forge/%d.webp" % card),context+" expected color "+str(i))
+
 func _place_reward() -> Dictionary:
 	var xp: Node = g.experience
 	for i in 13: xp.award_kill()
@@ -92,6 +103,7 @@ func _ground() -> Dictionary:
 	g.message_until = g.now
 	_view(AIM, .53, -PI*.5)
 	_check(g.build.focused_id=="" and forge.cards==[2,1,3],"order at ground beside tower")
+	_check_icons([],"ground")
 	await _capture("ground")
 	_key(KEY_4)
 	if not _check(g.build.ghost.visible and g.build.records.size()==1 and
@@ -132,14 +144,18 @@ func _merge(row: Dictionary) -> void:
 	_view(AIM)
 	_check(g.build.focused_id==row.id and g.crosshair.hint.visible,"tower prompt")
 	_check(forge.cards==[2,3,1,1,14] and g.field_hud.matches==[false,false,true,true,true],"highlight all valid recipes on first encounter")
+	_check_icons([0,1],"mixed recipes")
 	await _capture("compatible")
 	g.build.blueprints["blocked"] = {"id":"blocked","type":"turret","x":row.x+1,"z":row.z}
 	g.field_hud.refresh()
 	_key(KEY_6)
 	_check(g.message==forge.NO_ROOM and not g.field_hud.matches.has(true) and forge.hand==hand and row.node==model,
 		"blocked upgrade highlighted or consumed")
+	_check_icons([0,1,2,3,4],"blocked rotation")
+	await _capture("blocked")
 	g.build.blueprints.erase("blocked")
 	g.field_hud.refresh()
+	_check_icons([0,1],"rotation clear")
 	var time: float = g.siege.elapsed
 	g.tick(.05, Vector2.ZERO)
 	_view(AIM)
@@ -154,6 +170,7 @@ func _merge(row: Dictionary) -> void:
 	_check(forge.hand==hand and row.forge_id==16 and row.node!=model and row.hp==hp and
 		g.build_slot_price(2)=="Карта ×1" and forge.cards==[2,3,1,14] and
 		g.field_hud.matches==[false,false,false,true],"first fusion and hotkey shift")
+	_check_icons([0,1,2],"after fusion")
 	await _capture("done")
 	model = row.node
 	_key(KEY_6)
@@ -165,6 +182,13 @@ func _target_lock(row: Dictionary, other: Dictionary) -> void:
 	var forge: Node = g.battle_forge
 	_view(AIM)
 	_check(g.build.focused_id==row.id and not g.field_hud.matches.has(true),"unavailable pair highlighted")
+	_check_icons([0,1,2],"no matching recipes")
+	# Only the aim changes, not the hand or the compatibility flags.
+	_view(AIM,.53,PI*.5)
+	_check(g.build.focused_id=="","expected open ground")
+	_check_icons([],"aim off tower")
+	_view(AIM)
+	_check_icons([0,1,2],"aim back on tower")
 	_key(KEY_TAB)
 	_check(paused and is_instance_valid(forge.workbench) and forge.workbench.active==row.forge_id, "journal must focus the fused tower")
 	_key(KEY_TAB)

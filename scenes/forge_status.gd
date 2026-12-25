@@ -243,6 +243,8 @@ func _smoke_on(foe: Dictionary, t: float) -> void:
 		if foe.parts.has("BodyPivot"):
 			id = "orc"
 			pose = world_to_batch * (foe.parts.BodyPivot[0] as Node3D).global_transform
+		elif foe.has("skeleton_rig"):
+			pose = world_to_batch * foe.skeleton_rig.chest.global_transform * foe.skeleton_rig.bind_to_body
 		elif id == "guardian":
 			if not model.has_meta(&"status_torso"):
 				model.set_meta(&"status_torso",model.actor.find_child("Ancient slate torso*",true,false))

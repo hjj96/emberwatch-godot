@@ -1,11 +1,13 @@
 extends RefCounted
-## A single timber skid shared by every rig and placement preview. The
+## A stone plinth with a timber deck shared by all rigs and previews. The
 ## world-space footprint must fit a 2 m grid cell even on a rotated deck.
-const HEIGHT := .34
+const STONE_HEIGHT := .68
+const HEIGHT := STONE_HEIGHT + .34
+const SLATE := ["637284","78818c","596579","717f91","667282","818688"]
 const BOARDS := ["b46736","96502c","ad6031","884629","a35a30","be733e"]
 const IRON := Color("425569")
 const BRASS := Color("f6b351")
-static var _timber: ArrayMesh
+static var _platform: ArrayMesh
 
 static func attach(model: Node3D) -> MeshInstance3D:
 	var base := model.get_node_or_null("TimberPlatform") as MeshInstance3D
@@ -16,10 +18,10 @@ static func attach(model: Node3D) -> MeshInstance3D:
 		if not part.mesh or part.get_aabb().size.y > .001: continue
 		var paint := part.get_active_material(0) as BaseMaterial3D
 		if paint and paint.transparency: part.position.y -= HEIGHT / model.scale.y
-	if not _timber: _timber = _build()
+	if not _platform: _platform = _build()
 	base = MeshInstance3D.new()
 	base.name = "TimberPlatform"
-	base.mesh = _timber
+	base.mesh = _platform
 	# Models use .88 in the field and 1.18 in the book. Never scale the
 	# platform height twice or increment the elevation on a fusion.
 	base.scale = Vector3.ONE / model.scale
@@ -48,14 +50,61 @@ static func _beam(tool: SurfaceTool,p: Vector3,size: Vector3,ink: Color,bevel :=
 	_face(tool,crown[0],crown[1],crown[2],crown[3],ink)
 	_face(tool,side[3]+down,side[2]+down,side[1]+down,side[0]+down,ink.darkened(.36))
 
+# Two staggered courses of ashlar. A broad chipped corner and a lighter
+# bevel keep individual stones legible from the elevated combat camera.
+static func _stone(tool: SurfaceTool,p: Vector3,half: Vector3,ink: Color) -> void:
+	var rim: Array[Vector3] = []
+	var top: Array[Vector3] = []
+	var bevel := .039
+	for corner: Vector3 in [Vector3(-1,0,-1),Vector3(1,0,-1),Vector3(1,0,1),Vector3(-1,0,1)]:
+		var chip := .047 if corner.x*corner.z>0 else .074
+		var first := Vector3(0,0,chip) if corner.x*corner.z>0 else Vector3(chip,0,0)
+		for cut: Vector3 in [first,Vector3(chip,0,chip)-first]:
+			var edge := p+corner*(half-cut)
+			rim.append(edge+Vector3.UP*(half.y-bevel))
+			top.append(edge-corner*bevel*.8+Vector3.UP*half.y)
+	# Shade the foot of the block so the seams stay visible even when
+	# shadow maps are disabled. Keep the bevel flat and bright.
+	var shade := ink.darkened(.42 if p.y<.3 else .22)
+	var down := Vector3.DOWN*(2*half.y-bevel)
+	for i in 8:
+		var j := (i+1)%8
+		tool.set_normal(Vector3.UP.cross(rim[j]-rim[i]).normalized())
+		for point: Vector3 in [rim[i]+down,rim[j]+down,rim[j],rim[i]+down,rim[j],rim[i]]:
+			tool.set_color(shade if point.y < p.y else ink)
+			tool.add_vertex(point)
+		_face(tool,rim[i],rim[j],top[j],top[i],ink.lightened(.19))
+	for i in [1,3,5]:
+		_face(tool,top[0],top[i],top[i+1],top[i+2],ink.lightened(.08))
+		_face(tool,rim[0]+down,rim[i+2]+down,rim[i+1]+down,rim[i]+down,ink.darkened(.3))
+
+static func _foundation(tool: SurfaceTool) -> void:
+	# A recessed mortar core closes the gaps even on uneven terrain.
+	_beam(tool,Vector3.UP*.30,Vector3(1.71,.70,1.71),Color("393f4a"))
+	for x in [-1,1]:
+		for z in [-1,1]:
+			var tint := int(x>0) + 2*int(z>0)
+			_stone(tool,Vector3(.496*x,.134,.496*z),Vector3(.487,.20,.487),Color(SLATE[tint]).darkened(.13))
+			_stone(tool,Vector3(.615*x,.514,.615*z),Vector3(.304,.166,.304),Color(SLATE[tint+2]))
+	for front: Vector3 in [Vector3.FORWARD,Vector3.RIGHT,Vector3.BACK,Vector3.LEFT]:
+		var side := Vector3.UP.cross(front)
+		var center := Vector3.UP*.514+front*.618
+		_stone(tool,center,Vector3(.298,.166,.298),Color("48586e"))
+		# A little brass lozenge set into the centre block on each face.
+		var seal := center+front*.30
+		for i in 3:
+			var r := [.124,.086,.041][i] as float
+			_face(tool,seal+Vector3.UP*r,seal+side*r,seal-Vector3.UP*r,seal-side*r,[IRON,BRASS,IRON][i])
+			seal += front*.003
+
 static func _build() -> ArrayMesh:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	# Two sleepers and a recessed lower frame keep the planking seated on
-	# uneven ground. The ends of the six sawn planks are deliberately uneven.
+	_foundation(tool)
+	var sill := Vector3.UP*STONE_HEIGHT
 	for signum in [-1,1]:
-		_beam(tool,Vector3(.68*signum,.069,0),Vector3(.34,.24,1.94),Color("764127"))
-		_beam(tool,Vector3(0,.085,.70*signum),Vector3(1.82,.20,.25),Color("643622"))
+		_beam(tool,sill+Vector3(.68*signum,.091,0),Vector3(.34,.196,1.94),Color("764127"))
+		_beam(tool,sill+Vector3(0,.085,.70*signum),Vector3(1.82,.20,.25),Color("643622"))
 	for i in 6:
 		var center := Vector3(0,HEIGHT-.078,(i-2.5)*.32)
 		var ink := Color(BOARDS[i]).darkened(.14)
@@ -67,11 +116,11 @@ static func _build() -> ArrayMesh:
 			_face(tool,start,start+line,start+line+width*.21,start+width,ink.darkened(.23))
 	for x in [-1,1]:
 		for z in [-1,1]:
-			var corner := Vector3(.68*x,0,.961*z)
+			var corner := Vector3(.68*x,STONE_HEIGHT,.961*z)
 			_beam(tool,corner+Vector3.UP*.206,Vector3(.186,.277,.054),IRON,.009)
 			_beam(tool,Vector3(.68*x,HEIGHT+.016,.812*z),Vector3(.19,.035,.35),IRON,.009)
 			_beam(tool,Vector3(.68*x,HEIGHT+.046,.77*z),Vector3(.085,.04,.085),BRASS,.012)
-			_beam(tool,Vector3(.68*x,.222,.989*z),Vector3(.076,.076,.02),BRASS,.006)
+			_beam(tool,Vector3(.68*x,STONE_HEIGHT+.222,.989*z),Vector3(.076,.076,.02),BRASS,.006)
 	var paint := StandardMaterial3D.new()
 	paint.vertex_color_use_as_albedo = true
 	paint.vertex_color_is_srgb = true

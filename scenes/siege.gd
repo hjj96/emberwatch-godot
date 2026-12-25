@@ -345,7 +345,7 @@ func _spawn(entry: Dictionary) -> void:
 	# alone also appears on ordinary units and does not change their armour.
 	if entry.get("archer",false): foe.archer = true
 	if entry.get("arcade_elite",false):
-		foe.id="warlord-%d" % int(entry.elite_number)
+		foe.id="warlord-boss"
 		foe.arcade_elite=true
 		foe.max_hp=foe.hp
 	if entry.has("lab_tag"):
@@ -1423,6 +1423,9 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 		foe.erase("forge_shell_damage")
 	var before:=int(foe.hp)
 	foe.hp=maxi(0,before-amount)
+	if foe.get("arcade_elite",false):
+		g.arcade_horde.warlord.check_fury(g)
+		g.arcade_horde.updated=-10.0
 	if is_instance_valid(g.damage_type):
 		g.hit_flash.strike(foe,g.now)
 		var lift: float=foe.lift

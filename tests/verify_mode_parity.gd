@@ -39,7 +39,7 @@ static func verify(fort: Node3D) -> void:
 	prior._set_play_focus(true)
 	if not prior.arcade_horde.auto_spawn or prior.siege.phase!="prep" or not prior.siege.enemies.is_empty():
 		failures.append("Autospawn disabled at launch or missing preparation")
-	if prior.cam.projection!=Camera3D.PROJECTION_PERSPECTIVE or not is_equal_approx(prior.arcade_horde.warlord.due,305.0) or prior.progress.coins!=18:
+	if prior.cam.projection!=Camera3D.PROJECTION_PERSPECTIVE or not prior.arcade_horde.warlord.hint(prior.siege.assault_time()).contains("11:00") or prior.progress.coins!=18:
 		failures.append("Main mode defaults")
 	for i in 270: prior.tick(.025,Vector2.ZERO)
 	prior._update_view(.025,true)

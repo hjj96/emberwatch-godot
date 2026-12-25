@@ -36,7 +36,7 @@ func capture(tag:String) -> void:
 func check_engineering(g:Node3D) -> void:
 	var panel:Control=g.engineering
 	var raid:Node=g.siege
-	var state:=[g.now,raid.elapsed,raid.wave,g.hp,raid.fire,raid.enemies.size(),g.build.records.size(),g.arcade_horde.warlord.due]
+	var state:=[g.now,raid.elapsed,raid.wave,g.hp,raid.fire,raid.enemies.size(),g.build.records.size(),raid.assault_time()]
 	key(KEY_F3)
 	check(paused and panel.opened,"F3 pause")
 	check(not panel.picks.has("camera"),"retired camera selector")
@@ -49,7 +49,7 @@ func check_engineering(g:Node3D) -> void:
 	check(not paused and not panel.opened and g.crosshair.visible,"camera")
 	check(g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE,"projection")
 	check(not graphical or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED,"cursor after F3")
-	check(state==[g.now,raid.elapsed,raid.wave,g.hp,raid.fire,raid.enemies.size(),g.build.records.size(),g.arcade_horde.warlord.due],"F3 changed run")
+	check(state==[g.now,raid.elapsed,raid.wave,g.hp,raid.fire,raid.enemies.size(),g.build.records.size(),raid.assault_time()],"F3 changed run")
 
 func exercise(g:Node3D) -> void:
 	var mode:Node=g.arcade_horde
@@ -104,6 +104,32 @@ func advance(g:Node3D,time:float) -> void:
 	var raid:Node3D=g.siege
 	while raid.assault_time()<time and raid.phase=="wave": g.tick(.025,Vector2.ZERO)
 
+func check_boss_approach(fort: Node3D) -> void:
+	# Jump to the encounter. Let normal boss movement cover the entire
+	# distance from the edge while additional spawns are suspended.
+	fort._open_live()
+	var g:Node3D=fort.session
+	g.set_physics_process(false)
+	var raid:Node3D=g.siege
+	var arrival:float=g.arcade_horde.PRESSURE.BOSS_AT
+	g.recover_at=9999.0
+	raid.begin()
+	raid.elapsed=arrival-.01
+	g.tick(.025,Vector2.ZERO)
+	var boss:Dictionary=g.arcade_horde.warlord.boss
+	check(not boss.is_empty(),"no boss for route verification")
+	if not boss.is_empty():
+		g.engineering.spawn_switch.button_pressed=false
+		while raid.elapsed<arrival+95.0 and boss.at.length()>7.0:
+			g.tick(.1,Vector2.ZERO)
+		check(boss.at.length()<=7.0,"boss failed to reach the camp in 95 seconds")
+		print("BOSS APPROACH ",g.map_id," travel_seconds=",snappedf(raid.elapsed-arrival,.1))
+		g._update_view(.025,true)
+		g._update_hud()
+		await capture(g.map_id+"-boss")
+	fort._leave_live()
+	await process_frame
+
 func run() -> void:
 	var fort:Node3D=load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
@@ -114,7 +140,7 @@ func run() -> void:
 	g._set_play_focus(true)
 	var mode:Node=g.arcade_horde
 	var raid:Node3D=g.siege
-	check(g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE and mode.warlord.due==305.0,"initial state")
+	check(g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE and mode.warlord.hint(raid.assault_time()).contains("11:00"),"initial state")
 	check(not graphical or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED,"cursor at game start")
 	check(mode.auto_spawn and g.engineering.spawn_switch.button_pressed,"initial spawn setting")
 	for i in 310: g.tick(.025,Vector2.ZERO)
@@ -137,29 +163,56 @@ func run() -> void:
 	advance(g,60.9)
 	check(raid.spawn_index>0,"no next stage arrivals")
 
-	for minute in [5,10,15,20]:
-		g.now=mode.warlord.due-.1
-		raid.elapsed=minute*60.0-.1
-		g.tick(.05,Vector2.ZERO)
-		check(mode.warlord.number==minute/5-1,"early warlord")
-		advance(g,minute*60.0+.2)
-		g._update_hud()
-		var boss:Dictionary=mode.warlord.boss
-		check(mode.warlord.number==minute/5 and not boss.is_empty(),"missing warlord")
-		if boss.is_empty(): continue
+	var peak: Dictionary=mode.plan(mode.PRESSURE.PEAK_WAVE)
+	var before_boss: Dictionary=mode.plan(mode.PRESSURE.BOSS_WAVE-1)
+	var escort: Dictionary=mode.plan(mode.PRESSURE.BOSS_WAVE)
+	check(peak.queue.size()>before_boss.queue.size() and before_boss.queue.size()>escort.queue.size(),"no space after peak assault")
+	for minute in [5,9]:
+		raid.elapsed=minute*60.0-.01
+		g.tick(.025,Vector2.ZERO)
+		check(mode.warlord.boss.is_empty(),"boss appeared before the climax")
+	var arrival: float=mode.PRESSURE.BOSS_AT
+	raid.elapsed=arrival-.1
+	g.engineering.spawn_switch.button_pressed=false
+	for i in 8: g.tick(.025,Vector2.ZERO)
+	check(is_equal_approx(raid.assault_time(),arrival-.1) and mode.warlord.boss.is_empty(),"boss timer ran with waves off")
+	g.engineering.spawn_switch.button_pressed=true
+	advance(g,arrival+.2)
+	g._update_hud()
+	var boss:Dictionary=mode.warlord.boss
+	check(not boss.is_empty() and raid.wave==mode.PRESSURE.BOSS_WAVE,"boss missing at 11:00")
+	if not boss.is_empty():
 		var birth:Vector2=g.events.filter(func(e): return e.kind=="spawn" and e.id==boss.id).back().at
-		check(maxf(absf(birth.x),absf(birth.y))>=96.0 and boss.hp==1200,"warlord perimeter and HP")
-		check(mode.emblem.text.contains("ВОЖДЬ ОРДЫ"),"boss HUD")
+		check(maxf(absf(birth.x),absf(birth.y))>=96.0 and boss.hp==mode.warlord.HP,"perimeter boss and HP")
+		check(mode.banner.text.contains("БИТВА С ВОЖДЁМ"),"boss HUD")
+		raid._damage(boss,mode.warlord.FURY_HEALTH-1,Vector2.ZERO,false)
+		check(not mode.warlord.furious,"early fury")
+		raid._damage(boss,1,Vector2.ZERO,false)
+		check(mode.warlord.furious and boss.stats.damage==56 and boss.stats.interval==1.35,"fury at half HP")
 		raid._damage(boss,37,Vector2.ZERO,false)
+		check(g.events.filter(func(e): return e.kind=="arcadeBossFury").size()==1,"fury repeated")
 		var hp:int=boss.hp
 		await check_engineering(g)
 		check(is_same(boss,mode.warlord.boss) and boss.hp==hp,"warlord reset")
-		raid._damage(boss,2000,Vector2.ZERO,false)
+		raid.elapsed=arrival+120.2+raid.held_spawns
 		g.tick(.025,Vector2.ZERO)
-		check(raid.phase=="wave" and raid.fire>0,"boss defeat ended run")
-	check(g.events.filter(func(e): return e.kind=="arcadeBoss").size()==4,"warlord count")
+		check(raid.enemies.has(boss) and not raid.opening.endless,"elapsed time replaced the boss encounter")
+		raid.fire=200
+		raid._damage(boss,boss.hp,Vector2.ZERO,false)
+		check(raid.phase=="wave" and raid.fire==284 and mode.warlord.endless_from==raid.wave+1,"boss defeat did not unlock endless waves and repair")
+		check(mode.drops.any(func(drop): return drop.value==30),"missing boss loot")
+		g._update_hud()
+		check(mode.banner.text.contains("БЕСКОНЕЧНАЯ ОРДА"),"endless HUD")
+
+	for minute in [14,20,30]:
+		raid.elapsed=minute*60.0-.01+raid.held_spawns
+		g.tick(.025,Vector2.ZERO)
+		advance(g,minute*60.0+.9)
+		check(raid.phase=="wave" and raid.opening.endless and raid.wave==minute+1 and raid.spawn_index>0,
+			"ordinary endless dispatch did not continue")
+	check(g.events.filter(func(e): return e.kind=="arcadeBoss").size()==1,"extra boss spawned")
 	g._update_hud()
-	check(mode.banner.text.begins_with("20:00"),"timer restarted")
+	check(mode.banner.text.begins_with("30:00"),"timer restarted")
 	raid.fire=0
 	g.tick(.025,Vector2.ZERO)
 	check(raid.phase=="lose","hearth loss did not end run")
@@ -167,11 +220,13 @@ func run() -> void:
 	await process_frame
 	await process_frame
 	g=fort.session
-	check(g.siege.phase=="prep" and g.arcade_horde.warlord.number==0 and g.progress.coins==18,"restart")
+	check(g.siege.phase=="prep" and g.arcade_horde.warlord.boss.is_empty() and g.arcade_horde.warlord.endless_from==0 and g.progress.coins==18,"restart")
 	check(g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE and g.crosshair.visible,"restart camera")
 	check(g.arcade_horde.auto_spawn and g.engineering.spawn_switch.button_pressed,"restart spawn setting")
 	check(not graphical or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED,"cursor after restart")
-	print("ENDLESS ",g.map_id," four perimeter fronts, recurring warlord, third-person controls, Tab, errors=",errors)
+	var map_id:String=g.map_id
 	fort._leave_live()
 	await process_frame
+	await check_boss_approach(fort)
+	print("ENDLESS ",map_id," four fronts, 11-minute climax, fury, victory bonus, endless through 30 minutes, errors=",errors)
 	quit(1 if errors else 0)

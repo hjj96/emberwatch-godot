@@ -33,7 +33,6 @@ var coin_mesh:CylinderMesh
 
 func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) -> void:
 	g=live
-	warlord.due=due+warlord.INTERVAL
 	g.progress.coins=18
 	g.progress.camp_level=3 # internal artillery unlock; not purchased or shown
 	g.siege.fire=CAMP_MAX
@@ -110,7 +109,7 @@ func restore_light() -> void:
 	light_backup.clear()
 
 func plan(number: int) -> Dictionary:
-	return PRESSURE.plan(number,g.data.meta.portals,is_instance_valid(g.raid_forest))
+	return PRESSURE.plan(number,g.data.meta.portals,is_instance_valid(g.raid_forest),warlord.endless_from)
 
 func tick(dt := 0.0) -> void:
 	targets.budget=targets.DECISIONS
@@ -124,7 +123,6 @@ func tick(dt := 0.0) -> void:
 		scrap.erase(id)
 	if not auto_spawn:
 		if g.siege.phase=="prep": due+=dt
-		warlord.due+=dt
 		return
 	if g.siege.phase=="prep" and g.now>=due and g.hp>0: g.siege.begin()
 
@@ -232,7 +230,9 @@ func _fence_leg(from: Vector2,to: Vector2,radius: float) -> bool:
 func award(foe: Dictionary) -> void:
 	total_kills+=1
 	var value:=0
-	if foe.get("arcade_elite",false): value=12
+	if foe.get("arcade_elite",false) and warlord.defeat(g,foe,CAMP_MAX):
+		updated=-10.0
+		value=warlord.LOOT
 	elif foe.type=="champion": value=4
 	elif foe.family=="mage": value=3
 	else:
@@ -377,8 +377,12 @@ func hud() -> void:
 					banner.text="ОРДА ПРИБЛИЖАЕТСЯ   ·   %d" % ceili(maxf(0.0,due-g.now))
 					emblem.text="УКРЕПИ КОСТЁР"
 				"wave":
-					banner.text="%s   ·   НАТИСК %02d" % [_time_string(battle.assault_time()),battle.wave]
-					emblem.text=warlord.hint(g.now)
+					var stage := "НАТИСК %02d" % battle.wave
+					if warlord.endless_from>0: stage="БЕСКОНЕЧНАЯ ОРДА"
+					elif not warlord.boss.is_empty(): stage="БИТВА С ВОЖДЁМ"
+					elif battle.wave==PRESSURE.PEAK_WAVE: stage="ОБЩИЙ ШТУРМ"
+					banner.text="%s   ·   %s" % [_time_string(battle.assault_time()),stage]
+					emblem.text=warlord.hint(battle.assault_time())
 				"lose":
 					banner.text="КОСТЁР ПОГАС   ·   %s" % _time_string(battle.assault_time())
 					emblem.text="ПОВЕРЖЕНО  %d" % total_kills

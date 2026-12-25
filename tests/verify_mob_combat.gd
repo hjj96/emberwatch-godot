@@ -47,7 +47,7 @@ func _first_wave() -> void:
 		if seen.size()==ROLES.size() and fronts.size()==4: break
 	for role in ROLES: _check(seen.has(role),"missing first-wave role "+role)
 	_check(fronts.size()==4 and raid.wave==1 and raid.assault_time()<12.0,"mixed groups missed the start")
-	_check(g.arcade_horde.warlord.number==0,"timed boss appeared in the first wave")
+	_check(g.arcade_horde.warlord.boss.is_empty(),"timed boss appeared in the first wave")
 	print("FIRST WAVE ",g.map_id," front_count=",fronts.size()," spawn_seconds=",seen)
 	_clear_actors()
 

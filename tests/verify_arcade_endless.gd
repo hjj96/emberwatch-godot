@@ -207,9 +207,11 @@ func run() -> void:
 		g.tick(.025,Vector2.ZERO)
 		check(raid.enemies.has(boss) and not raid.opening.endless,"elapsed time replaced the boss encounter")
 		raid.fire=200
+		var drops_before: int=mode.drops.size()
 		raid._damage(boss,boss.hp,Vector2.ZERO,false)
 		check(raid.phase=="wave" and raid.fire==284 and mode.warlord.endless_from==raid.wave+1,"boss defeat did not unlock endless waves and repair")
-		check(mode.drops.any(func(drop): return drop.value==30),"missing boss loot")
+		check(mode.drops.size()==drops_before+1 and mode.drops.back().at==boss.at and
+			mode.drops.back().value==5,"one five-coin drop at the warlord's position")
 		g._update_hud()
 		check(mode.warlord.boss.is_empty() and mode.plan(raid.wave+1).endless,"endless schedule")
 

@@ -76,10 +76,10 @@ func test_chain(fort:Node3D,g:Node3D,map:String)->void:
 				fail(map+": early damage before the contact frame")
 			elif prior<due and g.now>=due:
 				hand_at_contact=local
-				if front.hp!=b-29 or back.hp!=b2:
+				if front.hp!=b-44 or back.hp!=b2:
 					fail(map+": expected one exact hit on accepted aim bearing")
 				exact_samples+=1
-		if front.hp!=b-29 or back.hp!=b2 or exact_samples!=1:
+		if front.hp!=b-44 or back.hp!=b2 or exact_samples!=1:
 			fail(map+": late or extra damage")
 		seen[style]={"low":lift_min,"high":lift_max,"hand":hand_at_contact,"sink":hips_sink}
 	var cycle: float=g.now-horizon
@@ -111,7 +111,7 @@ func test_chain(fort:Node3D,g:Node3D,map:String)->void:
 		step(g)
 	if tree.hp!=before-1:
 		fail(map+": combat swing missed the tree or hit it twice")
-	print("HERO STRIKES ",map," ",seen,"; measured cycle ",cycle," s, exact damage 3×29")
+	print("HERO STRIKES ",map," ",seen,"; measured cycle ",cycle," s, exact damage 3×44")
 
 func test_hammer(g:Node3D)->void:
 	g.rune_hammer.equipped=true

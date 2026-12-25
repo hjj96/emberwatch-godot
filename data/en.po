@@ -58,8 +58,8 @@ msgstr "Backspace   Restart     Esc   Pause"
 msgid "Enter   Начать волну досрочно и получить монеты"
 msgstr "Enter   Start the wave early for bonus coins"
 
-msgid "Монеты лежат на земле "
-msgstr "Dropped coins last "
+msgid "Монеты притягиваются с %d м и исчезают через %s"
+msgstr "Coins are drawn in within %d m and expire after %s"
 
 msgid "Досрочный старт   +"
 msgstr "Early start   +"
@@ -1795,8 +1795,8 @@ msgstr "The path to the stairs is blocked"
 msgid "Железный клык"
 msgstr "Iron Fang"
 
-msgid "24 урона по земле и воздуху"
-msgstr "24 damage to ground and air targets"
+msgid "%d урона по земле и воздуху"
+msgstr "%d damage to ground and air targets"
 
 msgid "Дозор"
 msgstr "Watch"
@@ -1819,8 +1819,8 @@ msgstr "Slime slows enemies for 3.45 seconds"
 msgid "Огненная корона"
 msgstr "Crown of Fire"
 
-msgid "35 урона, шире взрыв"
-msgstr "35 damage and a wider blast"
+msgid "%d урона, шире взрыв"
+msgstr "%d damage and a wider blast"
 
 msgid "Грозовой колокол"
 msgstr "Storm Bell"

@@ -2,7 +2,7 @@ extends SceneTree
 ## godot --headless --path . --script res://tests/verify_hero_experience.gd
 ## Use real dispatch, fatal hits, paused scene input and fresh sessions.
 const KEYS := [KEY_1, KEY_2, KEY_3]
-const PREVIOUS_XP := [80, 100, 130, 170, 230, 360]
+const PREVIOUS_XP := [104, 130, 169, 221, 299, 468]
 const MAP_ID := preload("res://scenes/main_mode.gd").MAP_ID
 const BASE := {"turret":"B", "catapult":"K", "cannon":"P"}
 const CARDS := {1:"turret",2:"catapult",3:"cannon",4:"turret",5:"turret",
@@ -217,16 +217,16 @@ func _next_wave(g: Node3D) -> void:
 
 func _curve() -> void:
 	tag = "main level curve"
-	var milestones := {13:1, 14:2, 27:2, 28:3, 41:3, 42:4, 55:4, 56:5, 69:5, 70:6, 300:21, 500:34, 700:46, 1000:62}
+	var milestones := {10:1, 11:2, 21:2, 22:3, 32:3, 33:4, 42:4, 43:5, 53:5, 54:6, 300:27, 500:43, 700:57, 1000:78}
 	var xp := preload("res://scenes/hero_experience.gd").new()
 	xp._rng.seed = 430
 	_check(xp.XP_BY_THREAT.size()==PREVIOUS_XP.size(),"unexpected threat count")
 	for threat in range(1, 7):
 		var reward := xp.reward_for(threat)
 		xp.award_kill(threat)
-		_check(reward*10 == PREVIOUS_XP[threat-1]*13 and xp.xp == reward, "expected +30%% at threat %d" % threat)
+		_check(reward == roundi(PREVIOUS_XP[threat-1]*1.3) and xp.xp == reward, "expected +30%% at threat %d" % threat)
 		xp.xp = 0
-	_check(xp.reward_for(2) == 130 and xp.XP_PER_KILL == 130, "ordinary enemy reward")
+	_check(xp.reward_for(2) == 169 and xp.XP_PER_KILL == 169, "ordinary enemy reward")
 	# Check thresholds and carry independently of the mix of enemies in a wave.
 	var cost := xp.required()
 	_check(cost==1800,"initial level threshold")
@@ -243,7 +243,7 @@ func _curve() -> void:
 			var slot := xp.choices.find_custom(func(card): return card.stat != "base")
 			_check(not xp.choose(-1) and not xp.choose(3), "invalid index accepted")
 			_check(xp.choose(slot) and not xp.choose(slot), "reward duplicated or lost")
-		_check(spent + xp.xp == kills*130 and xp.xp < cost, "incorrect XP carry")
+		_check(spent + xp.xp == kills*169 and xp.xp < cost, "incorrect XP carry")
 		if milestones.has(kills):
 			_check(xp.level == milestones[kills], "wrong level after %d kills" % kills)
 			print("HERO XP ",tag," kills=",kills," level=",xp.level," xp=",xp.xp,"/",cost)

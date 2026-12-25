@@ -90,7 +90,7 @@ func launch(row: Dictionary,shot: Dictionary) -> void:
 	row.last_shot=battle.elapsed
 	row.erase("heavy_tracking")
 	shot.extra=row.get("forge_spares","")
-	shot.damage_scale=g.build.upgrades.run_multiplier(row,"damage")
+	shot.damage_scale=g.build.upgrades.damage_multiplier(row)
 	shot.src=muzzle
 	shot.start=battle.elapsed
 	shot.last=shot.src

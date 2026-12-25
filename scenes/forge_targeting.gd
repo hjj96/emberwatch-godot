@@ -76,7 +76,7 @@ func choose(row: Dictionary,id: int, lock: Dictionary={}) -> Dictionary:
 				if c.dots.has(str(foe.id)+"Y"): score -= 30
 			19:
 				# Prefer a healthy conductor over wasting a charge on a straggler.
-				score += minf(c.battle.arcade_volley.remaining(foe),c.ATTACKS[id][1]*c.g.build.upgrades.run_multiplier(row,"damage"))
+				score += minf(c.battle.arcade_volley.remaining(foe),c.ATTACKS[id][1]*c.g.build.upgrades.damage_multiplier(row))
 			23,58:
 				score += float(foe.hp)*32.0
 			28,29,30:

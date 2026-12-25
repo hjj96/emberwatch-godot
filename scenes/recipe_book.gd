@@ -239,16 +239,17 @@ func _draw_stats(id: int) -> void:
 		var profile: Dictionary = _balance[kind].base
 		if id == 2:
 			var full := int(profile.base + profile.impact)
-			damage = "%d–%d / %d–%d" % [profile.base,full,UPGRADES.runner_damage(profile.base),UPGRADES.runner_damage(full)]
+			damage = "%d–%d / %d–%d" % [UPGRADES.base_damage(profile.base),UPGRADES.base_damage(full),
+				UPGRADES.base_damage(UPGRADES.runner_damage(profile.base)),UPGRADES.base_damage(UPGRADES.runner_damage(full))]
 		elif id == 1:
-			damage = "%d / %d" % [profile.damage,UPGRADES.runner_damage(profile.damage)]
+			damage = "%d / %d" % [UPGRADES.base_damage(profile.damage),UPGRADES.base_damage(UPGRADES.runner_damage(profile.damage))]
 		else:
-			damage = str(int(profile.damage))
+			damage = str(UPGRADES.base_damage(profile.damage))
 		interval = profile.interval
 		reach = profile.max if id == 2 else profile.range
 	else:
 		var attack: Array = COMBAT.ATTACKS[id]
-		damage = str(attack[1])
+		damage = str(UPGRADES.base_damage(attack[1]))
 		interval = attack[2]
 		reach = attack[3]
 	var strip := _panel(_page,Rect2(20,200,742,68),UI.INK,UI.LINE)

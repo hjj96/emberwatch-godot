@@ -1649,7 +1649,7 @@ func _shot(row: Dictionary, target: Dictionary, _manual: bool) -> void:
 	if g.battle_forge: g.battle_forge.combat.consume_mark(row,target)
 	var extra: String=row.get("forge_spares","")
 	var base: int = g.build.upgrades.starter_impact(target,cycle.damage)
-	var damage:=roundi((base+7*extra.count("P"))*g.build.upgrades.run_multiplier(row,"damage"))
+	var damage:=roundi((base+7*extra.count("P"))*g.build.upgrades.damage_multiplier(row))
 	g.arcade_horde.targets.fired(target,row.id)
 	arcade_volley.launch(row,target,muzzle,damage)
 
@@ -1863,7 +1863,7 @@ func axe(heading: float, style:=&"") -> int:
 	hits.sort_custom(func(a,b): return from.distance_squared_to(a.at)<from.distance_squared_to(b.at))
 	for i in mini(3,hits.size()):
 		var before := int(hits[i].hp)
-		var amount: int = [29,13,9][i]
+		var amount: int = [44,20,14][i]
 		var foe: Dictionary=hits[i]
 		var at: Vector2=foe.at
 		var root_height: float = foe.lift if foe.family=="flyer" else float(foe.node.position.y)-g.ground(at)

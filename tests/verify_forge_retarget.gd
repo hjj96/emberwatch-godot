@@ -51,7 +51,7 @@ func test_bursts() -> void:
 	var weak := enemy(5,0,"orc",1)
 	var strong := enemy(6)
 	fire(weak)
-	var damage: int = c.ATTACKS[16][1]
+	var damage := roundi(c.ATTACKS[16][1]*1.20)
 	check(raid.arcade_volley.remaining(weak)==1-damage and raid.arcade_volley.remaining(strong)==HP-2*damage,"only one round on a weak foe")
 	advance(.7)
 	check(strong.hp==HP-2*damage and raid.arcade_volley.assigned.is_empty(),"both remaining rounds land")

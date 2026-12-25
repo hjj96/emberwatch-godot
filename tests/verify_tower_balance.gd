@@ -24,6 +24,7 @@ func _run() -> void:
 		quit(1)
 		return
 	rig = g.build.records[token]
+	_fusion_damage()
 	_opening()
 	_pool()
 	var reports := {}
@@ -94,12 +95,16 @@ func _power(id: int, branch: String) -> int:
 	return int(profile.base+profile.impact) if id==2 else int(profile.damage)
 
 func _opening() -> void:
-	for id in [1,2]:
+	# Expected hits on a normal target and a runner near the blast centre.
+	# Runner mitigation precedes the global bonus. Archers take full damage.
+	var hits := {1:[20,13], 2:[35,23], 3:[34,34]}
+	for id in hits:
 		_equip(id)
-		var count := 3 if id == 1 else 2
-		var opening_hp := {"orc":range(39,50),"runner":range(23,33),"archer":[40]}
+		var opening_hp := {"orc":range(39,50)+[95],"runner":range(23,33)+[54],"archer":[40]}
 		for family in opening_hp:
+			var damage: int = hits[id][1 if family=="runner" else 0]
 			for hp in opening_hp[family]:
+				var count := ceili(float(hp)/damage)
 				_reset()
 				var aim := AT+Vector2(6,0)
 				siege._spawn({"portal":0,"type":"runner" if family == "archer" else family,
@@ -116,7 +121,8 @@ func _opening() -> void:
 						for i in 31:
 							siege.elapsed += STEP
 							siege.heavy.tick(STEP)
-					check((foe.hp==0)==(n==count-1), "%s %d expected kill on hit %d, hit %d hp left %d" % [family,hp,count,n+1,foe.hp])
+					var expected := maxi(0,hp-(n+1)*damage)
+					check(foe.hp==expected, "%s %d hit %d expected %d HP left, got %d" % [family,hp,n+1,expected,foe.hp])
 					if foe.hp==0: break
 					siege.elapsed += 4.0
 	_reset()
@@ -130,7 +136,19 @@ func _pool() -> void:
 	for i in shots: siege._shot(rig,foe,false)
 	check(siege.arcade_volley.bolts.size()==shots,"lost in-flight bolts when streaks fill")
 	for i in 24: siege.arcade_volley.tick(STEP)
-	check(foe.hp==10000-shots*17 and siege.arcade_volley.promised.is_empty(),"pool damage and reservations")
+	check(foe.hp==10000-shots*20 and siege.arcade_volley.promised.is_empty(),"pool damage and reservations")
+	_reset()
+
+func _fusion_damage() -> void:
+	# Round once after both multipliers. Keep the card across a real 1+1 fusion.
+	_equip(1)
+	rig.boosts = {"damage":50}
+	check(_fire()==roundi(17*1.20*1.50),"boosted ballista damage")
+	g.battle_forge.grant_card(1)
+	check(g.battle_forge.fuse(rig.id,1) and rig.forge_id==16,"ballista fusion")
+	check(_fire()==3*roundi(24*1.20*1.50),"boosted burst after fusion")
+	rig.erase("boosts")
+	check(_fire()==3*roundi(24*1.20),"unboosted burst after fusion")
 	_reset()
 
 func _sample(count: int) -> float:

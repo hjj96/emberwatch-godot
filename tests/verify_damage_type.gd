@@ -177,22 +177,23 @@ func hit_test(g:Node3D,map:String)->void:
 	for ch in "0123456789":
 		if not Type.NUMERALS.has_char(ch.unicode_at(0)): fail(map+" missing combat digit "+ch)
 	if Type.FACE==Type.NUMERALS: fail(map+" sparks and combat digits accidentally share outlines")
-	var light:=unit(g,focus+Vector2(0,-1.7),54,11)
+	var light:=unit(g,focus+Vector2(0,-1.7),76,11)
 	if g.siege.axe(PI,&"side")!=0 or not dm.by_target.is_empty():
 		fail(map+" back-swing/miss printed damage")
 	if g.siege.axe(0.0,&"side")!=1:
 		fail(map+" did not strike actual target")
 	var first:=last(dm,StringName(light.id))
-	if first==null or first.amount!=29 or first.mode!=Type.STRIKE or light.hp!=25:
+	if first==null or first.amount!=44 or first.mode!=Type.STRIKE or light.hp!=32:
 		fail(map+" ivory value is not accepted first strike")
 	g.now+=.11
 	g.siege._damage(light,7,focus,false)
-	if last(dm,StringName(light.id))!=first or first.amount!=36 or counts(dm,g.now).x!=1:
+	if last(dm,StringName(light.id))!=first or first.amount!=51 or counts(dm,g.now).x!=1:
 		fail(map+" fast actual HP deltas were not coalesced by target")
 	var finish:=unit(g,focus+Vector2(.12,-1.13),9,12)
+	var third:=unit(g,focus+Vector2(-1.1,-2.0),60,13)
 	g.now+=.30
-	if g.siege.axe(0.0,&"overhead")!=2:
-		fail(map+" heavy contact did not reach both actual targets")
+	if g.siege.axe(0.0,&"overhead")!=3 or light.hp!=5 or third.hp!=46:
+		fail(map+" axe cleave did not deal 20 and 14 to the second and third targets")
 	var heavy:=last(dm,StringName(finish.id))
 	if heavy==null or heavy.amount!=9 or heavy.mode!=Type.HEAVY or finish.hp!=0 or int(g.siege.last_axe_impacts.front().actual_damage)!=9:
 		fail(map+" overkill not clamped or heavy incorrectly classified")
@@ -261,7 +262,7 @@ func hit_test(g:Node3D,map:String)->void:
 		dm.push(StringName("heavy/%d"%i),at,17,Type.HEAVY,g.now,focus,g.cam)
 	if counts(dm,g.now)!=Vector2i(Type.LIMIT,Type.EMBERS) or last(dm,&"heavy/8")==null:
 		fail(map+" direct hit priority or heavy effects budget failed")
-	print("DAMAGE ",map," accepted first=29 merged=36 overkill=9 incoming=5 P2=5 pool=",full.x," sparks=",counts(dm,g.now).y," glyphs=",Type.FACE.get_supported_chars().length())
+	print("DAMAGE ",map," accepted first=44 merged=51 cleave=20/14 overkill=9 incoming=5 P2=5 pool=",full.x," sparks=",counts(dm,g.now).y," glyphs=",Type.FACE.get_supported_chars().length())
 
 func wave_pressure(fort:Node3D,capture:bool)->void:
 	var g:=open_main(fort)

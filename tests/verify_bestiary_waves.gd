@@ -54,6 +54,7 @@ func progression(mode: Node) -> void:
 		var share: float = float(heavy) / plan.queue.size()
 		if wave == 1:
 			check(heavy == 0, "heavy enemies in scout wave")
+			check(reward == 5270, "first wave XP")
 		elif wave <= mode.PRESSURE.PEAK_WAVE:
 			check(heavy > previous_count and share > previous_share, "heavy ramp %d" % wave)
 		previous_count = heavy

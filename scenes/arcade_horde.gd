@@ -6,6 +6,9 @@ const PRESSURE = preload("res://scenes/arcade_pressure.gd")
 const SCOUT = preload("res://scenes/wave_scout.gd")
 const PRICES := {"fence": 5, "wall": 9, "turret": 12, "catapult": 19, "cannon": 26}
 const PICKUP_RADIUS:=.95
+const MAGNET_RADIUS := 3.0
+const MAGNET_ACCELERATION := 60.0
+const MAGNET_SPEED := 18.0
 const SPEED := 1.28
 const CAMP_MAX := 420
 const UPGRADE := {"turret": 14, "catapult": 18, "cannon": 22}
@@ -16,7 +19,6 @@ var g: Node3D
 var targets=preload("res://scenes/arcade_targets.gd").new(self)
 var due := INTRO
 var total_kills := 0
-var common_credit := 0
 var last_bonus := 0
 var break_left := 0.0
 var skipped_breaks := 0.0
@@ -90,7 +92,7 @@ func refresh_language() -> void:
 		LANG.t("F2   Второй игрок      F5   Звук"),
 		LANG.t("Backspace   Начать заново     Esc   Пауза"),
 		LANG.t("Enter   Начать волну досрочно и получить монеты"),
-		LANG.t("Монеты лежат на земле ") + UI.seconds(int(coin_lifetime)),
+		LANG.t("Монеты притягиваются с %d м и исчезают через %s") % [int(MAGNET_RADIUS),UI.seconds(int(coin_lifetime))],
 	])
 
 func restore_light() -> void:
@@ -274,25 +276,19 @@ func _fence_leg(from: Vector2,to: Vector2,radius: float) -> bool:
 
 func award(foe: Dictionary) -> void:
 	total_kills+=1
-	var value:=0
 	if foe.get("arcade_elite",false) and warlord.defeat(g,foe,CAMP_MAX):
 		if break_left>0: _prepare_next()
 		updated=-10.0
-		value=warlord.LOOT
-	elif foe.type=="champion": value=4
-	elif foe.family=="mage": value=3
-	else:
-		common_credit+=1
-		if common_credit>=3:
-			common_credit-=3
-			value=1
-	if value>0:
-		var at:Vector2=foe.at
-		var drop:={"at":at,"value":value,"expires":g.now+coin_lifetime}
-		if DisplayServer.get_name()!="headless":
-			drop.node=_coin(at,value)
-		drops.append(drop)
-		g.events.append({"kind":"arcadeDrop","value":value,"at":at,"source":foe.id})
+	# Some bestiary enemies use the orc rig. Only plain infantry gets the orc price.
+	var threat: int = foe.threat if foe.has("threat") else PRESSURE.THREATS.level(foe)
+	var plain_orc: bool = not foe.has("bestiary") and foe.family in ["orc","runner"] and threat<=2
+	var value := 1 if plain_orc else clampi(threat,1,5)
+	var at:Vector2=foe.at
+	var drop:={"at":at,"value":value,"expires":g.now+coin_lifetime}
+	if DisplayServer.get_name()!="headless":
+		drop.node=_coin(at,value)
+	drops.append(drop)
+	g.events.append({"kind":"arcadeDrop","value":value,"at":at,"source":foe.id})
 
 func _coin(at:Vector2,value:int) -> MeshInstance3D:
 	if not coin_mesh:
@@ -316,16 +312,39 @@ func _coin(at:Vector2,value:int) -> MeshInstance3D:
 	coin.scale*=1.0+.12*(value-1)
 	return coin
 
-func collect() -> void:
+# Keep following a sprinting hero once in range. Only moving coins need a
+# terrain sample. Integrate their speed on the same clock as expiration.
+func _pull_coin(drop: Dictionary, hero: Vector2, dt: float, can_collect: bool) -> bool:
+	var at: Vector2 = drop.at
+	var distance_sq := at.distance_squared_to(hero)
+	if distance_sq>MAGNET_RADIUS*MAGNET_RADIUS and not drop.has("pull_speed"): return false
+	# Release after a jump, death or teleport instead of chasing across the map.
+	if not can_collect or distance_sq>4.0*MAGNET_RADIUS*MAGNET_RADIUS:
+		if drop.erase("pull_speed") and drop.has("node"):
+			drop.node.position.y = g.ground(at)+.49
+		return false
+	if distance_sq <= PICKUP_RADIUS*PICKUP_RADIUS: return true
+	if dt<=0.0: return false
+	var speed: float = drop.get("pull_speed",0.0)
+	var next := minf(speed+MAGNET_ACCELERATION*dt,MAGNET_SPEED)
+	at = at.move_toward(hero,(speed+next)*.5*dt)
+	drop.at = at
+	drop.pull_speed = next
+	if drop.has("node"):
+		var lift := .32*smoothstep(0.0,MAGNET_SPEED,next)
+		drop.node.position = Vector3(at.x,g.ground(at)+.49+lift,at.y)
+	return at.distance_squared_to(hero)<=PICKUP_RADIUS*PICKUP_RADIUS
+
+func collect(dt := 0.0) -> void:
 	var ended:bool=g.siege.phase=="lose" or g.siege.fire<=0
+	var can_collect: bool = g.hp>0 and g.air<.85
 	for i in range(drops.size()-1,-1,-1):
 		var drop:=drops[i]
 		if not ended and g.now<drop.expires:
-			var touching:bool=g.hp>0 and g.air<.85 and g.position_xz.distance_squared_to(drop.at)<=PICKUP_RADIUS*PICKUP_RADIUS
-			if not touching:
+			if not _pull_coin(drop,g.position_xz,dt,can_collect):
 				if drop.has("node"):
 					drop.node.rotation.y=g.now*3.0
-					drop.node.visible=drop.expires-g.now>3.0 or fmod(g.now,.4)<.28
+					drop.node.visible=drop.has("pull_speed") or drop.expires-g.now>3.0 or fmod(g.now,.4)<.28
 				continue
 			g.progress.coins+=drop.value
 			updated=-10.0

@@ -3,6 +3,7 @@ extends Node3D
 ## ghost and the click, and failed actions never spend resources.
 
 const UI = preload("res://scenes/ember_ui.gd")
+const PLATFORM = preload("res://scenes/forge_platform.gd")
 const NAMES := {"fence":"Забор","wall":"Каменная стена","turret":"Баллиста","catapult":"Катапульта","cannon":"Тяжёлая пушка","spikes":"Шипы","gustplate":"Вихревая плита","gate":"Ворота","parapet":"Парапет","snare":"Колючий ковёр","stoneBasket":"Корзина","watchtower":"Дозорная башня","rollstone":"Валун"}
 const SPECS := {"fence":[100,.15,1.05,2],"wall":[220,.27,1.89,1],"turret":[140,.92,100.0,1],"catapult":[146,1.04,100.0,1],"cannon":[230,1.10,100.0,1],"spikes":[80,.82,0.0,1],"gustplate":[82,.83,0.0,1],"rollstone":[126,.79,1.55,1],"stoneBasket":[72,.63,.58,1],"watchtower":[185,1.23,4.1,1]}
 const MATERIALS := ["wood","stone","shard"]
@@ -496,6 +497,9 @@ func _create_model(row: Dictionary) -> Node3D:
 	var node: Node3D = template_for(row).duplicate(0)
 	add_child(node)
 	node.position = Vector3(row.x,mounts.datum(row),row.z)
+	if mounts.RIGS.has(row.type):
+		PLATFORM.attach(node)
+		node.position.y += PLATFORM.HEIGHT
 	node.rotation.y = -float(row.yaw)
 	return node
 
@@ -511,7 +515,7 @@ func blocking(from: Vector2,to: Vector2,height: float,pad: float,escape: bool) -
 		if row.has("mount"):
 			if row.hp<=0 or to.distance_to(_at(row))>=.58+pad: continue
 			var foot: float=game.ground(from)+height
-			if foot>=float(row.mount_y)-.24 and foot<float(row.mount_y)+1.48 and to.distance_to(_at(row))<=from.distance_to(_at(row))+.0001: return true
+			if foot>=float(row.mount_y)-.24 and foot<float(row.mount_y)+1.48+PLATFORM.HEIGHT and to.distance_to(_at(row))<=from.distance_to(_at(row))+.0001: return true
 			continue
 		if is_passable(row) or storeys.KITS.has(row.type) or row.hp<=0 or to.distance_squared_to(_at(row))>9: continue
 		var s := shape(row)
@@ -599,6 +603,7 @@ func preview() -> void:
 		else:
 			ghost=template.duplicate(0)
 		add_child(ghost)
+		if mounts.RIGS.has(selected): PLATFORM.attach(ghost)
 		ghost_key=key
 		ghost_paint=-1
 		for child in ghost.find_children("*","MeshInstance3D",true,false):
@@ -607,6 +612,7 @@ func preview() -> void:
 	ghost.rotation.y=-float(row.yaw)
 	var mounted: bool=mounts.enabled and mounts.RIGS.has(selected) and row.get("planned_mount",true)
 	if mounted: ghost.position.y=storeys.datum+storeys.story*storeys.HEIGHT
+	if mounts.RIGS.has(selected): ghost.position.y+=PLATFORM.HEIGHT
 	if storeys.KITS.has(selected): storeys.pose(ghost,row)
 	ghost.show()
 	var valid := last_hint==""
@@ -760,6 +766,9 @@ func stake_blueprint(type: String, p: Vector2, turns: int) -> String:
 	node.position=Vector3(row.x,game.ground(_at(row)),row.z)
 	node.rotation.y=-float(row.yaw)
 	if row.planned_mount: node.position.y=float(mounts.deck(row).top)
+	if mounts.RIGS.has(type):
+		PLATFORM.attach(node)
+		node.position.y+=PLATFORM.HEIGHT
 	if storeys.KITS.has(type): storeys.pose(node,row)
 	var paint := plan_paint.duplicate() as StandardMaterial3D
 	var bounds: AABB=AABB(Vector3.ZERO,Vector3.ZERO)

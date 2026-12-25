@@ -2,6 +2,7 @@ extends SceneTree
 ## The v430 deck fixture with blueprint supports and a card-funded weapon.
 ## A separate session for each gun keeps every launch and collapse isolated.
 const MOTION = preload("res://scenes/forge_motion.gd")
+const PLATFORM = preload("res://scenes/forge_platform.gd")
 const LIFT := {"turret":1.49,"catapult":1.51,"cannon":1.26}
 const AMMO := {"turret":6,"catapult":3,"cannon":4}
 var failures := PackedStringArray()
@@ -84,6 +85,8 @@ func _verify(g: Node3D, fixture: Dictionary, kind: String) -> void:
 	var id: String = b.place(kind,origin,0)
 	if not _check(id!="" and g.battle_forge.base_count(kind)==0,"mount using one card"): return
 	var rig: Dictionary = b.records[id]
+	var timber := rig.node.get_node_or_null("TimberPlatform") as MeshInstance3D
+	_check(timber!=null and is_equal_approx(timber.global_position.y,deck.top),"platform not seated on deck")
 	_check(rig.get("mount","")==deck.id and rig.ammo==AMMO[kind],"wrong mount or ammo")
 	_check(absf(float(rig.get("mount_y",-99))-g.ground(origin)-float(claim.mountLift))<.02,"mount datum")
 	g.battle_forge.grant_base("catapult")
@@ -106,7 +109,7 @@ func _verify(g: Node3D, fixture: Dictionary, kind: String) -> void:
 	var second: Dictionary = s.enemies[1]
 	var base: Transform3D = rig.node.transform
 	var muzzle := MOTION.muzzle(rig,Vector2.UP)
-	_check(absf(muzzle.y-deck.top-LIFT[kind])<.003,"wrong muzzle height")
+	_check(absf(muzzle.y-deck.top-PLATFORM.HEIGHT-LIFT[kind])<.003,"wrong muzzle height")
 	if kind=="turret":
 		s._turrets(.025)
 		_check(first.hp==100 and second.hp==100,"damage before bolt arrival")

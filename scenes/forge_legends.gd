@@ -142,7 +142,7 @@ func _longship(t: float) -> void:
 	_burst(p,t-3.42,ICE)
 
 func _horn(t: float) -> void:
-	var mouth := station+Vector3(0.55,2.25,0)
+	var mouth := tower.position+Vector3(0.55,2.25,0)
 	var shock := clampf((t-0.54)/1.44,0,1)
 	var roar := smoothstep(0.2,0.52,t)*(1.0-smoothstep(1.74,2.14,t))
 	var flare := smoothstep(2.04,2.29,t)*(1.0-smoothstep(2.55,3.34,t))
@@ -198,7 +198,7 @@ func _kraken(t: float) -> void:
 	_payload.visible = dive < 0.99
 	if t > 0.19 and t < 0.91:
 		var u := (t-0.19)/0.72
-		var drop := (station+UP*1.73).lerp(lagoon-FORWARD*3.42,u)+UP*_flight_arc(u,1.41)
+		var drop := (tower.position+UP*1.73).lerp(lagoon-FORWARD*3.42,u)+UP*_flight_arc(u,1.41)
 		_orb(drop,0.42,"c8f248")
 		for i in 4:
 			_orb(drop-FORWARD*0.23*i,0.28-0.049*i,TEAL)

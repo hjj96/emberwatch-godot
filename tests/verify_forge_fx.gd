@@ -1,6 +1,8 @@
 extends SceneTree
 ## Tests pooled 3D geometry without a GPU, using actual forge launches.
 ## In graphical runs pass -- --captures=<absolute folder> to save the frames.
+const MOTION = preload("res://scenes/forge_motion.gd")
+const PLATFORM = preload("res://scenes/forge_platform.gd")
 var errors: Array[String] = []
 var output := ""
 var peak := 0
@@ -44,19 +46,33 @@ func _run() -> void:
 		cam.look_at(center)
 		for recipe in combat.rules.patterns:
 			var id := int(recipe.row.id)
-			if id <= 3: continue
 			var key := str(id)+("a" if recipe.alternate else "")
 			_check(preload("res://tests/fusion_fixture.gd").deploy(f,id,base,recipe.alternate)!="", "fusion "+key)
 			_check(not g.build.records.is_empty(),"place "+key+" "+map)
 			if g.build.records.is_empty(): continue
 			var rig: Dictionary = g.build.records.values()[0]
+			var platforms: Array = rig.node.find_children("TimberPlatform*","MeshInstance3D",true,false)
+			_check(platforms.size()==1,"missing or doubled platform "+key)
+			if not platforms.is_empty():
+				var deck: MeshInstance3D = platforms[0]
+				var plane: float = g.build.mounts.datum(rig)
+				_check(is_equal_approx(deck.global_position.y,plane),"floating timber "+key)
+				_check(deck.global_basis.get_scale().is_equal_approx(Vector3.ONE),"scaled platform "+key)
+				_check(is_equal_approx(rig.node.position.y,plane+PLATFORM.HEIGHT),"bad mount offset "+key)
+				var bounds: AABB = deck.get_aabb()
+				_check(bounds.size.x<=2.0 and bounds.size.z<=2.0,"platform overhang "+key)
+			var motion := MOTION.fit(rig)
+			_check(motion.has("fittings") and motion.fittings.instance_count==2,"no runic fittings "+key)
 			b.elapsed = 3.0
 			rig.forge_cycle = 1
 			for i in 4:
 				b.spawn_index = i
 				var p := base+Vector2(6+i*.97,0 if i==0 else .63*(1 if i%2 else -1))
 				b._spawn({"portal":0,"type":"orc","x":p.x,"z":p.y,"hp":1000})
-			combat.launch(rig,b.enemies[0])
+			if id == 1: b._shot(rig,b.enemies[0],false)
+			elif id <= 3: b.heavy.launch(rig,b.heavy.plan(rig,b.enemies[0].at))
+			else: combat.launch(rig,b.enemies[0])
+			_check(not fx.clips[fx.Layer.DEBRIS].is_empty(),"no release "+key)
 			rig.last_shot = 9999
 			var shown := 0
 			var detached := id in [51,52,53,54,55,56,61,62]
@@ -71,6 +87,11 @@ func _run() -> void:
 			for i in 88:
 				b.elapsed += .05
 				g.now += .05
+				g.hit_flash.advance(g.now)
+				if id == 1:
+					b.arcade_volley.tick(.05)
+					MOTION.tick(rig,b.elapsed)
+				elif id <= 3: b.heavy.tick(.05)
 				combat.tick()
 				fx._process(.05)
 				var size := 0
@@ -78,6 +99,12 @@ func _run() -> void:
 					size += pool.visible_instance_count
 				peak = maxi(peak,size)
 				if size > 0: shown += 1
+				if i == 0:
+					_check(fx.count[fx.Shape.STREAK]>0,"missing light stroke "+key)
+					var count: PackedInt32Array = fx.count.duplicate()
+					var pose: Transform3D = fx.batches[fx.Shape.STREAK].get_instance_transform(0)
+					fx._process(.5)
+					_check(fx.count==count and pose==fx.batches[fx.Shape.STREAK].get_instance_transform(0),"paused trail drift "+key)
 				if detached and i == 0:
 					_check(loaded != null and not loaded.visible,"loaded + flying "+key)
 					var copy: MeshInstance3D = fx.get_node_or_null("FlyingPayload")
@@ -109,7 +136,17 @@ func _run() -> void:
 					fx._process(.11)
 			_check(not fx.is_processing(),"effect outlived strike "+key)
 			if detached: _check(loaded.visible,"reload "+key)
+			if id == 35:
+				# Twelve simultaneous meteor showers leave 36 persistent fields.
+				for volley in 12:
+					combat.launch(rig,b.enemies[0])
+				for step in 90:
+					b.elapsed += .05
+					combat.tick()
+					fx._process(.05)
+				_check(fx.skipped==0 and not fx.is_processing(),"overlapping meteor fields")
 			combat.reset()
+			g.hit_flash.advance(INF)
 			_check(not fx.shade or not fx.shade.visible,"stale eclipse")
 			for foe in b.enemies: foe.node.queue_free()
 			b.enemies.clear()
@@ -118,6 +155,7 @@ func _run() -> void:
 			g.build.invalidate_index()
 			checked += 1
 			await process_frame
+		_check(checked == 68,"expected 65 rigs plus three alternate attacks")
 		for legend in [63,64,65]:
 			_stress(b,fx,map,legend)
 		game._leave_live()

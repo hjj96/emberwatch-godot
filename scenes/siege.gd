@@ -12,7 +12,8 @@ var tide_fx: Node3D
 var arcade_volley: Node3D
 const REFERENCE := "res://data/normal-campaign.json"
 const DAMAGE_UNITS := 400
-const BOLT_LIFT := 1.49
+const PLATFORM = preload("res://scenes/forge_platform.gd")
+const BOLT_LIFT := 1.49 + PLATFORM.HEIGHT
 const MOTION_PARTS := ["FootL","FootR","HandL","HandR","BodyPivot","HeadPivot"]
 var g: Node3D
 var db: Dictionary
@@ -1365,7 +1366,7 @@ func projectile_clear(start: Vector3,finish: Vector3,ignore: String,own_deck := 
 		if g.build._point_gap(center,from,to)>=1.9: continue
 		var shape: Array=g.build.shape(row)
 		var bottom: float=row.bottom if row.has("bottom") else g.build.mounts.datum(row)
-		var top: float=row.get("top",bottom+(1.45 if row.has("mount") or g.build.mounts.RIGS.has(row.type) else float(shape[5])))
+		var top: float=row.get("top",bottom+(1.45 + PLATFORM.HEIGHT if row.has("mount") or g.build.mounts.RIGS.has(row.type) else float(shape[5])))
 		if row.type=="deck": bottom=top-.17
 		var radius:=.61 if row.has("mount") else float(shape[4])+.04
 		var a:=Vector2(shape[0],shape[1])

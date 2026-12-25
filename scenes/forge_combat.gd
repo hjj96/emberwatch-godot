@@ -80,6 +80,7 @@ func fit_model(row: Dictionary) -> void:
 		# Godot may rename a duplicate when adding another rig of the same kind.
 		if row.node.name == template.name or row.node.get_meta("forge_base","") == row.type:
 			row.node.set_meta("forge_base",row.type)
+			MOTION.fit(row)
 			return
 	var before: Node3D = row.node
 	var model: Node3D
@@ -94,10 +95,11 @@ func fit_model(row: Dictionary) -> void:
 		model.set_meta("forge_mesh", true)
 		# The catalogue models share one ground datum with the live kits.
 		model.scale = Vector3.ONE * 0.88
+		g.build.PLATFORM.attach(model)
 	before.hide()
 	before.queue_free()
 	row.node = model
-	if id > 3: MOTION.fit(row)
+	MOTION.fit(row)
 
 func _clear_cycle(row: Dictionary) -> void:
 	for key in ["forge_tracking","forge_cycle","forge_heat","forge_axis","forge_crows","forge_probe","forge_ready"]:
@@ -236,9 +238,19 @@ func destination(leg: Dictionary,s: Dictionary) -> Vector3:
 	if foe.get("hp",0) <= 0:
 		if id in [23,33]:
 			foe = aim_rules.strongest(s.origin,s.range,s.air)
+		elif s.has("redirect_goal"):
+			return s.redirect_goal
 		if foe.is_empty() or foe.hp <= 0: return leg.b
 		leg.follow = foe
 	return _world(foe.at,.78+float(foe.get("lift",0)))
+
+# A burst round can turn once. Keep the travelled segment for its tracer
+# and use only the remaining time to reach the new target.
+func redirected_point(s: Dictionary, start: Vector3, goal: Vector3, t: float) -> Vector3:
+	var split: float = s.turn_at
+	if t < split: return start.lerp(s.turn_point,t/split)
+	var point: Vector3 = s.turn_point
+	return point.lerp(goal,(t-split)/(1.0-split))
 
 func _intercepted(s: Dictionary,now: float) -> bool:
 	for leg: Dictionary in s.flight:
@@ -252,10 +264,16 @@ func _intercepted(s: Dictionary,now: float) -> bool:
 			if not other.is_empty():
 				s.target = other
 				s.aim = other.at
+				s.redirect_goal = _world(other.at,.78+float(other.get("lift",0)))
+				if leg.has("progress"):
+					s.turn_at = leg.progress
+					s.turn_point = leg.last
 				battle.arcade_volley.claim(s)
 		var t := minf(1.0,(now-leg.start)/leg.age)
 		var goal := destination(leg,s)
 		var next: Vector3 = leg.a.lerp(goal,t)+Vector3.UP*(float(leg.arc)*4.0*t*(1.0-t))
+		if s.has("turn_at"): next = redirected_point(s,leg.a,goal,t)
+		if s.has("round"): leg.progress = t
 		var hit := {}
 		battle.projectile_clear(leg.last,next,s.source,leg.mount,0.0,false,hit)
 		if not hit.is_empty():

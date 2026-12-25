@@ -1,5 +1,6 @@
 extends Node3D
 ## Deterministic timeline for the forge. Props and actors are disposable copies.
+const PLATFORM = preload("res://scenes/forge_platform.gd")
 const UP := Vector3.UP
 const FORWARD := Vector3.RIGHT
 const NEAR := Vector3.BACK
@@ -47,9 +48,11 @@ func setup(id: int) -> void:
 	_grove()
 	tower = load("res://assets/forge/preview/%d.glb" % id).instantiate()
 	add_child(tower)
-	tower.position = station
+	tower.position = station+UP*PLATFORM.HEIGHT
 	tower.rotation.y = -2.54 if kind in [19,57,58,59] else -1.99
 	tower.scale = Vector3.ONE * 1.18
+	PLATFORM.attach(tower)
+	preload("res://scenes/forge_trim.gd").preview(tower,kind)
 	if tower.has_node("Payload"):
 		# Carry the original mesh from its mount through the entire shot.
 		_payload = tower.get_node("Payload")
@@ -342,7 +345,7 @@ func _march(i: int, t: float) -> void:
 			joint.position.y += minf(lift,0.84)
 
 func _tesla(t: float) -> void:
-	var coil := station+UP*2.85
+	var coil := tower.position+UP*2.85
 	_halo(station,7.16,"52dcff")
 	if t < 0.4 or t > 3.44:
 		return
@@ -485,7 +488,7 @@ func _snowball(t: float) -> void:
 	_burst(p,t-1.35,SNOW)
 
 func _eruption(t: float) -> void:
-	var vent := station+UP*2.39
+	var vent := tower.position+UP*2.39
 	for wave in 3:
 		var u := (t-0.39-0.96*wave)/0.79
 		if u < 0 or u > 1.44:
@@ -536,7 +539,7 @@ func _collapse(t: float) -> void:
 		if t < 0.28:
 			return
 		var u := (t-0.28)/0.90
-		var orb := (station+Vector3(0.95,1.78,0)).lerp(center,u)+UP*(0.96*u*(1-u))
+		var orb := (tower.position+Vector3(0.95,1.78,0)).lerp(center,u)+UP*(0.96*u*(1-u))
 		_orb(orb,0.48,"382352")
 		for i in 5:
 			_orb(orb+Vector3(-0.15*i,0.13*sin(8*(t+0.17)+i*2.2),0),0.48*(0.5-i*0.075),SNOW)

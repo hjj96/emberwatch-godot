@@ -1,5 +1,6 @@
 extends SceneTree
 # Native capture: set EMBERWATCH_LIGHT_CAPTURE and omit --headless.
+const ATMOSPHERE := preload("res://scenes/fort_atmosphere.gd")
 const HOST := preload("res://scenes/fort.tscn")
 var failures: Array[String] = []
 
@@ -12,6 +13,10 @@ func check(ok: bool, reason: String) -> void:
 		printerr(reason)
 
 func run() -> void:
+	check(ATMOSPHERE.shadow_size(Vector2i(1280,720),4096)==512,"720p shadow atlas")
+	check(ATMOSPHERE.shadow_size(Vector2i(2433,1369),4096)==1024,"windowed shadow atlas")
+	check(ATMOSPHERE.shadow_size(Vector2i(1024,1440),4096)==1024,"portrait shadow atlas")
+	check(ATMOSPHERE.shadow_size(Vector2i(3840,2160),1024)==1024,"shadow project cap")
 	var host: Node3D = HOST.instantiate()
 	root.add_child(host)
 	await process_frame
@@ -56,11 +61,17 @@ func run() -> void:
 	check(game.camp_life.get_child_count()==nodelimit and nodelimit==2,map+": lighting allocates new effect nodes")
 	environment.ambient_light_energy = initial_fill
 	host.viewport_lighting._process(0.0)
+	if DisplayServer.get_name()!="headless":
+		await check_orbit(game)
 	if not output.is_empty() and DisplayServer.get_name()!="headless":
 		await capture(host,game,map,output)
 	host._leave_live()
 	check(is_equal_approx(environment.ambient_light_energy,.66) and is_equal_approx(host.sun.shadow_opacity,menu_shadows),map+": menu lighting not restored")
 	print("FORT_LIGHTING ",map," ok=",begin==failures.size()," shadows=",shadows," camp nodes=",nodelimit)
+	await process_frame
+	await host.menu.stop_music_for_exit()
+	host.queue_free()
+	for i in 12: await process_frame
 	quit(0 if failures.is_empty() else 1)
 
 func capture(host: Node3D, game: Node3D, map: String, output: String) -> void:
@@ -104,3 +115,37 @@ func capture(host: Node3D, game: Node3D, map: String, output: String) -> void:
 			life.last_dark=-1.0
 			sun.shadow_opacity=shadow_opacity
 			life.glow.light_specular=.16
+
+func ground_light() -> float:
+	for i in 3: await process_frame
+	await RenderingServer.frame_post_draw
+	var frame := root.get_texture().get_image()
+	var total := 0.0
+	# Sample the clearing on both sides, away from the sky, fire and hero.
+	for y in range(24,40):
+		for x in range(8,56):
+			if x>=26 and x<38: continue
+			total += frame.get_pixel(x*frame.get_width()/64,y*frame.get_height()/48).get_luminance()
+	return total / (16*36)
+
+func check_orbit(game: Node3D) -> void:
+	game.set_physics_process(false)
+	game.set_process_unhandled_input(false)
+	game.canvas.hide()
+	game.position_xz = Vector2(-5,1)
+	game.pitch = .256
+	game.yaw = deg_to_rad(154)
+	game._update_view(.016,true)
+	var before := await ground_light()
+	# Render the intermediate angles. Merely changing the final transform
+	# cannot reproduce stale shadows from a previous camera direction.
+	for step in 36:
+		game.yaw = deg_to_rad(154+step*10)
+		game._update_view(.016,true)
+		await process_frame
+	game.yaw = deg_to_rad(154)
+	game._update_view(.016,true)
+	var after := await ground_light()
+	print("SUN ORBIT ",root.size," before=",before," after=",after)
+	check(before>.1 and absf(before-after)<.012,"daylight changed on returning to the same view")
+	game.canvas.show()

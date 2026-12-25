@@ -17,7 +17,7 @@ var total_kills := 0
 var common_credit := 0
 var last_bonus := 0
 var infinite_gold := false
-var auto_spawn := false
+var auto_spawn := true
 var approaches: Control
 var minimap: Control
 var banner: Label

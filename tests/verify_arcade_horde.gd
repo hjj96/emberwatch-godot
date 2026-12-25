@@ -102,7 +102,7 @@ func _check_map(fort: Node3D) -> void:
 	g.updating = false
 	g._set_play_focus(true)
 	if not _check(is_instance_valid(g.get("siege")) and is_instance_valid(g.get("progress")), label+"session setup incomplete"): return
-	_check(g.map_id == MAP_ID and g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE and not g.arcade_horde.auto_spawn, label+"wrong map or starting camera")
+	_check(g.map_id == MAP_ID and g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE and g.arcade_horde.auto_spawn, label+"wrong map or starting camera")
 	_check(g.progress.coins == 18, label+"starting wallet is not 18")
 	var bag: Dictionary = g.bag.duplicate()
 	var stock: Dictionary = g.stock.duplicate()
@@ -114,7 +114,6 @@ func _check_map(fort: Node3D) -> void:
 	_check(late_plan.cap >= 100 and late_plan.queue.size() > late_plan.cap and late_plan.routes.size() == 4, label+"no large four-front pressure")
 	_check(int(late_plan.maxBurst) <= 6, label+"unbounded spawn burst")
 	# Once enabled, the opening wave must launch without further input.
-	g.engineering.spawn_switch.button_pressed=true
 	for i in 900:
 		g.tick(STEP, Vector2.ZERO)
 		if g.siege.phase == "wave" and (g.siege.spawn_index > 0 or g.siege.opening.is_empty()): break
@@ -217,7 +216,7 @@ func _check_map(fort: Node3D) -> void:
 	if not _check(is_instance_valid(fort.session) and fort.session.get_instance_id()!=old_session_id and is_instance_valid(fort.session.get("arcade_horde")), label+"Backspace did not start a fresh run"): return
 	g = fort.session
 	g.updating = false
-	_check(g.map_id==MAP_ID and g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE and not g.arcade_horde.auto_spawn, label+"restart changed map or camera")
+	_check(g.map_id==MAP_ID and g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE and g.arcade_horde.auto_spawn, label+"restart changed map or camera")
 	_check(g.progress.coins==18 and g.siege.wave==1 and g.build.records.is_empty(), label+"restart kept old economy or fort")
 	_check(not is_instance_valid(g.get("garrison")) and not is_instance_valid(g.get("companion")),label+"restart spawned allies")
 	fort._live_key(g, KEY_ESCAPE)

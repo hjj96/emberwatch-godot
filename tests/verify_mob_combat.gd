@@ -1,7 +1,8 @@
 extends SceneTree
 ## Exercise the same scene, roster and damage hooks that players use.
 const STEP := .025
-const MAP_ID := preload("res://scenes/main_mode.gd").MAP_ID
+const MAIN := preload("res://scenes/main_mode.gd")
+const MAP_ID := MAIN.MAP_ID
 const ROLES := ["orc","runner","archer","thrower","mage","brute","flyer","bone","guardian","champion","warlord"]
 var errors: Array[String] = []
 var fort: Node3D
@@ -16,43 +17,39 @@ func _check(condition: bool, detail: String) -> void:
 		push_error(detail)
 
 func _open() -> void:
-	fort._open_live(MAP_ID,"arcade_horde")
+	fort.menu.mode_buttons[MAIN.ID].pressed.emit()
 	g=fort.session
 	_check(g.map_id==MAP_ID and is_instance_valid(g.arcade_horde),"wrong session")
 	g._set_play_focus(true)
 	g.updating=false
 	raid=g.siege
 
-func _role(row: Dictionary) -> String:
-	for flag in ["warlord","archer","thrower","mage","bone"]:
-		if row.get(flag,false): return flag
-	return row.type
+func _role(foe: Dictionary) -> String:
+	if foe.warlord: return "warlord"
+	if foe.thrower: return "thrower"
+	if foe.carries_bow: return "archer"
+	return foe.family
 
-func _roster(queue: Array) -> void:
-	var roles := {}
-	for row in queue:
-		var role := _role(row)
-		if not roles.has(role): roles[role]=row
-	for role in ROLES:
-		var key: String = role
-		_check(roles.has(key),"missing role "+role)
-		if not roles.has(key): continue
-		var before: int=raid.enemies.size()
-		raid._spawn(roles[key])
-		raid.spawn_index+=1
-		_check(raid.enemies.size()==before+1,"cannot spawn "+role)
-		if raid.enemies.size()==before+1:
-			var spawned: Dictionary=raid.enemies.back()
-			_check(is_instance_valid(spawned.node) and spawned.node.visible,"cannot show "+role)
-			match role:
-				"archer": _check(spawned.carries_bow,"archer has no bow")
-				"warlord": _check(spawned.warlord,"did not spawn a warlord")
-				"thrower": _check(spawned.thrower,"thrower has wrong rig")
-				"runner": _check(spawned.family in ["runner","orc"],"incorrect footman")
-				_: _check(spawned.family==role,"wrong role for "+role)
-	print("ROSTER ",g.map_id," ",queue.size()," ",roles.keys())
+func _first_wave() -> void:
+	# Play from the title menu with the real prep timer and spawn schedule.
+	# Nothing is enabled or spawned through the engineering panel.
+	var seen := {}
+	var fronts := {}
+	_check(g.arcade_horde.auto_spawn and raid.phase=="prep","automatic first wave disabled")
+	for i in ceili(17.0/STEP):
+		g.tick(STEP,Vector2.ZERO)
+		for foe in raid.enemies:
+			var role := _role(foe)
+			if not seen.has(role):
+				seen[role]=raid.elapsed
+				_check(is_instance_valid(foe.node) and foe.node.is_visible_in_tree(),"missing model for "+role)
+			fronts[foe.raid.portal]=true
+		if seen.size()==ROLES.size() and fronts.size()==4: break
+	for role in ROLES: _check(seen.has(role),"missing first-wave role "+role)
+	_check(fronts.size()==4 and raid.wave==1 and raid.assault_time()<12.0,"mixed groups missed the start")
+	_check(g.arcade_horde.warlord.number==0,"timed boss appeared in the first wave")
+	print("FIRST WAVE ",g.map_id," front_count=",fronts.size()," spawn_seconds=",seen)
 	_clear_actors()
-	raid.spawn_index=0
 
 func _spawn(data: Dictionary, at: Vector2) -> Dictionary:
 	raid._spawn(data.merged({"portal":0,"x":at.x,"z":at.y,"hp":320},true))
@@ -165,8 +162,7 @@ func _run() -> void:
 	root.add_child(fort)
 	await process_frame
 	_open()
-	_roster(g.arcade_horde.plan(7).queue)
-	_check(raid.begin(),"start combat")
+	_first_wave()
 	var lane:=_find_lane()
 	_check(not lane.is_empty(),"open combat lane "+MAP_ID)
 	if not lane.is_empty():

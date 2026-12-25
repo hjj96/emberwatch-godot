@@ -97,8 +97,9 @@ func switches(fort:Node3D)->void:
 	press(KEY_F3)
 	await process_frame
 	await process_frame
-	ok(not p.spawn_switch.button_pressed and not p.gold_switch.button_pressed,"switch defaults")
+	ok(p.spawn_switch.button_pressed and not p.gold_switch.button_pressed,"switch defaults")
 	ok(p.spawn_switch.text=="Автоматические волны","automatic wave toggle title")
+	click(p.spawn_switch)
 	click(p.gold_switch)
 	ok(paused and not mode.auto_spawn and mode.infinite_gold and p.lab.edited,"F3 switch clicks")
 	await capture("engineering")
@@ -153,11 +154,14 @@ func switches(fort:Node3D)->void:
 	await process_frame
 	await process_frame
 	var fresh:Node3D=fort.session
-	ok(fresh!=g and not fresh.arcade_horde.auto_spawn and not fresh.arcade_horde.infinite_gold and fresh.progress.coins==18,"restart clears overrides")
+	ok(fresh!=g and fresh.arcade_horde.auto_spawn and not fresh.arcade_horde.infinite_gold and fresh.progress.coins==18,"restart clears overrides")
 	fresh.set_physics_process(false)
 	fresh._set_play_focus(true)
 	press(KEY_F3)
-	ok(not fresh.engineering.spawn_switch.button_pressed,"auto spawn off after restart")
+	await process_frame
+	await process_frame
+	ok(fresh.engineering.spawn_switch.button_pressed,"automatic waves on after restart")
+	click(fresh.engineering.spawn_switch)
 	ok(fresh.engineering.lab.spawn(0,1,2)==2,"manual squad during quiet prep")
 	press(KEY_F3)
 	for i in 80: fresh.tick(.025,Vector2.ZERO)

@@ -4,6 +4,7 @@ uniform sampler2D coverage : filter_linear, repeat_disable;
 uniform sampler2D brush : filter_linear_mipmap, repeat_enable;
 uniform sampler2D soil_detail : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float span = 208.0;
+uniform float hearth_radius;
 uniform vec4 low_grass : source_color = vec4(.300,.444,.348,1.0);
 uniform vec4 meadow_grass : source_color = vec4(.365,.502,.329,1.0);
 varying vec3 world_p;
@@ -38,7 +39,7 @@ void fragment() {
 	vec3 brushwork = texture(brush,p/13.7).rgb - .5;
 	vec2 along = mat2(vec2(.96,-.28),vec2(.28,.96))*p;
 	vec3 soil = texture(soil_detail,(along+brushwork.rb*.1)/8.0).rgb;
-	vec3 grit = texture(soil_detail,rotate_uv*p/3.15+vec2(.45,.23)).rgb;
+	vec3 grit = texture(soil_detail,rotate_uv*p/1.26+vec2(.45,.23)).rgb;
 	float close = 1.0-smoothstep(14.,42.,length(VERTEX));
 
 	// The old yard has no habitat in coverage.r. Carry the meadow across it
@@ -51,7 +52,7 @@ void fragment() {
 
 	// Coverage green encodes metres to the closest authored trail divided by 9.
 	float hearth = length(p);
-	float edge = min(9.*zone.g-1.75,hearth-4.15);
+	float edge = min(9.*zone.g-1.75,hearth-hearth_radius);
 	edge += brushwork.r*.95 + (soil.b-.5)*.72 + (grit.b-.5)*.28;
 	float feather = clamp(fwidth(edge),.13,.46);
 	float road = 1.0-smoothstep(-.19-feather,.14+feather,edge);
@@ -59,16 +60,18 @@ void fragment() {
 	float blend = dry*(1.0-smoothstep(.15,2.1,edge));
 
 	// A strip of short grass, a ragged dusty lip and a lighter worn centre.
-	float marks = (soil.r-.5)*.53 + (grit.r-.5)*.14 + brushwork.g*.31;
+	// Use unstamped clay pigment underneath the stones, without the old flat outlines.
+	float marks = (soil.b-.5)*.29 + (grit.r-.5)*.13 + brushwork.g*.31;
 	vec3 verge = mix(low_grass.rgb,meadow_grass.rgb,.44+brushwork.r);
 	verge *= 1.0 + marks*.48;
 	vec3 margin = mix(verge,vec3(.405,.325,.167)*(1.+marks),shoulder);
 	float traffic = smoothstep(-.25,1.62,-edge+brushwork.b*.47);
 	vec3 clay = mix(vec3(.448,.326,.208),vec3(.56,.421,.277),traffic);
 	clay *= 1.0 + marks + brushwork.r*.11;
-	float chips = max(soil.g,grit.g*.56);
-	float stone = smoothstep(.10,.39,chips);
-	float face = soil.g >= grit.g*.56 ? soil.r : grit.r;
+	// Leave fine gravel on the clay. Nearby larger stones have their own geometry.
+	float chips = max(soil.g*(1.0-close),grit.g*.47);
+	float stone = smoothstep(.08,.50,chips)*mix(1.0,.74,close);
+	float face = chips > grit.g*.47 ? soil.r : grit.r;
 	vec3 rock = mix(vec3(.423,.364,.292),vec3(.66,.568,.424),smoothstep(.24,.74,face));
 	vec3 ground = mix(clay,rock,stone);
 
@@ -76,7 +79,7 @@ void fragment() {
 	float ash = 1.0-smoothstep(1.05,2.52,hearth+(grit.b-.5)*.6+brushwork.r*.42);
 	ground = mix(ground,vec3(.205,.154,.132)*(1.+marks+chips*.56),ash*.91);
 	ALBEDO = mix(field,mix(margin,ground,road),blend);
-	float relief = soil.g*.0022 + grit.g*.0008;
+	float relief = grit.g*.0022;
 	NORMAL = earth_normal(VERTEX,NORMAL,relief,blend*road*close);
 	ROUGHNESS = 1.0;
 }

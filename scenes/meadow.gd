@@ -5,6 +5,10 @@ const TIPS=preload("res://scenes/meadow_tips.gdshader")
 const BRUSH=preload("res://assets/meadow/brush-field.png")
 const EARTH=preload("res://assets/meadow/packed-earth.png")
 const FRONTIER=preload("res://assets/meadow/frontier-coverage.png")
+const FLOWERS=preload("res://scenes/meadow_flowers.gd")
+const HEARTH_RADIUS := 4.15 * 1.5
+const GRASS_START := HEARTH_RADIUS + 1.0
+const SPAN := 208.0
 const TILE=16.0
 const NEAR_LIMIT=53.0
 
@@ -31,7 +35,7 @@ static func apply(root:Node3D,id:String)->void:
 	for group in root.find_children("*","Node3D",true,false):
 		if String(group.name).replace("_"," ") in ["Connected field cover","Frontier living turf"]:
 			group.hide()
-	var span:=208.0
+	var span:=SPAN
 	var coverage:Texture2D=FRONTIER
 	var soil:=ShaderMaterial.new()
 	soil.shader=GROUND
@@ -39,7 +43,9 @@ static func apply(root:Node3D,id:String)->void:
 	soil.set_shader_parameter("soil_detail",EARTH)
 	soil.set_shader_parameter("coverage",coverage)
 	soil.set_shader_parameter("span",span)
+	soil.set_shader_parameter("hearth_radius",HEARTH_RADIUS)
 	surface.material_override=soil
+	preload("res://scenes/road_stones.gd").apply(root)
 	var packed_root:=Node3D.new()
 	packed_root.name="Meadow"
 	root.add_child(packed_root)
@@ -49,7 +55,9 @@ static func apply(root:Node3D,id:String)->void:
 	var mesh:=_leaf_fan(mat)
 	var samples:=FileAccess.open("res://assets/meadow/"+id+"-tufts.resbin",FileAccess.READ)
 	if not samples: return
-	var stream:=samples.get_buffer(samples.get_length()).to_float32_array()
+	var seeds:=samples.get_buffer(samples.get_length()).to_float32_array()
+	var stream:=placements(root.get_parent(),seeds)
+	FLOWERS.apply(root,stream)
 	var groups:Dictionary={}
 	for i in range(0,stream.size(),5):
 		var pos:=Vector3(stream[i],stream[i+1],stream[i+2])
@@ -67,6 +75,59 @@ static func apply(root:Node3D,id:String)->void:
 		inst.position=Vector3(key.x*TILE,0,key.y*TILE)
 		inst.visibility_range_end=NEAR_LIMIT
 		packed_root.add_child(inst)
+
+# The Frontier bake supplies the first half, including the visual mesh heights.
+# Use a private seed so that a restart never reshuffles flowers or changes combat.
+static var _layout := PackedFloat32Array()
+
+static func placements(game: Node, seeds: PackedFloat32Array) -> PackedFloat32Array:
+	if not _layout.is_empty(): return _layout
+	var mask := FRONTIER.get_image()
+	if mask.is_compressed(): mask.decompress()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 931826
+	var portals := PackedVector2Array()
+	for gate in game.data.meta.portals:
+		portals.append(Vector2(gate.x,gate.z))
+	var stream := seeds.duplicate()
+	stream.resize(2*seeds.size())
+	for i in range(0,seeds.size(),5):
+		var at := Vector2(seeds[i],seeds[i+2])
+		var altitude := seeds[i+1]
+		if at.length_squared() < GRASS_START*GRASS_START:
+			# Move the old inner ring onto the lawn beyond the larger fire apron.
+			at=at.normalized()*rng.randf_range(GRASS_START+.45,GRASS_START+1.9)
+			altitude=game.ground(at)
+			stream[i]=at.x
+			stream[i+1]=altitude
+			stream[i+2]=at.y
+		var delta := Vector2.from_angle(rng.randf()*TAU)*rng.randf_range(.43,.75)
+		var next := at
+		for trial in 18:
+			if _clear(at+delta,mask,game,portals):
+				next=at+delta
+				break
+			delta=delta.rotated(2.4)
+			if trial%6==5: delta*=.55
+		var j := i+seeds.size()
+		stream[j]=next.x
+		# Follow the slope, retaining the local offset of the rendered terrain.
+		var bias := clampf(altitude-game.ground(at),-.04,.04)
+		stream[j+1]=game.ground(next)+bias
+		stream[j+2]=next.y
+		stream[j+3]=seeds[i+3]+rng.randf_range(.75,2.4)
+		stream[j+4]=seeds[i+4]*rng.randf_range(.77,1.0)
+	_layout=stream
+	return stream
+
+static func _clear(p: Vector2, mask: Image, game: Node, portals: PackedVector2Array) -> bool:
+	if p.length_squared()<GRASS_START*GRASS_START: return false
+	var tex := Vector2i((p/SPAN+Vector2.ONE*.5)*mask.get_size().x)
+	var zone := mask.get_pixelv(tex)
+	if zone.g<.354 or zone.b>.03 or game._surface(p,game.data.wet)>.06: return false
+	for gate in portals:
+		if p.distance_squared_to(gate)<4.2*4.2: return false
+	return true
 
 static func _leaf_fan(mat:Material)->ArrayMesh:
 	var st:=SurfaceTool.new()

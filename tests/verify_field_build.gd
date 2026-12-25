@@ -113,17 +113,116 @@ func _paid(full: bool, kind: String, price: int, x: int) -> void:
 	for i in 2:
 		_view(Vector2(x+2*i,9.3),.43)
 		b.preview()
-		_mouse(MOUSE_BUTTON_LEFT)
+		if kind=="wall": _hold_wall(3.0)
+		else: _mouse(MOUSE_BUTTON_LEFT)
 		if not _check(b.records.size()==count+i+1 and b.records.values().back().type==kind and
 			b.selected==kind and b.ghost.visible and g.progress.coins==(1-i)*price and g.battle_forge.hand==stock,
 			"repeat placement %s #%d / %s"%[kind,i+1,g.message]): return
 	_mouse(MOUSE_BUTTON_RIGHT)
 	_check(b.selected=="" and not b.ghost.visible and b.records.size()==count+2,"end chain "+kind)
 
+func _left(down: bool) -> void:
+	var event:=InputEventMouseButton.new()
+	event.button_index=MOUSE_BUTTON_LEFT
+	event.position=root.get_visible_rect().get_center()
+	event.pressed=down
+	root.push_input(event,true)
+
+func _hold_wall(seconds: float) -> void:
+	_left(true)
+	g.build.tick_wall(seconds)
+	_left(false)
+
+func _wall_progress() -> void:
+	var b: Node3D=g.build
+	_key(KEY_2)
+	b.preview()
+	g._update_hud()
+	var site: Vector3=b.ghost.position
+	var wallet: float=g.progress.coins
+	_check(b.last_hint=="" and g.prompt.text.contains("3 секунды"),"wall hold hint")
+	_hold_wall(2.999)
+	b.preview()
+	b.tick_wall(.5)
+	_check(b.wall_site.is_empty() and b.ghost_paint==1 and g.crosshair.hold==0 and
+		g.progress.coins==wallet and b.records.is_empty(),"released at 2.999 seconds")
+	_left(true)
+	b.tick_wall(.5)
+	_key(KEY_1)
+	_left(false)
+	_check(b.selected=="fence" and b.wall_site.is_empty(),"slot change cancels wall")
+	_key(KEY_2)
+	_left(true)
+	b.tick_wall(.5)
+	_key(KEY_ESCAPE)
+	_check(paused and b.wall_site.is_empty() and g.crosshair.hold==0,"pause cancels wall")
+	_key(KEY_ESCAPE)
+	_left(false)
+	_left(true)
+	g._set_play_focus(false)
+	g._set_play_focus(true)
+	_left(false)
+	_check(b.wall_site.is_empty(),"focus loss cancels wall")
+	_left(true)
+	b.tick_wall(2.9)
+	g.progress.coins=8
+	b.tick_wall(.1)
+	_left(false)
+	_check(g.progress.coins==8 and b.records.is_empty(),"final check of funds")
+	g.progress.coins=wallet
+	_left(true)
+	b.tick_wall(.5)
+	_mouse(MOUSE_BUTTON_RIGHT)
+	_left(false)
+	_check(b.selected=="" and b.wall_site.is_empty() and b.records.is_empty() and g.progress.coins==wallet,
+		"right click cancels without paying")
+	_key(KEY_2)
+	_left(true)
+	_mouse(MOUSE_BUTTON_WHEEL_UP)
+	_key(KEY_R)
+	_view(START+Vector2.RIGHT*2,.43)
+	b.preview()
+	_check(b.ghost.position.is_equal_approx(site) and b.rotation_index==0.0,"hold locks position and rotation")
+	_view(START,.43)
+	# Run the actual game and input update, with no synthetic release until after completion.
+	for i in range(1,181):
+		g._physics_process(1.0/60)
+		if i in [45,90,135,179]:
+			var progress:=i/180.0
+			_check(b.records.is_empty() and g.progress.coins==wallet and b.ghost_paint==b.WALL_RISING and
+				is_equal_approx(g.crosshair.hold,progress) and is_equal_approx(b.wall_paint.get_shader_parameter("progress"),progress)
+				and not g.melee_held and g.contact_at<0,"wall in progress frame %d"%i)
+			if i==90: _check(g.prompt.text.contains("50%"),"halfway feedback")
+			if i!=179: await _capture("wall-"+str(i))
+	if not _check(b.records.size()==1 and g.progress.coins==wallet-9 and b.wall_site.is_empty() and
+		b.selected=="wall" and g.crosshair.hold==0.0 and not b.ghost.visible and
+		g.prompt.text.contains("Стена построена"),"one section at three seconds"): return
+	await _capture("wall-complete")
+	_view(START+Vector2.RIGHT*2,.43)
+	b.preview()
+	_check(b.ghost.visible and b.ghost_paint==1,"ready for next section")
+	b.tick_wall(3.0)
+	_left(false)
+	_check(b.records.size()==1 and g.progress.coins==wallet-9,"continued hold placed twice")
+	_left(true)
+	b.tick_wall(2.9)
+	var other: String=g.arcade_horde.place("wall",b.aim_point())
+	g.progress.coins=wallet
+	b.tick_wall(.1)
+	_left(false)
+	_check(other!="" and b.records.size()==2 and g.progress.coins==wallet,"site became blocked before completion")
+	_mouse(MOUSE_BUTTON_RIGHT)
+	_view(START,.43)
+	await _capture("wall-finished")
+
 func _run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
 	preload("res://scenes/language.gd").select("ru")
+	await process_frame
+	_start(fort,false)
+	await _wall_progress()
+	fort._leave_live()
 	await process_frame
 	for full in [false,true]:
 		_start(fort,full)

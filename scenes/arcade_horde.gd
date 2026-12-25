@@ -82,7 +82,7 @@ func refresh_language() -> void:
 		LANG.t("На земле   Выбери карту башни для установки"),
 		LANG.t("На башне   Нажми цифру сияющей карты для улучшения"),
 		LANG.t("Колесо   Страницы карт     Shift + колесо   Камера"),
-		LANG.t("1   Забор     2   Стена"),
+		LANG.t("1   Забор     2   Стена · удерживай левую кнопку 3 секунды"),
 		LANG.t("Колесо   Поворот   ·   Shift + колесо   Точно   ·   R   90°"),
 		LANG.t("Левая кнопка   Поставить     Правая   Отмена"),
 		LANG.t("У (E)   Удерживай для ремонта · 20% прочности в секунду"),
@@ -380,7 +380,12 @@ func reason(row: Dictionary) -> String:
 
 func place(kind: String, p: Vector2, turns := 0.0) -> String:
 	if not PRICES.has(kind) or not p.is_finite(): return ""
-	var row: Dictionary=g.build.snap(kind,p,turns)
+	return place_section(g.build.snap(kind,p,turns))
+
+# A held wall already has a snapped site. Revalidate it without snapping to a
+# different neighbour if a nearby tower was built or destroyed during the hold.
+func place_section(row: Dictionary) -> String:
+	var kind: String=row.type
 	var why:=reason(row)
 	if why!="":
 		g._say(why)

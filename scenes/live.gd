@@ -380,6 +380,7 @@ func _set_play_focus(focused: bool) -> void:
 		pace=Vector2.ZERO
 		cancel_melee_input()
 		if is_instance_valid(build):
+			build.cancel_wall()
 			build.cancel_dismantle()
 			build.cancel_repair()
 			build.crew_repair.stop(self)
@@ -402,6 +403,7 @@ func _physics_process(dt: float) -> void:
 	_update_view(dt)
 	build.tick_dismantle(dt)
 	build.tick_repair(dt)
+	build.tick_wall(dt)
 	build.preview()
 	_update_hud()
 	# Finish the damage pass first, even if a single hit earns several levels.
@@ -523,6 +525,7 @@ func hurt_hero(amount: int, source: String, impact_from := Vector2.INF, impact_s
 	events.append({"kind":"heroHit","source":source,"hp":hp,"at":position_xz,"heavy":impact_style==&"overhead"})
 	if impact_from.is_finite(): _enemy_contact(impact_from,impact_style,amount,source)
 	if hp==0:
+		build.cancel_wall()
 		build.cancel_repair()
 		cancel_melee_input()
 		down_at=now
@@ -887,6 +890,7 @@ func _input(event: InputEvent) -> void:
 			KEY_SLASH: build.crew_repair.stop(self)
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
 		melee_held=false
+		if is_instance_valid(build): build.cancel_wall()
 
 func _try_melee() -> void:
 	if now<attack_at or now<hero_motion.strike_end or contact_at>=0: return

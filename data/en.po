@@ -28,8 +28,8 @@ msgstr "Aim at a tower   Press a glowing card’s key to upgrade"
 msgid "Колесо   Страницы карт     Shift + колесо   Камера"
 msgstr "Scroll   Card pages     Shift + scroll   Camera"
 
-msgid "1   Забор     2   Стена"
-msgstr "1   Fence     2   Stone Wall"
+msgid "1   Забор     2   Стена · удерживай левую кнопку 3 секунды"
+msgstr "1   Fence     2   Wall · hold left mouse for 3 seconds"
 
 msgid "Колесо   Поворот   ·   Shift + колесо   Точно   ·   R   90°"
 msgstr "Scroll   Rotate   ·   Shift   Fine rotation   ·   R   90°"
@@ -232,8 +232,8 @@ msgstr "Cancel building"
 msgid "Установка или улучшение"
 msgstr "Build or upgrade"
 
-msgid "Забор или каменная стена"
-msgstr "Fence or stone wall"
+msgid "Забор / Стена · держи ЛКМ 3 с"
+msgstr "Fence / Wall · hold LMB for 3s"
 
 msgid "Колесо мыши / R"
 msgstr "Scroll / R"
@@ -528,6 +528,15 @@ msgstr "stone"
 
 msgid "осколки"
 msgstr "shards"
+
+msgid "Стена построена  %d°   ·   Выбери следующий участок"
+msgstr "Wall built  %d°   ·   Choose the next section"
+
+msgid "Кладка стены  %d%%   ·   %s   ·   Отпусти для отмены"
+msgstr "Building wall  %d%%   ·   %s   ·   Release to cancel"
+
+msgid "Удерживай левую кнопку 3 секунды   ·   Правая — отмена"
+msgstr "Hold left mouse for 3 seconds   ·   Right-click to cancel"
 
 msgid "Левая кнопка — поставить   ·   Правая — отменить"
 msgstr "Left-click to place   ·   Right-click to cancel"

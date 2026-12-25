@@ -88,11 +88,11 @@ func _draw() -> void:
 		UI.plank(self, hint.get_rect(), 8.0, false)
 		draw_circle(Vector2.ZERO, 9.0, ink, false, 4.0, true)
 		draw_circle(Vector2.ZERO, 9.0, UI.GOLD, false, 2.0, true)
-		if hold > 0.0:
-			var start := -PI*.5
-			var finish := start + TAU*hold
-			draw_circle(Vector2.ZERO, 17.0, ink, false, 6.0, true)
-			draw_arc(Vector2.ZERO, 17.0, start, finish, 48, UI.GOLD, 4.0, true)
-			draw_circle(Vector2.from_angle(finish)*17, 2.5, UI.TEXT, true, -1.0, true)
+	if hold > 0.0:
+		var start := -PI*.5
+		var finish := start + TAU*hold
+		draw_circle(Vector2.ZERO, 17.0, ink, false, 6.0, true)
+		draw_arc(Vector2.ZERO, 17.0, start, finish, 48, UI.GOLD, 4.0, true)
+		draw_circle(Vector2.from_angle(finish)*17, 2.5, UI.TEXT, true, -1.0, true)
 	draw_circle(Vector2.ZERO, 5.0, ink, true, -1.0, true)
 	draw_circle(Vector2.ZERO, 3.2, UI.GOLD if hint.visible else UI.TEXT, true, -1.0, true)

@@ -60,7 +60,9 @@ func build_and_service() -> void:
 	g._update_view(STEP,true)
 	g._update_hud()
 	var before: float=g.progress.coins
-	check(g.build.repair_action() and r.hp==r.max_hp and g.progress.coins==before-1,"repair")
+	check(g.build.repair_action() and g.build.repair_id==r.id,"start repair in respite")
+	g.build.tick_repair(5.0)
+	check(r.hp==r.max_hp and g.progress.coins==before,"free repair")
 	check(r.forge_id==16 and r.boosts.damage==15,"repair lost weapon or boost")
 
 func first_wave() -> void:

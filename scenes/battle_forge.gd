@@ -156,6 +156,7 @@ func use_slot(slot: int) -> void:
 		return
 	var card = cards[index]
 	game.build.cancel_dismantle()
+	game.build.cancel_repair()
 	# A wall under the cursor is a construction anchor, not a fusion target.
 	if rig.is_empty() or (card is int and game.build.is_barrier(rig.type)):
 		if card is int:

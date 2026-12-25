@@ -125,7 +125,7 @@ func setup(live:Node3D)->void:
 	headline=label(col,"",17,UI.MUTED)
 	headline.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var switches:=row(col)
-	gold_switch=_switch(switches,"Бесконечное золото","Строительство, улучшения и ремонт без списания монет.",g.arcade_horde.infinite_gold,_toggle_gold)
+	gold_switch=_switch(switches,"Бесконечное золото","Строительство и улучшения без списания монет.",g.arcade_horde.infinite_gold,_toggle_gold)
 	spawn_switch=_switch(switches,"Автоматические волны","Запускает волны врагов и таймер вождя. При отключении враги на поле продолжат бой.",g.arcade_horde.auto_spawn,_toggle_spawn)
 	var nav:=row(col)
 	var names:=["01   Враги","02   Снабжение","03   Физика"]

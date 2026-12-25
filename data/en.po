@@ -37,11 +37,11 @@ msgstr "Scroll   Rotate   ·   Shift   Fine rotation   ·   R   90°"
 msgid "Левая кнопка   Поставить     Правая   Отмена"
 msgstr "Left click   Place     Right click   Cancel"
 
-msgid "У (E)   Починить      Й (Q)   Разобрать"
-msgstr "E   Repair      Q   Dismantle"
+msgid "У (E)   Бесплатный ремонт · держать 5 с"
+msgstr "E   Repair for free · Hold for 5s"
 
-msgid "Для разборки удерживай 0,5 секунды"
-msgstr "Hold Q for 0.5 seconds to dismantle"
+msgid "Й (Q)   Разобрать · держать 0,5 с"
+msgstr "Q   Dismantle · Hold for 0.5s"
 
 msgid "Z   Мощь      X   Контроль"
 msgstr "Z   Power      X   Control"
@@ -244,8 +244,8 @@ msgstr "Rotate · Shift for precision"
 msgid "У (E)"
 msgstr "E"
 
-msgid "Починить постройку"
-msgstr "Repair structure"
+msgid "Бесплатный ремонт · держать 5 с"
+msgstr "Free repair · Hold for 5s"
 
 msgid "Й (Q)"
 msgstr "Q"
@@ -715,8 +715,8 @@ msgstr "12 bolts ready · Press T at the ballista"
 msgid "[color=#%s]%s[/color]\nПрочность   %d / %d\n"
 msgstr "[color=#%s]%s[/color]\nDurability   %d / %d\n"
 
-msgid "[color=#%s]У (E)[/color]     Ремонт\n[color=#%s]Й (Q)[/color]    Разобрать"
-msgstr "[color=#%s]E[/color]     Repair\n[color=#%s]Q[/color]    Dismantle"
+msgid "[color=#%s]У (E)[/color]    Ремонт · держать\n[color=#%s]Й (Q)[/color]    Разобрать"
+msgstr "[color=#%s]E[/color]    Repair · hold\n[color=#%s]Q[/color]    Dismantle"
 
 msgid "У (E) · Закрыть пролом: %d дерева / %d камня%s"
 msgstr "E · Seal breach for %d wood / %d stone%s"
@@ -739,11 +739,8 @@ msgstr "Breach sealed"
 msgid "Подойди к повреждённой постройке"
 msgstr "Move closer to a damaged structure"
 
-msgid "Не хватает монет для ремонта"
-msgstr "Not enough coins for repairs"
-
-msgid "Починено · %s · %s"
-msgstr "Repaired · %s · %s"
+msgid " · Удерживай / или X для ремонта"
+msgstr " · Hold / or X to repair"
 
 msgid " · Нет болтов в запасе"
 msgstr " · Out of bolts"
@@ -790,8 +787,8 @@ msgstr "Close  ·  F3"
 msgid "Бесконечное золото"
 msgstr "Infinite Gold"
 
-msgid "Строительство, улучшения и ремонт без списания монет."
-msgstr "Build, upgrade and repair without spending coins."
+msgid "Строительство и улучшения без списания монет."
+msgstr "Build and upgrade without spending coins."
 
 msgid "Автоматические волны"
 msgstr "Automatic Waves"

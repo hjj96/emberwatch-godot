@@ -54,7 +54,13 @@ func _barrier(kind: String, aim: Vector2, material: String) -> void:
 	_expect(material+"_hit",at)
 	_look(at)
 	_check(g.build.repair_action(),"repair "+kind)
-	_expect("repair",at)
+	var start := cursor
+	for i in 10:
+		g.build.tick_repair(.5)
+		_expect("repair",at)
+	var events: Array = g.events.slice(start)
+	_check(events.filter(func(e): return e.kind=="repairHit").size()==10 and
+		events.filter(func(e): return e.kind=="repaired").size()==1,"repair hits and completion "+kind)
 	_check(not g.build.repair_action(),"repair at full HP")
 	_expect()
 	g.siege._structure_hit(row,{"id":"mage"},row.max_hp)

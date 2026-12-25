@@ -32,6 +32,11 @@ func _key(code: Key, echo := false) -> void:
 	_button(code,true,echo)
 	_button(code,false)
 
+func _hold_repair(echo := false) -> void:
+	_button(KEY_E,true,echo)
+	g.build.tick_repair(5.0)
+	_button(KEY_E,false)
+
 func _hold(seconds: float, echo := false) -> void:
 	_button(KEY_Q,true,echo)
 	g.build.tick_dismantle(seconds)
@@ -53,8 +58,10 @@ func _look(at: Vector2, id: String) -> void:
 	if id=="": return
 	var row: Dictionary = g.build.records[id]
 	var title: String = g.battle_forge._rig_name(row)
-	var expected := "%s\nПрочность   %d / %d\nУ (E)     Ремонт\nЙ (Q)    Разобрать" % [title,row.hp,row.max_hp]
+	var expected := "%s\nПрочность   %d / %d\nУ (E)    Ремонт · держать\nЙ (Q)    Разобрать" % [title,row.hp,row.max_hp]
 	_check(hint.get_parsed_text()==expected, "unexpected focus text for "+title)
+	if row.hp==row.max_hp:
+		_check(hint.text.contains("[color=#%s]У (E)"%UI.MUTED.to_html(false)),"repair key active at full HP")
 	var box := hint.get_global_rect()
 	var hud: Rect2 = g.field_hud.get_global_rect()
 	var shortcuts := hud.end - Vector2(UI.EDGE, UI.GAUGE_BOTTOM + UI.GAUGE_SIZE.y)
@@ -115,26 +122,26 @@ func _sections() -> void:
 	_key(KEY_DELETE)
 	_check(wall.hp==wall.max_hp-10 and g.progress.coins==balance,"retired building keys still active")
 	_hold(.5,true)
-	_key(KEY_E,true)
+	_hold_repair(true)
 	_check(wall.hp==wall.max_hp-10 and g.progress.coins==balance,"key echo changed a section")
 	_key(KEY_Q)
 	g.build.tick_dismantle(.6)
 	_hold(.49)
 	g.build.tick_dismantle(.6)
 	_check(wall.hp==wall.max_hp-10 and g.progress.coins==balance,"short or interrupted hold removed a section")
-	_key(KEY_E)
-	_key(KEY_E)
+	_hold_repair()
+	_hold_repair()
 	_look(WALL+Vector2.DOWN*2,a)
 	await _capture("repaired")
-	_check(wall.hp==wall.max_hp and fence.hp==fence.max_hp-10 and g.progress.coins==balance-1,
-		"second repair targeted damaged neighbor or charged twice")
+	_check(wall.hp==wall.max_hp and fence.hp==fence.max_hp-10 and g.progress.coins==balance,
+		"second repair targeted damaged neighbor or spent coins")
 	# Between an input event and the next HUD update, never redirect Q.
 	g.position_xz = FENCE+Vector2.DOWN*2
 	g._update_view(STEP,true)
 	_hold(.5)
 	_check(wall.hp==wall.max_hp and fence.hp==fence.max_hp-10,"stale selection")
 	_look(FENCE+Vector2.DOWN*2,b)
-	_check(g.readout.text.contains(UI.coins(balance-1)),"wallet after repair")
+	_check(g.readout.text.contains(UI.coins(balance)),"wallet after repair")
 	# Moving the center ray off the fence for one frame must cancel the hold,
 	# even if the hero faces the original target again before the deadline.
 	_button(KEY_Q,true)
@@ -147,7 +154,7 @@ func _sections() -> void:
 	_look(FENCE+Vector2.DOWN*2,b)
 	g.build.tick_dismantle(.6)
 	_button(KEY_Q,false)
-	_check(wall.hp==wall.max_hp and fence.hp==fence.max_hp-10 and g.progress.coins==balance-1,
+	_check(wall.hp==wall.max_hp and fence.hp==fence.max_hp-10 and g.progress.coins==balance,
 		"hold resumed after changing targets")
 	_button(KEY_Q,true)
 	g.build.tick_dismantle(.3)
@@ -156,14 +163,14 @@ func _sections() -> void:
 	_look(FENCE+Vector2.DOWN*2,b)
 	g.build.tick_dismantle(.6)
 	_button(KEY_Q,false)
-	_check(fence.hp==fence.max_hp-10 and g.progress.coins==balance-1,"hold resumed after F3")
+	_check(fence.hp==fence.max_hp-10 and g.progress.coins==balance,"hold resumed after F3")
 	_key(KEY_F3)
 	_check(paused and g.engineering.opened,"engineering panel")
-	_key(KEY_E)
+	_hold_repair()
 	_key(KEY_Q)
 	_key(KEY_F3)
 	g.build.tick_dismantle(.6)
-	_check(fence.hp==fence.max_hp-10 and g.progress.coins==balance-1,"E or Q passed through F3")
+	_check(fence.hp==fence.max_hp-10 and g.progress.coins==balance,"E or Q passed through F3")
 	_look(FENCE+Vector2.DOWN*2,b)
 	_button(KEY_Q,true)
 	g.build.tick_dismantle(.3)
@@ -175,18 +182,18 @@ func _sections() -> void:
 	_look(FENCE+Vector2.DOWN*2,b)
 	g.build.tick_dismantle(.6)
 	_button(KEY_Q,false)
-	_check(fence.hp==fence.max_hp-10 and g.progress.coins==balance-1,"hold resumed after looking away")
+	_check(fence.hp==fence.max_hp-10 and g.progress.coins==balance,"hold resumed after looking away")
 	g.yaw = PI
 	_look(FENCE+Vector2.DOWN*2,"")
-	_key(KEY_E)
+	_hold_repair()
 	_hold(.5)
 	_check(fence.hp==fence.max_hp-10,"interacted behind player")
 	g.yaw = 0.0
 	g.pitch = .34 # Center ray passes through the fence, but the hero is too far.
 	_look(FENCE+Vector2.DOWN*5,"")
-	_key(KEY_E)
+	_hold_repair()
 	_hold(.5)
-	_check(fence.hp==fence.max_hp-10 and g.progress.coins==balance-1,"interacted out of reach")
+	_check(fence.hp==fence.max_hp-10 and g.progress.coins==balance,"interacted out of reach")
 	g.pitch = .68
 	_look(FENCE+Vector2.DOWN*2,b)
 	await _capture("fence")
@@ -202,8 +209,8 @@ func _sections() -> void:
 	_look(FENCE+Vector2.DOWN*2,"")
 	_check(g.prompt.text.contains(_refund_text(fence)),"missing visible refund on the HUD")
 	_hold(.5)
-	_check(g.progress.coins==balance+1.5,"repeated hold refunded the rubble")
-	_check(g.readout.text.contains(UI.coins(balance+1.5)),"fractional refund not visible in wallet")
+	_check(g.progress.coins==balance+2.5,"repeated hold refunded the rubble")
+	_check(g.readout.text.contains(UI.coins(balance+2.5)),"fractional refund not visible in wallet")
 	var replacement: String = g.arcade_horde.place("fence",FENCE)
 	if not _check(replacement!="" and replacement!=b,"rebuild before rubble cleanup"): return
 	g.now += .7
@@ -213,12 +220,12 @@ func _sections() -> void:
 		"cleanup left old model or erased replacement")
 	_look(FENCE+Vector2.DOWN*2,replacement)
 	_remove(g.build.records[replacement])
-	_check(g.progress.coins==balance-1,"two fence refunds must cover a whole fence")
+	_check(g.progress.coins==balance,"two fence refunds must cover a whole fence")
 	_look(WALL+Vector2.DOWN*2,a)
 	_remove(wall)
 	_key(KEY_F3)
 	g.engineering.gold_switch.button_pressed = true
-	_check(g.engineering.lab.grant("coins",2)==2 and g.progress.coins==balance+5.5,
+	_check(g.engineering.lab.grant("coins",2)==2 and g.progress.coins==balance+6.5,
 		"F3 grant lost the fractional reserve")
 	g.engineering.gold_switch.button_pressed = false
 	_key(KEY_F3)
@@ -262,8 +269,8 @@ func _rigs() -> void:
 		var balance: float = g.progress.coins
 		row.hp -= 1
 		_look(hero,id)
-		_key(KEY_E)
-		_check(row.hp==row.max_hp and g.progress.coins==balance-1,"repair "+kind)
+		_hold_repair()
+		_check(row.hp==row.max_hp and g.progress.coins==balance,"repair "+kind)
 		if kind=="forge":
 			_key(KEY_Z)
 			_check(row.get("branch","")=="power","upgrade forged rig")
@@ -289,7 +296,7 @@ func _catalog() -> void:
 		rig.hp -= 1
 		_look(RIG+Vector2.DOWN*2,id)
 		if rig.forge_id==52 and not recipe.alternate: await _capture("long-name")
-		_key(KEY_E)
+		_hold_repair()
 		_check(rig.hp==rig.max_hp and g.progress.coins==expected,"catalog repair "+str(rig.forge_id))
 		_remove(rig)
 		expected += REFUNDS[rig.type]

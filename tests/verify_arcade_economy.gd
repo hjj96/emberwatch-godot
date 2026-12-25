@@ -35,13 +35,14 @@ func _open(map_id: String, empty_hand := false) -> void:
 	g.engineering.spawn_switch.button_pressed = true
 	_check(raid.begin(),"start assault")
 
-func _key(code: Key) -> void:
+func _key(code: Key, repair_seconds := 0.0) -> void:
 	for down in [true,false]:
 		var key := InputEventKey.new()
 		if code==KEY_TAB: key.keycode = code
 		key.physical_keycode = code
 		key.pressed = down
 		root.push_input(key,true)
+		if down and code==KEY_E and repair_seconds>0: g.build.tick_repair(repair_seconds)
 
 func _use_card(id: int) -> void:
 	var forge: Node = g.battle_forge
@@ -131,31 +132,23 @@ func _repair(row: Dictionary, label: String) -> void:
 	g.pitch = .68
 	row.hp = int(row.max_hp/2)
 	var hp: int = row.hp
-	var fee := ceili((9.0 if row.type=="wall" else 12.0)*.5*(1.0-float(hp)/row.max_hp))
-	_check(mode.repair_cost(row)==fee,label+" repair price")
 	var balance: float = g.progress.coins
-	g.progress.coins = fee-1
-	g._update_view(STEP,true)
-	g._update_hud()
-	_check(g.build.repair_hint().contains(UI.DANGER.to_html(false)),label+" unaffordable repair key")
-	_key(KEY_E)
-	_check(g.message.contains("Не хватает"),label+" insufficient funds feedback")
-	_check(row.hp==hp and g.progress.coins==fee-1,label+" unaffordable repair")
-	g.progress.coins = balance
-	mode.updated = -10.0 # The fixture changes the wallet without advancing game time.
 	g.message_until = g.now
 	await _show(label+"-repair")
 	var hint: String = g.crosshair.hint.get_parsed_text()
 	if label=="forge":
 		_check(hint.contains(g.battle_forge._rig_name(row)),"forge weapon name in repair hint")
-	_check(g.crosshair.hint.visible and hint.contains("У (E)") and not hint.contains("Не хватает") and hint.contains(str(hp)) and hint.contains(str(row.max_hp))
+	_check(g.crosshair.hint.visible and hint.contains("У (E)") and hint.contains("Ремонт · держать") and hint.contains(str(hp)) and hint.contains(str(row.max_hp))
 		and hint.to_lower().contains("прочность") and not hint.contains("монет"),label+" HUD: "+hint)
 	_key(KEY_E)
-	_key(KEY_E)
-	_check(row.hp==row.max_hp and g.progress.coins==balance-fee,label+" repeat repair")
+	_check(row.hp==hp and g.build.repair_id=="" and g.progress.coins==balance,label+" tap repaired or spent coins")
+	_key(KEY_E,5.0)
+	_check(row.hp==row.max_hp and g.progress.coins==balance,label+" free repair")
+	_key(KEY_E,5.0)
+	_check(row.hp==row.max_hp and g.progress.coins==balance,label+" repeat repair")
 	row.hp = 0
-	_key(KEY_E)
-	_check(row.hp==0 and g.progress.coins==balance-fee,label+" ruined structure")
+	_key(KEY_E,5.0)
+	_check(row.hp==0 and g.progress.coins==balance,label+" ruined structure")
 	row.hp = row.max_hp
 
 func _wall() -> void:
@@ -180,7 +173,7 @@ func _wall() -> void:
 	_mouse(MOUSE_BUTTON_RIGHT)
 	_check(g.build.selected=="" and not g.build.ghost.visible,"cancel wall preview before repair")
 	await _repair(row,"wall")
-	_check(g.progress.coins==7,"rounded-up half wall repair")
+	_check(g.progress.coins==10,"wall repair changed wallet")
 
 func _quarter_scroll(kind: String, button: MouseButton) -> void:
 	for i in (1 if kind=="fence" else 6):
@@ -285,7 +278,7 @@ func _forge() -> void:
 	_check(is_equal_approx(g.distance,zoom) and g.prompt.text.contains("270°") and g.build.last_hint=="","rotate forge preview")
 	var facing: float = g.build.ghost.rotation.y
 	_mouse(MOUSE_BUTTON_LEFT)
-	if not _check(forge.pending.is_empty() and g.build.records.size()==2 and g.progress.coins==7
+	if not _check(forge.pending.is_empty() and g.build.records.size()==2 and g.progress.coins==10
 		and forge.base_count("turret")==0 and forge.card_count(14)==1,"placement spends only the XP card"): return
 	var row: Dictionary = g.build.records.values().back()
 	g.position_xz = Vector2(row.x,row.z) + Vector2.DOWN*2
@@ -294,7 +287,7 @@ func _forge() -> void:
 	g._update_view(STEP,true)
 	g._update_hud()
 	if not _check(forge.fuse(row.id,14) and row.forge_id==6 and forge.card_count(14)==0
-		and g.progress.coins==7 and row.fusion_depth==1,"fusion spends only the lightning cannon"): return
+		and g.progress.coins==10 and row.fusion_depth==1,"fusion spends only the lightning cannon"): return
 	_check(is_zero_approx(angle_difference(facing, PI*.5)) and is_zero_approx(angle_difference(row.node.rotation.y, facing)), "fusion kept preview yaw")
 	# Seed funds only after testing the ordinary kill / wall / repair balance.
 	g.progress.coins = 100
@@ -494,6 +487,7 @@ func _infinite_gold(map_id: String) -> void:
 	var wall: String = mode.place("wall",SITE)
 	if not _check(wall!="" and g.progress.coins==0,"wall with empty wallet"): return
 	_check(mode.place("wall",SITE)=="" and g.build.records.size()==1,"infinite gold bypassed occupancy")
+	_mouse(MOUSE_BUTTON_RIGHT)
 	var pos := Vector2(-4,4)
 	g.position_xz = pos + Vector2.DOWN*2
 	var forge: Node = g.battle_forge
@@ -507,8 +501,8 @@ func _infinite_gold(map_id: String) -> void:
 	rig.hp -= 1
 	g._update_view(STEP,true)
 	g._update_hud()
-	_check(not g.build.repair_hint().contains(UI.DANGER.to_html(false)),"infinite gold repair hint")
-	_key(KEY_E)
+	_check(g.crosshair.hint.get_parsed_text().contains("Ремонт · держать"),"infinite gold repair hint")
+	_key(KEY_E,5.0)
 	_check(rig.hp==rig.max_hp and g.progress.coins==0,"repair with empty wallet")
 	g._update_hud()
 	_check(g.build.focused_id==id and g.crosshair.hint.visible and g.crosshair.hint.text.contains("Баллиста"),"upgrade target after repair")
@@ -538,8 +532,14 @@ func _infinite_gold(map_id: String) -> void:
 	rig.hp -= 1
 	g._update_view(STEP,true)
 	g._update_hud()
-	_key(KEY_E)
-	_check(rig.hp==rig.max_hp and g.progress.coins==5,"paid repair after F3")
+	_key(KEY_E,5.0)
+	_check(rig.hp==rig.max_hp and g.progress.coins==6,"free repair after F3")
+	g.progress.coins = 0
+	rig.hp -= 1
+	g._update_hud()
+	_check(not g.crosshair.hint.text.contains(UI.DANGER.to_html(false)),"empty wallet disabled repair hint")
+	_key(KEY_E,5.0)
+	_check(rig.hp==rig.max_hp and g.progress.coins==0,"free repair without infinite gold")
 
 func _magnet(map_id: String) -> void:
 	_open(map_id)

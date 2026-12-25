@@ -4,6 +4,7 @@ extends Control
 const UI = preload("res://scenes/ember_ui.gd")
 const RECIPES = preload("res://scenes/fusion_recipes.gd")
 const CARD = preload("res://scenes/experience_card.gd")
+const UPGRADES = preload("res://scenes/rig_upgrades.gd")
 const WIDTH := 294
 const ROW := 47
 const PAGE_SIZE := 8
@@ -220,13 +221,17 @@ func _tower_row(slot: int, y: int, id: int, catalog: Dictionary) -> void:
 func _boost_row(slot: int, y: int, index: int, boosts: Dictionary) -> void:
 	var card := boost_cards[index]
 	var tone: Color = CARD.TONES[card.stat]
-	var after := int(boosts.get(card.stat,0)) + int(card.percent)
+	var current := int(boosts.get(card.stat,0))
+	var gained := UPGRADES.boost_gain(current,card)
+	var after := current + gained
+	if gained == 0: tone = UI.MUTED
 	_key(str(slot+1),y+22,tone)
 	CARD.draw_boost(self,card.stat,Vector2(58,y+22),40)
 	_text(CARD.TRAIT[card.stat],Rect2(84,y+1,WIDTH-154,22),15,UI.TEXT)
-	_text("+%d%%" % card.percent,Rect2(WIDTH-66,y,58,43),18,tone,true)
+	_text("+%d%%" % card.percent,Rect2(WIDTH-66,y,58,23),16,tone,true)
 	_text("×%d" % _quantities[index],Rect2(84,y+21,36,21),14,UI.GOLD)
-	_text("Станет +%d%%" % after,Rect2(120,y+21,WIDTH-186,21),13,tone)
+	var result := "Даст +%d%% · Итог +%d%%" % [gained,after] if gained else "Предел достигнут"
+	_text(result,Rect2(114,y+21,WIDTH-122,21),13,tone)
 
 func _draw() -> void:
 	if not opened:

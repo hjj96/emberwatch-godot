@@ -3,6 +3,7 @@ extends Node
 const XP_PER_KILL := 100
 const BASE_KINDS := ["turret", "catapult", "cannon"]
 const RECIPES = preload("res://scenes/fusion_recipes.gd")
+const HERO_CAPS := {"hero_damage":200, "hero_rate":100}
 # Inclusive percentage intervals on waves 1, 5 and 9.
 const BOOST_RANGES := {
 	"damage":[Vector2(10,20), Vector2(25,35), Vector2(40,50)],
@@ -17,6 +18,7 @@ var pending: int:
 	get: return _earned_waves.size()
 var choices: Array[Dictionary] = []
 var boosts: Array[Dictionary] = []
+var hero_bonuses := {"hero_damage":0, "hero_rate":0}
 var overlay: Control
 var _forge: Node
 var _siege: Node
@@ -62,8 +64,24 @@ static func valid_boost(card: Dictionary) -> bool:
 func _take(pool: Array) -> String:
 	return pool.pop_at(_rng.randi_range(0, pool.size() - 1))
 
+func hero_multiplier(stat: String) -> float:
+	return 1.0 + int(hero_bonuses.get("hero_"+stat,0))*.01
+
+func _offer_hero(slot: int) -> void:
+	# Count already resolved choices, including when several levels are queued.
+	var draft := level - pending
+	if draft % 2 != 0: return
+	var stat := "hero_damage" if draft % 4 == 2 else "hero_rate"
+	if hero_bonuses[stat] == HERO_CAPS[stat]:
+		stat = "hero_rate" if stat == "hero_damage" else "hero_damage"
+	var remaining: int = HERO_CAPS[stat] - hero_bonuses[stat]
+	if remaining <= 0: return
+	var power := 4 + clampi(_earned_waves.front(),1,9)
+	var percent := power * (2 if stat == "hero_damage" else 1)
+	choices[slot] = {"stat":stat, "percent":mini(percent,remaining)}
+
 func _deal() -> void:
-	# Keep the original seeded tower draw. The other two cards apply to any rig.
+	# Roll the normal three cards first so hero offers don't shift the seeded tower draw.
 	var kinds := BASE_KINDS.duplicate()
 	var stats := BOOST_RANGES.keys()
 	var base_slot := _rng.randi_range(0, 2)
@@ -78,10 +96,14 @@ func _deal() -> void:
 			var variants := RECIPES.BASES.filter(func(id): return id > 3 and RECIPES.family(id) == kind)
 			tower = variants[_rng.randi_range(0, variants.size()-1)]
 		choices.append({"kind":kind, "stat":"base", "tower":tower})
-	for card in choices:
+	var boost_slot := -1
+	for slot in choices.size():
+		var card := choices[slot]
 		if card.stat == "base": continue
 		var limits := boost_range(card.stat, _earned_waves.front())
 		card.percent = _rng.randi_range(limits.x, limits.y)
+		boost_slot = slot
+	_offer_hero(boost_slot)
 
 func choose(index: int) -> bool:
 	if pending == 0 or index < 0 or index >= choices.size(): return false
@@ -89,6 +111,10 @@ func choose(index: int) -> bool:
 	if card.stat == "base":
 		if not _forge: return false
 		_forge.grant_card(card.tower)
+	elif HERO_CAPS.has(card.stat):
+		var remaining: int = HERO_CAPS[card.stat] - hero_bonuses[card.stat]
+		if not card.get("percent") is int or card.percent <= 0 or card.percent > remaining: return false
+		hero_bonuses[card.stat] += card.percent
 	else:
 		if not valid_boost(card): return false
 		boosts.append(card.duplicate())

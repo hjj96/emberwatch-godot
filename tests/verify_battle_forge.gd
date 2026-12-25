@@ -22,7 +22,8 @@ func _run() -> void:
 	var forge: Node = g.battle_forge
 	var combat: Node3D = forge.combat
 	var coins: int = g.progress.coins
-	check(forge.hand.is_empty(), "starting hand must be empty")
+	check(forge.starter_id in [1,2,3] and forge.hand.size()==1 and forge.card_count(forge.starter_id)==1, "one starter tower")
+	forge.hand.clear() # Earn both components exclusively through level-ups below.
 	var xp: Node = g.experience
 	xp._rng.seed = 430
 	for i in 200:

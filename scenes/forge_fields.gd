@@ -155,11 +155,28 @@ func gravity(s:Dictionary) -> void:
 func tesla(s:Dictionary) -> Array[Dictionary]:
 	var targets: Array[Dictionary] = c._circle(s,s.origin,s.range)
 	var empty: Array[Dictionary] = []
-	if targets.is_empty(): return empty
-	var charged: Dictionary = s.target if targets.has(s.target) else targets[0]
-	if targets.size() == 1 and c.battle.elapsed < s.expires:
-		c._queue(s,"tesla",.09,charged.at)
+	var charged := {}
+	var best := 0
+	for i in range(targets.size()-1,-1,-1):
+		var foe := targets[i]
+		var hp: int = c.battle.arcade_volley.remaining(foe)
+		if hp<=0:
+			targets.remove_at(i)
+			continue
+		if hp>best:
+			charged = foe
+			best = hp
+	# Keep a lost charge alive until its original deadline. A replacement
+	# must be in the actual field, and inherits the remaining wind-up.
+	if targets.size()<2 and c.battle.elapsed < s.expires:
+		var next: Dictionary = c._queue(s,"tesla",.09,s.aim)
+		if not charged.is_empty():
+			next.target = charged
+			next.aim = charged.at
+			c.battle.arcade_volley.claim(next)
 		return empty
+	if targets.is_empty(): return empty
+	if targets.has(s.target): charged = s.target
 	targets.sort_custom(func(a,b): return charged.at.distance_squared_to(a.at) < charged.at.distance_squared_to(b.at))
 	var segment := s.duplicate()
 	segment.origin = charged.at

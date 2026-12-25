@@ -13,36 +13,36 @@ const TONES := {"Y":"a4e84c", "M":"d493ff", "L":"77daff", "F":"ff9a32", "I":"b9f
 # range, and radius (half-width for attacks in a line).
 const ATTACKS := {
 	4:["venom",18,1.12,18.0,0.0], 5:["echo",21,1.10,18.0,0.0],
-	6:["arc",32,1.15,18.0,3.8], 7:["fire",27,1.25,18.0,0.0],
-	8:["venom",31,3.60,17.0,2.7], 9:["echo",36,3.40,17.0,2.6],
-	10:["arc",36,3.20,17.0,2.55], 11:["fire",25,3.65,17.0,2.55],
-	12:["venom",31,3.30,16.0,2.65], 13:["echo",34,3.20,16.0,2.65],
-	14:["arc",28,3.25,16.0,2.65], 15:["fire",33,3.05,16.0,2.65],
-	16:["burst",20,2.10,18.0,2.8], 17:["mill",39,1.80,14.0,1.3],
-	18:["knives",30,1.45,15.0,3.5], 19:["tesla",49,1.50,10.0,4.0],
-	20:["ravens",32,1.12,18.0,0.0], 21:["boulder",43,3.65,17.5,3.0],
-	22:["meteor",33,4.20,18.0,2.65], 23:["beetles",35,1.85,17.0,3.0],
-	24:["cyclone",55,3.20,16.0,1.5], 25:["bomb",47,3.60,19.5,2.65],
-	26:["burst",30,4.65,18.0,3.1], 27:["jet",35,3.60,12.0,1.4],
-	28:["mortar",41,3.40,19.0,3.35], 29:["signal",32,3.60,18.0,2.55],
-	30:["rift",55,3.05,18.0,1.4], 31:["pierce",65,2.10,19.0,1.15],
-	32:["wheel",51,2.10,16.0,1.2], 33:["snakes",34,2.05,17.0,2.4],
-	34:["sheep",39,1.45,15.0,2.2], 35:["meteors",39,4.95,20.0,2.55],
-	36:["plague",38,4.05,17.0,2.3], 37:["shatter",50,4.15,17.0,3.0],
-	38:["stone",47,5.25,17.0,2.7], 39:["storm_burst",33,4.55,18.0,3.4],
-	40:["venom_burst",36,3.20,18.0,2.15], 41:["dragon",38,3.35,13.2,1.55],
-	42:["toxic_wave",55,3.15,16.0,2.1], 43:["snake_link",78,1.65,18.0,5.0],
-	44:["bridge",58,1.95,17.0,4.0], 45:["boom",116,4.00,19.0,4.1],
-	46:["storm_eye",65,4.25,18.0,2.6], 47:["hydra",66,3.30,13.0,1.3],
-	48:["ignite_poison",100,1.50,17.0,3.65], 49:["spruce",112,1.40,15.0,2.75],
-	50:["fireworks",38,4.35,21.0,2.25], 51:["frost",22,1.05,18.0,0.0],
-	52:["rink",32,3.75,17.0,2.65], 53:["ice_shell",33,3.00,16.0,2.65],
-	54:["ice_shards",39,1.50,18.0,1.8], 55:["ridge",64,3.35,15.0,1.45],
-	56:["snowball",57,2.95,16.0,1.55], 57:["volcano",90,4.35,7.2,3.3],
-	58:["odin",46,2.95,19.5,0.0], 59:["black_hole",72,4.20,17.0,4.2],
-	60:["time",40,4.00,17.0,4.1], 61:["hammer",90,4.20,18.0,3.7],
-	62:["ship",79,3.50,18.0,1.7], 63:["horn",81,4.50,20.0,1.85],
-	64:["kraken",66,4.90,19.0,2.2], 65:["eclipse",98,3.40,21.0,1.65],
+	6:["arc",34,1.10,18.0,3.8], 7:["fire",29,1.15,18.0,0.0],
+	8:["venom",32,3.55,17.0,2.7], 9:["echo",38,3.25,17.0,2.6],
+	10:["arc",42,2.85,17.0,2.55], 11:["fire",25,3.65,17.0,2.55],
+	12:["venom",37,3.05,16.0,2.65], 13:["echo",37,3.05,16.0,2.65],
+	14:["arc",28,3.25,16.0,2.65], 15:["fire",35,3.05,16.0,2.65],
+	16:["burst",24,1.95,18.0,2.8], 17:["mill",42,1.80,14.0,1.3],
+	18:["knives",35,1.24,15.0,3.5], 19:["tesla",52,1.30,10.0,4.0],
+	20:["ravens",39,0.90,18.0,0.0], 21:["boulder",48,3.15,17.5,3.0],
+	22:["meteor",33,4.20,18.0,2.65], 23:["beetles",38,2.12,17.0,3.0],
+	24:["cyclone",68,2.80,16.0,1.5], 25:["bomb",50,3.15,19.5,2.65],
+	26:["burst",30,5.25,18.0,3.1], 27:["jet",37,3.60,12.0,1.4],
+	28:["mortar",49,3.15,19.0,3.35], 29:["signal",32,3.75,18.0,2.55],
+	30:["rift",72,2.66,18.0,1.4], 31:["pierce",78,2.02,19.0,1.15],
+	32:["wheel",56,2.00,16.0,1.2], 33:["snakes",40,2.00,17.0,2.4],
+	34:["sheep",44,1.32,15.0,2.2], 35:["meteors",46,4.45,20.0,2.55],
+	36:["plague",38,4.00,17.0,2.3], 37:["shatter",56,4.05,17.0,3.0],
+	38:["stone",52,5.15,17.0,2.7], 39:["storm_burst",33,4.92,18.0,3.4],
+	40:["venom_burst",36,3.60,18.0,2.15], 41:["dragon",40,3.55,13.2,1.55],
+	42:["toxic_wave",55,3.15,16.0,2.1], 43:["snake_link",115,1.18,18.0,5.0],
+	44:["bridge",67,1.78,17.0,4.0], 45:["boom",142,3.45,19.0,4.1],
+	46:["storm_eye",72,4.25,18.0,2.6], 47:["hydra",66,3.30,13.0,1.3],
+	48:["ignite_poison",100,1.50,17.0,3.65], 49:["spruce",112,1.56,15.0,2.75],
+	50:["fireworks",38,4.50,21.0,2.25], 51:["frost",22,1.05,18.0,0.0],
+	52:["rink",34,3.65,17.0,2.65], 53:["ice_shell",41,2.65,16.0,2.65],
+	54:["ice_shards",39,1.50,18.0,1.8], 55:["ridge",73,2.85,15.0,1.45],
+	56:["snowball",67,2.50,16.0,1.55], 57:["volcano",116,3.50,7.2,3.3],
+	58:["odin",55,2.57,19.5,0.0], 59:["black_hole",89,3.55,17.0,4.2],
+	60:["time",50,3.30,17.0,4.1], 61:["hammer",108,4.20,18.0,3.7],
+	62:["ship",104,2.72,18.0,1.7], 63:["horn",111,3.45,20.0,1.85],
+	64:["kraken",80,4.10,19.0,2.2], 65:["eclipse",114,3.20,21.0,1.65],
 }
 const AIR_TARGETS := [4,5,6,7,16,19,20,29,31,33,39,50,51,54,58,61,65]
 const INDIRECT := [19,22,28,30,33,35,44,55,57,58,59,61,63,64,65]
@@ -106,6 +106,7 @@ func _clear_cycle(row: Dictionary) -> void:
 		row.erase(key)
 
 func reset() -> void:
+	if battle.arcade_volley: battle.arcade_volley.assigned.clear()
 	pending.clear()
 	dots.clear()
 	stones.clear()
@@ -136,6 +137,7 @@ func time_frozen(at: Vector2) -> bool:
 	return false
 
 func foe_down(foe: Dictionary) -> void:
+	battle.arcade_volley.assigned.erase(foe.node.get_instance_id())
 	fields.foe_down(foe)
 
 func tick() -> void:
@@ -147,6 +149,7 @@ func tick() -> void:
 	var due: Array[Dictionary] = []
 	for i in range(pending.size()-1,-1,-1):
 		if pending[i].has("flight") and _intercepted(pending[i],now):
+			battle.arcade_volley.unclaim(pending[i])
 			pending.remove_at(i)
 		elif pending[i].at <= now:
 			due.append(pending.pop_at(i))
@@ -154,6 +157,7 @@ func tick() -> void:
 		due.reverse()
 		due.sort_custom(func(a,b): return a.at < b.at)
 	for strike in due:
+		battle.arcade_volley.unclaim(strike)
 		_impact(strike)
 	_tick_dots(now)
 	fields.tick(now)
@@ -234,9 +238,6 @@ func destination(leg: Dictionary,s: Dictionary) -> Vector3:
 	if foe.get("hp",0) <= 0:
 		if id in [23,33]:
 			foe = aim_rules.strongest(s.origin,s.range,s.air)
-		elif id in [16,26,39]:
-			var nearby: Array[Dictionary] = _circle(s,s.aim,4.2)
-			if not nearby.is_empty(): foe = nearby[0]
 		if foe.is_empty() or foe.hp <= 0: return leg.b
 		leg.follow = foe
 	return _world(foe.at,.78+float(foe.get("lift",0)))
@@ -244,6 +245,16 @@ func destination(leg: Dictionary,s: Dictionary) -> Vector3:
 func _intercepted(s: Dictionary,now: float) -> bool:
 	for leg: Dictionary in s.flight:
 		if now <= leg.start or leg.get("done",false): continue
+		# Change the actual simulated flight. Rendering reads the same target
+		# and the new segment still undergoes the ordinary collision test.
+		if s.get("round",-1)>=0 and s.target.hp<=0 and not leg.get("redirected",false):
+			leg.redirected = true
+			battle.arcade_volley.unclaim(s)
+			var other := aim_rules.redirect(s,leg)
+			if not other.is_empty():
+				s.target = other
+				s.aim = other.at
+				battle.arcade_volley.claim(s)
 		var t := minf(1.0,(now-leg.start)/leg.age)
 		var goal := destination(leg,s)
 		var next: Vector3 = leg.a.lerp(goal,t)+Vector3.UP*(float(leg.arc)*4.0*t*(1.0-t))
@@ -306,7 +317,9 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 			else:
 				_ballistic(s,muzzle,row.type)
 		19:
-			_queue(s,"tesla",.18,aim).expires = float(battle.elapsed)+1.15
+			var charge := _queue(s,"tesla",.18,aim)
+			charge.expires = float(battle.elapsed)+1.15
+			battle.arcade_volley.claim(charge)
 		23,33:
 			var pack := _circle(s,aim,4.2)
 			for i in 3:
@@ -334,13 +347,24 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 func _burst(s: Dictionary,muzzle: Vector3) -> void:
 	var id: int = s.id
 	var count := 3 if id in [16,40] else 5
-	var options := _circle(s,s.aim,4.2)
+	var options: Array[Dictionary] = []
+	for foe in _circle(s,s.aim,4.2):
+		if foe.at.distance_squared_to(s.origin)>s.range*s.range: continue
+		if battle.arcade_volley.covered(foe): continue
+		if not is_same(foe,s.target) and not aim_rules.clear_shot(s,muzzle,foe): continue
+		options.append(foe)
 	options.sort_custom(func(a,b): return s.aim.distance_squared_to(a.at) < s.aim.distance_squared_to(b.at))
 	var interval := .16 if id == 40 else .12 - .02*int(s.get("heat",0))
 	for i in count:
 		var victim: Dictionary = s.target if id == 40 or options.is_empty() else options[i % options.size()]
+		if battle.arcade_volley.covered(victim):
+			for other in options:
+				if not battle.arcade_volley.covered(other):
+					victim = other
+					break
 		var hit := _queue(s,"direct", .13 + i*interval, victim.at)
 		hit.target = victim
+		battle.arcade_volley.claim(hit)
 		hit.rune = "Y" if id == 40 and i < 2 else ""
 		hit.chain = id == 39 and i == count - 1
 		hit.round = i
@@ -352,6 +376,8 @@ func _ballistic(s:Dictionary,muzzle:Vector3,weapon:String) -> void:
 	var arc := 3.0 if weapon == "catapult" or id in [25,28,61] else 0.0
 	var delay := .58 if arc > 0 else .2
 	var strike := _queue(s,ATTACKS[id][0],delay,aim)
+	if id in [6,54] or (id in [4,5,7,20,51] and strike.radius==0.0):
+		battle.arcade_volley.claim(strike)
 	if id == 25:
 		strike.aim = aim+s.direction*1.35
 		strike.at += .25
@@ -405,9 +431,6 @@ func _impact(s: Dictionary) -> void:
 	var focus: Dictionary = s.target
 	match mode:
 		"direct","swarm","odin":
-			if focus.hp <= 0 and id in [16,26,39]:
-				var options := _circle(s,aim,4.2)
-				if not options.is_empty(): focus = options[0]
 			if focus.hp <= 0 and mode in ["swarm","odin"]:
 				focus = aim_rules.strongest(s.origin,s.range,s.air)
 				if focus.is_empty(): return

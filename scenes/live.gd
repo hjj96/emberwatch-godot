@@ -206,12 +206,14 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 		pause_menu = preload("res://scenes/pause_menu.gd").new()
 		canvas.add_child(pause_menu)
 		pause_menu.setup(self)
+		var starter: int = battle_forge.starter_id
+		_say("Стартовая карта  ·  %s  ·  %d или F" % [battle_forge.combat.rules.catalog[starter].name,starter+2])
 	_update_view(0.0,true)
 	if ui: _update_hud()
 
 func _clear_legacy_camp() -> void:
-	# The original Frontier export bundled the workcourt apron and four road seals.
-	for pattern in ["Camp watch*", "Preparation approach signs*", "Frontier yard*paired workcourt*", "Stoneborn workshop*"]:
+	# The export also contains a baked copy of each loose throwing stone.
+	for pattern in ["Camp watch*", "Preparation approach signs*", "Frontier yard*paired workcourt*", "Stoneborn workshop*", "Field stone*ready to pick up*"]:
 		for prop in terrain.find_children(pattern,"Node3D",true,false):
 			prop.free()
 	# The supply chest has an unnamed root. Wilderness caches share its lid mesh.
@@ -876,7 +878,7 @@ func attack(_id: String) -> bool:
 		contact_at=now+float(rune_hammer.cfg.melee.windup)
 		attack_at=now+float(rune_hammer.cfg.melee.finish if melee_held or melee_queued else rune_hammer.cfg.melee.period)
 	else:
-		var timing:Vector2=hero_motion.axe_timing(now,false)
+		var timing:Vector2=hero_motion.axe_timing(now,false,experience.hero_multiplier("rate"))
 		contact_at=now+float(timing.x)
 		attack_at=now+float(timing.y)
 	hero_motion.swing(yaw,now,contact_at,now+float(rune_hammer.cfg.melee.finish) if rune_hammer.equipped else attack_at,rune_hammer.equipped)

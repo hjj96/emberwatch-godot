@@ -12,9 +12,33 @@ var free_slots: Array[int] = []
 var slots := 0
 # Keyed by the actual scene instance; scripted lab units can share logical IDs.
 var promised := {}
+# Homing rounds and charged discharges share the same target budget as
+# ordinary bolts. An area effect does not guarantee a hit and claims no HP.
+var assigned := {}
+
+func remaining(foe: Dictionary) -> int:
+	if foe.hp <= 0: return 0
+	var key: int = foe.node.get_instance_id()
+	return int(foe.hp)-int(promised.get(key,0))-int(assigned.get(key,0))
 
 func covered(foe: Dictionary) -> bool:
-	return int(promised.get(foe.node.get_instance_id(),0))>=int(foe.hp)
+	return remaining(foe)<=0
+
+func claim(strike: Dictionary) -> void:
+	var key: int = strike.target.node.get_instance_id()
+	var amount := roundi(strike.damage * float(strike.get("damage_scale",1.0)))
+	assigned[key] = int(assigned.get(key,0))+amount
+	strike.claim_key = key
+	strike.claim_amount = amount
+
+func unclaim(strike: Dictionary) -> void:
+	if not strike.has("claim_key"): return
+	var key: int = strike.claim_key
+	var left := int(assigned.get(key,0))-int(strike.claim_amount)
+	if left>0: assigned[key] = left
+	else: assigned.erase(key)
+	strike.erase("claim_key")
+	strike.erase("claim_amount")
 
 func _release(shot: Dictionary) -> void:
 	var left:=int(promised.get(shot.key,0))-int(shot.damage)
@@ -51,6 +75,7 @@ func reset() -> void:
 	free_slots.clear()
 	slots = 0
 	promised.clear()
+	assigned.clear()
 
 func _reserve_slot() -> int:
 	# A long-range bolt may still be flying when the same gun fires again.

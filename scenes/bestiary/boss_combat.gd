@@ -2,6 +2,7 @@ extends RefCounted
 ## Boss casts and tower reloads share the same simulation clock as Siege.
 ## Combine overlapping effects once per physics slice. In-flight projectiles,
 ## aim times and the original shot timestamps remain independent of reload.
+const RALLY = preload("res://scenes/bestiary/rally.gd")
 const TOWERS := ["turret", "cannon", "catapult"]
 const GROUP := &"emberwatch_towers"
 var _rates := {}
@@ -10,6 +11,8 @@ func begin_tick() -> void:
 	_rates.clear()
 
 func step(battle: Node3D, foe: Dictionary, dt: float) -> bool:
+	if RALLY.POWERS.has(foe.bestiary):
+		return foe.node.skill.step(battle, foe, dt)
 	if foe.bestiary not in ["B01-gorr", "B02-matriarch"]:
 		return false
 	var skill: Node3D = foe.node.skill

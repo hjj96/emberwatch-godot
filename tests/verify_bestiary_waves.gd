@@ -22,6 +22,7 @@ func progression(mode: Node) -> void:
 	var multiples := {"08-reaver":3, "14-toad":4, "07-ironmaw":5, "10-troll":7}
 	for wave in range(1, 13):
 		var plan: Dictionary = mode.plan(wave)
+		var ranged := 0
 		var heavy := 0
 		var reward := 0
 		var count := 0
@@ -39,6 +40,7 @@ func progression(mode: Node) -> void:
 			if row.threat == 6: bosses.append(row.bestiary)
 			if multiples.has(row.get("bestiary","")):
 				check(row.hp == orc_hp * multiples[row.bestiary], "HP multiple " + row.bestiary)
+			if ROSTER.shoots(row): ranged += 1
 			if row.threat >= 4: heavy += 1
 			reward += XP.reward_for(row.threat)
 			total_hp += row.hp
@@ -46,6 +48,7 @@ func progression(mode: Node) -> void:
 				count += 1
 				roster[row.bestiary] = true
 				var spec: Dictionary = ROSTER.UNITS[row.bestiary]
+				check(int(spec.get("debut", 1)) <= wave, "premature " + row.bestiary)
 				check(row.threat == spec.threat and row.hp >= spec.hp, "stats for " + row.bestiary)
 		var share: float = float(heavy) / plan.queue.size()
 		if wave == 1:
@@ -60,15 +63,25 @@ func progression(mode: Node) -> void:
 		previous_sides = sides
 		check(bosses == {7:["B01-gorr"], 9:["B02-matriarch"]}.get(wave, []), "boss schedule %d" % wave)
 		check(leaders == int(wave in [8,10]), "reinforcement leader %d" % wave)
-		check(roster.size() == [4,7,11,14,15][mini(wave,5)-1] + bosses.size(), "roster %d" % wave)
+		var regular: int = plan.queue.size() - bosses.size()
+		check(ranged == roundi(regular * .30), "ranged share %d" % wave)
+		if wave < 6:
+			for id in ROSTER.UNITS:
+				if not id.begins_with("B") and int(id.left(2)) <= 15 and ROSTER.UNITS[id].debut == wave:
+					check(roster.has(id), "missing initial encounter " + id)
+		print("Ranged ", ranged, "/", regular, " species=", roster.size())
 		check(plan.queue == mode.plan(wave).queue, "unstable queue %d" % wave)
 		print("Wave %d total=%d new=%d heavy=%d (%.1f%%) hp=%d xp=%d" % [
 				wave, plan.queue.size(), count, heavy, share * 100.0, total_hp, reward])
 	var portals: Array = mode.g.data.meta.portals
-	for wave in range(13, 18):
+	var rotation := ["B03-lich","B04-crab","B05-elder","B06-eclipse","B07-kraken",
+			"B08-minotaur","B09-glacier","B10-dragon","B01-gorr","B02-matriarch"]
+	for wave in range(13, 55):
 		var stage: Dictionary = mode.PRESSURE.plan(wave, portals, true, 13)
 		var named: Array = stage.queue.filter(func(row): return row.threat == 6)
-		var expected: String = {14:"B01-gorr",16:"B02-matriarch"}.get(wave, "")
+		var expected: String = rotation[floori((wave-14)/2.0) % rotation.size()] if wave % 2 == 0 else ""
+		var ranged: int = stage.queue.filter(ROSTER.shoots).size()
+		check(ranged == roundi((stage.queue.size() - named.size()) * .30), "endless ranged share %d" % wave)
 		check(named.size() == int(not expected.is_empty()) and (named.is_empty() or named[0].bestiary == expected), "endless boss %d" % wave)
 	var endless: Dictionary = mode.PRESSURE.plan(29, portals, true, 13)
 	var late := 0
@@ -157,7 +170,7 @@ func run() -> void:
 					seen[skin] = true
 			settle(raid, g.experience, foe)
 			kills += 1
-	check(seen.size() == ROSTER.UNITS.size(), "incomplete live roster " + str(seen.keys()))
+	check(seen.size() == 62, "missing " + str(ROSTER.UNITS.keys().filter(func(s): return not s.begins_with("B") and not seen.has(s))))
 	check(bosses == {"B01-gorr":7, "B02-matriarch":9}, "wrong arrival " + str(bosses))
 	check(g.arcade_horde.warlord.boss.is_empty(), "premature Warlord")
 	check(kills == scheduled, "missing kills %d / %d" % [kills,scheduled])

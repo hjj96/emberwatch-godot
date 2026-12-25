@@ -7,6 +7,8 @@ const DamageType = preload("res://scenes/damage_type.gd")
 const ForgeMotion = preload("res://scenes/forge_motion.gd")
 const BestiaryActor = preload("res://scenes/bestiary/bestiary_actor.gd")
 const ThreatRoster = preload("res://scenes/bestiary/threat_roster.gd")
+const RALLY = preload("res://scenes/bestiary/rally.gd")
+var ranged := preload("res://scenes/bestiary/ranged.gd").new()
 var boss_combat := preload("res://scenes/bestiary/boss_combat.gd").new()
 const RunicGuardian = preload("res://scenes/runic_guardian.gd")
 const OrcHitActing = preload("res://scenes/orc_hit_acting.gd")
@@ -89,6 +91,8 @@ func setup(live: Node3D) -> void:
 	archers=preload("res://scenes/orc_archers.gd").new()
 	add_child(archers)
 	archers.setup(g,self)
+	add_child(ranged)
+	ranged.battle = self
 	heavy_attacks=preload("res://scenes/enemy_heavy_attacks.gd").new()
 	add_child(heavy_attacks)
 	heavy_attacks.setup(g,self)
@@ -130,6 +134,7 @@ func begin() -> bool:
 	if horde_kernel: horde_kernel.index_world(g.buckets)
 	phase="wave"
 	archers.reset()
+	ranged.reset()
 	heavy_attacks.reset()
 	traps.reset()
 	roller.prepare()
@@ -152,6 +157,7 @@ func begin() -> bool:
 		tide_fx.setup()
 	for row in g.build.records.values():
 		row.erase("last_shot")
+		row.erase("eclipse_until")
 		row.erase("boss_reload_lag")
 		row.erase("boss_reload_shot")
 		row.erase("aim_again")
@@ -168,6 +174,7 @@ func _open_portal(index: int) -> void:
 	g.events.append({"kind":"portalOpen","portal":String(g.data.meta.portals[index].id),"wave":wave})
 
 func _clear_raid_fx() -> void:
+	ranged.reset()
 	archers.reset()
 	heavy_attacks.reset()
 	if g.battle_forge: g.battle_forge.combat.reset()
@@ -288,7 +295,7 @@ func _motion_parts(model: Node3D) -> Dictionary:
 
 func _spawn(entry: Dictionary) -> void:
 	# Long approaches can outlast a wave. Never duplicate a living named boss.
-	if entry.get("bestiary", "") in ["B01-gorr", "B02-matriarch"]:
+	if String(entry.get("bestiary", "")).begins_with("B"):
 		for active in enemies:
 			if active.hp > 0 and active.get("bestiary", "") == entry.bestiary:
 				entry = ThreatRoster.reinforcement(entry)
@@ -349,9 +356,10 @@ func _spawn(entry: Dictionary) -> void:
 		stats = ThreatRoster.UNITS[skin].duplicate()
 		family = stats.type
 		stats.hp = int(entry.get("hp", stats.hp))
-		# The two four-metre bosses still fill the champion lanes. Their
-		# original radii already model the core, excluding weapons and legs.
-		if skin=="08-reaver": stats.radius*=BestiaryActor.MANTIS_SCALE
+		# Keep the collision core within the widest passable lane, even for
+		# large wings, multi-headed enemies and siege machines.
+		if not skin.begins_with("B"):
+			stats.radius=clampf(float(stats.radius)*float(stats.scale),.29,.82)
 	if entry.get("palette") is String and family in ["orc","runner"]:
 		var match_skin: String="_runner_orc__"+entry.palette
 		if cast.has(match_skin): model_key=match_skin
@@ -388,8 +396,7 @@ func _spawn(entry: Dictionary) -> void:
 		"route":PackedVector2Array(),"point":0,"stuck":0.0,"replan":0.0,"stun":0.0,"push":Vector2.ZERO}
 	if not skin.is_empty():
 		foe.bestiary = skin
-		foe.max_hp = foe.hp
-		if model.body_scale!=1.0: foe.hit_height=model.crown_height*.52
+		foe.hit_height=model.hit_height
 	elif foe.carries_bow:
 		foe.threat = 3
 	# The roster's archer is tougher than a light runner. The Crest skin
@@ -416,7 +423,7 @@ func _spawn(entry: Dictionary) -> void:
 		if skin.is_empty() and family in ["orc","runner"] and not foe.thrower:
 			var scale_step := .9+.18*(.5+.5*sin(float(entry.raid_slot)*1.71+float(entry.raid_pack)))
 			model.scale*=Vector3(scale_step,scale_step,scale_step)
-	foe.body_radius=maxf(.44,float(stats.radius)+.045)
+	foe.body_radius=maxf(.34 if not skin.is_empty() else .44,float(stats.radius)+.045)
 	if warlord:
 		var elite: bool=foe.get("arcade_elite",false)
 		if elite:
@@ -446,6 +453,7 @@ func _spawn(entry: Dictionary) -> void:
 		var habit: Vector4=OrcPerformance.HABITS[posmod(int(foe.march_id)*29,OrcPerformance.HABITS.size())]
 		if gait.setup(foe,horde_terrain,int(g.data.meta.limit),OrcPerformance.PROFILES[tag],OrcPerformance.WEIGHT[tag],habit):
 			foe.native_gait=gait
+	foe.max_hp = foe.hp
 	enemies.append(foe)
 	if foe.get("lab",false): return
 	_open_portal(portal)
@@ -501,6 +509,7 @@ func _structure_hit(row: Dictionary, foe: Dictionary, spell := 0) -> void:
 	if row.hp<=0: return
 	var raw:=spell if spell>0 else int(foe.stats.damage)
 	if spell<=0 and foe.has("bestiary"): raw=roundi(raw*float(foe.stats.get("siege",1.0)))
+	if spell<=0 and elapsed<float(foe.get("embers_until",0.0)): raw=roundi(raw*1.30)
 	row.hp=maxi(0,int(row.hp)-incoming_damage(foe.id,"building:"+str(row.id),raw))
 	g.events.append({"kind":"raidHit","target":row.id,"source":foe.id,"hp":row.hp})
 	if row.hp==0:
@@ -708,7 +717,7 @@ func _slow_attack(foe: Dictionary,dt: float) -> void:
 		return
 	var lag := dt*.56
 	if foe.next>elapsed-dt: foe.next+=lag
-	for key in ["hero_swing","wall_order","actor_attack","bow_order","heavy_order"]:
+	for key in ["hero_swing","wall_order","actor_attack","ranged_order","bow_order","heavy_order"]:
 		if not foe.has(key): continue
 		var order: Dictionary=foe[key]
 		if order.has("start"): order.start+=lag
@@ -796,6 +805,7 @@ func _wall_resolve(foe: Dictionary) -> Vector2:
 	return towards
 
 func _interrupt_orc(foe: Dictionary) -> void:
+	ranged.interrupt(foe)
 	var had := foe.has("wall_order") or foe.has("hero_swing")
 	if foe.has("wall_order"):
 		var order: Dictionary=foe.wall_order
@@ -1098,6 +1108,8 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 		forward=foe.wall_aim
 	elif (foe.has("hero_swing") or elapsed<float(foe.get("hero_follow_until",-1.0))) and _hero_attack(foe):
 		forward=foe.hero_aim
+	elif foe.has("bestiary") and ranged.update(foe):
+		forward=foe.ranged_aim
 	elif foe.carries_bow and archers.update(foe):
 		forward=archers.aim(foe)
 	elif foe.family in ["brute","guardian"] and heavy_attacks.update(foe,forward):
@@ -1142,6 +1154,7 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 			var following_path: bool=foe.point<foe.route.size()
 			var slow := 1.0-(.17 if following_path else 0.0)
 			if float(foe.get("slow_until",0))>elapsed: slow*=.44
+			if elapsed<float(foe.get("charge_until",0.0)): slow*=1.3
 			var step := _march(foe,forward)
 			if elapsed<float(foe.get("bypass_until",-1.0)): step=foe.bypass_heading
 			var velocity:=step*float(foe.stats.speed)*slow
@@ -1456,6 +1469,7 @@ func _can_shoot(row: Dictionary,at: Vector2,foe: Dictionary) -> bool:
 func _target(row: Dictionary) -> Dictionary:
 	var cycle: Dictionary=g.build.upgrades.profile("turret",row.get("branch",""))
 	var reach: float=g.build.upgrades.bolt_range(row,cycle)
+	if elapsed<float(row.get("eclipse_until",0.0)): reach*=.75
 	var nearest := INF
 	var target := {}
 	var at := _point(row)
@@ -1517,8 +1531,11 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 		if float(foe.forge_shell)>elapsed: amount+=int(foe.get("forge_shell_damage",19))
 		foe.erase("forge_shell")
 		foe.erase("forge_shell_damage")
+	amount=RALLY.absorb(foe,amount,elapsed)
+	if amount<=0: return
 	var before:=int(foe.hp)
 	foe.hp=maxi(0,before-amount)
+	RALLY.revive(foe,elapsed)
 	if foe.get("arcade_elite",false):
 		g.arcade_horde.warlord.check_fury(g)
 		g.arcade_horde.updated=-10.0
@@ -1527,7 +1544,7 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 		var lift: float=foe.lift
 		var height:=DamageType.crown(foe)
 		var kind:=number_kind if axe_style==&"" else DamageType.HEAVY if axe_style==&"overhead" and axe_part==0 else DamageType.STRIKE
-		g.show_damage(StringName(foe.id),_world(foe.at,lift+height),before-int(foe.hp),kind)
+		g.show_damage(StringName(foe.id),_world(foe.at,lift+height),mini(before,amount),kind)
 	var impulse:float=g.engineering.lab.impact(foe) if g.engineering else 1.0
 	var axe_recoil: Dictionary={}
 	if axe_style!=&"" and shove and EnemyMelee.biped(foe) and not foe.has("gust") and float(foe.lift)<.15:
@@ -1696,6 +1713,7 @@ func tick(dt: float) -> void:
 	for foe in enemies:
 		if foe.hp<=0 or fire<=0: continue
 		if foe.has("bestiary") and boss_combat.step(self, foe, dt): continue
+		RALLY.maintain(foe,elapsed)
 		if foe.has("forge_time"): _slow_attack(foe,dt)
 		if foe.has("forge_sheep") and _flee_as_sheep(foe,dt): continue
 		if foe.get("raid_link",false):
@@ -1732,6 +1750,7 @@ func tick(dt: float) -> void:
 	throwers.tick()
 	hexes.tick()
 	archers.tick()
+	ranged.tick()
 	arcade_volley.tick(dt)
 	_turrets(dt)
 	heavy.tick(dt)
@@ -1740,5 +1759,5 @@ func tick(dt: float) -> void:
 		g.battle_forge.combat.tick()
 	enemies=enemies.filter(func(e): return e.hp>0)
 	rifts.tick()
-	if spawn_index==opening.queue.size() and enemies.is_empty() and throwers.shots.is_empty() and hexes.shots.is_empty() and archers.shots.is_empty():
+	if spawn_index==opening.queue.size() and enemies.is_empty() and throwers.shots.is_empty() and hexes.shots.is_empty() and archers.shots.is_empty() and ranged.shots.is_empty() and ranged.poison.is_empty():
 		_cleared()

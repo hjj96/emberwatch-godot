@@ -1,11 +1,7 @@
 extends SceneTree
 ## godot --headless --path . --script res://tests/verify_bestiary.gd
 const DIR := "res://assets/bestiary/models/"
-const MODELS := [
-	"01-drummer", "02-horn", "03-sapper", "04-trapper", "05-cook", "06-climber",
-	"07-ironmaw", "08-reaver", "09-abyss", "10-troll", "11-stinger", "12-hexer",
-	"13-stump", "14-toad", "15-cap", "B01-gorr", "B02-matriarch"
-]
+const MODELS := preload("res://scenes/bestiary/threat_roster.gd").UNITS
 const SAMPLES := 17
 var errors: Array[String] = []
 var clips := 0
@@ -187,9 +183,9 @@ func run() -> void:
 	test_skill("B01", 1.1, 0.0, 1.25)
 	test_skill("B02", 1.35, 0.5, 4.0)
 	current = "TOTAL"
-	check(clips == 70 and loops == 17 and textures == 34, "wrong kit totals")
+	check(MODELS.size() == 70 and clips == 290 and loops == 70 and textures == 140, "wrong kit totals")
 	for message in errors:
 		printerr("ERROR ", message)
 	print("BESTIARY models=", MODELS.size(), " clips=", clips, " loops=", loops,
-			" atlases=", textures, " skills=2 errors=", errors.size(), " ok=", errors.is_empty())
+			" atlases=", textures, " errors=", errors.size(), " ok=", errors.is_empty())
 	quit(0 if errors.is_empty() else 1)

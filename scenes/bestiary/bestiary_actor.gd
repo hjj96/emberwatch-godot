@@ -2,8 +2,9 @@ extends Node3D
 ## One shared PackedScene per species, one skinned mesh per instance.
 ## The siege clock drives living actors. Death continues after removal from enemies.
 const MELEE = preload("res://scenes/enemy_melee.gd")
+const RALLY = preload("res://scenes/bestiary/rally.gd")
 const BOSSES := {"B01-gorr":"B01", "B02-matriarch":"B02"}
-const MANTIS_SCALE := 1.30
+const ROSTER = preload("res://scenes/bestiary/threat_roster.gd")
 const BOSS_SCALE := .50
 # Main contact frame in each authored one-second attack.
 const IMPACT := {
@@ -13,11 +14,14 @@ const IMPACT := {
 	"13-stump":.45, "14-toad":.49, "15-cap":.48, "B01-gorr":.56, "B02-matriarch":.51,
 }
 static var _sources := {}
+var rig: Skeleton3D
+var cast_bone := -1
 var actor: Node3D
 var skill: Node3D
 var player: AnimationPlayer
 var body_scale := 1.0
 var crown_height := 2.0
+var hit_height := .93
 var _impact := .5
 var _stride := 0.0
 var _hurt_at := -5.0
@@ -27,22 +31,28 @@ var _period := 0.0
 var _dead := false
 
 func _init(id: String, serial: int) -> void:
-	var boss := BOSSES.has(id)
+	var boss := id.begins_with("B")
 	if not _sources.has(id):
-		var path := "res://scenes/bestiary/%s.tscn" % BOSSES[id] if boss else "res://assets/bestiary/models/%s.glb" % id
+		var path := "res://scenes/bestiary/%s.tscn" % BOSSES[id] if BOSSES.has(id) else "res://assets/bestiary/models/%s.glb" % id
 		_sources[id] = load(path)
 	actor = (_sources[id] as PackedScene).instantiate()
+	if RALLY.POWERS.has(id):
+		var body := actor
+		body.name = "Body"
+		actor = RALLY.new()
+		actor.add_child(body)
+	body_scale = ROSTER.UNITS[id].scale
 	if boss:
 		skill = actor
-		skill.manual = true
+		if BOSSES.has(id): skill.manual = true
 		# Scale the foot-anchored rig, never the world-space skill field.
-		body_scale = BOSS_SCALE
 		actor.get_node("Body").scale *= body_scale
-	elif id == "08-reaver":
-		body_scale = MANTIS_SCALE
+	else:
 		actor.scale *= body_scale
 	add_child(actor)
-	_impact = IMPACT[id]
+	_impact = IMPACT.get(id, .5)
+	rig = actor.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	cast_bone = rig.find_bone("Mandible" if id == "08-reaver" else "CastPoint")
 	_stride = fposmod(serial * .305573, .8)
 
 func _ready() -> void:
@@ -50,7 +60,8 @@ func _ready() -> void:
 	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	var mesh: MeshInstance3D = actor.find_children("*", "MeshInstance3D", true, false)[0]
 	crown_height = mesh.mesh.get_aabb().end.y * body_scale
-	mesh.extra_cull_margin = 3.0 if skill else .6
+	hit_height = (mesh.mesh.get_aabb().position.y + mesh.mesh.get_aabb().size.y * .52) * body_scale
+	mesh.extra_cull_margin = 3.0 if skill else .6 * maxf(1.0, body_scale)
 	_sample(&"Move", _stride)
 
 func _sample(clip: StringName, moment: float) -> void:
@@ -89,7 +100,10 @@ func _attack(foe: Dictionary, now: float) -> float:
 	# Follow the lighting-up of the actual attack marker, including clock slows.
 	var order: Dictionary
 	var contact := -1.0
-	if foe.has("hex_order"):
+	if foe.has("ranged_order"):
+		order = foe.ranged_order
+		contact = order.contact
+	elif foe.has("hex_order"):
 		order = foe.hex_order
 		contact = foe.hex_end
 	elif foe.has("throw_order"):

@@ -1028,7 +1028,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
 				var step := 1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1
 				if build.selected in BUILD_SLOTS:
-					build.rotate_piece(step)
+					build.rotate_wheel(step,event.shift_pressed)
 				else:
 					distance=clampf(distance+step*.65,4.5,11.0)
 	if event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:

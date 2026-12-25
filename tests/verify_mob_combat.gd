@@ -30,13 +30,14 @@ func _role(foe: Dictionary) -> String:
 	if foe.carries_bow: return "archer"
 	return foe.family
 
-func _first_wave() -> void:
+func _roster(wave: int, expected: Array, sides: int) -> void:
 	# Play from the title menu with the real prep timer and spawn schedule.
 	# Nothing is enabled or spawned through the engineering panel.
 	var seen := {}
 	var fronts := {}
 	_check(g.arcade_horde.auto_spawn and raid.phase=="prep","automatic first wave disabled")
-	for i in ceili(17.0/STEP):
+	raid.wave = wave
+	for i in ceili(24.0/STEP):
 		g.tick(STEP,Vector2.ZERO)
 		for foe in raid.enemies:
 			var role := _role(foe)
@@ -44,11 +45,12 @@ func _first_wave() -> void:
 				seen[role]=raid.elapsed
 				_check(is_instance_valid(foe.node) and foe.node.is_visible_in_tree(),"missing model for "+role)
 			fronts[foe.raid.portal]=true
-		if seen.size()==ROLES.size() and fronts.size()==4: break
-	for role in ROLES: _check(seen.has(role),"missing first-wave role "+role)
-	_check(fronts.size()==4 and raid.wave==1 and raid.assault_time()<12.0,"mixed groups missed the start")
-	_check(g.arcade_horde.warlord.boss.is_empty(),"timed boss appeared in the first wave")
-	print("FIRST WAVE ",g.map_id," front_count=",fronts.size()," spawn_seconds=",seen)
+		if seen.has_all(expected) and fronts.size()==sides: break
+	for role in expected: _check(seen.has(role),"missing wave %d role "%wave + role)
+	if wave==1: _check(not seen.has("warlord") and not seen.has("champion"),"premature heavy")
+	_check(fronts.size()==sides and raid.wave==wave and raid.assault_time()-(wave-1)*60.0<15.0,"mixed groups missed the start")
+	_check(g.arcade_horde.warlord.boss.is_empty(),"premature timed boss")
+	print("WAVE ",wave," ",g.map_id," front_count=",fronts.size()," spawn_seconds=",seen)
 	_clear_actors()
 
 func _spawn(data: Dictionary, at: Vector2) -> Dictionary:
@@ -162,12 +164,16 @@ func _run() -> void:
 	root.add_child(fort)
 	await process_frame
 	_open()
-	_first_wave()
+	_roster(1, ["runner","bone","orc","archer"], 2)
 	var lane:=_find_lane()
 	_check(not lane.is_empty(),"open combat lane "+MAP_ID)
 	if not lane.is_empty():
 		_archer(lane)
 		_heavy(lane)
+	fort._leave_live()
+	await process_frame
+	_open()
+	_roster(8, ROLES, 4)
 	fort._leave_live()
 	await process_frame
 	print("MOB COMBAT ",MAP_ID," archer, spider, guardian, errors=",errors.size())

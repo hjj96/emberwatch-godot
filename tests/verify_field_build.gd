@@ -26,6 +26,15 @@ func _menu(full: bool) -> bool:
 		g.fusion.target_id=="" and g.fusion.page_count()==1 and g.fusion.boost_cards.is_empty() and
 		g.fusion.keys==(TOWERS if full else []),"F ground menu with %d tower types"%g.fusion.keys.size())
 
+func _fine_turn(button: MouseButton) -> void:
+	for down in [true,false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = button
+		event.position = root.get_visible_rect().get_center()
+		event.shift_pressed = true
+		event.pressed = down
+		root.push_input(event,true)
+
 func _preview_all() -> void:
 	var forge: Node = g.battle_forge
 	var b: Node3D = g.build
@@ -59,20 +68,27 @@ func _elemental() -> void:
 		g.progress.coins==gold and b.records.is_empty(),"a blocked click spent or cancelled the elemental card")
 	_view(START+Vector2.RIGHT*2,.43)
 	var zoom: float = g.distance
-	_mouse(MOUSE_BUTTON_WHEEL_DOWN)
+	_key(KEY_R)
 	b.preview()
 	g._update_hud()
 	var site: Vector3 = b.ghost.position
+	_check(first.distance_to(site)>1.9 and b.ghost_paint==1 and is_equal_approx(g.distance,zoom) and
+		is_zero_approx(angle_difference(b.ghost.rotation.y,-PI*.5)) and g.field_hud._active_id==51,"move and rotate ice ballista")
+	for i in 4: _mouse(MOUSE_BUTTON_WHEEL_UP)
+	for i in 7: _fine_turn(MOUSE_BUTTON_WHEEL_DOWN)
+	b.preview()
+	g._update_hud()
 	var facing: float = b.ghost.rotation.y
-	_check(first.distance_to(site)>1.9 and b.ghost_paint==1 and g.distance==zoom and
-		is_zero_approx(angle_difference(facing,-PI*.5)) and g.field_hud._active_id==51,"move and rotate ice ballista")
+	_check(b.ghost.position.is_equal_approx(site) and b.ghost_paint==1 and is_equal_approx(g.distance,zoom) and
+		is_zero_approx(angle_difference(facing,-deg_to_rad(37))) and g.prompt.text.contains(" 37°"),"ice ballista fine rotation")
 	await _capture("build-ice-preview")
 	_mouse(MOUSE_BUTTON_LEFT)
 	stock[forge.card_key(51)]-=1
 	if not _check(b.records.size()==1 and forge.pending.is_empty() and b.selected=="" and not b.ghost.visible and
 		forge.hand==stock and g.progress.coins==gold,"place for exactly one elemental card"): return
 	var rig: Dictionary = b.records.values().front()
-	_check(rig.forge_id==51 and Vector2(rig.x,rig.z)==Vector2(site.x,site.z) and
+	_check(rig.forge_id==51 and Vector2(rig.x,rig.z).is_equal_approx(Vector2(site.x,site.z)) and
+		is_zero_approx(angle_difference(rig.yaw,deg_to_rad(37))) and
 		is_zero_approx(angle_difference(rig.node.rotation.y,facing)),"placed model matches preview")
 
 func _paid(full: bool, kind: String, price: int, code: Key, x: int) -> void:
@@ -86,7 +102,13 @@ func _paid(full: bool, kind: String, price: int, code: Key, x: int) -> void:
 	if not _menu(full): return
 	if not full and kind=="fence": await _capture("build-empty")
 	_key(code)
-	if b.rotation_index==1: _mouse(MOUSE_BUTTON_WHEEL_UP)
+	_check(is_zero_approx(b.rotation_index),"horizontal section "+kind)
+	if kind=="fence":
+		# Shift must also keep wooden sections on the four grid headings.
+		_fine_turn(MOUSE_BUTTON_WHEEL_DOWN)
+		_check(is_equal_approx(b.rotation_index,1.0),"fence used tower fine rotation")
+		_fine_turn(MOUSE_BUTTON_WHEEL_UP)
+		_check(is_zero_approx(b.rotation_index),"fence did not return to horizontal")
 	b.preview()
 	if not _check(not g.fusion.opened and b.selected==kind and b.ghost.visible and
 		g.battle_forge.pending.is_empty() and b.last_hint.contains("Не хватает"),"unfunded preview "+kind): return

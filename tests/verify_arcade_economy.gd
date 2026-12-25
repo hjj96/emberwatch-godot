@@ -55,7 +55,7 @@ func _show(tag: String) -> void:
 
 func _victim(kind: String, at: Vector2) -> Dictionary:
 	raid._spawn({"type":"runner" if kind=="mage" else kind,"mage":kind=="mage",
-		"portal":0,"hp":1,"x":at.x,"z":at.y})
+		"portal":0,"hp":1,"x":at.x,"z":at.y,"palette":"Moss"})
 	raid.spawn_index += 1
 	return raid.enemies.back()
 
@@ -76,10 +76,11 @@ func _axe_and_pickup() -> void:
 	var xp: Node = g.experience
 	# Stage a nearly full bar so a three-orc drop and a level coincide.
 	xp._rng.seed = 7 # Third reward is the ballista used in the forge below.
-	xp.xp = xp.required()
+	# Keep all three orcs on the ordinary skin so none becomes a Crest archer.
+	xp.xp = xp.required() - 3*130
 	for i in 3:
 		var foe := _victim("orc",SITE)
-		xp.xp -= xp.reward_for(foe.threat)
+		_check(foe.threat==2,"ordinary orc threat")
 	raid.axe(0.0)
 	_check(raid.kills==3 and mode.drops.size()==1 and g.progress.coins==18,"three orcs / deferred credit")
 	if mode.drops.size()!=1: return
@@ -87,7 +88,7 @@ func _axe_and_pickup() -> void:
 	_check(drop.at==SITE and drop.value==1 and is_equal_approx(drop.expires-g.now,20.0),"position, value and lifetime")
 	if DisplayServer.get_name()!="headless":
 		_check(is_instance_valid(drop.get("node")) and drop.node.is_visible_in_tree(),"visible coin")
-	_check(xp.level==2 and xp.xp==0 and xp.pending==1,"immediate XP from axe")
+	_check(xp.level==2 and xp.xp==0 and xp.pending==1 and xp.overlay._last_gain==390,"immediate XP from axe")
 	g._physics_process(STEP)
 	if not _check(paused and xp.overlay.opened,"level draft"): return
 	await _frozen("XP")
@@ -167,6 +168,18 @@ func _wall() -> void:
 	await _repair(row,"wall")
 	_check(g.progress.coins==7,"rounded-up half wall repair")
 
+func _quarter_scroll(kind: String, button: MouseButton) -> void:
+	for i in (1 if kind=="fence" else 6):
+		_mouse(button)
+
+func _same_edge(a: Array, b: Array) -> bool:
+	var start := Vector2(a[0],a[1])
+	var end := Vector2(a[2],a[3])
+	var other_start := Vector2(b[0],b[1])
+	var other_end := Vector2(b[2],b[3])
+	return (start.is_equal_approx(other_start) and end.is_equal_approx(other_end)) or (
+		start.is_equal_approx(other_end) and end.is_equal_approx(other_start))
+
 func _barrier_chain(map_id: String, kind: String, key: Key, price: int) -> void:
 	_open(map_id)
 	var b: Node3D = g.build
@@ -179,21 +192,22 @@ func _barrier_chain(map_id: String, kind: String, key: Key, price: int) -> void:
 		views.append(row)
 		b.preview()
 		g._update_hud()
-		_check(b.rotation_index==quarter and is_zero_approx(angle_difference(row.yaw,quarter*PI*.5)),
+		_check(is_equal_approx(b.rotation_index,quarter) and is_zero_approx(angle_difference(row.yaw,quarter*PI*.5)),
 			kind+" orientation "+str(quarter))
-		_check(is_zero_approx(angle_difference(b.ghost.rotation.y,-row.yaw)) and g.prompt.text.contains("%d°"%(90*quarter)),
+		_check(is_zero_approx(angle_difference(b.ghost.rotation.y,-row.yaw)) and
+			g.prompt.text.get_slice("·",0).strip_edges().ends_with(" %d°"%(90*quarter)),
 			kind+" preview "+str(quarter))
-		_mouse(MOUSE_BUTTON_WHEEL_DOWN)
-	_check(g.distance==distance and b.rotation_index==0,"rotation wraps without zoom")
-	_check(b.shape(views[0])==b.shape(views[2]) and b.shape(views[1])==b.shape(views[3]) and
-		b.shape(views[0])!=b.shape(views[1]),kind+" grid and collision edges")
-	_mouse(MOUSE_BUTTON_WHEEL_UP)
-	_check(b.rotation_index==3,"reverse rotation wraps")
+		_quarter_scroll(kind,MOUSE_BUTTON_WHEEL_DOWN)
+	_check(is_equal_approx(g.distance,distance) and is_zero_approx(b.rotation_index),"rotation wraps without zoom")
+	_check(_same_edge(b.shape(views[0]),b.shape(views[2])) and _same_edge(b.shape(views[1]),b.shape(views[3])) and
+		not _same_edge(b.shape(views[0]),b.shape(views[1])),kind+" grid and collision edges")
+	_quarter_scroll(kind,MOUSE_BUTTON_WHEEL_UP)
+	_check(is_equal_approx(b.rotation_index,3.0),"reverse rotation wraps")
 	_key(KEY_R)
-	_check(b.rotation_index==0,"R and wheel share orientation")
-	_mouse(MOUSE_BUTTON_WHEEL_UP)
-	_mouse(MOUSE_BUTTON_WHEEL_UP)
-	_check(b.rotation_index==2 and g.distance==distance,"third-person rotation without zoom")
+	_check(is_zero_approx(b.rotation_index),"R and wheel share orientation")
+	_quarter_scroll(kind,MOUSE_BUTTON_WHEEL_UP)
+	_quarter_scroll(kind,MOUSE_BUTTON_WHEEL_UP)
+	_check(is_equal_approx(b.rotation_index,2.0) and is_equal_approx(g.distance,distance),"third-person rotation without zoom")
 	g.yaw = 0.0
 	g.pitch = .43
 	for i in 3:
@@ -203,7 +217,7 @@ func _barrier_chain(map_id: String, kind: String, key: Key, price: int) -> void:
 		_mouse(MOUSE_BUTTON_LEFT)
 		if not _check(b.records.size()==i+1 and g.progress.coins==price*(2-i),"chain cost and count %d: %s"%[i,g.message]): return
 		var placed: Dictionary = b.records.values().back()
-		_check(placed.type==kind and b.selected==kind and b.rotation_index==2 and b.ghost.visible and
+		_check(placed.type==kind and b.selected==kind and is_equal_approx(b.rotation_index,2.0) and b.ghost.visible and
 			is_zero_approx(angle_difference(placed.node.rotation.y,PI)),"chain keeps facing and preview")
 		if i==0:
 			_mouse(MOUSE_BUTTON_LEFT)
@@ -224,18 +238,18 @@ func _barrier_chain(map_id: String, kind: String, key: Key, price: int) -> void:
 	_mouse(MOUSE_BUTTON_WHEEL_DOWN)
 	_check(g.distance>distance,"cancel restores zoom")
 	_key(key)
-	_mouse(MOUSE_BUTTON_WHEEL_UP)
+	_quarter_scroll(kind,MOUSE_BUTTON_WHEEL_UP)
 	var aim := Vector2(6,5)
 	# Aim the third-person camera through the center of the perpendicular section.
 	g.position_xz = aim + Vector2.DOWN*5.3
 	g.pitch = atan2(2.35+g.ground(g.position_xz)-g.ground(aim),5.3)
 	g._update_view(STEP,true)
 	b.preview()
-	_check(b.rotation_index==1 and b.cursor.distance_to(aim)<.25 and b.last_hint=="","corner preview at crosshair")
+	_check(is_equal_approx(b.rotation_index,1.0) and b.cursor.distance_to(aim)<.25 and b.last_hint=="","corner preview at crosshair")
 	_mouse(MOUSE_BUTTON_LEFT)
 	var corner: Dictionary = b.records.values().back()
 	_check(b.records.size()==4 and g.progress.coins==0 and b.selected==kind and
-		b.shape(corner).slice(0,4)==[6.0,4.0,6.0,6.0],"fourth section snapped perpendicular at corner")
+		_same_edge(b.shape(corner),[6.0,4.0,6.0,6.0]),"fourth section snapped perpendicular at corner")
 	_mouse(MOUSE_BUTTON_RIGHT)
 	_mouse(MOUSE_BUTTON_WHEEL_UP)
 	_check(fort.session==g and not paused and b.selected=="" and is_equal_approx(g.distance,distance),"right click cancels and restores zoom")
@@ -251,10 +265,10 @@ func _forge() -> void:
 	g.pitch = .43
 	g._update_view(STEP,true)
 	var zoom: float = g.distance
-	_mouse(MOUSE_BUTTON_WHEEL_UP)
+	_quarter_scroll("turret",MOUSE_BUTTON_WHEEL_UP)
 	g.build.preview()
 	await _show("forge-turn")
-	_check(g.distance==zoom and g.prompt.text.contains("270°") and g.build.last_hint=="","rotate forge preview")
+	_check(is_equal_approx(g.distance,zoom) and g.prompt.text.contains("270°") and g.build.last_hint=="","rotate forge preview")
 	var facing: float = g.build.ghost.rotation.y
 	_mouse(MOUSE_BUTTON_LEFT)
 	if not _check(forge.pending.is_empty() and g.build.records.size()==2 and g.progress.coins==7
@@ -283,14 +297,14 @@ func _forge() -> void:
 	var balance: float = g.progress.coins
 	g.experience._rng.seed = 7 # Two tower upgrades followed by a tower.
 	var mage := _victim("mage",SITE+Vector2.RIGHT*3)
-	g.experience.xp = g.experience.required() - g.experience.reward_for(mage.threat)
+	g.experience.xp = g.experience.required() - 169
 	forge.combat.launch(row,mage)
 	for i in 12:
 		raid.elapsed += STEP
 		forge.combat.tick()
 	if not _check(mage.hp==0 and mode.drops.size()==1 and mode.drops[0].value==3
 		and mode.drops[0].at==mage.at and g.progress.coins==balance,"forge mage reward"): return
-	_check(g.experience.level==3 and g.experience.xp==0,"forge instant XP")
+	_check(mage.threat==3 and g.experience.level==3 and g.experience.xp==0,"forge instant XP")
 	await _show("forge-kill")
 	g._physics_process(STEP)
 	await _frozen("forge kill level")
@@ -329,10 +343,10 @@ func _ordinary_tower() -> void:
 		and g.build.records.size()==count,"wallet cannot purchase a tower without a card")
 	forge.grant_base("turret")
 	_key(KEY_3)
-	_mouse(MOUSE_BUTTON_WHEEL_UP)
+	_quarter_scroll("turret",MOUSE_BUTTON_WHEEL_UP)
 	g.build.preview()
 	await _show("card-turn")
-	_check(forge.pending.get("id")==1 and forge.base_count("turret")==1 and g.distance==zoom
+	_check(forge.pending.get("id")==1 and forge.base_count("turret")==1 and is_equal_approx(g.distance,zoom)
 		and g.prompt.text.contains("180°") and g.prompt.text.contains("По карте") and not g.prompt.text.contains("монет"),"rotate card preview")
 	_mouse(MOUSE_BUTTON_LEFT)
 	if not _check(g.build.records.size()==count+1 and g.progress.coins==before and forge.base_count("turret")==0,"ordinary ballista costs one card"): return
@@ -350,7 +364,7 @@ func _ordinary_tower() -> void:
 	raid._damage(enemy,9,pos,false)
 	if not _check(enemy.hp==0 and mode.drops.size()==1 and mode.drops[0].value==4 and
 		mode.drops[0].at==enemy.at and g.progress.coins==balance,"champion drop"): return
-	_check(g.experience.level==3 and g.experience.xp==g.experience.reward_for(enemy.threat),"ordinary tower XP once")
+	_check(enemy.threat==4 and g.experience.level==3 and g.experience.xp==221,"ordinary tower XP once")
 	raid.elapsed=59.99
 	raid.tick(STEP)
 	_check(raid.phase=="wave" and mode.last_bonus==7 and g.progress.coins==balance+7,"separate stage bonus")
@@ -414,7 +428,7 @@ func _reward_towers(map_id: String) -> void:
 		_mouse(MOUSE_BUTTON_RIGHT)
 		_check(forge.pending.is_empty() and forge.hand[card]==1,"cancel used reward")
 		_key(hotkey)
-		_mouse(MOUSE_BUTTON_WHEEL_DOWN)
+		_key(KEY_R)
 		g.build.preview()
 		var facing: float = g.build.ghost.rotation.y
 		_mouse(MOUSE_BUTTON_LEFT)

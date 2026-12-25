@@ -24,10 +24,11 @@ func _key(code: Key) -> void:
 		event.pressed = down
 		root.push_input(event, true)
 
-func _mouse(code: MouseButton) -> void:
+func _mouse(code: MouseButton, fine := false) -> void:
 	for down in [true, false]:
 		var event := InputEventMouseButton.new()
 		event.button_index = code
+		event.shift_pressed = fine
 		event.position = root.get_visible_rect().get_center()
 		event.pressed = down
 		root.push_input(event, true)
@@ -66,24 +67,42 @@ func _hud_layout() -> void:
 	hud.refresh()
 	_check(not hud.inventory.has("wall") and not hud.inventory.has("fence"),"shop entries in inventory")
 
+func _preview_angle(degrees: int, zoom: float) -> void:
+	var b: Node3D = g.build
+	b.preview()
+	g._update_hud()
+	var tag := "%s %d°" % [b.selected, degrees]
+	# The controls also contain numbers, so check the current angle before the first separator.
+	var title: String = g.prompt.text.get_slice("·",0).strip_edges()
+	_check(is_equal_approx(b.rotation_index*90.0, degrees) and title.ends_with(" %d°" % degrees),
+		tag+" angle hint: "+g.prompt.text)
+	_check(is_zero_approx(angle_difference(b.ghost.rotation.y, -deg_to_rad(degrees))), tag+" preview rotation")
+	_check(is_equal_approx(g.distance,zoom),tag+" wheel moved camera")
+
 func _tower_rotation(kind: String) -> void:
 	var zoom: float = g.distance
 	var b: Node3D = g.build
 	b.preview()
 	var site: Vector3 = b.ghost.position
-	for step in 4:
+	for step in 24:
 		_mouse(MOUSE_BUTTON_WHEEL_DOWN)
-		b.preview()
-		g._update_hud()
-		var turn := (step+1)%4
-		_check(b.rotation_index == turn and g.prompt.text.contains("%d°" % (90*turn)), kind+" angle hint")
-		_check(is_zero_approx(angle_difference(b.ghost.rotation.y, -turn*PI*.5)), kind+" preview rotation")
-		_check(g.distance == zoom and b.ghost.position.is_equal_approx(site), kind+" wheel moved camera or site")
-		if kind == "turret": await _capture("tower-%d" % (90*turn))
+		var degrees := ((step+1)*15)%360
+		_preview_angle(degrees,zoom)
+		_check(b.ghost.position.is_equal_approx(site), kind+" wheel moved site")
+		if kind == "turret" and degrees%90==0: await _capture("tower-%d" % degrees)
+	_mouse(MOUSE_BUTTON_WHEEL_UP,true)
+	_preview_angle(359,zoom)
+	_mouse(MOUSE_BUTTON_WHEEL_DOWN,true)
+	_preview_angle(0,zoom)
 	_mouse(MOUSE_BUTTON_WHEEL_UP)
-	_check(b.rotation_index == 3 and g.distance == zoom, kind+" reverse rotation")
+	_preview_angle(345,zoom)
 	_key(KEY_R)
-	_check(b.rotation_index == 0, kind+" shared R rotation")
+	_preview_angle(75,zoom)
+	_mouse(MOUSE_BUTTON_WHEEL_DOWN)
+	_preview_angle(90,zoom)
+	for angle in [180,270,0]:
+		_key(KEY_R)
+		_preview_angle(angle,zoom)
 
 func _slots() -> void:
 	_check(g.battle_forge.hand.size()==1 and g.battle_forge.card_count(g.battle_forge.starter_id)==1, "starting tower card")
@@ -164,7 +183,20 @@ func _wheel() -> void:
 func _pause() -> void:
 	var menu: Control = g.pause_menu
 	var time: float = g.now
-	var rotation: int = g.build.rotation_index
+	var zoom: float = g.distance
+	_mouse(MOUSE_BUTTON_WHEEL_UP,true)
+	_preview_angle(359,zoom)
+	_mouse(MOUSE_BUTTON_WHEEL_DOWN,true)
+	_preview_angle(0,zoom)
+	for step in 2:
+		_mouse(MOUSE_BUTTON_WHEEL_DOWN)
+		_preview_angle(15*(step+1),zoom)
+	for step in 7:
+		_mouse(MOUSE_BUTTON_WHEEL_DOWN,true)
+		_preview_angle(31+step,zoom)
+	var site: Vector3 = g.build.ghost.position
+	var rotation: float = g.build.rotation_index
+	await _capture("wall-37")
 	_key(KEY_ESCAPE)
 	if not _check(paused and menu.opened and menu.is_visible_in_tree(), "Escape opens pause over preview"): return
 	g.set_physics_process(true)
@@ -182,16 +214,28 @@ func _pause() -> void:
 		_key(key)
 		_check(paused and menu.opened and not g.build_wheel.opened and not g.engineering.opened and not g.fusion.opened and
 			not is_instance_valid(g.battle_forge.workbench), "pause input isolation " + str(key))
+	_mouse(MOUSE_BUTTON_WHEEL_UP)
+	_mouse(MOUSE_BUTTON_WHEEL_UP,true)
 	await process_frame
 	if not _check(fort.session == g, "restart leaked through pause"): return
 	_key(KEY_ESCAPE)
 	_check(not paused and not menu.opened and g.build.selected == "wall" and g.build.ghost.visible and
-		g.build.rotation_index == rotation, "Escape resumes previous preview")
+		is_equal_approx(g.build.rotation_index,rotation), "Escape resumes previous preview")
+	_preview_angle(37,zoom)
 	_key(KEY_ESCAPE)
 	menu.resume_button.pressed.emit()
 	_check(not paused and g.build.selected == "wall", "resume button")
 	_mouse(MOUSE_BUTTON_LEFT)
-	_check(g.build.records.size() == 1 and g.progress.coins == 9 and g.build.selected == "wall", "place one section after resume")
+	if not _check(g.build.records.size() == 1 and g.progress.coins == 9 and g.build.selected == "wall", "place one section after resume"): return
+	var wall: Dictionary = g.build.records.values().front()
+	var edge: Array = g.build.shape(wall)
+	var axis := Vector2(edge[2]-edge[0],edge[3]-edge[1])
+	_check(Vector2(wall.x,wall.z).is_equal_approx(Vector2(site.x,site.z)) and
+		is_zero_approx(angle_difference(wall.yaw,deg_to_rad(37))) and
+		is_zero_approx(angle_difference(wall.node.rotation.y,-wall.yaw)), "wall lost 37° after placement")
+	_check(is_equal_approx(axis.length(),2.0) and is_equal_approx(absf(axis.normalized().dot(Vector2.RIGHT.rotated(wall.yaw))),1.0),
+		"wall collision must follow the model")
+	_preview_angle(37,zoom)
 	_mouse(MOUSE_BUTTON_RIGHT)
 	_check(g.build.selected == "" and g.build.records.size() == 1, "cancel after build")
 

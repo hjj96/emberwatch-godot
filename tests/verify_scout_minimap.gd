@@ -33,11 +33,15 @@ func _run() -> void:
 	g.engineering.spawn_switch.button_pressed = true
 	g.now = mode.due-.7
 	mode.hud()
-	check(mode.approaches.cues.size()==4 and radar.fronts.size()==4,"four first directions")
+	check(mode.approaches.cues.size()==2 and radar.fronts.size()==2,"two opening fronts")
 	for warning in mode.approaches.cues:
 		check(radar.fronts.values().any(func(f): return f.level==2 and f.dir.is_equal_approx(warning.at.normalized())), "warning bearing")
 	await capture("incoming")
+	g.siege.wave = 5
 	g.siege.begin()
+	g.now += .1 # Allow the next HUD sample.
+	mode.hud()
+	check(mode.approaches.cues.size()==4 and radar.fronts.size()==4,"four fronts from wave five")
 	for side in 4:
 		for i in 7:
 			var at := Vector2.UP.rotated(side*PI*.5+sin(i*1.3)*.10)*(10.0+side*5.0+i*6.0)
@@ -59,5 +63,5 @@ func _run() -> void:
 	check(radar.contacts.is_empty() and radar.chiefs.is_empty() and radar.fronts.is_empty() and not radar.urgent,"end of run")
 	fort._leave_live()
 	await process_frame
-	print("SCOUT MINIMAP four fronts, bearing, 28 contacts, chief, alert and cleanup ok=",not failed)
+	print("SCOUT MINIMAP two to four fronts, bearing, 28 contacts, chief, alert and cleanup ok=",not failed)
 	quit(1 if failed else 0)

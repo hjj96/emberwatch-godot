@@ -150,7 +150,7 @@ func run() -> void:
 	for e in entries:
 		sides[e.portal]=true
 		check(e.forest and maxf(absf(e.at.x),absf(e.at.y))>=96.0,"spawned away from the perimeter")
-	check(sides.size()==4 and entries.size()>4,"first packs on four sides")
+	check(sides.size()==2 and entries.size()>=2,"first packs on two sides")
 	await check_engineering(g)
 	await exercise(g)
 
@@ -228,5 +228,5 @@ func run() -> void:
 	fort._leave_live()
 	await process_frame
 	await check_boss_approach(fort)
-	print("ENDLESS ",map_id," four fronts, 11-minute climax, fury, victory bonus, endless through 30 minutes, errors=",errors)
+	print("ENDLESS ",map_id," two opening fronts, 11-minute climax, fury, victory bonus, endless through 30 minutes, errors=",errors)
 	quit(1 if errors else 0)

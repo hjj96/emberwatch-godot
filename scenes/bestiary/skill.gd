@@ -13,6 +13,9 @@ signal landed(where: Vector3)
 @export var net_height := 3.1
 const CONTACT = Vector3(0,0,-6.78)
 const FANGS = Vector3(0,4.406,-4.52)
+# Authored attachment points follow Body. The area and timing are in world units.
+@onready var hammer_contact: Vector3 = $Body.transform * CONTACT
+@onready var web_origin: Vector3 = $Body.transform * FANGS
 var player: AnimationPlayer
 var elapsed := -1.0
 var remaining := 0.0
@@ -61,7 +64,7 @@ func cast(aim: Vector3, candidates: Array) -> bool:
 	# Anchor the zone in world space even if the actor resumes movement.
 	field.top_level=true
 	field.global_transform=global_transform
-	center=field.to_local(aim) if web else CONTACT
+	center=field.to_local(aim) if web else hammer_contact
 	center.y=0.0
 	center=center.limit_length(15.)
 	elapsed=0.0
@@ -178,7 +181,7 @@ func _draw(t,age,life):
 			_triangle(c,c+_p(j*TAU/36,radius),c+_p((j+1)*TAU/36,radius),Color(tint,.09+.07*ratio))
 		if orb.visible:
 			var u=(t-.8)/.55
-			orb.position=FANGS.lerp(c,u)+Vector3.UP*2.7*sin(PI*u)
+			orb.position=web_origin.lerp(c,u)+Vector3.UP*2.7*sin(PI*u)
 			orb.scale=Vector3.ONE*(.67+.34*u)
 	elif web:
 		var spread=radius*(.29+.71*minf(1.,age*5.5))

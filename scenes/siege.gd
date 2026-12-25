@@ -349,6 +349,9 @@ func _spawn(entry: Dictionary) -> void:
 		stats = ThreatRoster.UNITS[skin].duplicate()
 		family = stats.type
 		stats.hp = int(entry.get("hp", stats.hp))
+		# The two four-metre bosses still fill the champion lanes. Their
+		# original radii already model the core, excluding weapons and legs.
+		if skin=="08-reaver": stats.radius*=BestiaryActor.MANTIS_SCALE
 	if entry.get("palette") is String and family in ["orc","runner"]:
 		var match_skin: String="_runner_orc__"+entry.palette
 		if cast.has(match_skin): model_key=match_skin
@@ -360,6 +363,7 @@ func _spawn(entry: Dictionary) -> void:
 	var warlord: bool=entry.get("warlord",false)
 	if warlord:
 		stats=stats.duplicate()
+		if entry.get("arcade_elite",false): stats.radius*=BestiaryActor.BOSS_SCALE
 		stats.damage=42 if entry.get("arcade_elite",false) else 25
 		stats.interval=1.8
 	var src: Node3D=cast.get(model_key)
@@ -385,6 +389,7 @@ func _spawn(entry: Dictionary) -> void:
 	if not skin.is_empty():
 		foe.bestiary = skin
 		foe.max_hp = foe.hp
+		if model.body_scale!=1.0: foe.hit_height=model.crown_height*.52
 	elif foe.carries_bow:
 		foe.threat = 3
 	# The roster's archer is tougher than a light runner. The Crest skin
@@ -413,14 +418,19 @@ func _spawn(entry: Dictionary) -> void:
 			model.scale*=Vector3(scale_step,scale_step,scale_step)
 	foe.body_radius=maxf(.44,float(stats.radius)+.045)
 	if warlord:
-		model.scale*=1.38 if entry.get("arcade_elite",false) else 1.18
-		foe.body_radius=maxf(.82,foe.body_radius)
+		var elite: bool=foe.get("arcade_elite",false)
+		if elite:
+			model.scale*=1.38*BestiaryActor.BOSS_SCALE
+			foe.hit_height=model.scale.y*.96
+		else:
+			model.scale*=1.18
+			foe.body_radius=maxf(.82,foe.body_radius)
 		if DisplayServer.get_name()!="headless":
 			var title:=Label3D.new()
 			title.text="Вождь Орды" if foe.get("arcade_elite",false) else "Вождь подкрепления"
 			title.font_size=42
 			title.outline_size=8
-			title.pixel_size=.007
+			title.pixel_size=.007/BestiaryActor.BOSS_SCALE if elite else .007
 			title.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 			title.modulate=Color("#ffd17a")
 			model.add_child(title)
@@ -1545,7 +1555,7 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 		if near:
 			var heavy_hit:=shove and amount>=38
 			var tone:=Color("#fff1a4") if heavy_hit else Color("#e9ad67")
-			tide_fx.pulse(_world(foe.at,1.04),tone,1.18 if heavy_hit else .91 if foe.hp<=0 else .59,heavy_hit)
+			tide_fx.pulse(_world(foe.at,foe.get("hit_height",1.04)),tone,1.18 if heavy_hit else .91 if foe.hp<=0 else .59,heavy_hit)
 	var heavy_hit: bool=foe.hp==0 or axe_style==&"overhead" or (shove and direct)
 	archers.interrupt(foe)
 	heavy_attacks.interrupt(foe,heavy_hit)
@@ -1644,7 +1654,7 @@ func axe(heading: float, style:=&"") -> int:
 		var amount: int = [29,13,9][i]
 		var foe: Dictionary=hits[i]
 		var at: Vector2=foe.at
-		var height: float=float(foe.node.position.y)-g.ground(at)+.83
+		var height: float=float(foe.node.position.y)-g.ground(at)+float(foe.get("hit_height",.83))
 		_damage(foe,amount,from,true,style,i)
 		last_axe_impacts.append({"at":at,"family":foe.family,"remaining_hp":foe.hp,"id":foe.id,"height":height,"actual_damage":before-int(foe.hp)})
 		g.events.append({"kind":"axeHit","target":foe.id,"hp_before":before,"hp":foe.hp,"damage":amount,"style":style,"at":at})

@@ -1,0 +1,122 @@
+extends SceneTree
+## Runtime size, ground contact, shot and damage anchors on Frontier.
+const DAMAGE = preload("res://scenes/damage_type.gd")
+const ROSTER = preload("res://scenes/bestiary/threat_roster.gd")
+const CENTER := Vector2(2.4,6.0)
+var errors := 0
+var g: Node3D
+var siege: Node3D
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func check(ok: bool, message: String) -> void:
+	if not ok:
+		errors += 1
+		push_error("Enemy size / "+message)
+
+func capture(tag: String) -> void:
+	var dir := OS.get_environment("EMBERWATCH_CAPTURE_DIR")
+	if dir.is_empty() or DisplayServer.get_name()=="headless": return
+	await process_frame
+	await RenderingServer.frame_post_draw
+	check(root.get_texture().get_image().save_png(dir.path_join("sizes-"+tag+".png"))==OK,"save "+tag)
+
+func setup(fort: Node3D, distance: float, elevation: float) -> void:
+	fort._open_live()
+	g = fort.session
+	g.set_physics_process(false)
+	g.enable_damage_type()
+	g.position_xz = Vector2(CENTER.x,20)
+	g._update_view(.016,true)
+	siege = g.siege
+	check(siege.begin(),"start")
+	g.engineering.spawn_switch.button_pressed = false
+	g.message_until = g.now
+	g._update_hud()
+	g.crosshair.hide()
+	g.cam.global_position = Vector3(CENTER.x,elevation+2.6,CENTER.y+distance)
+	g.cam.look_at(Vector3(CENTER.x,elevation,CENTER.y))
+
+func spawn(x: float, data: Dictionary) -> Dictionary:
+	siege._spawn({"portal":0,"x":CENTER.x+x,"z":CENTER.y,"type":"champion"}.merged(data,true))
+	siege.spawn_index+=1
+	var foe: Dictionary = siege.enemies.back()
+	foe.node.rotation.y = PI
+	return foe
+
+func species(id: String, x: float, scale_by: float) -> Dictionary:
+	var foe := spawn(x,{"bestiary":id,"type":ROSTER.UNITS[id].type})
+	var actor: Node3D = foe.node
+	var mesh: MeshInstance3D = actor.find_children("*","MeshInstance3D",true,false)[0]
+	var bounds: AABB = mesh.global_transform * mesh.mesh.get_aabb()
+	var floor_y: float = g.ground(foe.at)
+	var height := mesh.mesh.get_aabb().size.y*scale_by
+	check(is_equal_approx(bounds.size.y,height) and absf(bounds.position.y-floor_y)<.01,"grounded model "+id)
+	check(is_equal_approx(DAMAGE.crown(foe),height),"number height "+id)
+	check(actor.player.current_animation=="Move" and foe.body_radius>=foe.stats.radius and
+		foe.body_radius<=.90 and not g._blocked(foe.at,foe.at,0.0,foe.stats.radius,"",false),"movement clearance "+id)
+	print("SIZE ",id," height=",snappedf(bounds.size.y,.001)," radius=",foe.stats.radius," body=",foe.body_radius)
+	return foe
+
+func impact(foe: Dictionary) -> void:
+	var ground: float = g.ground(foe.at)
+	var point: Vector3 = siege.arcade_volley.aim_point(foe)
+	var forged: Vector3 = g.battle_forge.combat.destination({},{"id":51,"target":foe})
+	check(point.is_equal_approx(forged) and point.y>ground+DAMAGE.crown(foe)*.30 and
+		point.y<ground+DAMAGE.crown(foe)*.75,"shot at body "+foe.id)
+	siege._damage(foe,13,g.position_xz,false)
+	var index: int = g.damage_type.by_target.get(StringName(foe.id),-1)
+	check(index>=0 and is_equal_approx(g.damage_type.slugs[index].anchor.y,ground+DAMAGE.crown(foe)),"damage anchor "+foe.id)
+
+func cast(foe: Dictionary) -> void:
+	var skill: Node3D = foe.node.skill
+	var tower := Node3D.new()
+	root.add_child(tower)
+	tower.add_to_group(&"emberwatch_towers")
+	tower.position = skill.to_global(Vector3(0,0,-13.0 if skill.web else -3.39))
+	check(skill.cast(tower.position,[tower]),"cast "+foe.bestiary)
+	if skill.web:
+		skill._tick(.8)
+		check(skill.orb.position.is_equal_approx(skill.FANGS*.5),"web starts at scaled fangs")
+	else:
+		check(skill.center.is_equal_approx(skill.CONTACT*.5),"shockwave starts at scaled hammer")
+	skill._tick(1.36)
+	check(skill.affected.has(tower) and is_equal_approx(skill.radius,3.4 if skill.web else 5.3),"skill range "+foe.bestiary)
+	skill.cancel()
+	tower.free()
+
+func run() -> void:
+	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
+	root.add_child(fort)
+	await process_frame
+	setup(fort,9.5,2.1)
+	var gorr := species("B01-gorr",-5,.5)
+	var mantis := species("08-reaver",0,1.3)
+	var mother := species("B02-matriarch",5,.5)
+	check(is_equal_approx(mantis.stats.radius,1.3*ROSTER.UNITS["08-reaver"].radius),"mantis collision")
+	await capture("bestiary")
+	for foe in [gorr,mantis,mother]: impact(foe)
+	g.hit_flash.advance(g.now+.2)
+	g.damage_type.draw_at(g.now+.2,g.cam)
+	await capture("hits")
+	cast(gorr)
+	cast(mother)
+	fort._leave_live()
+	await process_frame
+	setup(fort,6.6,1.45)
+	var chief := spawn(-3.6,{"warlord":true})
+	var boss := spawn(0,{"warlord":true,"arcade_elite":true})
+	var normal := spawn(3.6,{})
+	check(is_equal_approx(chief.node.scale.y,1.18) and is_equal_approx(normal.node.scale.y,1.0),"ordinary champions changed")
+	check(is_equal_approx(boss.node.scale.y,1.38*.5) and is_equal_approx(boss.stats.radius,normal.stats.radius*.5) and
+		boss.body_radius<chief.body_radius,"Warlord model and collision")
+	await capture("warlord")
+	impact(boss)
+	g.hit_flash.advance(g.now+.2)
+	g.damage_type.draw_at(g.now+.2,g.cam)
+	await capture("title")
+	fort._leave_live()
+	await process_frame
+	print("ENEMY SIZES Frontier errors=",errors)
+	quit(1 if errors else 0)

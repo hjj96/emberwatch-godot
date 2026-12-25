@@ -29,8 +29,7 @@ func _run() -> void:
 	siege.phase = "wave"
 	combat = g.battle_forge.combat
 	g.battle_forge.grant_base("turret")
-	g.battle_forge._submit("....B....",1,false)
-	g.battle_forge.place(AT,0)
+	g.battle_forge.place_base("turret",AT)
 	if g.build.records.is_empty() or not g.experience:
 		push_error("Missing slot or experience")
 		quit(1)

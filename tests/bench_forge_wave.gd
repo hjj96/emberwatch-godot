@@ -21,11 +21,8 @@ func _prepare(g: Node3D) -> bool:
 	for cell in LAYOUT:
 		var id: int = cell[0]
 		var point := Vector2(cell[1],cell[2])
-		var layout: String = forge.combat.rules.catalog[id].grid.replace("*","P")
-		forge.hand = forge._count(layout)
-		forge._submit(layout,id,false)
-		forge.place(point,0)
-		if not forge.pending.is_empty() or not g.build.records.values().any(
+		var placed := preload("res://tests/fusion_fixture.gd").deploy(forge,id,point)
+		if placed.is_empty() or not g.build.records.values().any(
 			func(r): return r.get("forge_id",0)==id and Vector2(r.x,r.z)==point):
 			push_error("Cannot reproduce layout for #%d at %s" % [id,point])
 			return false

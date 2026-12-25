@@ -1,5 +1,5 @@
 extends SceneTree
-## Both branches and the same refit path as the in-game workbench.
+## Both branches across all catalogue models and field fusions.
 var errors:=PackedStringArray()
 var contexts:=0
 var count:=0
@@ -47,13 +47,16 @@ func _run() -> void:
 	quit(0 if errors.is_empty() and count==136 else 1)
 
 func _deploy(layout:String,id:int,alt:=false) -> bool:
-	forge.original_rig=""
-	forge.hand=forge._count(layout)
-	forge._submit(layout,id,alt)
-	forge.place(location,0)
+	var key := preload("res://tests/fusion_fixture.gd").deploy(forge,id,location,alt)
+	if key.is_empty():
+		_check(false,"fusion "+str(id))
+		return false
 	_check(not g.build.records.is_empty(),"placement")
 	if g.build.records.is_empty():return false
 	rig=g.build.records.values()[0]
+	if layout == "...PB....":
+		rig.forge_board = layout
+		rig.forge_spares = forge.combat._spares(rig)
 	_check(rig.forge_id==id and rig.forge_alternate==alt,"scheme")
 	return true
 
@@ -99,21 +102,18 @@ func _try_branch(layout:String,id:int,alt:bool,branch:String) -> void:
 		var cycle:float=forge.combat.ATTACKS[id][2]
 		_check(is_equal_approx(forge.combat._cooldown(rig,id),cycle*(.89 if branch=="control" else 1.0)),"interval")
 	if id==4:
-		forge.original_rig=rig.id
-		forge._submit("....B....",1,false)
-		_check(rig.forge_id==1 and rig.branch==branch and rig.node.find_child("Upgrade_"+branch+"*",true,false).visible,"refit to standard")
-		forge._submit(layout,id,alt)
-		_check(rig.forge_id==id and rig.branch==branch and rig.node.find_child("Upgrade_"+branch+"*",true,false).visible,"refit to forge")
+		forge.grant_card(1)
+		_check(forge.fuse(rig.id,1) and rig.forge_id==18 and rig.branch==branch and rig.node.find_child("Upgrade_"+branch+"*",true,false).visible,"fusion keeps upgrades")
 		_check(g.progress.coins==30 and g.stock==applied,"refit duplicated payment")
 	count+=1
 	_retire()
 
 func _spacing() -> void:
 	if not _deploy(".Y..B....",4):return
-	forge.hand={"B":1,"Y":1}
-	forge._submit(".Y..B....",4,false)
-	forge.place(Vector2(6,4),0)
-	_check(g.build.records.size()==1 and not forge.pending.is_empty() and forge.hand.B==1 and forge.hand.Y==1,"overlap charged or accepted")
+	forge.grant_card(4)
+	var before: Dictionary = forge.hand.duplicate()
+	var key: String = forge.place_card(4,Vector2(6,4))
+	_check(g.build.records.size()==1 and key=="" and forge.hand==before,"overlap charged or accepted")
 	_check(forge.swing_clear({"x":8,"z":4},4),"free clearance")
 	_retire()
 

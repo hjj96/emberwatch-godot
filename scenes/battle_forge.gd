@@ -1,14 +1,13 @@
 extends Node
-## Cards and deployment belong to one run. The recipe book is shared.
-const WORKBENCH = preload("res://scenes/tower_forge.gd")
+## The hand belongs to this run. Both field actions use the same tower cards.
+const BOOK = preload("res://scenes/recipe_book.gd")
+const RECIPES = preload("res://scenes/fusion_recipes.gd")
 const COMBAT = preload("res://scenes/forge_combat.gd")
 const BASES := {"B":"turret", "K":"catapult", "P":"cannon"}
 const START_HAND := {}
-const RUNES := "FYMIL"
 const NO_CARD := "Нет карты · Выбери это орудие при повышении уровня"
-const DROP_TIMES := [2.0, 15.0, 30.0, 50.0, 75.0]
-const DROP_KILLS := [1, 12, 28, 48, 75]
-const RANGE := 8.0
+const NO_FUSION := "Такого слияния не существует"
+const NO_ROOM := "Для поворота этого орудия не хватает места рядом с другой башней."
 
 # Circumscribed radius in centimetres, measured in the installed scale.
 # Only used between rotating machines. Character and wall colliders stay small.
@@ -26,14 +25,9 @@ const CHASSIS := {"turret":1,"catapult":2,"cannon":3}
 var game: Node3D
 var combat: Node3D
 var hand := START_HAND.duplicate()
-var offers: Array[PackedStringArray] = []
 var pending := {}
 var workbench: Control
-var current_wave := 0
-var next_drop := 0
-var deal_number := 0
 var old_mouse: Input.MouseMode
-var original_rig := ""
 
 func setup(live: Node3D, ui: bool) -> void:
 	game = live
@@ -49,52 +43,10 @@ func setup(live: Node3D, ui: bool) -> void:
 	# Tab also navigates GUI focus. Consume it before the UI in both states.
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
-func tick_wave() -> void:
-	if game.siege.wave != current_wave:
-		current_wave = game.siege.wave
-		next_drop = 0
-	if next_drop >= DROP_TIMES.size():
-		return
-	if game.siege.assault_time() - game.siege.opening.get("started_at", 0.0) < DROP_TIMES[next_drop] and game.siege.kills < DROP_KILLS[next_drop]:
-		return
-	# Do not issue new offers after the last enemy falls.
-	if game.siege.enemies.is_empty() and game.siege.spawn_index >= game.siege.opening.queue.size():
-		return
-	next_drop += 1
-	# All ten rune triplets rotate independently of XP and combat RNG.
-	var stride := 1 + floori(deal_number / 5.0) % 2
-	var draft := PackedStringArray()
-	for i in 3:
-		draft.append(RUNES[(deal_number + i * stride) % RUNES.length()])
-	offers.append(draft)
-	deal_number += 1
-	game.events.append({"kind":"forgeOffer","wave":current_wave,"cards":Array(draft)})
-
-func pick_card(index: int) -> void:
-	if offers.is_empty() or index < 0 or index >= 3:
-		return
-	var key: String = offers[0][index]
-	if key.length() != 1 or not RUNES.contains(key): return
-	offers.pop_front()
-	hand[key] = int(hand.get(key, 0)) + 1
-	game.events.append({"kind":"forgeCard","card":key})
-	if is_instance_valid(workbench):
-		workbench.update_battle_hand(available(original_rig), offers)
-
-func _aimed_rig() -> String:
-	var aim: Vector2 = game.build.aim_point()
-	var distance := 2.0
-	var result := ""
-	for row in game.build.records.values():
-		var at := Vector2(row.x, row.z)
-		var gap := aim.distance_to(at)
-		if row.hp > 0 and BASES.values().has(row.type) and gap < distance and at.distance_to(game.position_xz) <= RANGE:
-			result = row.id
-			distance = gap
-	return result
-
 func _input(event: InputEvent) -> void:
-	if not event is InputEventKey or event.physical_keycode != KEY_TAB or event.alt_pressed: return
+	if not event is InputEventKey or event.alt_pressed: return
+	var key: Key = event.physical_keycode if event.physical_keycode else event.keycode
+	if key != KEY_TAB: return
 	if not game.play_focused or not game.updating: return
 	if get_tree().paused and not is_instance_valid(workbench): return
 	get_viewport().set_input_as_handled()
@@ -105,11 +57,11 @@ func _input(event: InputEvent) -> void:
 		open()
 
 func open() -> void:
-	if is_instance_valid(workbench) or get_tree().paused or game.hp <= 0 or game.siege.phase=="lose":
+	if is_instance_valid(workbench) or get_tree().paused or game.hp <= 0 or game.siege.phase not in ["prep","wave"]:
 		return
 	if is_instance_valid(game.build_wheel) and game.build_wheel.opened:
 		game.build_wheel.close_wheel(false, false)
-	original_rig = _aimed_rig()
+	var rig: Dictionary = game.build._selected_target()
 	game.build.hide_selection()
 	game.cancel_melee_input()
 	old_mouse = Input.mouse_mode
@@ -119,49 +71,39 @@ func open() -> void:
 	get_viewport().gui_release_focus()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().paused = true
-	workbench = WORKBENCH.new()
-	workbench.name = "CombatWorkbench"
+	workbench = BOOK.new()
+	workbench.name = "RecipeBook"
 	workbench.process_mode = Node.PROCESS_MODE_ALWAYS
-	workbench.battle_mode = true
-	if game.experience:
-		for key in BASES:
-			workbench.battle_bonuses[key] = game.experience.bonuses.get(BASES[key], {})
+	workbench.game = game
 	workbench.closed.connect(close)
-	workbench.cards_chosen.connect(pick_card)
-	workbench.new_tower.connect(_new_tower)
-	workbench.deployed.connect(_submit)
-	var rig: Dictionary = game.build.records.get(original_rig, {})
-	var center := str(BASES.find_key(rig.type)) if not rig.is_empty() else "B"
-	workbench.board = rig.get("forge_board", "...."+center+"....")
-	workbench.active = int(rig.get("forge_id", 1))
-	workbench.alternate = rig.get("forge_alternate", false)
-	var bolt_profile: Dictionary = game.build.upgrades.profile("turret", rig.get("branch", "")) if center == "B" else {}
-	workbench.configure_battle(available(original_rig), offers, _rig_name(rig), not rig.is_empty(), bolt_profile)
 	game.canvas.add_child(workbench)
+	if rig.has("forge_id"): workbench.select_tower(rig.forge_id)
 
-func _new_tower() -> void:
-	original_rig = ""
-	workbench.board = "....B...."
-	workbench.configure_battle(available(""), offers, "", false)
+func card_key(id: int) -> String:
+	return "BKP"[id-1] if id in [1,2,3] else str(id)
+
+func card_count(id: int) -> int:
+	return int(hand.get(card_key(id), 0))
+
+func grant_card(id: int, count := 1) -> void:
+	if count <= 0 or id not in RECIPES.BASES: return
+	hand[card_key(id)] = card_count(id) + count
 
 func base_count(kind: String) -> int:
-	return int(hand.get(BASES.find_key(kind), 0))
+	return card_count(CHASSIS.get(kind, 0))
 
-func grant_base(kind: String, count: int = 1) -> void:
-	if count <= 0 or not BASES.values().has(kind): return
-	var key: String = BASES.find_key(kind)
-	hand[key] = int(hand.get(key, 0)) + count
+func grant_base(kind: String, count := 1) -> void:
+	grant_card(CHASSIS.get(kind, 0), count)
 
 func select_arcade_rig(kind: String) -> void:
-	# Use the same hand, validation and deferred payment as a new workbench build.
-	# Never refit a rig left selected by a previous visit to the bench.
-	original_rig = ""
 	game.build.last_hint = ""
-	if base_count(kind) > 0:
-		_submit("...."+str(BASES.find_key(kind))+"....", CHASSIS[kind], false)
-	else:
+	if base_count(kind) <= 0:
 		game.build.hide_selection()
 		game._say(NO_CARD)
+		return
+	game.build.choose(kind)
+	pending = _kit(CHASSIS[kind])
+	game._say("%s   ·   Левая кнопка — поставить   ·   Правая — отменить" % game.build.NAMES[kind])
 
 func close() -> void:
 	if not is_instance_valid(workbench):
@@ -182,57 +124,32 @@ func _rig_name(rig: Dictionary) -> String:
 		return ""
 	return combat.rules.catalog[int(rig.forge_id)].name if rig.has("forge_id") else game.build.NAMES[rig.type]
 
-func _count(layout: String) -> Dictionary:
-	var counts := {}
-	for card in layout:
-		if card != ".":
-			counts[card] = int(counts.get(card, 0)) + 1
-	return counts
+func _kit(id: int) -> Dictionary:
+	# Keep the catalogue loadout metadata for existing models and combat FX.
+	# It never determines a recipe, inventory price or refund.
+	var kind := RECIPES.family(RECIPES.chain(id).front())
+	var layout: String = combat.rules.catalog[id].grid.replace("*", str(BASES.find_key(kind)))
+	return {"id":id, "type":kind, "layout":layout, "alternate":false}
 
-func available(id: String) -> Dictionary:
-	var cards := hand.duplicate()
-	var rig: Dictionary = game.build.records.get(id, {})
-	if not rig.is_empty():
-		var paid := _count(rig.get("forge_board", "...."+str(BASES.find_key(rig.type))+"...."))
-		for card in paid:
-			cards[card] = int(cards.get(card,0)) + int(paid[card])
-	return cards
-
-func _can_pay(layout: String, cards: Dictionary) -> bool:
-	var counts := _count(layout)
-	for card in counts:
-		if int(cards.get(card, 0)) < int(counts[card]):
-			return false
+func fuse(target: String, card: int) -> bool:
+	var rig: Dictionary = game.build.records.get(target, {})
+	if rig.is_empty() or rig.hp <= 0 or not CHASSIS.has(rig.type): return false
+	if get_tree().paused or game.hp <= 0 or game.siege.phase not in ["prep","wave"]: return false
+	if game.position_xz.distance_to(Vector2(rig.x,rig.z)) > game.build.SERVICE_RANGE: return false
+	if card_count(card) <= 0:
+		game._say(NO_CARD)
+		return false
+	var source := int(rig.get("forge_id", CHASSIS[rig.type]))
+	var id := RECIPES.result(source, card)
+	if not id or int(rig.get("fusion_depth", 0)) >= RECIPES.MAX_STEPS:
+		game._say(NO_FUSION)
+		return false
+	if not swing_clear(rig, id):
+		game._say(NO_ROOM)
+		return false
+	_install(rig, _kit(id))
+	hand[card_key(card)] -= 1
 	return true
-
-func _pay(layout: String, cards: Dictionary) -> void:
-	var counts := _count(layout)
-	hand = cards
-	for card in counts:
-		hand[card] -= counts[card]
-
-func _submit(layout: String, id: int, alternate: bool) -> void:
-	var cards := available(original_rig)
-	if not _can_pay(layout, cards) or not combat.rules.resolve(layout).any(func(hit): return hit.row.id == id and hit.alternate == alternate):
-		return
-	var kit := {"layout":layout, "id":id, "alternate":alternate, "type":BASES[layout[4]]}
-	if original_rig != "":
-		var rig: Dictionary = game.build.records.get(original_rig, {})
-		if rig.is_empty() or rig.hp <= 0 or rig.type != kit.type:
-			return
-		if not swing_clear(rig, id):
-			var reason := "Для поворота этого орудия не хватает места рядом с другой башней."
-			if is_instance_valid(workbench): workbench._guide.text = reason
-			else: game._say(reason)
-			return
-		_pay(layout, cards)
-		_install(rig, kit)
-		close()
-		return
-	game.build.choose(kit.type)
-	pending = kit
-	close()
-	game._say("%s   ·   Левая кнопка — поставить   ·   Правая — отменить" % combat.rules.catalog[id].name)
 
 func swing_clear(row: Dictionary, id: int) -> bool:
 	var at := Vector2(row.x,row.z)
@@ -260,8 +177,8 @@ func bolt_contact(extra: String, victim: Dictionary, from: Vector2, damage: int)
 		game.siege._damage(other,roundi(damage*(.65-.35*gap/radius)),center,false)
 
 func deployment_reason(row: Dictionary, kit: Dictionary = pending) -> String:
-	if game.hp <= 0 or game.siege.phase == "lose": return "Забег окончен"
-	if kit.is_empty() or not _can_pay(kit.layout, hand): return NO_CARD
+	if game.hp <= 0 or game.siege.phase not in ["prep","wave"]: return "Забег окончен"
+	if kit.is_empty() or kit.id not in RECIPES.BASES or card_count(kit.id) <= 0: return NO_CARD
 	row.planned_mount = game.build.mounts.enabled
 	row.forge_id = kit.id
 	return game.build._placement(row, "", false, false, false, "", true)
@@ -271,9 +188,11 @@ func placement_hint() -> String:
 	return game.build.placement_hint(name, "По карте")
 
 func place_base(kind: String, at: Vector2, turns := 0) -> String:
-	if not CHASSIS.has(kind): return ""
-	var layout := "...." + str(BASES.find_key(kind)) + "...."
-	return _deploy({"type":kind,"id":CHASSIS[kind],"layout":layout,"alternate":false}, at, turns)
+	return place_card(CHASSIS.get(kind, 0), at, turns)
+
+func place_card(id: int, at: Vector2, turns := 0) -> String:
+	if id not in RECIPES.BASES or get_tree().paused: return ""
+	return _deploy(_kit(id), at, turns)
 
 func place(at: Vector2, turns: int) -> bool:
 	if pending.is_empty():
@@ -291,12 +210,13 @@ func _deploy(kit: Dictionary, at: Vector2, turns: int) -> String:
 		return ""
 	var id: String = game.build._finish_ground(row, false)
 	if id != "":
-		_pay(kit.layout, hand)
 		_install(game.build.records[id], kit)
+		hand[card_key(kit.id)] -= 1
 	return id
 
 func _install(rig: Dictionary, kit: Dictionary) -> void:
 	rig.forge_id = kit.id
+	rig.fusion_depth = RECIPES.chain(kit.id).size() - 1
 	rig.forge_board = kit.layout
 	rig.forge_alternate = kit.alternate
 	rig.erase("aim_head")
@@ -306,6 +226,5 @@ func _install(rig: Dictionary, kit: Dictionary) -> void:
 	rig.erase("forge_probe")
 	combat.fit_model(rig)
 	game.build.upgrades.set_visual(rig)
-	WORKBENCH.record_recipe(int(kit.id), bool(kit.alternate))
 	game.events.append({"kind":"forgeInstalled","source":rig.id,"tower":kit.id,"layout":kit.layout,"alternate":kit.alternate})
 	game._say("Готово · " + combat.rules.catalog[kit.id].name)

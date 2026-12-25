@@ -2,6 +2,7 @@ extends Node
 ## One shared progression track for the current run. It survives wave changes.
 const XP_PER_KILL := 100
 const BASE_KINDS := ["turret", "catapult", "cannon"]
+const RECIPES = preload("res://scenes/fusion_recipes.gd")
 const BONUS_PERCENT := {"damage":12, "rate":8, "range":5}
 
 var level := 1
@@ -49,7 +50,15 @@ func _deal() -> void:
 	for slot in 3:
 		var kind := _take(kinds)
 		var stat := "base" if slot == base_slot else _take(stats)
-		choices.append({"kind":kind, "stat":stat})
+		var card := {"kind":kind, "stat":stat}
+		if stat == "base":
+			# The first draft teaches the 3–5 shortcuts. Later drafts offer
+			# elemental towers in the same family as the drawn base.
+			card.tower = BASE_KINDS.find(kind) + 1
+			if level > 2 and _rng.randf() < .5:
+				var variants := RECIPES.BASES.filter(func(id): return id > 3 and RECIPES.family(id) == kind)
+				card.tower = variants[_rng.randi_range(0, variants.size()-1)]
+		choices.append(card)
 
 func choose(index: int) -> bool:
 	if pending == 0 or index < 0 or index >= choices.size(): return false
@@ -57,7 +66,7 @@ func choose(index: int) -> bool:
 	var kind: String = card.kind
 	var stat: String = card.stat
 	if stat == "base":
-		_forge.grant_base(kind)
+		_forge.grant_card(card.get("tower", _forge.CHASSIS[kind]))
 	else:
 		if not bonuses.has(kind): bonuses[kind] = {}
 		# Add percentage points to the original stat, never compound a bonus.

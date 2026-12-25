@@ -83,7 +83,7 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var key: Key = event.physical_keycode if event.physical_keycode else event.keycode
 		match key:
-			KEY_F, KEY_ESCAPE: close_wheel()
+			KEY_C, KEY_ESCAPE: close_wheel()
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
 				index = key - KEY_1
 				close_wheel(true)

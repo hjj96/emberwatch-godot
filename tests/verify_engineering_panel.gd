@@ -33,8 +33,7 @@ func tower_cards(fort:Node3D)->void:
 	var forge:Node=g.battle_forge
 	var p:Control=g.engineering
 	ok(forge.hand.is_empty(),"no starter cards")
-	forge.hand.F=2
-	forge.offers.append(PackedStringArray(["F","M","Y"]))
+	forge.grant_card(11,2)
 	press(KEY_F3)
 	await process_frame
 	await process_frame
@@ -51,11 +50,14 @@ func tower_cards(fort:Node3D)->void:
 	await process_frame
 	click(p.tower_cards)
 	ok(paused and p.opened and p.lab.edited and not g.arcade_horde.infinite_gold,"grant preserves pause and gold mode")
-	ok(forge.hand=={"B":10,"K":10,"P":10,"F":2} and forge.offers.size()==1,"all bases +10, preserve rune and draft")
+	ok(forge.hand.size()==8,"all eight deployable towers")
+	for id in [1,2,3,4,5,11,14,51]:
+		ok(forge.card_count(id)==(12 if id==11 else 10),"all bases +10, preserve prior cards")
 	ok(g.build_slot_price(4)=="Карта ×10","tower grant updates HUD")
 	await capture("engineering-cards")
 	click(p.tower_cards)
-	ok(forge.hand=={"B":20,"K":20,"P":20,"F":2},"repeat grant is additive")
+	for id in [1,2,3,4,5,11,14,51]:
+		ok(forge.card_count(id)==(22 if id==11 else 20),"repeat grant is additive")
 	press(KEY_F3)
 	for slot in [4,3,2]:
 		g.select_build_slot(slot)
@@ -65,7 +67,7 @@ func tower_cards(fort:Node3D)->void:
 			forge.place(at,0)
 			if forge.pending.is_empty(): break
 		ok(forge.base_count(kind)==before-1 and g.progress.coins==0,"one card per placement "+kind)
-	ok(g.build.records.size()==3 and forge.offers.size()==1,"all three bases deploy without consuming draft")
+	ok(g.build.records.size()==3 and forge.card_count(11)==22,"all three bases deploy without consuming elemental cards")
 	# Deploy one full test pack across the clearing, including the 13th rig.
 	for z in range(-14,15,4):
 		for x in range(-14,15,4):
@@ -75,14 +77,16 @@ func tower_cards(fort:Node3D)->void:
 			g.position_xz=at+Vector2.DOWN*2.7
 			g.select_build_slot(2+count%3)
 			forge.place(at,0)
-	ok(g.build.records.size()==30 and forge.hand=={"B":10,"K":10,"P":10,"F":2} and g.progress.coins==0,"30 rigs without a quantity cap or extra payment")
+	ok(g.build.records.size()==30 and g.progress.coins==0,"30 rigs without a quantity cap or extra payment")
+	for id in [1,2,3,4,5,11,14,51]:
+		ok(forge.card_count(id)==(10 if id<=3 else 22 if id==11 else 20),"spent only the 30 selected cards")
 	fort._leave_live()
 	await process_frame
 
 func switches(fort:Node3D)->void:
 	fort._open_live()
 	var g:Node3D=fort.session
-	ok(g.battle_forge.hand==g.battle_forge.START_HAND,"test cards stay in their own run")
+	ok(g.battle_forge.hand.is_empty(),"test cards stay in their own run")
 	g.set_physics_process(false)
 	g._set_play_focus(true)
 	var mode:Node=g.arcade_horde

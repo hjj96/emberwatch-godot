@@ -48,8 +48,9 @@ func start(row: Dictionary) -> void:
 	ui._label(self, Rect2(72,670,748,109), row.effect, 19, UI.TEXT)
 	_pause = ui._button(self, Rect2(836,699,165,52), "Пауза", _toggle)
 	ui._button(self, Rect2(1012,699,153,52), "Сначала", _restart)
-	var done: Button = ui._button(self, Rect2(1176,699,192,52), "К верстаку", closed.emit)
+	var done: Button = ui._button(self, Rect2(1176,699,192,52), "К книге", closed.emit)
 	UI.button(done, true, 19)
+	done.focus_mode = Control.FOCUS_ALL
 	done.grab_focus()
 
 func _restart() -> void:

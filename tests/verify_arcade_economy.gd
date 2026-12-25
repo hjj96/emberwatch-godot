@@ -235,21 +235,11 @@ func _barrier_chain(map_id: String, kind: String, key: Key, price: int) -> void:
 	_check(fort.session==g and not paused and b.selected=="" and is_equal_approx(g.distance,distance),"right click cancels and restores zoom")
 
 func _forge() -> void:
-	# The first wave offer contains fire. Equip it in the actual workbench.
-	_key(KEY_TAB)
+	# The first XP reward supplied the ballista. A fire catapult is its donor.
 	var forge: Node = g.battle_forge
-	var bench: Control = forge.workbench
-	if not _check(is_instance_valid(bench) and bench._draft.visible,"first wave offer"): return
-	var draft: PackedStringArray = forge.offers.front()
-	for card in draft:
-		_check(forge.RUNES.contains(card),"wave offered a base tower")
-	var fire := draft.find("F")
-	if not _check(fire>=0,"missing fire rune"): return
-	bench._offer_cards[fire].pressed.emit()
-	bench._cards.F.pressed.emit()
-	bench._cells[1].pressed.emit()
-	bench._build_button.pressed.emit()
-	if not _check(not paused and forge.pending.get("id",0)==7,"forge fire ballista"): return
+	forge.grant_card(11)
+	_key(KEY_3)
+	if not _check(not paused and forge.pending.get("id",0)==1,"preview XP ballista"): return
 	g.position_xz = SITE + Vector2.DOWN*5.3
 	g.yaw = 0.0
 	g.pitch = .43
@@ -262,15 +252,18 @@ func _forge() -> void:
 	var facing: float = g.build.ghost.rotation.y
 	_mouse(MOUSE_BUTTON_LEFT)
 	if not _check(forge.pending.is_empty() and g.build.records.size()==2 and g.progress.coins==7
-		and forge.base_count("turret")==0 and forge.hand.F==0,"forge consumes one XP card and one rune"): return
+		and forge.base_count("turret")==0 and forge.card_count(11)==1,"placement spends only the XP card"): return
 	var row: Dictionary = g.build.records.values().back()
-	_check(is_zero_approx(angle_difference(facing, PI*.5)) and is_zero_approx(angle_difference(row.node.rotation.y, facing)), "forge kept preview yaw")
-	# Seed funds only after testing the ordinary kill / wall / repair balance.
-	g.progress.coins = 100
 	g.position_xz = Vector2(row.x,row.z) + Vector2.DOWN*2
 	g.yaw = 0.0
 	g.pitch = .68
 	g._update_view(STEP,true)
+	g._update_hud()
+	if not _check(forge.fuse(row.id,11) and row.forge_id==7 and forge.card_count(11)==0
+		and g.progress.coins==7 and row.fusion_depth==1,"fusion spends only the fire catapult"): return
+	_check(is_zero_approx(angle_difference(facing, PI*.5)) and is_zero_approx(angle_difference(row.node.rotation.y, facing)), "fusion kept preview yaw")
+	# Seed funds only after testing the ordinary kill / wall / repair balance.
+	g.progress.coins = 100
 	g._update_hud()
 	_check(g.build.focused_id==row.id and g.crosshair.hint.visible and
 		not g.crosshair.hint.get_parsed_text().contains("урона"),"unexpected forge damage in focus")
@@ -279,7 +272,7 @@ func _forge() -> void:
 	var hand: Dictionary = forge.hand.duplicate()
 	var bonuses: Dictionary = g.experience.bonuses.duplicate(true)
 	await _repair(row,"forge")
-	_check(row.forge_id==7 and row.forge_board==".F..B...." and row.branch=="power" and
+	_check(row.forge_id==7 and row.fusion_depth==1 and row.branch=="power" and
 		not row.forge_alternate and hand==forge.hand and bonuses==g.experience.bonuses,"forge loadout changed")
 	var balance: float = g.progress.coins
 	g.experience.xp = g.experience.required() - g.experience.XP_PER_KILL
@@ -376,13 +369,13 @@ func _reward_towers(map_id: String) -> void:
 			and g.build_slot_price(g.BUILD_SLOTS.find(kind))=="Нет карты","no preview without "+kind)
 	xp._rng.seed = 430
 	var placed := 0
-	for i in 30:
+	for i in 200:
 		if keys.is_empty(): break
 		xp.xp = xp.required() - xp.XP_PER_KILL
 		xp.award_kill()
 		var slot: int = xp.choices.find_custom(func(card): return card.stat=="base")
 		var kind: String = xp.choices[slot].kind
-		if not keys.has(kind):
+		if not keys.has(kind) or xp.choices[slot].tower!=forge.CHASSIS[kind]:
 			xp.choose((slot+1)%3)
 			continue
 		var card: String = forge.BASES.find_key(kind)
@@ -414,21 +407,19 @@ func _reward_towers(map_id: String) -> void:
 		_mouse(MOUSE_BUTTON_LEFT)
 		placed += 1
 		if not _check(g.build.records.size()==placed and forge.hand[card]==0 and forge.pending.is_empty()
-			and g.progress.coins==0 and g.build.records.values().back().forge_board=="...."+card+"....",
+			and g.progress.coins==0 and g.build.records.values().back().forge_id==forge.CHASSIS[kind],
 			"free placement of "+kind): return
 		_check(is_zero_approx(angle_difference(facing, -placed*PI*.5)) and
 			is_zero_approx(angle_difference(g.build.records.values().back().node.rotation.y,facing)),kind+" card kept preview yaw")
 		_key(hotkey)
 		g.build.preview()
 		_check(forge.pending.is_empty() and g.build.selected=="" and g.message==forge.NO_CARD,"spent card reused")
-		# Even a stale wave draft cannot issue a tower. A new base card must
-		# survive a blocked spot and must not refit a previously targeted rig.
-		forge.offers.push_front(PackedStringArray([card,"Y","F"]))
-		forge.pick_card(0)
-		_check(forge.base_count(kind)==0,"wave draft issued "+kind)
-		forge.offers.pop_front()
+		# Looking at a recipe must not supply a card or change the next preview.
+		_key(KEY_TAB)
+		forge.workbench.select_tower(forge.CHASSIS[kind])
+		_key(KEY_TAB)
+		_check(forge.base_count(kind)==0,"recipe book issued "+kind)
 		forge.grant_base(kind)
-		forge.original_rig = g.build.records.keys().back()
 		_key(hotkey)
 		_mouse(MOUSE_BUTTON_LEFT)
 		_check(g.build.records.size()==placed and forge.hand[card]==1 and g.progress.coins==0

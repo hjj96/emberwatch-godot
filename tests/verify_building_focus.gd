@@ -248,13 +248,11 @@ func _rigs() -> void:
 	for kind in ["turret","catapult","cannon","forge"]:
 		var id: String
 		if kind=="forge":
-			forge.grant_base("turret")
-			forge.hand.F = 1
 			_key(KEY_TAB)
-			if not _check(paused and is_instance_valid(forge.workbench),"Tab opens workbench"): return
-			forge._submit(".F..B....",7,false)
-			if not _check(not paused and forge.place(RIG,0) and forge.pending.is_empty(),"workbench placement"): return
-			id = g.build.records.keys().back()
+			if not _check(paused and is_instance_valid(forge.workbench),"Tab opens recipe book"): return
+			_key(KEY_TAB)
+			id = preload("res://tests/fusion_fixture.gd").deploy(forge,7,RIG)
+			if not _check(not paused and id!="" and forge.pending.is_empty(),"fusion placement"): return
 			_check(g.build.records[id].forge_id==7,"wrong recipe")
 		else:
 			forge.grant_base(kind)
@@ -282,13 +280,10 @@ func _catalog() -> void:
 	var expected: float = g.progress.coins
 	var seen := {}
 	for recipe in forge.combat.rules.patterns:
-		var layout: String = recipe.row.grid.replace("*","P")
-		forge.original_rig = ""
-		forge.hand = forge._count(layout)
-		forge._submit(layout,recipe.row.id,recipe.alternate)
-		if not _check(forge.place(RIG,0) and forge.pending.is_empty(), "place catalog rig "+str(recipe.row.id)): return
-		var id: String = g.build.records.keys().back()
+		var id := preload("res://tests/fusion_fixture.gd").deploy(forge,recipe.row.id,RIG,recipe.alternate)
+		if not _check(id!="" and forge.pending.is_empty(), "place catalog rig "+str(recipe.row.id)): return
 		var rig: Dictionary = g.build.records[id]
+		var layout: String = recipe.row.grid.replace("*",str(forge.BASES.find_key(rig.type)))
 		_check(rig.forge_id==recipe.row.id and rig.forge_board==layout, "wrong catalog loadout")
 		seen[rig.forge_id] = true
 		rig.hp -= 1
@@ -329,5 +324,5 @@ func _run() -> void:
 	fort._leave_live()
 	fort.queue_free()
 	await process_frame
-	print("BUILDING FOCUS Frontier, third person, adjacent sections, rigs, Tab workbench and refunds, errors=",errors)
+	print("BUILDING FOCUS Frontier, third person, adjacent sections, rigs, recipe book and refunds, errors=",errors)
 	quit(1 if errors else 0)

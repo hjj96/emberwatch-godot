@@ -73,7 +73,7 @@ func setup(siege: Node3D, live: Node3D) -> void:
 func fit_model(row: Dictionary) -> void:
 	var id := int(row.forge_id)
 	if row.has("id"): fields.blades.erase(row.id)
-	row.forge_spares = _spares(row)
+	row.forge_spares = "" if row.has("fusion_depth") else _spares(row)
 	_clear_cycle(row)
 	if id <= 3 and not row.node.has_meta("forge_mesh"):
 		var template: Node3D = g.build.template_for(row)

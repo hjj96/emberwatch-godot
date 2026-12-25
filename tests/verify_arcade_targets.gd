@@ -136,10 +136,8 @@ func _specialists() -> void:
 
 func _forge() -> void:
 	var forge: Node = g.battle_forge
-	forge.hand.F = 1
-	forge._submit(".F..B....",7,false)
-	forge.place(NEAR,0)
-	if not _check(g.build.records.size()==1,"workbench placement"): return
+	var key := preload("res://tests/fusion_fixture.gd").deploy(forge,7,NEAR)
+	if not _check(key!="" and g.build.records.size()==1,"fusion placement"): return
 	var rig: Dictionary = g.build.records.values()[0]
 	var foe := _spawn(Vector2(4,9))
 	var reacted := false

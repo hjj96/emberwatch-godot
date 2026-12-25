@@ -4,6 +4,8 @@ extends SceneTree
 const KEYS := [KEY_1, KEY_2, KEY_3]
 const MAP_ID := preload("res://scenes/main_mode.gd").MAP_ID
 const BASE := {"turret":"B", "catapult":"K", "cannon":"P"}
+const CARDS := {1:"turret",2:"catapult",3:"cannon",4:"turret",5:"turret",
+	11:"catapult",14:"cannon",51:"turret"}
 var failures := PackedStringArray()
 var tag := ""
 
@@ -53,6 +55,7 @@ func _pick(g: Node3D, index: int) -> void:
 		families[card.kind] = true
 		stats[card.stat] = true
 		if card.stat=="base":
+			if not _check(CARDS.get(card.tower)==card.kind, "wrong family or non-placeable card"): return
 			base = i
 	if not _check(base>=0 and families.size()==3 and stats.size()==3,"missing base or repeated family/stat"): return
 	# Cover both earning a chassis and applying a stat regardless of the random draw.
@@ -66,13 +69,13 @@ func _pick(g: Node3D, index: int) -> void:
 	_press(KEYS[index])
 	_check(xp.pending==pending-1 and paused==(pending>1),"one press must resolve exactly one level")
 	if selected.stat=="base":
-		var key: String = BASE[selected.kind]
+		var key: String = BASE[selected.kind] if selected.tower <= 3 else str(selected.tower)
 		hand[key] = int(hand.get(key,0))+1
 		_check(xp.bonuses==before,"base modified stats")
 	else:
 		var delta := float(xp.BONUS_PERCENT[selected.stat])*.01
 		_check(is_equal_approx(xp.multiplier(selected.kind,selected.stat),multiplier+delta),"wrong bonus amount")
-	_check(g.battle_forge.hand==hand,"wrong workbench inventory")
+	_check(g.battle_forge.hand==hand,"wrong tower inventory")
 	if pending>1:
 		_press(KEYS[index])
 		_check(paused and xp.pending==pending-1,"rapid second press took the next reward")
@@ -113,11 +116,12 @@ func _combat(fort: Node3D) -> void:
 	if not _check(paused and xp.overlay.is_visible_in_tree() and not g.field_hud.visible and Input.mouse_mode==Input.MOUSE_MODE_VISIBLE,"missing pause or cursor"): return
 	var clock: float = g.now
 	var battle: float = s.elapsed
-	for key in [KEY_F3,KEY_TAB,KEY_F,KEY_E,KEY_Q,KEY_4,KEY_5,KEY_ESCAPE]:
+	for key in [KEY_F3,KEY_TAB,KEY_C,KEY_F,KEY_E,KEY_Q,KEY_4,KEY_5,KEY_ESCAPE]:
 		_press(key)
 		if not _check(fort.session==g and paused and xp.pending==3,"escaped reward screen"): return
 		_check(not g.engineering.opened and not g.pause_menu.opened and not is_instance_valid(g.battle_forge.workbench),"another menu opened")
-	_check(g.build.selected=="" and g.battle_forge.pending.is_empty(),"build input leaked through")
+	_check(g.build.selected=="" and g.battle_forge.pending.is_empty() and not g.fusion.opened and not g.build_wheel.opened,
+		"build input leaked through")
 	for i in 3:
 		var armed := Time.get_ticks_msec()+350
 		while Time.get_ticks_msec()<armed: await process_frame
@@ -176,6 +180,27 @@ func _curve() -> void:
 			print("HERO XP ",tag," kills=",kills," level=",xp.level," xp=",xp.xp,"/",cost)
 	xp.free()
 
+func _earn_every_base(g: Node3D) -> void:
+	var xp: Node = g.experience
+	xp._rng.seed = 430
+	var missing := CARDS.duplicate()
+	var earned := {}
+	for i in 200:
+		xp.xp = xp.required() - xp.XP_PER_KILL
+		xp.award_kill()
+		var slot: int = xp.choices.find_custom(func(card): return card.stat=="base")
+		if not _check(slot>=0, "missing tower in draft"): return
+		var reward: Dictionary = xp.choices[slot]
+		if not _check(CARDS.get(reward.tower)==reward.kind, "unknown tower or wrong family"): return
+		if i==0: _check(reward.tower<=3,"first reward must be a basic chassis")
+		var key: String = BASE[reward.kind] if reward.tower<=3 else str(reward.tower)
+		earned[key] = int(earned.get(key,0))+1
+		xp.choose(slot)
+		_check(g.battle_forge.hand==earned and xp.bonuses.is_empty(),"tower reward mismatch")
+		missing.erase(reward.tower)
+		if missing.is_empty(): break
+	_check(missing.is_empty(),"unobtainable tower cards %s" % str(missing.keys()))
+
 func _run() -> void:
 	_curve()
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
@@ -194,6 +219,7 @@ func _run() -> void:
 	g = fort.session
 	_check(g.experience.level==1 and g.experience.xp==0 and g.experience.pending==0
 		and g.experience.bonuses.is_empty() and g.battle_forge.hand.is_empty(),"rewards leaked into a new run")
+	_earn_every_base(g)
 	fort._leave_live()
 	print("HERO XP ",tag," ok=",failures.is_empty())
 	fort.queue_free()

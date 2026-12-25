@@ -35,10 +35,14 @@ func _mouse(code: MouseButton) -> void:
 func _capture(tag: String) -> void:
 	var dir := OS.get_environment("EMBERWATCH_CAPTURE_DIR")
 	if dir.is_empty() or DisplayServer.get_name() == "headless": return
+	# Only scripted clicks should confirm placement during a rotation sequence.
+	var listening: bool = g.is_processing_unhandled_input()
+	g.set_process_unhandled_input(false)
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var file := dir.path_join("field-" + tag + ".png")
 	_check(root.get_texture().get_image().save_png(file) == OK, "save " + tag)
+	g.set_process_unhandled_input(listening)
 
 func _currency() -> void:
 	var heading := UI.heading()
@@ -89,16 +93,16 @@ func _slots() -> void:
 		_check(g.build.selected=="" and g.battle_forge.pending.is_empty() and g.build_slot_price(i+2)=="Нет карты"
 			and g.prompt.text.contains("повышении уровня"),"missing card "+SLOTS[i+2])
 	await _capture("no-card")
-	_key(KEY_F)
+	_key(KEY_C)
 	_key(KEY_5)
 	_check(not paused and g.build.selected=="" and g.battle_forge.pending.is_empty(),"wheel bypassed empty hand")
 	g.experience._rng.seed = 430
-	for i in 600:
+	for i in 200:
+		g.experience.xp = g.experience.required() - g.experience.XP_PER_KILL
 		g.experience.award_kill()
-		if g.experience.pending:
-			g.experience.choose(g.experience.choices.find_custom(func(card): return card.stat=="base"))
-		if g.battle_forge.hand.size()==3: break
-	_check(g.battle_forge.hand.size()==3, "missing earned bases")
+		g.experience.choose(g.experience.choices.find_custom(func(card): return card.stat=="base"))
+		if g.battle_forge.hand.has_all(["B","K","P"]): break
+	_check(g.battle_forge.hand.has_all(["B","K","P"]), "missing earned bases")
 	var hand: Dictionary = g.battle_forge.hand.duplicate()
 	for i in 5:
 		_key([KEY_1, KEY_2, KEY_3, KEY_4, KEY_5][i])
@@ -112,8 +116,8 @@ func _slots() -> void:
 func _wheel() -> void:
 	var wheel: Control = g.build_wheel
 	var distance: float = g.distance
-	_key(KEY_F)
-	if not _check(paused and wheel.opened and wheel.is_visible_in_tree() and not g.field_hud.visible and not g.experience.overlay.visible, "tap F"): return
+	_key(KEY_C)
+	if not _check(paused and wheel.opened and wheel.is_visible_in_tree() and not g.field_hud.visible and not g.experience.overlay.visible, "tap C"): return
 	_key(KEY_F3)
 	_key(KEY_TAB)
 	_check(wheel.opened and not g.engineering.opened and not is_instance_valid(g.battle_forge.workbench), "wheel input isolation")
@@ -140,17 +144,17 @@ func _wheel() -> void:
 	_check(g.build.ghost.visible and g.build.last_hint == "", "valid wall preview")
 	await _capture("build")
 	_check(g.prompt.get_global_rect().end.y < g.field_hud.size.y - g.field_hud.RIBBON_TOP, "hint above ribbon")
-	_key(KEY_F)
+	_key(KEY_C)
 	_mouse(MOUSE_BUTTON_WHEEL_DOWN)
 	_mouse(MOUSE_BUTTON_RIGHT)
 	_check(not paused and not wheel.opened and g.build.selected == "wall", "wheel cancel must keep preview")
-	_key(KEY_F)
-	_key(KEY_F)
-	_check(not paused and not wheel.opened and g.build.selected == "wall", "second F closes wheel")
-	_key(KEY_F)
+	_key(KEY_C)
+	_key(KEY_C)
+	_check(not paused and not wheel.opened and g.build.selected == "wall", "second C closes wheel")
+	_key(KEY_C)
 	_key(KEY_5)
 	_check(not paused and g.build.selected == "cannon" and g.build.records.is_empty(), "wheel number preview")
-	_key(KEY_F)
+	_key(KEY_C)
 	_key(KEY_ESCAPE)
 	_check(not paused and g.build.selected == "cannon" and not g.pause_menu.opened, "wheel escape")
 	_key(KEY_2)
@@ -174,9 +178,9 @@ func _pause() -> void:
 	_check(g.siege_audio.muted != muted and paused, "sound switch on pause")
 	menu.sound_button.pressed.emit()
 	_check(g.siege_audio.muted == muted, "restore audio preference")
-	for key in [KEY_F3, KEY_TAB, KEY_F, KEY_1, KEY_R, KEY_BACKSPACE]:
+	for key in [KEY_F3, KEY_TAB, KEY_C, KEY_F, KEY_1, KEY_R, KEY_BACKSPACE]:
 		_key(key)
-		_check(paused and menu.opened and not g.build_wheel.opened and not g.engineering.opened and
+		_check(paused and menu.opened and not g.build_wheel.opened and not g.engineering.opened and not g.fusion.opened and
 			not is_instance_valid(g.battle_forge.workbench), "pause input isolation " + str(key))
 	await process_frame
 	if not _check(fort.session == g, "restart leaked through pause"): return
@@ -240,10 +244,10 @@ func _run() -> void:
 	_key(KEY_F1)
 	_check(not g.preview.visible, "close help")
 	_key(KEY_TAB)
-	_check(paused and is_instance_valid(g.battle_forge.workbench), "open workbench")
-	await _capture("forge")
+	_check(paused and is_instance_valid(g.battle_forge.workbench), "open recipe book")
+	await _capture("book")
 	_key(KEY_TAB)
-	_check(not paused and not is_instance_valid(g.battle_forge.workbench), "close workbench")
+	_check(not paused and not is_instance_valid(g.battle_forge.workbench), "close recipe book")
 	await _slots()
 	await _wheel()
 	if failures.is_empty(): await _pause()

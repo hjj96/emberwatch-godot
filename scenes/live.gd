@@ -87,6 +87,7 @@ var shortcuts_open := false
 const UI = preload("res://scenes/ember_ui.gd")
 const BUILD_SLOTS := ["fence", "wall", "turret", "catapult", "cannon"]
 var build_wheel: Control
+var fusion: Control
 var pause_menu: Control
 var field_hud: Control
 var random := RandomNumberGenerator.new()
@@ -240,6 +241,9 @@ func _create_ui() -> void:
 	field_hud.setup(self)
 	crosshair = preload("res://scenes/building_focus.gd").new()
 	field_hud.add_child(crosshair)
+	fusion = preload("res://scenes/tower_fusion.gd").new()
+	field_hud.add_child(fusion)
+	fusion.setup(self)
 
 func build_slot_price(index: int) -> String:
 	var kind: String = BUILD_SLOTS[index]
@@ -358,6 +362,7 @@ func _set_play_focus(focused: bool) -> void:
 		pace=Vector2.ZERO
 		cancel_melee_input()
 		if is_instance_valid(build): build.cancel_dismantle()
+		if is_instance_valid(fusion): fusion.dismiss()
 	if is_instance_valid(crew): crew.set_local_focus(focused)
 	if is_instance_valid(siege_audio): siege_audio.set_focused(focused)
 
@@ -974,11 +979,13 @@ func _say(what: String) -> void:
 func _update_hud() -> void:
 	preview.visible=shortcuts_open
 	if is_instance_valid(crosshair): build.update_focus()
+	if is_instance_valid(fusion): fusion.refresh()
 	arcade_horde.hud()
 	prompt.visible = not prompt.text.is_empty()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not updating or not play_focused or get_tree().paused: return
+	if fusion and fusion.handle(event): return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
 			KEY_BACKSPACE: restart_fort.emit(false)
@@ -995,7 +1002,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_:
 				if hp<=0 or siege.phase=="lose": return
 				match event.physical_keycode:
-					KEY_F: build_wheel.open_wheel()
+					KEY_C: build_wheel.open_wheel()
 					KEY_1, KEY_2, KEY_3, KEY_4, KEY_5: select_build_slot(event.physical_keycode - KEY_1)
 					KEY_R: build.rotate_piece()
 					KEY_SPACE: jump()

@@ -1,98 +1,141 @@
 extends SceneTree
-## Level-up cards must coexist with the independent wave draft.
-
-var failed := false
+## Exhaust the complete field recipe graph. The book, live hand and models
+## must agree, including invalid pairings and terminal towers.
+const RECIPES = preload("res://scenes/fusion_recipes.gd")
+const SITE := Vector2(-4,4)
+var errors := 0
+var g: Node3D
+var forge: Node
 
 func _initialize() -> void:
 	_run.call_deferred()
 
-func _check(ok: bool, message: String) -> void:
+func _check(ok: bool, message: String) -> bool:
 	if not ok:
-		failed = true
+		errors += 1
 		push_error(message)
+	return ok
+
+func _key(code: Key) -> void:
+	for down in [true,false]:
+		var event := InputEventKey.new()
+		event.physical_keycode = code
+		event.pressed = down
+		root.push_input(event,true)
+
+func _capture(tag: String) -> void:
+	var dir := OS.get_environment("EMBERWATCH_CAPTURE_DIR")
+	if dir.is_empty() or DisplayServer.get_name() == "headless": return
+	await process_frame
+	await RenderingServer.frame_post_draw
+	_check(root.get_texture().get_image().save_png(dir.path_join("recipe-"+tag+".png"))==OK, "capture "+tag)
+
+func _book() -> void:
+	_key(KEY_TAB)
+	var book: Control = forge.workbench
+	if not _check(paused and is_instance_valid(book),"open book"): return
+	_check(book._visible_ids.size()==65 and book._tiles.size()==65,"all recipes available in empty run")
+	for id in range(1,66):
+		book.select_tower(id)
+		_check(book.active==id and book._icons[id] is Texture2D, "book illustration %d" % id)
+		if id in [16,32,45,48,52,64,65]:
+			await process_frame
+			await _capture(str(id))
+	book._preview.pressed.emit()
+	_check(is_instance_valid(book._stage) and paused,"existing attack preview")
+	for frame in 6: await process_frame
+	await _capture("attack")
+	_key(KEY_ESCAPE)
+	_check(paused and book.visible and not is_instance_valid(book._stage),"return to book")
+	for depth in 4:
+		book._filters[depth+1].pressed.emit()
+		_check(book._visible_ids.size()==[8,21,23,13][depth], "depth filter %d" % depth)
+		for id in book._visible_ids:
+			_check(RECIPES.chain(id).size()==depth+1, "wrong depth %d" % id)
+	book.select_tower(1)
+	_check(book.active==1 and book._visible_ids.size()==65,"follow link across filters")
+	_key(KEY_ESCAPE)
+	_check(not paused and not is_instance_valid(forge.workbench) and forge.hand.is_empty() and not g.pause_menu.opened,"close book without spending")
+	await process_frame
+
+func _all_pairs() -> void:
+	var accepted := 0
+	var rejected := 0
+	var counts := {}
+	var coins: float = g.progress.coins
+	for id in range(1,66):
+		var path := RECIPES.chain(id)
+		if not _check(not path.is_empty() and path.front() in RECIPES.BASES and path.back()==id and path.size()<=4, "unreachable %d" % id): continue
+		var token: String = forge.place_card(path.front(), SITE)
+		if not _check(token!="","deploy start %d" % id): continue
+		var rig: Dictionary = g.build.records[token]
+		rig.hp -= 3
+		var hp: int = rig.hp
+		for next in path.slice(1):
+			var donor: int = RECIPES.PAIRS[next][1]
+			var model: Node3D = rig.node
+			var before: Dictionary = forge.hand.duplicate()
+			before[forge.card_key(donor)] -= 1
+			_check(forge.fuse(token,donor) and rig.node!=model and rig.forge_id==next and rig.hp==hp and forge.hand==before, "live recipe %d" % next)
+		_check(rig.forge_id==id and rig.fusion_depth==path.size()-1 and rig.forge_spares=="", "loadout %d" % id)
+		_check(id<=3 or forge.combat.ATTACKS.has(id),"missing attack %d" % id)
+		for card in RECIPES.BASES:
+			var result := RECIPES.result(id,card)
+			if result:
+				accepted += 1
+				counts[id] = counts.get(id,0)+1
+				_check(RECIPES.PAIRS[result]==[id,card] and path.size()<4,"bad transition")
+				continue
+			var before: Dictionary = forge.hand.duplicate()
+			var model: Node3D = rig.node
+			_check(not forge.fuse(token,card) and g.message=="Такого слияния не существует" and forge.hand==before and rig.node==model and rig.forge_id==id and rig.hp==hp, "rejected %d + %d" % [id,card])
+			rejected += 1
+		g.build.records.erase(token)
+		g.build.invalidate_index()
+		rig.node.queue_free()
+		if id%8==0: await process_frame
+	for id in RECIPES.BASES: _check(counts.has(id),"unusable base %d" % id)
+	_check(accepted==57 and rejected==463 and g.progress.coins==coins,"pair coverage or wallet changed")
+	print("RECIPES live results=65 allowed=",accepted," denied=",rejected)
 
 func _run() -> void:
-	var camera := Camera3D.new()
-	root.add_child(camera)
-	var g := preload("res://scenes/live.gd").new()
-	root.add_child(g)
-	g.open(preload("res://scenes/main_mode.gd").MAP_ID, camera, true, "arcade_horde")
-	g.updating = false
-	g._set_play_focus(true)
-	var forge: Node = g.battle_forge
-	var xp: Node = g.experience
-	var coins: int = g.progress.coins
-	_check(forge.hand.is_empty(),"new run must start without tower cards")
-	forge.open()
-	_check(forge.workbench._build_button.disabled and forge.workbench._guide.text.contains("повышении уровня"),
-		"empty workbench should explain how to obtain a base")
-	forge.close()
-	var site := Vector2(4,4)
-	g.progress.coins = 1000
-	for free in [false,true]:
-		g.arcade_horde.infinite_gold = free
-		for kind in forge.BASES.values():
-			_check(g.arcade_horde.place(kind,site)=="" and forge.place_base(kind,site)=="", "tower without card "+kind)
-			g.build.items[kind] = 1
-			_check(g.build.place(kind,site,0)=="" and g.build.items[kind]==1, "legacy kit bypassed cards "+kind)
-			_check(g.build._blueprint_reason(g.build.snap(kind,site,0)).contains("карта"), "legacy blueprint bypassed cards "+kind)
-			g.build.items[kind] = 0
-			_check(forge.hand.is_empty() and g.build.records.is_empty() and g.progress.coins==1000, "unauthorized placement cost")
-	g.arcade_horde.infinite_gold = false
-	g.progress.coins = coins
-	forge.grant_base("catapult")
-	forge.open()
-	_check(forge.workbench.board[4]=="K" and not forge.workbench._build_button.disabled,"auto-select only available base")
-	forge.close()
-	forge.hand.clear()
-	forge.offers.append(PackedStringArray(["M", "Y", "F"]))
-	xp._rng.seed = 430
-	for i in 600:
-		xp.award_kill()
-		if xp.pending:
-			xp.choose(xp.choices.find_custom(func(card): return card.stat == "base"))
-		if forge.hand.size() == 3: break
-	_check(forge.hand.size() == 3, "missing base reward")
-	for kind in forge.BASES.values():
-		var count: int = forge.base_count(kind)
-		_check(g.arcade_horde.place(kind,site)=="" and forge.base_count(kind)==count,"direct gold placement with card")
-		_check(forge.place_base(kind,Vector2.ZERO)=="" and forge.base_count(kind)==count,"invalid placement consumed "+kind)
-	xp.bonuses = {"turret":{"damage":1.12, "rate":1.08, "range":1.05}, "catapult":{"range":1.2}}
-	for key in "BKP":
-		var before: Dictionary = forge.hand.duplicate()
-		var event := InputEventKey.new()
-		event.physical_keycode = KEY_TAB
-		event.pressed = true
-		g.updating = true
-		root.push_input(event,true)
-		g.updating = false
-		var bench: Control = forge.workbench
-		_check(paused and bench._draft.visible, "Tab with a pending wave draft")
-		bench._leave_draft()
-		if bench._refitting: bench.new_tower.emit()
-		bench._cards[key].pressed.emit()
-		bench._cells[4].pressed.emit()
-		_check(not bench._build_button.disabled and bench.board[4] == key, "unusable base "+key)
-		var reach := {"B":"18,9 метра", "K":"4,7–19,8 метра", "P":"0,85–15,5 метра"}
-		_check(bench._targets.text.contains(reach[key]), "range "+key+": "+bench._targets.text)
-		if key == "B":
-			for bonus in ["+12%", "+8%", "+5%"]:
-				_check(bench._bonus_line.text.contains(bonus), "missing "+bonus)
-		if key == "P": _check(not bench._bonus_line.visible, "bonus leaked to cannon")
-		bench._build_button.pressed.emit()
-		_check(not paused and forge.hand == before and not forge.pending.is_empty(), "premature debit")
-		for p in [Vector2(4,4), Vector2(-4,4), Vector2(4,-4), Vector2(-4,-4), Vector2(6,4), Vector2(-6,4)]:
-			forge.place(p, 0)
-			if forge.pending.is_empty(): break
-		before[key] -= 1
-		_check(forge.pending.is_empty() and forge.hand == before, "place "+key+" using one card")
-		_check(forge.offers.size() == 1 and g.progress.coins == coins, "draft or coins consumed")
-		await process_frame
-	_check(g.build.records.size() == 3, "expected three deployed rigs")
-	forge.grant_base("turret",100)
-	_check(g.build_slot_price(2)=="Карта ×99+" and forge.base_count("turret")>=100,"clipped or lost large hand")
-	print("XP WORKBENCH B/K/P, wave draft, placement, range and stat display ok=", not failed)
-	g.queue_free()
-	camera.queue_free()
+	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
+	root.add_child(fort)
 	await process_frame
-	quit(1 if failed else 0)
+	fort._open_live()
+	g = fort.session
+	g.set_physics_process(false)
+	g._set_play_focus(true)
+	forge = g.battle_forge
+	g.position_xz = SITE + Vector2.DOWN*2
+	g.pitch = .68
+	g.yaw = 0.0
+	g.distance = 5.2
+	g._update_view(.016,true)
+	g._update_hud()
+	await _book()
+	for id in RECIPES.BASES: forge.grant_card(id,100)
+	_check(g.build_slot_price(2)=="Карта ×99+" and forge.base_count("turret")==100,"large hand")
+	await _all_pairs()
+	var token: String = forge.place_card(1,SITE)
+	g.message_until = g.now
+	g._update_hud()
+	_key(KEY_F)
+	_check(g.fusion.opened and g.fusion.keys==RECIPES.BASES and g.fusion.target_id==token,"full field inventory")
+	await _capture("inventory")
+	var cold: int = forge.card_count(51)
+	_key(KEY_8)
+	_check(g.build.records[token].forge_id==1 and forge.card_count(51)==cold and g.message==forge.NO_FUSION,"unlisted pair on eighth slot")
+	_key(KEY_TAB)
+	_check(paused and forge.workbench.active==1 and not g.fusion.opened and not forge.fuse(token,1),"book isolates field actions")
+	_key(KEY_TAB)
+	_check(forge.fuse(token,11),"add fire after book")
+	g._update_hud()
+	_key(KEY_TAB)
+	_check(forge.workbench.active==7,"book opens to aimed tower")
+	_key(KEY_TAB)
+	fort._leave_live()
+	fort.queue_free()
+	await process_frame
+	print("XP RECIPE BOOK errors=",errors)
+	quit(1 if errors else 0)

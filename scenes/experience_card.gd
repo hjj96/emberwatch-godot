@@ -1,5 +1,5 @@
 extends Button
-## One reusable reward card. The three illustrations are the actual forge bases.
+## Reusable reward card for tower inventory and family bonuses.
 const UI = preload("res://scenes/ember_ui.gd")
 const ART := {
 	"turret":preload("res://assets/forge/1.webp"),
@@ -7,7 +7,6 @@ const ART := {
 	"cannon":preload("res://assets/forge/3.webp"),
 }
 const NAMES := {"turret":"Баллиста", "catapult":"Катапульта", "cannon":"Пушка"}
-const BUILD_KEYS := {"turret":"3", "catapult":"4", "cannon":"5"}
 const TRAIT := {"damage":"Урон", "rate":"Скорострельность", "range":"Дальность выстрела"}
 const TONES := {"base":UI.GOLD, "damage":UI.DANGER, "rate":UI.MINT, "range":Color("#99d3ff")}
 
@@ -17,6 +16,8 @@ var kind: String
 var stat: String
 var reward: String
 var detail: String
+var title: String
+var art: Texture2D
 
 func _ready() -> void:
 	focus_mode = Control.FOCUS_NONE
@@ -29,15 +30,20 @@ func configure(slot: int, track: Node) -> void:
 	var item: Dictionary = track.choices[slot]
 	kind = item.kind
 	stat = item.stat
+	title = NAMES[kind]
+	art = ART[kind]
 	if stat == "base":
+		if item.get("tower",0) > 3:
+			title = track._forge.combat.rules.catalog[item.tower].name
+			art = load("res://assets/forge/%d.webp" % item.tower)
 		reward = "Одна карта орудия"
-		detail = "Карта подходит для верстака"
+		detail = "F   Установка или слияние"
 	else:
 		var step: int = track.BONUS_PERCENT[stat]
 		var current := roundi(track.multiplier(kind, stat) * 100.0)
 		reward = "%s +%d%%" % [TRAIT[stat], step]
 		detail = "%d%%   →   %d%%" % [current, current + step]
-	accessibility_name = "%d. %s. %s. %s" % [index + 1, NAMES[kind], reward, detail]
+	accessibility_name = "%d. %s. %s. %s" % [index + 1, title, reward, detail]
 	queue_redraw()
 
 func select(active: bool) -> void:
@@ -71,7 +77,6 @@ func _draw() -> void:
 	for i in 32:
 		var d := Vector2.UP.rotated(i * TAU / 32.0)
 		draw_line(center+d*86, center+d*(95 if i%4==0 else 89), Color(tone,.7), 1.6, true)
-	var art: Texture2D = ART[kind]
 	var bounds := Rect2(center-Vector2(101,101), Vector2(202,202))
 	draw_texture_rect(art, Rect2(bounds.position+Vector2(0,6), bounds.size), false, Color(0,0,0,.4))
 	draw_texture_rect(art, bounds, false)
@@ -81,7 +86,7 @@ func _draw() -> void:
 		var origin := Vector2(center.x+side*119,25)
 		draw_line(origin,origin+Vector2(-side*24,0),Color(tone,.6),1.0)
 		draw_colored_polygon(PackedVector2Array([origin+Vector2.UP*4,origin+Vector2.RIGHT*4,origin+Vector2.DOWN*4,origin+Vector2.LEFT*4]),tone)
-	_line(NAMES[kind].to_upper(), 254, 27, UI.TEXT, UI.DISPLAY)
+	_line(title.to_upper(), 254, 27, UI.TEXT, UI.DISPLAY)
 	_line(reward, 292, 20, tone)
 	_line(detail, 321, 17, UI.MUTED)
 	var key := Rect2(24,349,size.x-48,38)

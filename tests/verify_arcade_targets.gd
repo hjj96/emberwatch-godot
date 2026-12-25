@@ -23,6 +23,7 @@ func _open(map_id: String) -> void:
 	g = fort.session
 	g.updating = false
 	g.progress.coins = 200
+	for kind in g.battle_forge.BASES.values(): g.battle_forge.grant_base(kind,2)
 	g.position_xz = Vector2(-1,5)
 	raid = g.siege
 	targets = g.arcade_horde.targets
@@ -52,8 +53,8 @@ func _under_fire() -> void:
 	var foe := _spawn(Vector2(4,9))
 	for i in 12: g.tick(STEP,Vector2.ZERO)
 	_check(foe.at.length()<Vector2(4,9).length() and _target(foe)=="","unguarded approach to hearth")
-	var nearest: String = g.arcade_horde.place("turret",NEAR)
-	var distant: String = g.arcade_horde.place("turret",FAR)
+	var nearest: String = g.battle_forge.place_base("turret",NEAR)
+	var distant: String = g.battle_forge.place_base("turret",FAR)
 	if not _check(nearest!="" and distant!="","two live turrets"): return
 	var first: Dictionary = g.build.records[nearest]
 	var second: Dictionary = g.build.records[distant]
@@ -77,8 +78,8 @@ func _under_fire() -> void:
 	_check(_target(foe)=="" and foe.goal==Vector2.ZERO and targets.owners.is_empty(),"return to hearth when threats expire")
 
 func _reservations() -> void:
-	var nearest: String = g.arcade_horde.place("turret",NEAR)
-	var distant: String = g.arcade_horde.place("turret",FAR)
+	var nearest: String = g.battle_forge.place_base("turret",NEAR)
+	var distant: String = g.battle_forge.place_base("turret",FAR)
 	if not _check(nearest!="" and distant!="","reservation fixtures"): return
 	var owners: Array[Dictionary] = []
 	for axis in [Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT,Vector2.UP]:
@@ -112,7 +113,7 @@ func _reservations() -> void:
 	_check(targets.owners.size()==4,"next stage removed occupied slots")
 
 func _artillery(kind: String) -> void:
-	var id: String = g.arcade_horde.place(kind,NEAR)
+	var id: String = g.battle_forge.place_base(kind,NEAR)
 	if not _check(id!="","artillery fixture "+kind): return
 	# A catapult only fires at groups. Keep two real victims in its area.
 	var a := _spawn(Vector2(3.5,10))
@@ -124,7 +125,7 @@ func _artillery(kind: String) -> void:
 	_check(fired and (_target(a)==id or _target(b)==id),"no retaliation after "+kind+" shot")
 
 func _specialists() -> void:
-	var id: String = g.arcade_horde.place("turret",NEAR)
+	var id: String = g.battle_forge.place_base("turret",NEAR)
 	if not _check(id!="","specialist fixture"): return
 	for role in [{"archer":true},{"mage":true},{"type":"flyer"},{"type":"guardian"},{"type":"champion","warlord":true}]:
 		var foe := _spawn(Vector2(4,9),role)
@@ -154,8 +155,8 @@ func _wall(at: Vector2, turns := 0) -> String:
 	return g.build._finish_ground(row,false)
 
 func _enclosed() -> void:
-	var nearest: String = g.arcade_horde.place("turret",NEAR)
-	var distant: String = g.arcade_horde.place("turret",FAR)
+	var nearest: String = g.battle_forge.place_base("turret",NEAR)
+	var distant: String = g.battle_forge.place_base("turret",FAR)
 	if not _check(nearest!="" and distant!="","enclosed rig fixtures"): return
 	var foe := _spawn(Vector2(4,9))
 	targets.fired(foe,nearest)

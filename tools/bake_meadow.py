@@ -8,6 +8,7 @@ from PIL import Image,ImageDraw
 from scipy.spatial import cKDTree
 from scipy.interpolate import LinearNDInterpolator
 from scipy.ndimage import gaussian_filter
+from bake_camp_grass import fill_camp
 root=Path(__file__).resolve().parents[1]
 out=root/'assets/meadow'
 out.mkdir(exist_ok=True)
@@ -122,5 +123,8 @@ for name in ["compact","frontier"]:
         ground=interp(h,x,z)
         foot=ground + float(np.clip(mesh_y-ground,-.20,.20)) if np.isfinite(mesh_y) else ground
         output.append([x,foot,z,orientation,scale])
-    (out/f"{name}-tufts.resbin").write_bytes(np.array(output,dtype="<f4").tobytes())
-    print(name,len(points),"tufts in",len(set((math.floor(p[0]/16),math.floor(p[1]/16)) for p in points)),"tiles")
+    placements=np.array(output,dtype="<f4")
+    if name=="frontier":
+        placements=fill_camp(placements,field,data)
+    (out/f"{name}-tufts.resbin").write_bytes(placements.tobytes())
+    print(name,len(placements),"tufts in",len(set((math.floor(p[0]/16),math.floor(p[2]/16)) for p in placements)),"tiles")

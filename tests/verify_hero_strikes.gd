@@ -91,7 +91,7 @@ func test_chain(fort:Node3D,g:Node3D,map:String)->void:
 	while g.now<g.attack_at:
 		step(g)
 	g.siege.phase="prep"
-	# A visible tree must not divert combat into resource gathering.
+	# A tree takes one hit without changing the combat chain or retargeting the hero.
 	var tree:Dictionary=g.resources["tree-0"]
 	var p:=Vector2(tree.x,tree.z)
 	for offset in [Vector2.DOWN,Vector2.UP,Vector2.LEFT,Vector2.RIGHT]:
@@ -106,8 +106,8 @@ func test_chain(fort:Node3D,g:Node3D,map:String)->void:
 		fail(map+": melee attack was diverted to a tree")
 	while g.now<g.attack_at:
 		step(g)
-	if tree.hp!=before:
-		fail(map+": combat swing harvested a tree")
+	if tree.hp!=before-1:
+		fail(map+": combat swing missed the tree or hit it twice")
 	print("HERO STRIKES ",map," ",seen,"; total first cycle .38+.34+.42, exact damage 3×29")
 
 func run()->void:

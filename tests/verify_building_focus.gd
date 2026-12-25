@@ -48,15 +48,20 @@ func _look(at: Vector2, id: String) -> void:
 	_check(g.crosshair.is_visible_in_tree() and g.crosshair.get_global_rect().get_center().distance_to(center)<.6,
 		"dot moved from screen center")
 	_check(g.build.focused_id==id,"expected '%s', got '%s' at %s"%[id,g.build.focused_id,at])
-	var hint: Label = g.crosshair.hint
+	var hint: RichTextLabel = g.crosshair.hint
 	_check(hint.is_visible_in_tree()==(id!=""),"hint visibility at "+str(at))
 	if id=="": return
 	var row: Dictionary = g.build.records[id]
 	var title: String = g.battle_forge._rig_name(row)
-	_check(hint.text.contains(title) and hint.text.contains("Й (Q)") and hint.text.contains("Разобрать")
-		and hint.text.to_lower().contains("прочность") and hint.text.contains("0,5 секунды") and hint.text.contains(_refund_text(row)),
-		"%s not identified in hint '%s'"%[title,hint.text])
-	if row.hp<row.max_hp: _check(hint.text.contains("У (E)"),"missing repair action for "+title)
+	var expected := "%s\nПрочность   %d / %d\nУ (E)     Ремонт\nЙ (Q)    Разобрать" % [title,row.hp,row.max_hp]
+	_check(hint.get_parsed_text()==expected, "unexpected focus text for "+title)
+	var box := hint.get_global_rect()
+	var hud: Rect2 = g.field_hud.get_global_rect()
+	var shortcuts := hud.end - Vector2(UI.EDGE, UI.GAUGE_BOTTOM + UI.GAUGE_SIZE.y)
+	_check(hud.encloses(box) and box.size.x == UI.SHORTCUT_WIDTH and box.end.distance_to(shortcuts-Vector2(0,6)) < 1,
+		"hint not above F1/Esc for %s (%s)"%[title,box])
+	_check(box.size.y >= 70 and box.size.y <= 135 and hint.get_content_height() <= box.size.y,
+		"hint height for %s (%s)"%[title,box])
 
 func _remove(row: Dictionary, neighbor := {}) -> void:
 	var amount: float = REFUNDS[row.type]
@@ -86,9 +91,12 @@ func _remove(row: Dictionary, neighbor := {}) -> void:
 func _capture(view: String) -> void:
 	var dir := OS.get_environment("EMBERWATCH_CAPTURE_DIR")
 	if dir.is_empty() or DisplayServer.get_name()=="headless": return
+	# Mouse recapture on the first rendered frame must not turn the scripted camera.
+	g.set_process_unhandled_input(false)
 	await process_frame
 	await RenderingServer.frame_post_draw
 	_check(root.get_texture().get_image().save_png(dir.path_join("focus-"+view+".png"))==OK,"save "+view)
+	g.set_process_unhandled_input(true)
 
 func _sections() -> void:
 	g.position_xz = Vector2(2,6)
@@ -116,6 +124,8 @@ func _sections() -> void:
 	_check(wall.hp==wall.max_hp-10 and g.progress.coins==balance,"short or interrupted hold removed a section")
 	_key(KEY_E)
 	_key(KEY_E)
+	_look(WALL+Vector2.DOWN*2,a)
+	await _capture("repaired")
 	_check(wall.hp==wall.max_hp and fence.hp==fence.max_hp-10 and g.progress.coins==balance-1,
 		"second repair targeted damaged neighbor or charged twice")
 	# Between an input event and the next HUD update, never redirect Q.
@@ -238,6 +248,7 @@ func _rigs() -> void:
 	for kind in ["turret","catapult","cannon","forge"]:
 		var id: String
 		if kind=="forge":
+			forge.grant_base("turret")
 			forge.hand.F = 1
 			_key(KEY_TAB)
 			if not _check(paused and is_instance_valid(forge.workbench),"Tab opens workbench"): return
@@ -246,7 +257,8 @@ func _rigs() -> void:
 			id = g.build.records.keys().back()
 			_check(g.build.records[id].forge_id==7,"wrong recipe")
 		else:
-			id = g.arcade_horde.place(kind,RIG)
+			forge.grant_base(kind)
+			id = forge.place_base(kind,RIG)
 			if not _check(id!="","place "+kind): return
 		var row: Dictionary = g.build.records[id]
 		var balance: float = g.progress.coins
@@ -271,16 +283,17 @@ func _catalog() -> void:
 	var seen := {}
 	for recipe in forge.combat.rules.patterns:
 		var layout: String = recipe.row.grid.replace("*","P")
-		var id: String = g.arcade_horde.place(forge.BASES[layout[4]],RIG)
-		if not _check(id!="","place catalog rig "+str(recipe.row.id)): return
+		forge.original_rig = ""
+		forge.hand = forge._count(layout)
+		forge._submit(layout,recipe.row.id,recipe.alternate)
+		if not _check(forge.place(RIG,0) and forge.pending.is_empty(), "place catalog rig "+str(recipe.row.id)): return
+		var id: String = g.build.records.keys().back()
 		var rig: Dictionary = g.build.records[id]
-		rig.forge_board = layout
-		rig.forge_id = recipe.row.id
-		rig.forge_alternate = recipe.alternate
-		forge.combat.fit_model(rig)
+		_check(rig.forge_id==recipe.row.id and rig.forge_board==layout, "wrong catalog loadout")
 		seen[rig.forge_id] = true
 		rig.hp -= 1
 		_look(RIG+Vector2.DOWN*2,id)
+		if rig.forge_id==52 and not recipe.alternate: await _capture("long-name")
 		_key(KEY_E)
 		_check(rig.hp==rig.max_hp and g.progress.coins==expected,"catalog repair "+str(rig.forge_id))
 		_remove(rig)

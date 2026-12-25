@@ -2,16 +2,17 @@ extends Control
 ## A pause-safe, session-only QA console. No global input mappings or cheat flags.
 const Lab=preload("res://scenes/engineering_lab.gd")
 const UI = preload("res://scenes/ember_ui.gd")
+const BASE_CARD_GRANT := 10
 var lab:=Lab.new()
 var breach: RefCounted
 var g:Node3D
-var launcher:Button
 var shade:ColorRect
 var shell:PanelContainer
 var headline:Label
 var status:Label
 var gold_switch:CheckButton
 var spawn_switch:CheckButton
+var tower_cards:Button
 var tabs:Array[Button]=[]
 var pages:Array[VBoxContainer]=[]
 var picks:={}
@@ -85,12 +86,6 @@ func setup(live:Node3D)->void:
 	set_physics_process(false) # Only a running rehearsal needs event observations.
 	g=live;lab.setup(g);name="EngineeringPanel";process_mode=Node.PROCESS_MODE_ALWAYS
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);mouse_filter=Control.MOUSE_FILTER_IGNORE
-	launcher=Button.new()
-	launcher.text="Инженер  ·  F3"
-	launcher.pressed.connect(toggle)
-	g.field_hud.add_child(launcher)
-	UI.field_button(launcher, UI.EDGE, 134)
-	launcher.tooltip_text="Открой панель по F3. Чтобы показать курсор, удерживай Alt."
 
 	shade=ColorRect.new()
 	shade.color=Color(UI.INK,.78)
@@ -149,6 +144,9 @@ func setup(live:Node3D)->void:
 	amount=number(pages[1],"Количество",50,9999)
 	var tools:=row(pages[1]);tools.add_child(button("Добавить",supply,true));tools.add_child(button("Восстановить здоровье героя и костра",heal))
 	label(pages[1],"Монеты идут в кошелёк. Склад и сумка учитываются отдельно.",16)
+	tower_cards=button("Открыть все базовые башни и выдать по %d карт"%BASE_CARD_GRANT,_grant_tower_cards)
+	tower_cards.tooltip_text="Карты можно использовать сразу на поле или на верстаке. Повторное нажатие добавит ещё один комплект."
+	pages[1].add_child(tower_cards)
 	for info in [["hero_speed","Скорость героя",.25,3.],["orc_speed","Скорость орков",.25,3.],["monster_speed","Скорость прочих врагов",.25,3.],["hero_mass","Масса героя в толпе",.25,4.],["orc_mass","Масса орков в толпе",.25,4.],["knockback","Импульс от удара",0.,3.]]:
 		var h:=row(pages[2]);var t:=label(h,info[1],17);t.custom_minimum_size.x=246
 		var bar:=HSlider.new();bar.min_value=info[2];bar.max_value=info[3];bar.step=.05;bar.value=1.;grow(bar);h.add_child(bar)
@@ -208,6 +206,16 @@ func supply()->void:
 	var p:OptionButton=picks.supply;var key:=str(p.get_item_metadata(p.selected))
 	var n:=lab.grant(key,roundi(amount.value));status.text="%s   +%d"%[lab.supply_name(key),n];refresh()
 
+func _grant_tower_cards()->void:
+	var forge:Node=g.battle_forge
+	var totals:=PackedStringArray()
+	for kind in forge.BASES.values():
+		forge.grant_base(kind,BASE_CARD_GRANT)
+		totals.append("%s ×%d"%[g.build.NAMES[kind],forge.base_count(kind)])
+	status.text="Карты в руке   ·   "+"   ·   ".join(totals)
+	g.build.preview()
+	_refresh_settings()
+
 func heal()->void:
 	lab.heal();status.text="Здоровье героя  %d   ·   Здоровье костра  %d"%[g.hp,g.siege.fire];refresh()
 
@@ -226,13 +234,13 @@ func _another_menu_open()->bool:
 func toggle()->void:
 	if opened:
 		if breach: breach.disarm()
-		opened=false;shade.hide();launcher.show();get_tree().paused=old_pause;Input.mouse_mode=old_mouse
+		opened=false;shade.hide();get_tree().paused=old_pause;Input.mouse_mode=old_mouse
 		g.cancel_melee_input();get_viewport().gui_release_focus()
 	else:
 		if not g.play_focused or _another_menu_open(): return
 		old_pause=get_tree().paused;old_mouse=Input.MOUSE_MODE_CAPTURED if alt_cursor else Input.mouse_mode
 		alt_cursor=false
-		g.cancel_melee_input();opened=true;get_tree().paused=true;shade.show();launcher.hide()
+		g.cancel_melee_input();opened=true;get_tree().paused=true;shade.show()
 		Input.mouse_mode=Input.MOUSE_MODE_VISIBLE;refresh()
 
 func _input(e:InputEvent)->void:

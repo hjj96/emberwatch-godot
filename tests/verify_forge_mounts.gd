@@ -1,5 +1,5 @@
 extends SceneTree
-## The v430 deck fixture, funded through the game's current blueprint API.
+## The v430 deck fixture with blueprint supports and a card-funded weapon.
 ## A separate session for each gun keeps every launch and collapse isolated.
 const MOTION = preload("res://scenes/forge_motion.gd")
 const LIFT := {"turret":1.49,"catapult":1.51,"cannon":1.26}
@@ -77,15 +77,20 @@ func _verify(g: Node3D, fixture: Dictionary, kind: String) -> void:
 	var deck: Dictionary = b.records[matched[claim.mountId]]
 	b.storeys.story = 1
 	b.mounts.enabled = true
-	var id := _build(g,kind,origin,0)
-	if id=="": return
+	_check(b.stake_blueprint(kind,origin,0)=="","blueprint bypassed the card requirement")
+	_check(b.place(kind,origin,0)=="","mounted without card")
+	g.battle_forge.grant_base(kind)
+	var id: String = b.place(kind,origin,0)
+	if not _check(id!="" and g.battle_forge.base_count(kind)==0,"mount using one card"): return
 	var rig: Dictionary = b.records[id]
 	_check(rig.get("mount","")==deck.id and rig.ammo==AMMO[kind],"wrong mount or ammo")
 	_check(absf(float(rig.get("mount_y",-99))-g.ground(origin)-float(claim.mountLift))<.02,"mount datum")
-	_check(b.stake_blueprint("catapult",origin,0)=="","occupied socket")
-	_check(b.stake_blueprint("catapult",origin+Vector2.RIGHT*4,0)=="","mounted on thin air")
+	g.battle_forge.grant_base("catapult")
+	_check(b.place("catapult",origin,0)=="","occupied socket")
+	_check(b.place("catapult",origin+Vector2.RIGHT*4,0)=="","mounted on thin air")
 	if kind=="cannon":
-		_check(b.stake_blueprint("catapult",origin+Vector2.DOWN*4,0)=="","blocked landing")
+		_check(b.place("catapult",origin+Vector2.DOWN*4,0)=="","blocked landing")
+	_check(g.battle_forge.base_count("catapult")==1,"blocked placement spent a card")
 	_check(g.stock==stock and b.items==kits,"blueprint consumed extra kits or stock")
 	var former: Dictionary = b.records[matched[fixture.placements[0].id]]
 	s._structure_hit(former,{"id":"testOrc","stats":{"damage":400}})

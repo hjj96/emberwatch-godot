@@ -49,20 +49,24 @@ func split(s:Dictionary,muzzle:Vector3) -> void:
 	var side: Vector2 = s.direction.orthogonal()*FLANK
 	if s.id == 18: blades[s.source] = s.cycle
 	if s.id == 22: s.radius = SPLIT_RADIUS
+	var wire := {}
+	if s.id == 28:
+		wire = c._queue(s,"plant",.55,s.aim+side)
+		wire.origin = s.aim-side
+		wire.radius = .48
 	for offset in [-1,1]:
 		var aim: Vector2 = s.aim+side*offset
 		var point: Vector3 = c._world(aim,.18)
 		var start: Vector3 = c._world(aim,9.0) if s.id == 22 else muzzle
-		c.fx.projectile(start,point,.55,0.0,s.tone,.22,0.0 if s.id == 22 else 1.65,s)
+		var strike := wire
 		if s.id == 22:
 			# A gap of 1 m remains between the two simultaneous impacts.
-			c._queue(s,"area",.55,aim).rune = "F"
+			strike = c._queue(s,"area",.55,aim)
+			strike.rune = "F"
 		elif s.id == 18:
-			c._queue(s,"plant",.55,aim).radius = .78
-	if s.id == 28:
-		var wire: Dictionary = c._queue(s,"plant",.55,s.aim+side)
-		wire.origin = s.aim-side
-		wire.radius = .48
+			strike = c._queue(s,"plant",.55,aim)
+			strike.radius = .78
+		c.projectile(strike,start,point,.55,0.0,.22,0.0 if s.id == 22 else 1.65)
 
 func plant(s:Dictionary) -> void:
 	var trap: Dictionary = c._queue(s,"trap",0.0,s.aim)

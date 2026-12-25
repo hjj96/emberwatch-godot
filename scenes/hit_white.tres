@@ -1,0 +1,16 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Shader_Hit"]
+code = "shader_type spatial;
+render_mode unshaded, fog_disabled;
+
+void fragment() {
+	// Keep the outer facets visible when several silhouettes overlap.
+	float facing = max(dot(NORMAL,VIEW),0.0);
+	float white = smoothstep(.04,.62,facing + NORMAL.y*.13);
+	ALBEDO = mix(vec3(.47,.57,.65),vec3(1.),white);
+}
+"
+
+[resource]
+shader = SubResource("Shader_Hit")

@@ -1,6 +1,5 @@
 extends SceneTree
 ## Both branches and the same refit path as the in-game workbench.
-const UI = preload("res://scenes/ember_ui.gd")
 var errors:=PackedStringArray()
 var contexts:=0
 var count:=0
@@ -86,8 +85,9 @@ func _try_branch(layout:String,id:int,alt:bool,branch:String) -> void:
 	_check(not _buy(branch) and g.progress.coins==price-1 and g.stock==original and rig.get("branch","")=="","insufficient funds")
 	g.progress.coins=price+30
 	g._update_hud()
-	var hint:String=g.crosshair.hint.text
-	_check(g.crosshair.hint.visible and hint.contains("Z") and hint.contains("X") and hint.contains(UI.coins(price)),"missing upgrade keys or price")
+	var hint:String=g.crosshair.hint.get_parsed_text()
+	_check(g.crosshair.hint.visible and hint.begins_with(forge._rig_name(rig)) and
+		not hint.contains("Z") and not hint.contains("X") and not hint.contains("монет"),"unexpected upgrade details in focus")
 	_check(_buy(branch) and g.progress.coins==30 and rig.branch==branch,"charged once")
 	var applied:Dictionary=g.stock.duplicate()
 	for key in info.cost:
@@ -123,8 +123,11 @@ func _adjacent_upgrades(game:Node3D) -> void:
 	var midpoint:=(location+other)*.5+Vector2.DOWN*1.5
 	g.position_xz=midpoint
 	g.progress.coins=100
-	var left:String=mode.place("turret",location)
-	var right:String=mode.place("turret",other)
+	forge.hand.clear()
+	forge.grant_base("turret",2)
+	var left:String=forge.place_base("turret",location)
+	var right:String=forge.place_base("turret",other)
+	_check(forge.base_count("turret")==0 and g.progress.coins==100,"adjacent towers used incorrect payment")
 	_check(left!="" and right!="","place adjacent ballistas")
 	if left=="" or right=="":
 		_retire()

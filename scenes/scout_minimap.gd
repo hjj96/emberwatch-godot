@@ -1,106 +1,118 @@
 extends Control
-## Stable north-up sketch of the terrain and active watchtower coverage.
-const MAP_RECT := Rect2(13,40,186,133)
-const BG := Color("#18171de4")
-const EDGE := Color("#ac7844")
-const GOLD := Color("#ffcc8b")
-const MUTED := Color("#c1b6ab")
-const ALERT := Color("#ff8e72")
+## North-up view centred on the fire. Render the terrain once, then update the
+## live contacts at the same cadence as the HUD and actual spawn forecast.
+const UI = preload("res://scenes/ember_ui.gd")
+const COVER = preload("res://assets/meadow/frontier-coverage.png")
+const MID := Vector2(94,94)
+const RADIUS := 79.0
+const FALL_OFF := 36.0
+const SECTORS := 16
+const ALERT := Color("#ff6254")
+const HOT := Color("#ffac53")
 var g: Node3D
-var survey: Node3D
 var sketch: ImageTexture
-var domain:=.0
-var font: Font
+var domain := 104.0
+var contacts := PackedVector2Array()
+var chiefs := PackedVector2Array()
+var fronts := {}
+var urgent := false
 
-func setup(live:Node3D, source:Node3D) -> void:
-	g=live
-	survey=source
-	name="ScoutMinimap"
-	mouse_filter=Control.MOUSE_FILTER_IGNORE
+func setup(live: Node3D) -> void:
+	g = live
+	name = "ScoutMinimap"
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	offset_left=-238
-	offset_right=-26
-	offset_top=24
-	offset_bottom=227
-	font=ThemeDB.fallback_font
-	domain=float(g.data.meta.limit)
-	if DisplayServer.get_name()!="headless":
-		var paper:=Image.create_empty(75,60,false,Image.FORMAT_RGBA8)
-		for y in range(paper.get_height()):
-			for x in range(paper.get_width()):
-				var p:=Vector2(x/74.0,y/59.0)*2.0*domain-Vector2.ONE*domain
-				var h:float=g.ground(p)
-				var slope:float=absf(h-g.ground(p+Vector2(-1.3,-1.3)))
-				var k:=clampf(h/10.0,-.2,1.0)*.20+clampf(slope*.31,.0,.35)
-				var base:=Color("#1c2320").lerp(Color("#536249"),k)
-				var wet:float=g._surface(p,g.data.wet)
-				if wet>.46: base=base.lerp(Color("#3a5153"),minf(.86,wet))
-				paper.set_pixel(x,y,base)
-		sketch=ImageTexture.create_from_image(paper)
+	offset_right = -UI.EDGE
+	offset_left = offset_right - MID.x*2
+	offset_top = 14
+	offset_bottom = offset_top + MID.y*2
+	domain = float(g.data.meta.limit)
+	if DisplayServer.get_name() != "headless":
+		_bake_map()
+
+# The inner defence needs more space than the distant forest. Use the same
+# radial projection for players, mobs and terrain, preserving every bearing.
+func to_map(world: Vector2) -> Vector2:
+	var d := world.length()
+	var r := minf(1.0,d*(1.0+FALL_OFF/domain)/(d+FALL_OFF))
+	return MID + world.normalized()*r*RADIUS
+
+func _bake_map() -> void:
+	var mask: Image = COVER.get_image()
+	if mask.is_compressed(): mask.decompress()
+	var pixels := int(RADIUS)*2
+	var image := Image.create_empty(pixels,pixels,false,Image.FORMAT_RGBA8)
+	for y in pixels:
+		for x in pixels:
+			var uv := (Vector2(x,y)+Vector2(.5,.5))/RADIUS-Vector2.ONE
+			if uv.length_squared()>1.0: continue
+			var world := uv*FALL_OFF/(1.0+FALL_OFF/domain-uv.length())
+			var coord := Vector2i((world/(domain*2.0)+Vector2.ONE*.5)*Vector2(mask.get_size()))
+			var land := mask.get_pixelv(coord)
+			var color := Color("#2a4640").lerp(Color("#526949"),land.r*.75)
+			color = color.lerp(Color("#9e8058"),.86*(1.0-smoothstep(.15,.31,land.g)))
+			color = color.lerp(Color("#438295"),smoothstep(.05,.46,land.b))
+			image.set_pixel(x,y,color)
+	sketch = ImageTexture.create_from_image(image)
+
+func _mark(at: Vector2, level: int) -> void:
+	var sector := posmod(roundi(at.angle()*SECTORS/TAU),SECTORS)
+	if not fronts.has(sector) or fronts[sector].level < level:
+		fronts[sector] = {"dir":at.normalized(),"level":level}
+
+func sample(cues: Array) -> void:
+	contacts.clear()
+	chiefs.clear()
+	fronts.clear()
+	urgent = false
+	if g.siege.phase not in ["lose","win"]:
+		for cue: Dictionary in cues: _mark(cue.at,2)
+		for foe: Dictionary in g.siege.enemies:
+			if foe.hp <= 0: continue
+			var at: Vector2 = foe.at
+			var chief: bool = foe.get("warlord",false)
+			if chief: chiefs.append(to_map(at))
+			else: contacts.append(to_map(at))
+			var close := at.length_squared()<18.0*18.0
+			urgent = urgent or close
+			_mark(at,3 if close else 1)
 	queue_redraw()
 
-func to_map(world:Vector2) -> Vector2:
-	var unit:Vector2=(world/domain*.5+Vector2.ONE*.5).clamp(Vector2.ZERO,Vector2.ONE)
-	return MAP_RECT.position+MAP_RECT.size*unit
-
-func _label(text:String, at:Vector2, width:float, font_px:int, color:Color) -> void:
-	draw_string(font,at,text,HORIZONTAL_ALIGNMENT_LEFT,width,font_px,color)
-
-func _diamond(at:Vector2, radius:float, tint:Color) -> void:
-	draw_colored_polygon(PackedVector2Array([at+Vector2.UP*radius,at+Vector2.RIGHT*radius,at+Vector2.DOWN*radius,at+Vector2.LEFT*radius]),tint)
-
-func _range(centre:Vector2, rad:float) -> void:
-	var position:=to_map(centre)
-	var size_per_m:=MAP_RECT.size/(domain*2.0)
-	# Keep the circle strictly clipped to its playable plot.
-	for n in range(32):
-		if n%2==1: continue
-		var p:=position+Vector2.from_angle(n*TAU/32)*rad*size_per_m
-		var q:=position+Vector2.from_angle((n+1)*TAU/32)*rad*size_per_m
-		if MAP_RECT.has_point(p) and MAP_RECT.has_point(q): draw_line(p,q,Color("#d3ae7b7a"),.85,true)
-
 func _draw() -> void:
-	if not is_instance_valid(g) or not is_instance_valid(survey): return
-	var box:=StyleBoxFlat.new()
-	box.bg_color=BG
-	box.border_color=EDGE
-	box.set_corner_radius_all(10)
-	box.set_border_width_all(2)
-	draw_style_box(box,Rect2(Vector2.ZERO,size))
-	_label("ДОЗОР",Vector2(13,25),95,17,GOLD)
-	_label("СЕВЕР ↑",Vector2(138,24),65,12,MUTED)
-	if sketch: draw_texture_rect(sketch,MAP_RECT,false)
-	else: draw_rect(MAP_RECT,Color("#262e27"))
-	draw_rect(MAP_RECT,Color("#82725695"),false,1.0)
-	for i in [1,2,3]:
-		var aim:=MAP_RECT.position+MAP_RECT.size*float(i)*.25
-		draw_line(Vector2(aim.x,MAP_RECT.position.y),Vector2(aim.x,MAP_RECT.end.y),Color("#8c89612e"))
-		draw_line(Vector2(MAP_RECT.position.x,aim.y),Vector2(MAP_RECT.end.x,aim.y),Color("#8c89612e"))
-	if is_instance_valid(g.raid_forest):
-		for site in g.raid_forest.gates:
-			if not site.is_empty(): draw_circle(to_map(site.start),2.3,Color("#e2b37dc0"),false,1.1,true)
-	else:
-		for p:Dictionary in g.data.meta.portals:
-			draw_circle(to_map(Vector2(p.x,p.z)),3.0,Color("#a2978798"),false,1.15,true)
-	_diamond(to_map(Vector2.ZERO),4.5,Color("#e9b470"))
-	var towers:=0
-	for r:Dictionary in g.build.records.values():
-		if r.type!="watchtower" or r.hp<=0: continue
-		towers+=1
-		var site:=Vector2(r.x,r.z)
-		var pin:=to_map(site)
-		_range(site,float(survey.TIERS[survey.tier(r)-1].look))
-		var tile:=Rect2(pin-Vector2.ONE*3.1,Vector2.ONE*6.2)
-		draw_rect(tile,GOLD)
-	for hit:Dictionary in survey.marks.values():
-		var at:=to_map(hit.at)
-		draw_circle(at,3.8,Color("#180f12"),true,-1.0,true)
-		if hit.heavy: _diamond(at,3.3,ALERT)
-		else: draw_circle(at,2.4,ALERT,true,-1.0,true)
-	var hero:=to_map(g.position_xz)
-	var heading:=Vector2.UP.rotated(-g.yaw)
-	draw_colored_polygon(PackedVector2Array([hero+heading*6.0,hero-heading*3.4+heading.orthogonal()*3.8,hero-heading*1.65,hero-heading*3.4-heading.orthogonal()*3.8]),Color("#b9e8dc"))
-	var status:="Построй дозорную башню"
-	if towers>0:
-		status="Целей в поле зрения: %d"%survey.marks.size() if g.siege.phase=="wave" else "Башен с обзором: %d"%towers
-	_label(status,Vector2(13,191),186,12,ALERT if not survey.marks.is_empty() else MUTED)
+	if not is_instance_valid(g): return
+	var pulse := .5+.5*sin(g.now*6.0)
+	var rim := UI.GOLD.lerp(ALERT,pulse) if urgent else UI.LINE
+	draw_circle(MID,93.0,Color("#0c171ff2"),true,-1.0,true)
+	draw_circle(MID,92.0,rim,false,1.8,true)
+	if sketch: draw_texture_rect(sketch,Rect2(MID-Vector2.ONE*RADIUS,Vector2.ONE*RADIUS*2.0),false)
+	draw_circle(MID,RADIUS,Color("#a6c1a577"),false,1.2,true)
+	draw_circle(MID,to_map(Vector2(18,0)).distance_to(MID),Color("#fff0b635"),false,1.0,true)
+	for i in 32:
+		var ray := Vector2.from_angle(TAU*i/32)
+		draw_line(MID + ray*82,MID + ray*(88 if i%8==0 else 85),UI.MUTED if i%8==0 else UI.LINE,1.4,true)
+	for front: Dictionary in fronts.values():
+		var ray: Vector2 = front.dir
+		var axis := ray.orthogonal()
+		var tint := UI.GOLD if front.level==2 else ALERT
+		var tip := MID + ray*(80.0-pulse*3.0)
+		var arc := ray.angle()
+		draw_arc(MID,90.5,arc-.15,arc+.15,10,tint,3.0,true)
+		var v := PackedVector2Array([tip+ray*7-axis*5,tip,tip+ray*7+axis*5])
+		draw_polyline(v,UI.INK,5.5,true)
+		draw_polyline(v,tint,3.0,true)
+	var hero := to_map(g.position_xz)
+	var forward := Vector2.UP.rotated(-g.yaw)
+	draw_colored_polygon(PackedVector2Array([hero,hero+forward.rotated(.47)*16,hero+forward.rotated(-.47)*16]),Color("#83fff44a"))
+	draw_circle(MID,6.0,UI.INK,true,-1.0,true)
+	draw_colored_polygon(PackedVector2Array([MID+Vector2(-4,1),MID+Vector2(-3,-3),MID+Vector2(-1,-1),MID+Vector2(1,-6),MID+Vector2(4,1),MID+Vector2(2,4),MID+Vector2(-2,4)]),HOT)
+	for p in contacts:
+		draw_circle(p,3.1,UI.INK)
+		draw_circle(p,2.1,ALERT)
+	for p in chiefs:
+		draw_circle(p,6.5,UI.INK)
+		draw_colored_polygon(PackedVector2Array([p+Vector2.UP*6,p+Vector2.RIGHT*5,p+Vector2.DOWN*6,p+Vector2.LEFT*5]),UI.GOLD)
+		draw_circle(p,2.7,ALERT)
+	var pin := PackedVector2Array([hero+forward*6.5,hero-forward*4.0+forward.orthogonal()*4.6,hero-forward*2,hero-forward*4.0-forward.orthogonal()*4.6])
+	draw_colored_polygon(pin,UI.MINT)
+	pin.append(pin[0])
+	draw_polyline(pin,UI.INK,1.4,true)

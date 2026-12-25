@@ -98,6 +98,8 @@ var siege_audio: Node3D
 const CampLife = preload("res://scenes/camp_life.gd")
 var camp_life: Node3D
 var raid_forest: Node3D
+var scenery := preload("res://scenes/scenery.gd").new()
+var hit_flash := preload("res://scenes/hit_flash.gd").new()
 var arcade_horde: Node
 var battle_forge: Node
 var experience: Node
@@ -115,7 +117,7 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 	if not ResourceLoader.exists(terrain_path):
 		terrain_path = "res://assets/%s-live.glb" % id
 	terrain = load(terrain_path).instantiate()
-	for guard in terrain.find_children("Camp watch*","Node3D",true,false): guard.free()
+	_clear_legacy_camp()
 	add_child(terrain)
 	var heroes: Node3D = load("res://assets/%s-live-heroes.glb" % id).instantiate()
 	# The exported pair shares one scene. Only a connected human can add P2.
@@ -137,6 +139,7 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 	raid_forest=preload("res://scenes/raid_forest.gd").new()
 	add_child(raid_forest)
 	raid_forest.setup(self)
+	scenery.setup(self)
 	var spawn: Dictionary = data.meta.players.host
 	position_xz = Vector2(spawn.x,spawn.z)
 	random.seed = 430
@@ -179,7 +182,7 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 	field_stones.setup(self)
 	watchtower=preload("res://scenes/watchtower.gd").new()
 	add_child(watchtower)
-	watchtower.setup(self,false)
+	watchtower.setup(self)
 	var map_life:=preload("res://scenes/map_life.gd").new()
 	map_life.name="MapLife"
 	add_child(map_life)
@@ -205,6 +208,21 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 	_update_view(0.0,true)
 	if ui: _update_hud()
 
+func _clear_legacy_camp() -> void:
+	# The original Frontier export bundled the workcourt apron and four road seals.
+	for pattern in ["Camp watch*", "Preparation approach signs*", "Frontier yard*paired workcourt*", "Stoneborn workshop*"]:
+		for prop in terrain.find_children(pattern,"Node3D",true,false):
+			prop.free()
+	# The supply chest has an unnamed root. Wilderness caches share its lid mesh.
+	var at := Vector2(data.meta.chest.x,data.meta.chest.z)
+	for lid: Node3D in terrain.find_children("Shared chest lid*","Node3D",true,false):
+		var chest := lid.get_parent_node_3d()
+		if Vector2(chest.position.x,chest.position.z).distance_squared_to(at)<.01:
+			chest.free()
+	for i in range(data.solids.size()-1,-1,-1):
+		if data.solids[i][7] in ["chest","workbench"]:
+			data.solids.remove_at(i)
+
 func enable_damage_type() -> void:
 	if is_instance_valid(damage_type): return
 	damage_type=DamageType.new()
@@ -227,7 +245,8 @@ func build_slot_price(index: int) -> String:
 	var kind: String = BUILD_SLOTS[index]
 	if index >= 2:
 		var count: int = battle_forge.base_count(kind)
-		if count > 0: return "Карта ×%d" % count
+		if count == 0: return "Нет карты"
+		return "Карта ×%d" % count if count < 100 else "Карта ×99+"
 	return "Бесплатно" if arcade_horde.infinite_gold else UI.coins(arcade_horde.PRICES[kind])
 
 func select_build_slot(index: int) -> void:
@@ -364,6 +383,7 @@ func _physics_process(dt: float) -> void:
 
 func tick(dt: float, input: Vector2, run := false) -> void:
 	now += dt
+	if not hit_flash.active.is_empty(): hit_flash.advance(now)
 	_update_rescue()
 	if hp<=0:
 		input=Vector2.ZERO
@@ -859,9 +879,12 @@ func attack(_id: String) -> bool:
 
 func _impact() -> void:
 	if rune_hammer.equipped:
-		rune_hammer.melee(hero_motion.strike_yaw)
+		if rune_hammer.melee(hero_motion.strike_yaw)<=0: scenery.swing(hero_motion.strike_yaw)
 		return
-	if siege.axe(hero_motion.strike_yaw)<=0 or not is_instance_valid(melee_fx): return
+	if siege.axe(hero_motion.strike_yaw)<=0:
+		scenery.swing(hero_motion.strike_yaw)
+		return
+	if not is_instance_valid(melee_fx): return
 	var style:=StringName(hero_motion.get("strike_style"))
 	for i in range(siege.last_axe_impacts.size()):
 		var contact: Dictionary=siege.last_axe_impacts[i]
@@ -889,6 +912,7 @@ func _shake(id: String) -> void:
 	tween.tween_property(node,"rotation:z",base,.21).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
 func _fell(row: Dictionary, animate := true) -> void:
+	scenery.refresh_navigation(row)
 	var id := str(row.id)
 	if animate and row.type=="tree" and is_instance_valid(raid_forest): raid_forest.fell_tree(id)
 	if meshes.has(id):
@@ -910,6 +934,7 @@ func _fell(row: Dictionary, animate := true) -> void:
 		if batch: batch.multimesh.set_instance_transform(stump[1],_matrix(stump[2],0))
 
 func _restore_resource(id: String) -> void:
+	scenery.refresh_navigation(resources[id])
 	var model: Node3D=meshes.get(id)
 	if is_instance_valid(model):
 		if model.has_meta("fall_tween"):
@@ -938,6 +963,7 @@ func _update_effects(dt: float) -> void:
 	if is_instance_valid(debris): debris.advance(dt)
 
 func clear_effects() -> void:
+	hit_flash.advance(INF)
 	if is_instance_valid(damage_type): damage_type.clear()
 	if is_instance_valid(debris): debris.clear()
 

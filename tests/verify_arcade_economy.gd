@@ -71,6 +71,7 @@ func _axe_and_pickup() -> void:
 	g.position_xz = SITE + Vector2.DOWN*2
 	var xp: Node = g.experience
 	# Stage a nearly full bar so a three-orc drop and a level coincide.
+	xp._rng.seed = 7 # Third reward is the ballista used in the forge below.
 	xp.xp = xp.required() - 3*xp.XP_PER_KILL
 	for i in 3: _victim("orc",SITE)
 	raid.axe(0.0)
@@ -86,6 +87,7 @@ func _axe_and_pickup() -> void:
 	await _frozen("XP")
 	_key(KEY_3)
 	_check(not paused and xp.pending==0 and g.build.selected=="","3 selected reward, not ballista: %s %d %s focus=%s"%[paused,xp.pending,g.build.selected,g.play_focused])
+	_check(g.battle_forge.base_count("turret")==1,"ballista from first level reward")
 	_key(KEY_F3)
 	await _frozen("F3")
 	_key(KEY_F3)
@@ -114,18 +116,19 @@ func _repair(row: Dictionary, label: String) -> void:
 	g.progress.coins = fee-1
 	g._update_view(STEP,true)
 	g._update_hud()
-	_check(g.build.repair_hint().contains("Не хватает"),label+" insufficient funds hint")
+	_check(g.build.repair_hint().contains(UI.DANGER.to_html(false)),label+" unaffordable repair key")
 	_key(KEY_E)
+	_check(g.message.contains("Не хватает"),label+" insufficient funds feedback")
 	_check(row.hp==hp and g.progress.coins==fee-1,label+" unaffordable repair")
 	g.progress.coins = balance
 	mode.updated = -10.0 # The fixture changes the wallet without advancing game time.
 	g.message_until = g.now
 	await _show(label+"-repair")
-	var hint: String = g.crosshair.hint.text
+	var hint: String = g.crosshair.hint.get_parsed_text()
 	if label=="forge":
 		_check(hint.contains(g.battle_forge._rig_name(row)),"forge weapon name in repair hint")
 	_check(g.crosshair.hint.visible and hint.contains("У (E)") and not hint.contains("Не хватает") and hint.contains(str(hp)) and hint.contains(str(row.max_hp))
-		and hint.to_lower().contains("прочность") and hint.contains(UI.coins(fee)),label+" HUD: "+hint)
+		and hint.to_lower().contains("прочность") and not hint.contains("монет"),label+" HUD: "+hint)
 	_key(KEY_E)
 	_key(KEY_E)
 	_check(row.hp==row.max_hp and g.progress.coins==balance-fee,label+" repeat repair")
@@ -237,7 +240,12 @@ func _forge() -> void:
 	var forge: Node = g.battle_forge
 	var bench: Control = forge.workbench
 	if not _check(is_instance_valid(bench) and bench._draft.visible,"first wave offer"): return
-	bench._offer_cards[1].pressed.emit()
+	var draft: PackedStringArray = forge.offers.front()
+	for card in draft:
+		_check(forge.RUNES.contains(card),"wave offered a base tower")
+	var fire := draft.find("F")
+	if not _check(fire>=0,"missing fire rune"): return
+	bench._offer_cards[fire].pressed.emit()
 	bench._cards.F.pressed.emit()
 	bench._cells[1].pressed.emit()
 	bench._build_button.pressed.emit()
@@ -253,7 +261,8 @@ func _forge() -> void:
 	_check(g.distance==zoom and g.prompt.text.contains("270°") and g.build.last_hint=="","rotate forge preview")
 	var facing: float = g.build.ghost.rotation.y
 	_mouse(MOUSE_BUTTON_LEFT)
-	if not _check(forge.pending.is_empty() and g.build.records.size()==2 and g.progress.coins==7,"forge placement"): return
+	if not _check(forge.pending.is_empty() and g.build.records.size()==2 and g.progress.coins==7
+		and forge.base_count("turret")==0 and forge.hand.F==0,"forge consumes one XP card and one rune"): return
 	var row: Dictionary = g.build.records.values().back()
 	_check(is_zero_approx(angle_difference(facing, PI*.5)) and is_zero_approx(angle_difference(row.node.rotation.y, facing)), "forge kept preview yaw")
 	# Seed funds only after testing the ordinary kill / wall / repair balance.
@@ -263,8 +272,8 @@ func _forge() -> void:
 	g.pitch = .68
 	g._update_view(STEP,true)
 	g._update_hud()
-	_check(g.build.focused_id==row.id and g.crosshair.hint.visible and g.crosshair.hint.text.contains("Z") and
-		g.crosshair.hint.text.contains("+7"),"forge upgrade hint at crosshair")
+	_check(g.build.focused_id==row.id and g.crosshair.hint.visible and
+		not g.crosshair.hint.get_parsed_text().contains("урона"),"unexpected forge damage in focus")
 	_key(KEY_Z)
 	_check(row.get("branch","")=="power" and g.progress.coins==100-mode.UPGRADE[row.type],"forge branch")
 	var hand: Dictionary = forge.hand.duplicate()
@@ -303,19 +312,25 @@ func _ordinary_tower() -> void:
 	g.yaw = 0.0
 	g.pitch = .43
 	g._update_view(STEP,true)
-	g.battle_forge.hand.erase("B")
+	var forge: Node = g.battle_forge
 	var before: float = g.progress.coins
 	var count: int = g.build.records.size()
 	var zoom: float = g.distance
 	_key(KEY_3)
+	_check(before>=mode.PRICES.turret and forge.pending.is_empty() and g.build.selected==""
+		and g.message==forge.NO_CARD and mode.place("turret",pos)=="" and g.progress.coins==before
+		and g.build.records.size()==count,"wallet cannot purchase a tower without a card")
+	forge.grant_base("turret")
+	_key(KEY_3)
 	_mouse(MOUSE_BUTTON_WHEEL_UP)
 	g.build.preview()
-	await _show("paid-turn")
-	_check(g.battle_forge.pending.is_empty() and g.distance==zoom and g.prompt.text.contains("180°"),"rotate paid preview")
+	await _show("card-turn")
+	_check(forge.pending.get("id")==1 and forge.base_count("turret")==1 and g.distance==zoom
+		and g.prompt.text.contains("180°") and g.prompt.text.contains("По карте") and not g.prompt.text.contains("монет"),"rotate card preview")
 	_mouse(MOUSE_BUTTON_LEFT)
-	if not _check(g.build.records.size()==count+1 and g.progress.coins==before-mode.PRICES.turret,"ordinary ballista"): return
+	if not _check(g.build.records.size()==count+1 and g.progress.coins==before and forge.base_count("turret")==0,"ordinary ballista costs one card"): return
 	var row: Dictionary = g.build.records.values().back()
-	_check(row.type=="turret" and is_zero_approx(angle_difference(row.node.rotation.y,PI)),"paid placement yaw")
+	_check(row.type=="turret" and row.forge_id==1 and is_zero_approx(angle_difference(row.node.rotation.y,PI)),"card placement yaw")
 	_mouse(MOUSE_BUTTON_WHEEL_DOWN)
 	_check(g.distance>zoom and g.build.selected=="","placement restores zoom")
 	_mouse(MOUSE_BUTTON_WHEEL_UP)
@@ -354,11 +369,11 @@ func _reward_towers(map_id: String) -> void:
 	g.tick(.1,Vector2.ZERO)
 	g._update_hud()
 	_check(g.readout.text.contains("0 монет"),"empty wallet on HUD")
-	_key(KEY_3)
-	_check(forge.pending.get("id")==1,"initial ballista card")
-	_mouse(MOUSE_BUTTON_RIGHT)
-	_check(forge.hand==forge.START_HAND,"cancel spent starter")
-	forge.hand.clear() # Only the cards chosen below can pay for these towers.
+	_check(forge.hand.is_empty(),"no starter cards")
+	for kind in keys:
+		_key(keys[kind])
+		_check(g.build.selected=="" and forge.pending.is_empty() and g.message==forge.NO_CARD
+			and g.build_slot_price(g.BUILD_SLOTS.find(kind))=="Нет карты","no preview without "+kind)
 	xp._rng.seed = 430
 	var placed := 0
 	for i in 30:
@@ -372,11 +387,6 @@ func _reward_towers(map_id: String) -> void:
 			continue
 		var card: String = forge.BASES.find_key(kind)
 		var hotkey: Key = keys[kind]
-		if placed==2:
-			# Interrupt a paid preview of this same tower with its level reward.
-			_key(hotkey)
-			g.build.preview()
-			_check(g.build.last_hint.contains("Не хватает монет"),"expected a paid preview")
 		g._physics_process(STEP)
 		var until := Time.get_ticks_msec()+330
 		while Time.get_ticks_msec()<until: await process_frame
@@ -384,18 +394,15 @@ func _reward_towers(map_id: String) -> void:
 		if placed==0: await _show("base-card")
 		_key([KEY_1,KEY_2,KEY_3][slot])
 		if not _check(not paused and forge.hand.get(card,0)==1,"collect "+kind): return
-		if placed==2:
-			_check(forge.pending.get("type")==kind,"paid preview did not switch to the new card")
-		else:
-			_check(g.build.selected=="","card choice leaked into construction")
+		_check(g.build.selected=="" and forge.pending.is_empty() and g.build_slot_price(g.BUILD_SLOTS.find(kind))=="Карта ×1","card choice leaked into construction or missed HUD")
 		g.position_xz = Vector2([4,-4,8][placed],9.3)
 		g.yaw = 0.0
 		g.pitch = .43
 		g._update_view(STEP,true)
-		if placed!=2: _key(hotkey)
+		_key(hotkey)
 		g.build.preview()
 		g._update_hud()
-		if not _check(forge.pending.get("type")==kind and g.build.last_hint=="" and g.prompt.text.contains("0 монет"),
+		if not _check(forge.pending.get("type")==kind and g.build.last_hint=="" and g.prompt.text.contains("По карте") and not g.prompt.text.contains("монет"),
 			kind+" card preview at zero balance: "+g.prompt.text): return
 		if placed==0: await _show("free-preview")
 		_mouse(MOUSE_BUTTON_RIGHT)
@@ -413,11 +420,14 @@ func _reward_towers(map_id: String) -> void:
 			is_zero_approx(angle_difference(g.build.records.values().back().node.rotation.y,facing)),kind+" card kept preview yaw")
 		_key(hotkey)
 		g.build.preview()
-		_check(forge.pending.is_empty() and g.build.last_hint.contains("Не хватает монет"),"spent card reused")
-		# A second card from the wave draft uses the same inventory. It must
+		_check(forge.pending.is_empty() and g.build.selected=="" and g.message==forge.NO_CARD,"spent card reused")
+		# Even a stale wave draft cannot issue a tower. A new base card must
 		# survive a blocked spot and must not refit a previously targeted rig.
 		forge.offers.push_front(PackedStringArray([card,"Y","F"]))
 		forge.pick_card(0)
+		_check(forge.base_count(kind)==0,"wave draft issued "+kind)
+		forge.offers.pop_front()
+		forge.grant_base(kind)
 		forge.original_rig = g.build.records.keys().back()
 		_key(hotkey)
 		_mouse(MOUSE_BUTTON_LEFT)
@@ -451,19 +461,22 @@ func _infinite_gold(map_id: String) -> void:
 	_check(mode.place("wall",SITE)=="" and g.build.records.size()==1,"infinite gold bypassed occupancy")
 	var pos := Vector2(-4,4)
 	g.position_xz = pos + Vector2.DOWN*2
-	var id: String = mode.place("turret",pos)
-	if not _check(id!="" and g.progress.coins==0,"ballista with empty wallet"): return
+	var forge: Node = g.battle_forge
+	_check(mode.place("turret",pos)=="" and forge.place_base("turret",pos)=="" and g.build.records.size()==1,"infinite gold bypassed tower cards")
+	forge.grant_base("turret")
+	var id: String = forge.place_base("turret",pos)
+	if not _check(id!="" and g.progress.coins==0 and forge.base_count("turret")==0,"infinite gold still spends a card"): return
 	var rig: Dictionary = g.build.records[id]
 	g.yaw = 0.0
 	g.pitch = .68
 	rig.hp -= 1
 	g._update_view(STEP,true)
 	g._update_hud()
-	_check(not g.build.repair_hint().contains("Не хватает"),"infinite gold repair hint")
+	_check(not g.build.repair_hint().contains(UI.DANGER.to_html(false)),"infinite gold repair hint")
 	_key(KEY_E)
 	_check(rig.hp==rig.max_hp and g.progress.coins==0,"repair with empty wallet")
 	g._update_hud()
-	_check(g.build.focused_id==id and g.crosshair.hint.visible and g.crosshair.hint.text.contains("X"),"upgrade target after repair")
+	_check(g.build.focused_id==id and g.crosshair.hint.visible and g.crosshair.hint.text.contains("Баллиста"),"upgrade target after repair")
 	_key(KEY_X)
 	_check(rig.get("branch","")=="control" and g.progress.coins==0,"upgrade with empty wallet")
 

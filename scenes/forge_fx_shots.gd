@@ -21,10 +21,10 @@ func projectile(a: Vector3,b: Vector3,age: float,delay: float,tone: Color,radius
 	_cue(Layer.FLIGHT,_flight,age,{"a":a,"b":b,"arc":arc,"r":radius,"tone":tone,"id":id,
 		"ghost":ghost,"shot":s,"phase":delay*15.0},delay)
 
-func payload(row: Dictionary,a: Vector3,b: Vector3,age: float,delay: float,arc: float) -> void:
+func payload(row: Dictionary,a: Vector3,b: Vector3,age: float,delay: float,arc: float,s: Dictionary={}) -> void:
 	if not visible_fx: return
-	if not _carry(row,a,b,age,delay,arc,{}):
-		projectile(a,b,age,delay,ICE,.56,arc)
+	if not _carry(row,a,b,age,delay,arc,s):
+		projectile(a,b,age,delay,ICE,.56,arc,s)
 
 func _carry(row: Dictionary,a: Vector3,b: Vector3,age: float,delay: float,arc: float,s: Dictionary) -> bool:
 	if not is_instance_valid(row.get("node")): return false
@@ -180,25 +180,8 @@ func _echo(c: Dictionary,t: float,_sec: float) -> void:
 		_ring(p,.51+.16*t,Color(MAGIC,k),dir,1.7)
 		_ring(p+dir*.2,.36,Color(PEARL,k),dir)
 
-# Only direct shots can follow a moving enemy. Ground and line attacks
-# keep their original world coordinates even after their target moves.
 func _destination(c: Dictionary) -> Vector3:
-	var s: Dictionary = c.shot
-	var id := int(c.id)
-	if not s.has("target") or id not in [4,5,6,7,16,20,23,26,29,33,39,40,51,54]: return c.b
-	if id == 29 and (c.get("axis",Vector3.ZERO).x < 0 or c.get("phase",0.0) > 0.0): return c.b
-	if id == 54 and s.get("shard",false): return c.b
-	if id in [4,5,7,20,51] and s.get("radius",0.0) > 0.0: return c.b
-	var foe: Dictionary = c.get("follow",s.target)
-	if foe.get("hp",0) <= 0:
-		if id in [23,33]:
-			foe = combat.aim_rules.strongest(s.origin,s.range,s.air)
-		elif id in [16,26,39]:
-			var nearby: Array[Dictionary] = combat._circle(s,s.aim,4.2)
-			if not nearby.is_empty(): foe = nearby[0]
-		if foe.is_empty() or foe.hp <= 0: return c.b
-		c.follow = foe
-	return _at(foe.at,.78+float(foe.get("lift",0)))
+	return combat.destination(c,c.shot)
 
 func _flight(c: Dictionary,t: float,sec: float) -> void:
 	var id := int(c.id)

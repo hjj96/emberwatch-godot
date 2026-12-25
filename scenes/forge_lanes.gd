@@ -49,18 +49,18 @@ func launch(s:Dictionary,mode:String,muzzle:Vector3) -> void:
 				if s.id == 47 and s.target.family == "champion": spread = 0.0
 				_ray(s,start,start+axis.rotated(spread)*s.range,.18+.18*i,mode,"F").head_index = i
 		55:
-			c.fx.projectile(muzzle,c._world(at,.22),.42,0.0,s.tone,.38,1.9,s)
 			var seen := {}
 			for i in 3:
 				var ray := _ray(s,at+axis*(i*2.35-.8),at+axis*(i*2.35+1.55),.42+i*.23,mode,"I")
 				ray.seen = seen
+				if i == 0: c.projectile(ray,muzzle,c._world(at,.22),.42,0.0,.38,1.9)
 		62:
-			_ray(s,start,at,.54,mode,"I")
-			c.fx.payload(c.g.build.records[s.source],muzzle,c._world(at,.26),.54,0.0,.38)
+			var hull := _ray(s,start,at,.54,mode,"I")
+			c.projectile(hull,muzzle,c._world(at,.26),.54,0.0,.38,.38)
 			for n in [-1,0,1]:
 				var aim := at+axis*3.0+side*float(n)*2.1
-				c._queue(s,"ship_volley",.89+absf(n)*.12,aim)
-				c.fx.projectile(c._world(at,1.1),c._world(aim,.7),.24,.65+absf(n)*.12,s.tone,.23,0.0,s)
+				var volley: Dictionary = c._queue(s,"ship_volley",.89+absf(n)*.12,aim)
+				c.projectile(volley,c._world(at,1.1),c._world(aim,.7),.24,.65+absf(n)*.12,.23,0.0)
 		63,64,65:
 			if s.id == 63: finish = _edge(start,axis)
 			var rune := "F" if s.id == 65 else "Y" if s.id == 64 else ""
@@ -87,15 +87,18 @@ func _roll(s:Dictionary,start:Vector2,finish:Vector2,mode:String) -> void:
 			stop = start+axis*distance
 			rebound = true
 			heavy = true
-	for step in range(1,ceili(start.distance_to(stop)/.55)):
-		var p := start+axis*(step*.55)
-		if not c.battle.projectile_clear(c._world(p-axis*.55,.6),c._world(p,.6),s.source):
-			stop = p-axis*.35
+	var contact := {}
+	for step in range(1,ceili(start.distance_to(stop)/.55)+1):
+		var p := start.move_toward(stop,step*.55)
+		var before := start+axis*((step-1)*.55)
+		if not c.battle.projectile_clear(c._world(before,.6),c._world(p,.6),s.source,"",0.0,false,contact):
+			stop = p-axis*.35 if contact.is_empty() else Vector2(contact.point.x,contact.point.z)
 			rebound = true
 			heavy = false
 			break
 	var ray := _ray(s,start,stop,.48,mode,"F" if s.id == 32 else "I")
 	ray.heavy = heavy
+	if not contact.is_empty(): ray.contact = contact.row
 	if s.id == 56:
 		# The rolling model reaches its first passenger before the end of
 		# the animation. Move the rider along that path in collision-tested
@@ -151,9 +154,10 @@ func fan(s:Dictionary,muzzle:Vector3) -> void:
 			if not seen.has(foe.id):
 				aim = foe.at
 				break
-		c.fx.projectile(muzzle,c._world(aim,.58),.21,0.0,s.tone,.14,0.0,ray)
+		c.projectile(ray,muzzle,c._world(aim,.58),.21,0.0,.14,0.0)
 
 func targets(s:Dictionary) -> Array[Dictionary]:
+	if s.has("contact"): c.g.scenery.hit(s.contact,s.source)
 	var selected:Array[Dictionary] = c.fields.ground(s) if s.id == 27 else c._strip(s)
 	selected.sort_custom(func(a,b): return s.origin.distance_squared_to(a.at) < s.origin.distance_squared_to(b.at))
 	if s.has("seen") and s.id in [18,54,55]:
@@ -216,6 +220,6 @@ func barrage(s:Dictionary,muzzle:Vector3) -> void:
 			hit.lift_first = i == 0
 		if id == 37 and i == 0: hit.stun = .65
 		if id != 57 and not (id == 37 and i > 0):
-			c.fx.projectile(c._world(at,8.5) if id == 35 else muzzle,c._world(at,.5),.44,delay-.44,hit.tone,.28,2.2 if id == 50 else 0.0,hit)
+			c.projectile(hit,c._world(at,8.5) if id == 35 else muzzle,c._world(at,.5),.44,delay-.44,.28,2.2 if id == 50 else 0.0)
 	if id == 46:
 		_ray(s,aim-side*width,aim+side*width,1.24,"arc","L")

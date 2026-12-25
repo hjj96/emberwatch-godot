@@ -315,9 +315,7 @@ func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := fa
 			if _gap_line(a,b,_point(v.a),_point(v.b))<radius+float(v.radius)+.25: return "Оставь место у форта викингов"
 		for v in db.gallery:
 			if _point_gap(_point(v),a,b)<radius+1: return "Оставь галерею свободной"
-	for key in ["camp","chest","workbench"]:
-		var minimum := 3.0 if key=="camp" else 1.45
-		if _point_gap(_point(game.data.meta[key]),a,b)<minimum+radius: return "Оставь место у костра, верстака и сундука"
+	if _point_gap(_point(game.data.meta.camp),a,b)<3.0+radius: return "Оставь место вокруг костра"
 	if _point_gap(_point(db.ruin),a,b)<float(db.ruin.radius)+radius: return "Оставь руины в покое"
 	for f in map_data.finds:
 		if _point_gap(Vector2(f[0],f[1]),a,b)<.86+radius: return "Здесь старый тайник"
@@ -427,6 +425,8 @@ func craft(type: String) -> bool:
 	return true
 
 func place(type: String, p: Vector2, turns: int) -> String:
+	if game.arcade_horde and mounts.RIGS.has(type):
+		return game.battle_forge.place_base(type,p,turns)
 	var row := snap(type,p,turns)
 	if storeys.KITS.has(type): return storeys.place(row)
 	var reason:=_placement(row)
@@ -702,6 +702,7 @@ func blueprint_bill_label(cost: Dictionary) -> String:
 	return " · ".join(bits)
 
 func _blueprint_reason(row: Dictionary, own_id := "", finishing := false) -> String:
+	if game.arcade_horde and mounts.RIGS.has(row.type): return "Для установки орудия нужна карта"
 	if own_id=="" and blueprints.size()>=BLUEPRINT_CAP: return "Сначала закончи другие чертежи (предел 24)"
 	if row.type==WATCHTOWER.TYPE:
 		var cap: String=game.watchtower.cap_reason(own_id)
@@ -1014,17 +1015,13 @@ func _selected_target() -> Dictionary:
 
 func _focus_hint(row: Dictionary) -> String:
 	if row.is_empty(): return ""
-	var title := "%s   ·   Прочность %d/%d" % [game.battle_forge._rig_name(row), row.hp, row.max_hp]
 	var price: int = game.arcade_horde.repair_cost(row)
-	var repair := "Полная прочность"
-	if price > 0:
-		var enough: bool = game.progress.coins >= game.arcade_horde.coin_cost(price)
-		repair = "У (E)  Ремонт  ·  %s" % game.arcade_horde.coin_label(price) if not game.arcade_horde.infinite_gold else "У (E)  Бесплатный ремонт"
-		if not enough: repair += "  ·  Не хватает монет"
-	var refund: float = game.arcade_horde.dismantle_refund(row)
-	var actions := repair + "     |     Й (Q)  Разобрать  +%s  ·  держать 0,5 секунды" % UI.coins(refund)
-	var upgrade: String = game.arcade_horde.upgrade_hint(row)
-	return title + "\n" + actions + ("\n" + upgrade if not upgrade.is_empty() else "")
+	var repair := UI.GOLD if price > 0 else UI.MUTED
+	if game.progress.coins < game.arcade_horde.coin_cost(price): repair = UI.DANGER
+	var gold := UI.GOLD.to_html(false)
+	return ("[color=#%s]%s[/color]\nПрочность   %d / %d\n" +
+		"[color=#%s]У (E)[/color]     Ремонт\n[color=#%s]Й (Q)[/color]    Разобрать") % [
+		gold, game.battle_forge._rig_name(row), row.hp, row.max_hp, repair.to_html(false), gold]
 
 func begin_dismantle() -> void:
 	if not dismantle_id.is_empty(): return
@@ -1109,6 +1106,7 @@ func repair_action() -> bool:
 		price=game.arcade_horde.coin_cost(price)
 		if game.progress.coins<price:
 			game.crosshair.show_target(_focus_hint(row))
+			game._say("Не хватает монет для ремонта")
 			return false
 		row.hp=row.max_hp
 		game.progress.coins-=price

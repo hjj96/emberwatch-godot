@@ -112,6 +112,25 @@ func test_spruce(g:Node3D,map:String)->void:
 		break
 	print("SPRUCES ",map," standing=",standing," batches=",batches," slots=",rendered_slots," mixed=",mixed_cases," vertex bark=",authored_bark)
 
+func test_clearing(g:Node3D)->void:
+	for pattern in ["Preparation approach signs*", "Road seal*", "Paired workshop*", "Stoneborn workshop*"]:
+		check(not g.terrain.find_child(pattern,true,false),"obsolete camp prop "+pattern)
+	var caches:Array=g.terrain.find_children("Shared chest lid*","Node3D",true,false)
+	check(caches.size()==3,"expected three wilderness caches")
+	for lid in caches:
+		var at:Vector3=lid.get_parent_node_3d().global_position
+		check(Vector2(at.x,at.z).distance_squared_to(Vector2(g.data.meta.chest.x,g.data.meta.chest.z))>1.0,"supply chest still visible")
+	for key in ["chest","workbench"]:
+		var prop:Dictionary=g.data.meta[key]
+		var point:=Vector2(prop.x,prop.z)
+		check(not g._blocked(point,point,0.0,.32,"",false),"invisible obstacle at "+key)
+		# A north-south wall crosses the old prop without touching the spruce at (14,12).
+		var wall:Dictionary=g.build.snap("wall",point,1)
+		var reason:String=g.build._placement(wall,"",false,false,true)
+		check(reason.is_empty(),"former "+key+" site prevents construction: "+reason)
+	var fire_wall:Dictionary=g.build.snap("wall",Vector2.ZERO,0)
+	check(not g.build._placement(fire_wall,"",false,false,true).is_empty(),"hearth lost build protection")
+
 func run()->void:
 	var host: Node3D=HOST.instantiate()
 	root.add_child(host)
@@ -124,8 +143,16 @@ func run()->void:
 	var g: Node3D=host.session
 	g.updating=false
 	await process_frame
+	test_clearing(g)
 	test_fire(g,map)
 	test_spruce(g,map)
+	var dir:=OS.get_environment("EMBERWATCH_CAPTURE_DIR")
+	if not dir.is_empty() and DisplayServer.get_name()!="headless":
+		g.canvas.hide()
+		g.cam.position=Vector3(5.0,6.6,6.5)
+		g.cam.look_at(Vector3(10.5,0,11.4))
+		for i in 3: await RenderingServer.frame_post_draw
+		check(root.get_texture().get_image().save_png(dir.path_join("camp-clearing.png"))==OK,"save cleared campsite")
 	print("CAMP ",map," valid=",failures.is_empty())
 	quit(0 if failures.is_empty() else 1)
 

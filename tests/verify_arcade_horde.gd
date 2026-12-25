@@ -61,9 +61,12 @@ func _tree_contact(g: Node3D, label: String) -> void:
 			g.position_xz = pos
 			if not g._line_clear(point, target.id): continue
 			var hp := int(target.hp)
+			var facing: float = g.yaw
+			g.yaw = atan2(heading.x,heading.y)
 			g.attack(target.id)
 			for i in 12: g.tick(STEP, Vector2.ZERO)
-			_check(int(target.hp)==hp and g.target_id=="",label+"axe harvested a real tree")
+			_check(int(target.hp)==hp-1 and g.target_id=="",label+"axe must hit one real tree once")
+			g.yaw = facing
 			g.position_xz = start
 			return
 	g.position_xz = start
@@ -123,8 +126,11 @@ func _check_map(fort: Node3D) -> void:
 	var gold: float = g.progress.coins
 	var slot := _first_slot(g, "turret")
 	if not _check(slot.is_finite(), label+"no valid opening ballista slot"): return
-	# This scenario exercises the coin fallback after the last base is spent.
-	g.battle_forge.hand.erase("B")
+	# Money alone can never buy an unavailable base.
+	fort._live_key(g, KEY_3)
+	_check(g.build.selected=="" and g.battle_forge.pending.is_empty() and
+		g.arcade_horde.place("turret",slot)=="" and g.progress.coins==gold,label+"coin bypass without a card")
+	g.battle_forge.grant_base("turret")
 	fort._live_key(g, KEY_3)
 	if not _check(g.build.selected == "turret", label+"3 did not select a ballista"): return
 	_aim(g, slot)
@@ -134,10 +140,10 @@ func _check_map(fort: Node3D) -> void:
 	for row: Dictionary in g.build.records.values():
 		if row.type == "turret" and Vector2(row.x, row.z).distance_to(slot) < .02: rig = row
 	if not _check(not rig.is_empty() and is_instance_valid(rig.node), label+"ballista not present at selected slot"): return
-	_check(g.progress.coins == gold-12, label+"ballista without a card should cost 12 coins")
-	gold = g.progress.coins
-	var repeat: String = g.arcade_horde.place("turret", slot, 0)
-	_check(repeat.is_empty() and g.progress.coins == gold, label+"occupied slot spent coins / overlapped")
+	_check(g.progress.coins == gold and g.battle_forge.base_count("turret")==0,label+"ballista must cost exactly one card")
+	g.battle_forge.grant_base("turret")
+	var repeat: String = g.battle_forge.place_base("turret",slot)
+	_check(repeat.is_empty() and g.progress.coins==gold and g.battle_forge.base_count("turret")==1,label+"occupied slot spent a card")
 	_check(g.bag == bag and g.stock == stock, label+"building consumed or granted forest resources")
 	# Earn the upgrade and keep enough coins to detect accidental hiring.
 	var earned_from: float = g.progress.coins
@@ -162,7 +168,7 @@ func _check_map(fort: Node3D) -> void:
 	g.pitch = .68
 	g._update_view(.025,true)
 	g._update_hud()
-	_check(g.build.focused_id==rig.id and g.crosshair.hint.visible and g.crosshair.hint.text.contains("X"),label+"ballista control upgrade hint")
+	_check(g.build.focused_id==rig.id and g.crosshair.hint.visible and g.crosshair.hint.text.contains("Баллиста"),label+"ballista control upgrade target")
 	var branch := "control"
 	gold = g.progress.coins
 	fort._live_key(g, KEY_X)

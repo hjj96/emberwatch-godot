@@ -581,6 +581,13 @@ func _range_text(id: int) -> String:
 	return "%s  ·  %s%s %s  ·  %s" % [targets,minimum,str(reach).trim_suffix(".0").replace(".",","),unit,rule]
 
 func configure_battle(inventory: Dictionary, offers: Array[PackedStringArray], rig_name: String, refitting: bool, bolt_profile := {}) -> void:
+	# Start a new layout on a base the player actually holds. With no bases
+	# the recipe stays visible but deployment remains disabled.
+	if not refitting and int(inventory.get(board[4],0)) == 0:
+		for key in RULES.WEAPONS:
+			if int(inventory.get(key,0)) > 0:
+				board = "...."+key+"...."
+				break
 	_bolt_profile = bolt_profile
 	_rig_name = rig_name
 	_refitting = refitting
@@ -614,7 +621,7 @@ func _build_battle_controls() -> void:
 	var panel := Panel.new()
 	_place(_draft, panel, Rect2(240,42,960,606))
 	panel.add_theme_stylebox_override("panel", _style(PAPER, LINE))
-	_offer_title = _label(_draft, Rect2(275,68,890,65), "Выбери карту", 38, GOLD, true)
+	_offer_title = _label(_draft, Rect2(275,68,890,65), "Выбери руну", 38, GOLD, true)
 	_offer_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for i in 3:
 		var b := _button(_draft, Rect2(283+i*302,208,270,304), "", func(): cards_chosen.emit(i))
@@ -626,7 +633,7 @@ func _build_battle_controls() -> void:
 		stock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_rule(b, Rect2(30,209,210,1), LINE)
 		_offer_cards.append(b)
-	var tip := _label(_draft, Rect2(280,137,880,52), "Выбранная карта пополнит запас верстака.", 21, MUTED)
+	var tip := _label(_draft, Rect2(280,137,880,52), "Руна попадёт на верстак. Карты орудий дают за повышение уровня.", 21, MUTED)
 	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_button(_draft, Rect2(587,552,266,52), "Отложить выбор", _leave_draft)
 	_draft.hide()
@@ -643,7 +650,7 @@ func _show_draft() -> void:
 	_offer_cards[0].grab_focus()
 
 func _draw_draft() -> void:
-	_offer_title.text = "ВЫБЕРИ КАРТУ"
+	_offer_title.text = "ВЫБЕРИ РУНУ"
 	for i in 3:
 		var key: String = _offers[0][i]
 		var b := _offer_cards[i]
@@ -673,16 +680,18 @@ func _update_battle_controls() -> void:
 		b.get_child(2).add_theme_color_override("font_color", UI.DANGER if left < 0 else MUTED if left == 0 else MINT)
 		if left < 0:
 			fits = false
-	_offer_button.text = "Выбор карты  (%d)" % _offers.size()
+	_offer_button.text = "Выбор руны  (%d)" % _offers.size()
 	_offer_button.visible = not _offers.is_empty() and not _draft.visible and not is_instance_valid(_demo)
 	_demo_button.visible = false
 	_build_button.disabled = not fits
 	_build_button.text = "Улучшить" if _refitting else "К установке"
-	_progress.text = "Орудие · %s" % _rig_name if _refitting else "Карты волны · верстак"
+	_progress.text = "Орудие · %s" % _rig_name if _refitting else "Карты и руны · верстак"
 	_progress.tooltip_text = _progress.text
 	_status.text = "БОЕВАЯ КУЗНИЦА  ·  %02d" % active
 	_update_level_stats()
 	_guide.text = "Выбери карту и клетку. Нажми на занятую клетку, чтобы снять карту." if fits else "Для этой схемы пока не хватает карт. Выбери другие карты или дождись следующего выбора."
+	if not _refitting and int(_hand.get(board[4],0)) == 0:
+		_guide.text = "Нет карты основы. Выбери доступное орудие или получи его при повышении уровня."
 	if _refitting and _hits.size() < 2:
 		_modes.text = "При улучшении можно переставить карты орудия. Снятые карты вернутся в запас."
 	_switch.disabled = _draft.visible

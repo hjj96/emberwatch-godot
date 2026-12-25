@@ -4,7 +4,6 @@ const UI = preload("res://scenes/ember_ui.gd")
 const PRESSURE = preload("res://scenes/arcade_pressure.gd")
 const PRICES := {"fence": 5, "wall": 9, "turret": 12, "catapult": 19, "cannon": 26}
 const PICKUP_RADIUS:=.95
-const RIG_LIMIT := 12
 const SPEED := 1.28
 const CAMP_MAX := 420
 const UPGRADE := {"turret": 14, "catapult": 18, "cannon": 22}
@@ -20,6 +19,7 @@ var last_bonus := 0
 var infinite_gold := false
 var auto_spawn := false
 var approaches: Control
+var minimap: Control
 var banner: Label
 var emblem: Label
 var prior_cue := ""
@@ -55,6 +55,9 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 	approaches=preload("res://scenes/arcade_approaches.gd").new()
 	g.field_hud.add_child(approaches)
 	approaches.setup(self)
+	minimap=preload("res://scenes/scout_minimap.gd").new()
+	g.field_hud.add_child(minimap)
+	minimap.setup(g)
 	g.preview.text = "\n".join([
 		"УПРАВЛЕНИЕ     ·     F1",
 		"WASD   Движение      Shift   Бег",
@@ -62,6 +65,7 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 		"F   Колесо строительства",
 		"1   Забор     2   Стена     3   Баллиста",
 		"4   Катапульта     5   Пушка",
+		"Карты орудий — за повышение уровня",
 		"Колесо мыши или R   Повернуть постройку",
 		"Левая кнопка   Поставить",
 		"Правая кнопка   Отменить",
@@ -305,12 +309,8 @@ func reason(row: Dictionary) -> String:
 	if g.hp<=0 or g.siege.phase=="lose": return "Забег окончен"
 	var kind: String=row.type
 	if not PRICES.has(kind): return "Недоступно в этом режиме"
+	if not g.build.is_barrier(kind): return g.battle_forge.NO_CARD
 	if g.progress.coins<coin_cost(PRICES[kind]): return "Не хватает монет"
-	if UPGRADE.has(kind):
-		var rigs:=0
-		for entry in g.build.records.values():
-			if entry.hp>0 and UPGRADE.has(entry.type): rigs+=1
-		if rigs>=RIG_LIMIT: return "Достигнут предел орудий"
 	return g.build._placement(row,"",false)
 
 func place(kind: String, p: Vector2, turns := 0) -> String:
@@ -326,16 +326,7 @@ func place(kind: String, p: Vector2, turns := 0) -> String:
 		g.progress.coins-=paid
 		updated=-10.0 # Refresh the wallet alongside the next section's preview.
 		g.events.append({"kind":"arcadeBuild","type":kind,"id":id,"cost":paid})
-		if not g.build.is_barrier(kind): g.build.hide_selection()
 	return id
-
-func upgrade_hint(row: Dictionary) -> String:
-	if not UPGRADE.has(row.type): return ""
-	if row.get("branch","") != "": return g.build.upgrades.label(row)
-	var options := "Z  Мощь   /   X  Контроль"
-	if int(row.get("forge_id",0)) > 3:
-		options = "Z  Мощь (+7 урона)   /   X  Контроль (−11 % перезарядки)"
-	return options + "   ·   " + coin_label(UPGRADE[row.type])
 
 func upgrade(path: String) -> bool:
 	if path not in ["power","control"] or g.hp<=0 or g.siege.phase=="lose": return false
@@ -365,7 +356,9 @@ func hud() -> void:
 	var battle: Node3D=g.siege
 	if g.now-updated>=.09 or g.now<updated or (battle.phase=="lose" and not prior_cue.begins_with(battle.phase+"/")):
 		updated=g.now
-		if is_instance_valid(approaches): approaches.sample()
+		if is_instance_valid(approaches):
+			approaches.sample()
+			minimap.sample(approaches.cues)
 		g.readout.text = "∞ монет" if infinite_gold else UI.coins(g.progress.coins)
 		if is_instance_valid(g.field_hud): g.field_hud.refresh()
 		if is_instance_valid(banner):
@@ -401,7 +394,7 @@ func hud() -> void:
 		g.prompt.text=g.battle_forge.placement_hint()
 		return
 	var kind: String=g.build.selected
-	if PRICES.has(kind):
+	if g.build.is_barrier(kind):
 		g.prompt.text=g.build.placement_hint(g.build.NAMES[kind], coin_label(PRICES[kind]))
 	else:
 		if g.now<g.message_until:

@@ -144,7 +144,9 @@ func tick() -> void:
 	# retire sibling traps, never changing the indices in the current pass.
 	var due: Array[Dictionary] = []
 	for i in range(pending.size()-1,-1,-1):
-		if pending[i].at <= now:
+		if pending[i].has("flight") and _intercepted(pending[i],now):
+			pending.remove_at(i)
+		elif pending[i].at <= now:
 			due.append(pending.pop_at(i))
 	if due.size() > 1:
 		due.reverse()
@@ -203,6 +205,56 @@ func _world(at: Vector2, height: float) -> Vector3:
 func _target(row: Dictionary,id: int) -> Dictionary:
 	return aim_rules.choose(row,id)
 
+# Only travelling rounds carry a flight. Beams, delayed fields, dots and aim
+# checks never chip nearby props. Both simulation and FX use siege time.
+func projectile(strike: Dictionary,a: Vector3,b: Vector3,age: float,delay: float,width: float,arc: float) -> void:
+	var row: Dictionary = g.build.records.get(strike.source,{})
+	var start := a
+	if strike.id == 16:
+		start += a.direction_to(b).cross(Vector3.UP).normalized()*(int(strike.round)-1)*.194
+	var leg := {"a":start,"last":start,"b":b,"arc":arc,"age":age,"start":battle.elapsed+delay,
+		"mount":row.get("mount",""),"phase":delay*15.0}
+	if strike.has("flight"): strike.flight.append(leg)
+	else: strike.flight = [leg]
+	if strike.id == 61 or (strike.id == 62 and strike.mode=="line"):
+		fx.payload(row,a,b,age,delay,arc,strike)
+	else:
+		fx.projectile(a,b,age,delay,strike.tone,width,arc,strike)
+
+# Only direct shots follow a moving enemy. Shared by simulation and FX.
+func destination(leg: Dictionary,s: Dictionary) -> Vector3:
+	var id := int(s.get("id",0))
+	if not s.has("target") or id not in [4,5,6,7,16,20,23,26,29,33,39,40,51,54]: return leg.b
+	if id == 29 and (leg.get("axis",Vector3.ZERO).x < 0 or leg.get("phase",0.0) > 0.0): return leg.b
+	if id == 54 and s.get("shard",false): return leg.b
+	if id in [4,5,7,20,51] and s.get("radius",0.0) > 0.0: return leg.b
+	var foe: Dictionary = leg.get("follow",s.target)
+	if foe.get("hp",0) <= 0:
+		if id in [23,33]:
+			foe = aim_rules.strongest(s.origin,s.range,s.air)
+		elif id in [16,26,39]:
+			var nearby: Array[Dictionary] = _circle(s,s.aim,4.2)
+			if not nearby.is_empty(): foe = nearby[0]
+		if foe.is_empty() or foe.hp <= 0: return leg.b
+		leg.follow = foe
+	return _world(foe.at,.78+float(foe.get("lift",0)))
+
+func _intercepted(s: Dictionary,now: float) -> bool:
+	for leg: Dictionary in s.flight:
+		if now <= leg.start or leg.get("done",false): continue
+		var t := minf(1.0,(now-leg.start)/leg.age)
+		var goal := destination(leg,s)
+		var next: Vector3 = leg.a.lerp(goal,t)+Vector3.UP*(float(leg.arc)*4.0*t*(1.0-t))
+		var hit := {}
+		battle.projectile_clear(leg.last,next,s.source,leg.mount,0.0,false,hit)
+		if not hit.is_empty():
+			s.stopped_at = hit.point
+			g.scenery.hit(hit.row,s.source)
+			return true
+		leg.last = next
+		leg.done = t >= 1.0
+	return false
+
 func launch(row: Dictionary, target: Dictionary) -> void:
 	var id := int(row.forge_id)
 	var profile: Array = ATTACKS[id]
@@ -259,7 +311,7 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 				var bite := _queue(s,"swarm",.38+i*.23,prey.at)
 				bite.target = prey
 				bite.rune = "Y"
-				fx.projectile(muzzle,_world(prey.at,.75+prey.lift),.38,i*.23,tone,.16,.68,bite)
+				projectile(bite,muzzle,_world(prey.at,.75+prey.lift),.38,i*.23,.16,.68)
 		35,37,46,50,57:
 			lanes.barrage(s,muzzle)
 		43:
@@ -289,7 +341,7 @@ func _burst(s: Dictionary,muzzle: Vector3) -> void:
 		hit.rune = "Y" if id == 40 and i < 2 else ""
 		hit.chain = id == 39 and i == count - 1
 		hit.round = i
-		fx.projectile(muzzle,_world(victim.at,.8+victim.lift),.13,i*interval,s.tone,.1,0.0,hit)
+		projectile(hit,muzzle,_world(victim.at,.8+victim.lift),.13,i*interval,.1,0.0)
 
 func _ballistic(s:Dictionary,muzzle:Vector3,weapon:String) -> void:
 	var id: int = s.id
@@ -300,20 +352,22 @@ func _ballistic(s:Dictionary,muzzle:Vector3,weapon:String) -> void:
 	if id == 25:
 		strike.aim = aim+s.direction*1.35
 		strike.at += .25
-		fx.projectile(muzzle,_world(aim,.18),delay,0.0,s.tone,.33,arc,s)
-		fx.projectile(_world(aim,.18),_world(strike.aim,.18),.25,delay,s.tone,.33,.52,s)
+		projectile(strike,muzzle,_world(aim,.18),delay,0.0,.33,arc)
+		projectile(strike,_world(aim,.18),_world(strike.aim,.18),.25,delay,.33,.52)
 	elif id == 61:
-		fx.payload(g.build.records[s.source],muzzle,_world(aim,.85),delay,0.0,arc)
+		projectile(strike,muzzle,_world(aim,.85),delay,0.0,.56,arc)
 	else:
 		var altitude := .7+float(s.target.lift)
-		fx.projectile(_world(aim,9.0) if id == 22 else muzzle,_world(aim,altitude),delay,0.0,s.tone,.33 if arc > 0 else .18,0.0 if id == 22 else arc,s)
+		projectile(strike,_world(aim,9.0) if id == 22 else muzzle,_world(aim,altitude),delay,0.0,.33 if arc > 0 else .18,0.0 if id == 22 else arc)
 	if id == 29:
-		_queue(s,"sparks",delay+.4,aim).rune = "F"
-		fx.projectile(muzzle,_world(aim,1.4),delay,.4,s.tone,.17,1.8,s)
+		var sparks := _queue(s,"sparks",delay+.4,aim)
+		sparks.rune = "F"
+		projectile(sparks,muzzle,_world(aim,1.4),delay,.4,.17,1.8)
 	if id == 54: strike.radius = 0.0
 
 func _queue(s: Dictionary, mode: String, delay: float, aim: Vector2) -> Dictionary:
 	var copy := s.duplicate()
+	copy.erase("flight")
 	copy.merge({"mode":mode,"at":float(battle.elapsed)+delay},true)
 	copy.aim = aim
 	pending.append(copy)
@@ -398,7 +452,7 @@ func _impact(s: Dictionary) -> void:
 			if mode == "echo" and s.echo:
 				var next := _queue(s,"echo_minor",.48,aim+s.direction*(1.55 if id == 9 else 0.0))
 				next.damage = roundi(float(s.damage)*.64)
-				fx.projectile(s.muzzle,_world(next.aim,.8),.23,.25,s.tone,.18,.45,next)
+				projectile(next,s.muzzle,_world(next.aim,.8),.23,.25,.18,.45)
 		"tesla":
 			victims = fields.tesla(s)
 			if victims.is_empty(): return
@@ -527,8 +581,8 @@ func _intercept_stone(row: Dictionary) -> void:
 				s.target = foe
 				s.aim = foe.at
 				s.damage = 25
-				_queue(s,"direct",.35,foe.at)
-				fx.projectile(spot,_world(foe.at,.8),.35,0.0,s.tone,.2,.7,s)
+				var counter := _queue(s,"direct",.35,foe.at)
+				projectile(counter,spot,_world(foe.at,.8),.35,0.0,.2,.7)
 				break
 		break
 

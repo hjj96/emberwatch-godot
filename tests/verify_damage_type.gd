@@ -1,6 +1,7 @@
 extends SceneTree
 # godot --headless --path . --script res://tests/verify_damage_type.gd
 const Type = preload("res://scenes/damage_type.gd")
+const Roster = preload("res://scenes/enemy_roster.gd")
 var problems: Array[String]=[]
 
 func _initialize()->void:
@@ -60,6 +61,67 @@ func counts(dm:Type,now:float)->Vector2i:
 		if c.index>=0 and now-c.birth<.31: sparks+=1
 	return Vector2i(shown,sparks)
 
+func height_test(g:Node3D)->void:
+	var focus:=Vector2(0,8.5)
+	stage(g,focus)
+	var dm:Type=g.damage_type
+	var camera: Camera3D=g.cam
+	var output:=OS.get_environment("EMBERWATCH_CAPTURE_DIR")
+	var capture:=not output.is_empty() and DisplayServer.get_name()!="headless"
+	var eye:=Vector3(focus.x,g.ground(focus),focus.y)
+	camera.global_position=eye+Vector3(0,4.4,6.6)
+	camera.look_at(eye+Vector3(0,1.65,-2.5))
+	var lineup:=[{"type":"orc"},{"type":"runner"},Roster.ARCHER,Roster.THROWER,Roster.MAGE,
+		Roster.SKELETON,{"type":"flyer"},{"type":"brute"},Roster.GUARDIAN,
+		{"type":"champion"},Roster.WARLORD,Roster.WARLORD.merged({"arcade_elite":true,"elite_number":1})]
+	for i in lineup.size():
+		var at:=focus+Vector2((i%6-2.5)*1.58,-2.8+.65*(i%2))
+		g.siege.spawn_index=i
+		g.siege._spawn(lineup[i].merged({"portal":0,"x":at.x,"z":at.y,"hp":350},true))
+		var foe:Dictionary=g.siege.enemies.back()
+		foe.node.position.y=g.ground(at)+foe.lift
+		var height:=0.0
+		for mesh:MeshInstance3D in foe.node.find_children("*","MeshInstance3D",true,false):
+			if not mesh.mesh or not mesh.visible: continue
+			var bounds:AABB=mesh.global_transform * mesh.get_aabb()
+			height=maxf(height,bounds.end.y-foe.node.global_position.y)
+		if foe.warlord: height=maxf(height,2.52*foe.node.scale.y)
+		g.siege._damage(foe,12+3*i,focus,false,&"",0,[Type.SUPPORT,Type.STRIKE,Type.HEAVY][i%3])
+		var slug:=last(dm,StringName(foe.id))
+		if not slug or slug.anchor.y<foe.node.position.y+height-.08:
+			fail("damage inside model or name for "+foe.id)
+		if i%6!=5: continue
+		g.now+=.16
+		if is_instance_valid(g.hit_flash): g.hit_flash.advance(g.now)
+		dm.draw_at(g.now,camera)
+		if capture:
+			g._update_hud()
+			for frame in 2: await RenderingServer.frame_post_draw
+			var path:=output.path_join("damage-"+("raiders" if i==5 else "specialists")+".png")
+			if root.get_texture().get_image().save_png(path)!=OK: fail("damage capture")
+		for actor in g.siege.enemies: actor.node.hide()
+		dm.clear()
+	print("DAMAGE HEIGHTS ",lineup.size()," profiles")
+
+func overlap_test(g:Node3D)->void:
+	var dm:Type=g.damage_type
+	var cam:Camera3D=g.cam
+	var at:=cam.global_position-cam.global_basis.z*10
+	var observer:=Vector2(at.x,at.z)
+	for i in 12:
+		if not dm.push(StringName("crowd/%d"%i),at,14,Type.SUPPORT,g.now,observer,cam):
+			fail("suppressed nearby value")
+	dm.draw_at(g.now+.18,cam)
+	var points:Array[Vector2]=[]
+	for s in dm.slugs:
+		if not s.mark.visible: continue
+		var p:=cam.unproject_position(s.mark.global_position)
+		for other in points:
+			if absf(p.x-other.x)<38.0 and absf(p.y-other.y)<24.0: fail("overlapping numbers at "+str(p))
+		points.append(p)
+	if points.size()!=12: fail("missing volley numbers")
+	dm.clear()
+
 func motion_test(g:Node3D,map:String)->void:
 	var focus:=opening(g)
 	if not focus.is_finite(): fail(map+" motion lane"); return
@@ -85,7 +147,18 @@ func motion_test(g:Node3D,map:String)->void:
 		fail(map+" heavy stamp needs a visible squash, recoil and settled hold")
 	if points[1].y>=points[0].y:
 		fail(map+" recoil did not move above the hit")
-	dm.draw_at(t+.87,g.cam)
+	var last_y:=INF
+	var opacity:=1.0
+	for frame in range(1,56):
+		var age:=frame/60.0
+		dm.draw_at(t+.07+age,g.cam)
+		var y:float=g.cam.unproject_position(big.mark.global_position).y
+		if y>last_y+.01: fail("stamp reversed its rise")
+		last_y=y
+		if age>.55:
+			if big.mark.modulate.a>opacity+.001: fail("stamp opacity increased during fade")
+			opacity=big.mark.modulate.a
+	if opacity>.05: fail("stamp did not fade before expiry")
 	if last(dm,&"sequence")!=big:
 		fail(map+" expired ordinary stamp removed newer heavy lookup")
 	dm.clear()
@@ -202,8 +275,9 @@ func wave_pressure(fort:Node3D,capture:bool)->void:
 		fail(map+" wave failed to start")
 		return
 	var expected:int=raid.opening.queue.size()
-	# Skip dispatch delays but retain the normal per-tick burst and crowd cap.
-	raid.elapsed=raid.opening.queue.back().startAt
+	# Release this roster at once while preserving the burst and crowd cap.
+	# Jumping the assault clock would cross the minute boundary mid-dispatch.
+	for row in raid.opening.queue: row.startAt=raid.elapsed
 	var peak:=0
 	var max_labels:=0
 	var max_sparks:=0
@@ -211,7 +285,7 @@ func wave_pressure(fort:Node3D,capture:bool)->void:
 	var count:=dm.get_child_count()
 	var bins:Dictionary={}
 	var folder:=OS.get_environment("DAMAGE_CAPTURE")
-	var start:=206 if capture else 20
+	var start:=206 if capture else ceili(float(raid.opening.cap)/raid.opening.maxBurst)
 	for i in range(start+180):
 		g.tick(.05,Vector2.ZERO)
 		peak=maxi(peak,raid.enemies.size())
@@ -239,13 +313,18 @@ func wave_pressure(fort:Node3D,capture:bool)->void:
 			await RenderingServer.frame_post_draw
 			var frame:=root.get_texture().get_image()
 			if frame.save_jpg(folder.path_join("%03d.jpg"%(i-start)),.93)!=OK: fail("wave capture failed"); return
-		if raid.phase!="wave": break
+		if raid.phase!="wave" or (raid.kills==expected and raid.enemies.is_empty()): break
 	if peak<83 or max_labels<3 or max_labels>Type.LIMIT or max_sparks>Type.EMBERS or dm.get_child_count()!=count:
 		fail(map+" live stamp pressure or capacity incorrect")
-	if raid.kills!=expected or raid.phase!="prep" or raid.wave!=4 or raid.fire<=0:
+	var killed: int=raid.kills
+	if killed!=expected or raid.phase!="wave" or raid.wave!=3 or not raid.enemies.is_empty() or raid.fire<=0:
 		fail(map+" damage display changed wave completion")
+	# Continuous mode advances by time, even when the last enemy is already dead.
+	raid.elapsed=3.0*g.arcade_horde.PRESSURE.STAGE_SECONDS
+	raid.tick(.01)
+	if raid.phase!="wave" or raid.wave!=4: fail(map+" damage blocked the next minute")
 	print("DAMAGE WAVE ",map," peak=",peak," numbers=",max_labels," heavy sparks=",max_sparks,
-		" targets=",bins.size()," kills=",raid.kills," no alloc live children=",dm.get_child_count()," outcome=",raid.phase)
+		" targets=",bins.size()," kills=",killed," no alloc live children=",dm.get_child_count()," outcome=",raid.phase," stage=",raid.wave)
 
 func render_damage(fort:Node3D)->void:
 	var g:=open_main(fort)
@@ -294,6 +373,8 @@ func run()->void:
 		hit_test(g,g.map_id)
 		var fresh:=open_main(fort)
 		motion_test(fresh,fresh.map_id)
+		await height_test(fresh)
+		overlap_test(fresh)
 	fort.queue_free()
 	await process_frame
 	quit(0 if problems.is_empty() else 1)

@@ -24,9 +24,65 @@ func capture(tag:String)->void:
 	await RenderingServer.frame_post_draw
 	ok(root.get_texture().get_image().save_png(dir.path_join(tag+".png"))==OK,"save "+tag)
 
+func tower_cards(fort:Node3D)->void:
+	fort._open_live()
+	var g:Node3D=fort.session
+	g.set_physics_process(false)
+	g._set_play_focus(true)
+	g.progress.coins=0
+	var forge:Node=g.battle_forge
+	var p:Control=g.engineering
+	ok(forge.hand.is_empty(),"no starter cards")
+	forge.hand.F=2
+	forge.offers.append(PackedStringArray(["F","M","Y"]))
+	press(KEY_F3)
+	await process_frame
+	await process_frame
+	click(p.gold_switch)
+	press(KEY_F3)
+	g.select_build_slot(4)
+	ok(g.arcade_horde.infinite_gold and g.build.selected=="" and forge.pending.is_empty() and g.build_slot_price(4)=="Нет карты","infinite gold cannot replace a tower card")
+	press(KEY_F3)
+	await process_frame
+	await process_frame
+	click(p.gold_switch)
+	click(p.tabs[1])
+	await process_frame
+	await process_frame
+	click(p.tower_cards)
+	ok(paused and p.opened and p.lab.edited and not g.arcade_horde.infinite_gold,"grant preserves pause and gold mode")
+	ok(forge.hand=={"B":10,"K":10,"P":10,"F":2} and forge.offers.size()==1,"all bases +10, preserve rune and draft")
+	ok(g.build_slot_price(4)=="Карта ×10","tower grant updates HUD")
+	await capture("engineering-cards")
+	click(p.tower_cards)
+	ok(forge.hand=={"B":20,"K":20,"P":20,"F":2},"repeat grant is additive")
+	press(KEY_F3)
+	for slot in [4,3,2]:
+		g.select_build_slot(slot)
+		var kind:String=g.BUILD_SLOTS[slot]
+		var before:int=forge.base_count(kind)
+		for at in [Vector2(4,4),Vector2(-4,4),Vector2(4,-4),Vector2(-4,-4)]:
+			forge.place(at,0)
+			if forge.pending.is_empty(): break
+		ok(forge.base_count(kind)==before-1 and g.progress.coins==0,"one card per placement "+kind)
+	ok(g.build.records.size()==3 and forge.offers.size()==1,"all three bases deploy without consuming draft")
+	# Deploy one full test pack across the clearing, including the 13th rig.
+	for z in range(-14,15,4):
+		for x in range(-14,15,4):
+			var count: int=g.build.records.size()
+			if count>=30: break
+			var at:=Vector2(x,z)
+			g.position_xz=at+Vector2.DOWN*2.7
+			g.select_build_slot(2+count%3)
+			forge.place(at,0)
+	ok(g.build.records.size()==30 and forge.hand=={"B":10,"K":10,"P":10,"F":2} and g.progress.coins==0,"30 rigs without a quantity cap or extra payment")
+	fort._leave_live()
+	await process_frame
+
 func switches(fort:Node3D)->void:
 	fort._open_live()
 	var g:Node3D=fort.session
+	ok(g.battle_forge.hand==g.battle_forge.START_HAND,"test cards stay in their own run")
 	g.set_physics_process(false)
 	g._set_play_focus(true)
 	var mode:Node=g.arcade_horde
@@ -118,7 +174,8 @@ func run()->void:
 	await physics_frame;await physics_frame
 	ok(g.now==t,id+" actor clock paused")
 	press(KEY_ESCAPE);ok(not p.opened and not paused and fort.session==g,id+" Esc returns to same match")
-	p.launcher.pressed.emit();ok(p.opened and paused,id+" click")
+	g._set_play_focus(true)
+	press(KEY_F3);ok(p.opened and paused,id+" F3 reopens after Escape")
 	var starting_coins:int=g.progress.coins
 	p.tabs[1].pressed.emit();p.amount.value=55;p.supply();ok(g.progress.coins==starting_coins+55,id+" real wallet")
 	for test in [["stock:wood",g.stock,"wood"],["bag:shard",g.bag,"shard"],["item:bolts",g.build.items,"bolts"]]:
@@ -161,6 +218,7 @@ func run()->void:
 	p.reset();ok(lab.hero_speed==1. and g.siege.db.stats.runner.speed==normal_speed and not lab.weighted and lab.knockback==1.,id+" reset")
 	fort._leave_live();await process_frame
 	ok(not paused,id+" exit releases pause")
+	await tower_cards(fort)
 	await switches(fort)
 	print("engineering map=%s ok=%s checks=%d"%[id,errors==0,checks])
 	fort.queue_free();await process_frame;await process_frame;quit(1 if errors else 0)

@@ -28,6 +28,7 @@ func _run() -> void:
 	siege = g.siege
 	siege.phase = "wave"
 	combat = g.battle_forge.combat
+	g.battle_forge.grant_base("turret")
 	g.battle_forge._submit("....B....",1,false)
 	g.battle_forge.place(AT,0)
 	if g.build.records.is_empty() or not g.experience:

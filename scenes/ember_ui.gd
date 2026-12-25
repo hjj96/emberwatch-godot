@@ -11,7 +11,7 @@ const MINT := Color("#72dcc2")
 const DANGER := Color("#ff8d72")
 # Shared bounds for the permanent combat panels in the 1440 × 810 canvas.
 const EDGE := 16
-const TOOLS_WIDTH := 286
+const SHORTCUT_WIDTH := 202
 const RIBBON_WIDTH := 744
 const GAUGE_SIZE := Vector2(RIBBON_WIDTH, 34)
 const GAUGE_BOTTOM := 12
@@ -53,14 +53,6 @@ static func button(control: Button, primary := false, px := 17, compact := false
 	control.add_theme_color_override("font_hover_color", INK if primary else GOLD)
 	control.add_theme_color_override("font_pressed_color", INK if primary else MINT)
 	control.add_theme_color_override("font_focus_color", INK if primary else TEXT)
-
-static func field_button(control: Button, right: int, width: int) -> void:
-	button(control, false, 14, true)
-	control.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	control.offset_top = 14
-	control.offset_bottom = 46
-	control.offset_left = -right - width
-	control.offset_right = -right
 
 static func form(count: int, one: String, few: String, many: String) -> String:
 	var n := absi(count)

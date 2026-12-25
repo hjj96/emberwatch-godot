@@ -48,7 +48,7 @@ func closest_target(row: Dictionary) -> Dictionary:
 		var ranked: PackedVector2Array=battle.horde_kernel.ranked_aims(PackedVector2Array(points),from,profile.min,radius_squared,area)
 		for aim in ranked:
 			var shot := plan(row,aim)
-			if battle.projectile_clear(shot.src,shot.dst,row.id,row.get("mount",""),profile.arc): return shot
+			if battle.projectile_clear(shot.src,shot.dst,row.id,row.get("mount",""),profile.arc,true): return shot
 		return {}
 	var best: Dictionary={}
 	var score := -INF
@@ -68,7 +68,7 @@ func closest_target(row: Dictionary) -> Dictionary:
 			weight=count-aim.distance_to(from)*.006
 		if weight<=score: continue
 		var shot := plan(row,aim)
-		if not battle.projectile_clear(shot.src,shot.dst,row.id,row.get("mount",""),profile.arc): continue
+		if not battle.projectile_clear(shot.src,shot.dst,row.id,row.get("mount",""),profile.arc,true): continue
 		score=weight
 		best=shot
 	return best
@@ -182,7 +182,7 @@ func impact(shot: Dictionary,p: Vector3,covered: bool) -> void:
 			count+=1
 	if not primary.is_empty() and g.battle_forge:
 		g.battle_forge.combat.spare_hit(extra,primary,at,primary_damage)
-	g.events.append({"kind":"artilleryImpact","at":shot.aim,"item":shot.type,"source":shot.rig,"count":count,"covered":covered,"branch":shot.get("branch","")})
+	g.events.append({"kind":"artilleryImpact","at":at,"item":shot.type,"source":shot.rig,"count":count,"covered":covered,"branch":shot.get("branch","")})
 	_burst(p,shot.type=="cannon",6 if covered else 16,_paint(shot))
 	if g.arcade_horde and is_instance_valid(battle.tide_fx):
 		var color:=Color("#ffb960") if shot.type=="cannon" else Color("#eed4ac")
@@ -215,9 +215,9 @@ func tick(dt: float) -> void:
 		var shot: Dictionary=in_flight[i]
 		var u:=clampf((battle.elapsed-float(shot.start))/float(shot.duration),0,1)
 		var p: Vector3=shot.src.lerp(shot.dst,u)+Vector3.UP*sin(u*PI)*float(CONFIG[shot.type].arc)
-		var covered: bool=not battle.projectile_clear(shot.last,p,shot.rig,shot.get("mount",""))
+		var covered: bool=battle.tower_blocked(shot.last,p,shot.rig,shot.get("mount",""),shot)
 		if covered or u>=1:
-			impact(shot,p,covered)
+			impact(shot,shot.get("stopped_at",p),covered)
 			in_flight.remove_at(i)
 		else:
 			if shot.has("node"): shot.node.position=p

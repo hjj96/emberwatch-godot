@@ -72,6 +72,9 @@ func _ground() -> bool:
 	_mouse(MOUSE_BUTTON_WHEEL_DOWN)
 	_check(menu.page==0 and g.distance==zoom,"single-page wheel zoomed")
 	_key(KEY_1)
+	if not _check(not menu.opened and g.build.ghost.visible and forge.pending.id==1 and
+			g.build.records.size()==1 and forge.card_count(1)==4,"preview without spending"): return false
+	_mouse(MOUSE_BUTTON_LEFT)
 	if not _check(not menu.opened and not paused and stock.size()==7 and
 			g.build.records.size()==2 and forge.card_count(1)==3,"place only the selected tower"): return false
 	neighbor = g.build.records.values().back()

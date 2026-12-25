@@ -2,9 +2,10 @@ extends Control
 ## Stable, low-frequency combat readout. The reward gauge and centre reticle
 ## draw on their own schedules so their animation never rebuilds the ribbon.
 const UI = preload("res://scenes/ember_ui.gd")
-const WHEEL = preload("res://scenes/build_wheel.gd")
-const LABELS := ["Забор", "Стена", "Баллиста", "Катапульта", "Пушка"]
-const SLOT := Vector2(144, 50)
+const RECIPES = preload("res://scenes/fusion_recipes.gd")
+const CARD = preload("res://scenes/experience_card.gd")
+const STATS := ["damage", "rate", "range"]
+const SLOT := Vector2(62, 50)
 const GAP := 6
 const RIBBON_TOP := UI.GAUGE_BOTTOM + UI.GAUGE_SIZE.y + GAP + SLOT.y
 const TITLE_SIZE := Vector2(380, 60)
@@ -12,6 +13,9 @@ const RUBY := Color("#f27c67")
 const BRASS := Color("#b37e48")
 var g: Node3D
 var snapshot := []
+var inventory := {}
+var _icons := {}
+var _active_id := 0
 var plate := UI.box(Color(UI.INK, .94), UI.LINE, 7)
 var chip := UI.box(UI.RAISED, UI.LINE, 5)
 var chosen := UI.box(UI.RAISED, UI.GOLD, 7, 0, 0, 2)
@@ -22,6 +26,8 @@ func setup(game: Node3D) -> void:
 	name = "FieldHUD"
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for id in RECIPES.BASES:
+		_icons[id] = load("res://assets/forge/%d.webp" % id)
 	for label: Label in [g.readout, g.prompt, g.preview]:
 		label.reparent(self, false)
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -53,11 +59,26 @@ func _notification(what: int) -> void:
 		overlay.visible = visible or overlay.opened
 
 func refresh() -> void:
-	var state := [g.hp, g.siege.fire,
-		g.build.selected, g.progress.coins, g.arcade_horde.infinite_gold, g.arcade_horde.banner.visible]
-	for slot in range(2, 5): state.append(g.battle_forge.base_count(g.BUILD_SLOTS[slot]))
+	var forge: Node = g.battle_forge
+	var cards := {}
+	for id in RECIPES.BASES:
+		var count: int = forge.card_count(id)
+		if count > 0: cards[id] = count
+	# Keep the ribbon stable when cards of different strengths are used.
+	# The F menu still distinguishes their individual percentages.
+	var totals := {}
+	for boost in g.experience.boosts:
+		totals[boost.stat] = totals.get(boost.stat, 0) + 1
+	for stat in STATS:
+		if totals.has(stat): cards[stat] = totals[stat]
+	var active: int = forge.pending.get("id",0)
+	var state := [g.hp, g.siege.fire, g.arcade_horde.banner.visible, active, cards]
 	if state == snapshot: return
 	snapshot = state
+	inventory = cards
+	_active_id = active
+	g.prompt.offset_bottom = -RIBBON_TOP - 7 + (SLOT.y + GAP if cards.is_empty() else 0)
+	g.prompt.offset_top = g.prompt.offset_bottom - 32
 	queue_redraw()
 
 func _text(at: Vector2, value: String, px: int, color: Color, width := -1.0, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
@@ -100,19 +121,59 @@ func _header() -> void:
 		draw_line(Vector2(cx-40,74),Vector2(cx+40,74),BRASS,1.5,true)
 		_diamond(Vector2(cx,74),3,UI.GOLD)
 
-func _ribbon(at: Vector2) -> void:
-	for i in 5:
-		var kind: String = g.BUILD_SLOTS[i]
-		var active: bool = g.build.selected == kind
-		var card: bool = i >= 2 and g.battle_forge.base_count(kind) > 0
-		var affordable: bool = i < 2 and g.progress.coins >= g.arcade_horde.coin_cost(g.arcade_horde.PRICES[kind])
-		var pos := at + Vector2((SLOT.x+GAP)*i,0)
-		draw_style_box(chosen if active else plate,Rect2(pos,SLOT))
-		WHEEL.draw_icon(self,i,pos+Vector2(29,28),40)
-		draw_style_box(key_gold if active else chip,Rect2(pos+Vector2(3,3),Vector2(19,19)))
-		_text(pos+Vector2(3,17), str(i+1), 13, UI.INK if active else UI.TEXT,19,HORIZONTAL_ALIGNMENT_CENTER)
-		_text(pos+Vector2(51,21),LABELS[i],14,UI.GOLD if active else UI.TEXT)
-		_text(pos+Vector2(51,40),g.build_slot_price(i),14,UI.MINT if card else (UI.GOLD if affordable else UI.DANGER))
+func _label(key: Variant) -> String:
+	if key is int: return g.battle_forge.combat.rules.catalog[key].name
+	return CARD.TRAIT[key]
+
+func _quantity(pos: Vector2, span: float, count: int, compact: bool, tone: Color) -> void:
+	var text := "×%d" % count
+	var px := 14 if compact else 15
+	var natural := ThemeDB.fallback_font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+	var space := minf(natural,span-(11 if compact else 65))
+	var origin := pos+Vector2(57,40)
+	if compact:
+		var badge := Vector2(space+7,18)
+		var corner := pos+SLOT-badge-Vector2(2,2)
+		draw_style_box(plate,Rect2(corner,badge))
+		origin = corner+Vector2(3.5,14)
+	# Repeated engineering grants can make even a compact badge very wide.
+	draw_set_transform(origin,0,Vector2(space/natural,1))
+	_text(Vector2.ZERO,text,px,tone)
+	draw_set_transform(Vector2.ZERO)
+
+func _ribbon() -> void:
+	if inventory.is_empty(): return
+	# Show full names while they fit. Even all eight towers and the three
+	# boost families fit in one compact row inside the experience bar width.
+	var font := ThemeDB.fallback_font
+	var widths := {}
+	var width := -float(GAP)
+	for key in inventory:
+		if width > UI.RIBBON_WIDTH: break
+		var label_width := font.get_string_size(_label(key),HORIZONTAL_ALIGNMENT_LEFT,-1,14).x
+		widths[key] = maxf(120, label_width + 69)
+		width += widths[key] + GAP
+	var compact := width > UI.RIBBON_WIDTH
+	if compact: width = (SLOT.x+GAP)*inventory.size()-GAP
+	var pos := Vector2(roundf((size.x-width)*.5),size.y-RIBBON_TOP)
+	for key in inventory:
+		var tower := key is int
+		var active: bool = tower and key == _active_id
+		var span: float = SLOT.x if compact else widths[key]
+		var tone: Color = UI.GOLD if tower else CARD.TONES[key]
+		draw_style_box(chosen if active else plate,Rect2(pos,Vector2(span,SLOT.y)))
+		var center := pos + Vector2(31,25)
+		if tower:
+			draw_texture_rect(_icons[key],Rect2(center-Vector2(22,22),Vector2(44,44)),false)
+			if key <= 3:
+				draw_style_box(key_gold if active else chip,Rect2(pos+Vector2(3,3),Vector2(19,19)))
+				_text(pos+Vector2(3,17),str(key+2),13,UI.INK if active else UI.TEXT,19,HORIZONTAL_ALIGNMENT_CENTER)
+		else:
+			CARD.draw_boost(self,key,center,38)
+		if not compact:
+			_text(pos+Vector2(57,21),_label(key),14,UI.GOLD if active else UI.TEXT)
+		_quantity(pos,span,inventory[key],compact,tone)
+		pos.x += span + GAP
 
 func _shortcuts() -> void:
 	var y := size.y-UI.GAUGE_BOTTOM-UI.GAUGE_SIZE.y
@@ -130,6 +191,5 @@ func _shortcuts() -> void:
 func _draw() -> void:
 	if snapshot.is_empty(): return
 	_header()
-	if not g.fusion.opened:
-		_ribbon(Vector2((size.x-UI.RIBBON_WIDTH)*.5,size.y-RIBBON_TOP))
+	if not g.fusion.opened: _ribbon()
 	_shortcuts()

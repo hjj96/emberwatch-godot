@@ -48,8 +48,7 @@ func _pick(g: Node3D, index: int) -> void:
 	if not _check(xp.choices.size()==3,"expected three cards"): return
 	var stats := {}
 	var base := -1
-	var hero := -1
-	var boost := -1
+	var boosts: Array[int] = []
 	for i in 3:
 		var card: Dictionary = xp.choices[i]
 		stats[card.stat] = true
@@ -57,29 +56,34 @@ func _pick(g: Node3D, index: int) -> void:
 			if not _check(CARDS.get(card.tower)==card.kind, "wrong family or non-placeable card"): return
 			base = i
 		else:
-			if xp.HERO_CAPS.has(card.stat):
-				hero = i
-				_check(not xp.valid_boost(card) and card.stat=="hero_damage" and card.percent==10,"invalid axe card")
-			else:
-				if not _check(xp.valid_boost(card) and not card.has("kind"),"invalid universal boost"): return
-				boost = i
+			if not _check(xp.valid_boost(card) and not card.has("kind"),"invalid universal boost"): return
+			boosts.append(i)
 			var visual: Button = xp.overlay.cards[i]
 			_check(visual.reward=="+%d%%"%card.percent and visual.art==null, "card doesn't show its exact bonus")
-	if not _check(base>=0 and stats.size()==3,"missing base or repeated stat"): return
-	if not _check(boost>=0 and (hero>=0)==(index==1),"wrong hero offer in queue"): return
-	# Cover the three different rewards regardless of their positions.
-	index = [base,hero,boost][index]
+			_check(visual.accessibility_name.contains(visual.reward),"missing accessible bonus")
+	if not _check(base>=0 and boosts.size()==2 and stats.size()==3,"expected a tower and two distinct upgrades"): return
+	# Choose the tower once and each of the two upgrade slots in the next drafts.
+	var click_art := index==1
+	index = base if index==0 else boosts[index-1]
 	var selected: Dictionary = xp.choices[index]
 	var pending: int = xp.pending
 	var hand: Dictionary = g.battle_forge.hand.duplicate()
 	var expected: Array = xp.boosts.duplicate(true)
-	_press(KEYS[index])
+	if click_art:
+		# The illustration itself is a target, without a separate button.
+		var pos: Vector2 = xp.overlay.cards[index].get_global_rect().get_center()
+		for down in [true,false]:
+			var mouse := InputEventMouseButton.new()
+			mouse.button_index = MOUSE_BUTTON_LEFT
+			mouse.position = pos
+			mouse.pressed = down
+			root.push_input(mouse,true)
+	else:
+		_press(KEYS[index])
 	_check(xp.pending==pending-1 and paused==(pending>1),"one press must resolve exactly one level")
 	if selected.stat=="base":
 		var key: String = BASE[selected.kind] if selected.tower <= 3 else str(selected.tower)
 		hand[key] = int(hand.get(key,0))+1
-	elif selected.stat=="hero_damage":
-		_check(is_equal_approx(xp.hero_multiplier("damage"),1.1) and xp.hero_multiplier("rate")==1.0,"hero card not applied")
 	else:
 		expected.append(selected)
 		_check(not is_same(xp.boosts.back(),selected),"stored boost shares the offered dictionary")
@@ -92,7 +96,6 @@ func _pick(g: Node3D, index: int) -> void:
 func _fresh(g: Node3D) -> void:
 	var xp: Node = g.experience
 	_check(xp.level==1 and xp.xp==0 and xp.pending==0 and xp.boosts.is_empty(),"progress carried across sessions")
-	_check(xp.hero_multiplier("damage")==1.0 and xp.hero_multiplier("rate")==1.0,"axe bonuses leaked")
 	var forge: Node = g.battle_forge
 	_check(forge.starter_id in [1,2,3] and forge.hand.size()==1 and forge.card_count(forge.starter_id)==1,"invalid starting hand")
 
@@ -166,8 +169,7 @@ func _next_wave(g: Node3D) -> void:
 		if s.wave==2 or s.phase!="wave": break
 	if not _check(s.kills==0 and s.wave==2 and s.phase=="wave","second stage did not start"): return
 	_check(count==58 and xp.level==4 and xp.xp==370 and xp.pending==0,"expected three rewards for 58 kills")
-	_check(not earned.is_empty() and xp.boosts==earned,"boost inventory reset with wave")
-	_check(is_equal_approx(xp.hero_multiplier("damage"),1.1),"axe bonus reset with wave")
+	_check(earned.size()==2 and xp.boosts==earned,"boost inventory reset with wave")
 	if not _kill_to(s,14): return
 	_check(xp.level==4 and xp.pending==0,"fourth reward before kill 73")
 	if not _kill_to(s,15): return
@@ -189,6 +191,9 @@ func _curve() -> void:
 			_check(xp.required() > cost, "next level must cost more")
 			spent += cost
 			cost = xp.required()
+			var upgrades := xp.choices.filter(func(card): return xp.valid_boost(card))
+			_check(xp.choices.size()==3 and xp.choices.any(func(card): return card.stat=="base")
+				and upgrades.size()==2 and upgrades[0].stat!=upgrades[1].stat,"invalid draft at level %d" % xp.level)
 			var slot := xp.choices.find_custom(func(card): return card.stat != "base")
 			_check(not xp.choose(-1) and not xp.choose(3), "invalid index accepted")
 			_check(xp.choose(slot) and not xp.choose(slot), "reward duplicated or lost")
@@ -233,10 +238,7 @@ func _boosts(g: Node3D) -> void:
 		for i in xp.choices.size():
 			var offer := xp.choices[i]
 			if offer.stat=="base": continue
-			if xp.HERO_CAPS.has(offer.stat):
-				_check((wave==3 and offer.stat=="hero_damage" and offer.percent==14)
-					or (wave==7 and offer.stat=="hero_rate" and offer.percent==11),"hero offer used wrong wave")
-				continue
+			if not _check(xp.valid_boost(offer),"unexpected non-tower reward in queue"): continue
 			var limits: Vector2i = intervals[wave][stats.find(offer.stat)]
 			_check(offer.percent>=limits.x and offer.percent<=limits.y,"wrong wave for queued boost")
 			slot = i
@@ -245,31 +247,6 @@ func _boosts(g: Node3D) -> void:
 		chosen.percent = -1
 		_check(xp.boosts.back().percent>0,"stored card mutated with offer")
 	_check(xp.pending==0 and xp.boosts.size()==intervals.size(),"queued boosts lost")
-	xp.free()
-
-func _hero_limits(g: Node3D) -> void:
-	var xp := preload("res://scenes/hero_experience.gd").new()
-	xp.setup(g,false)
-	var original: int = g.siege.wave
-	g.siege.wave = 9
-	# Pick every axe card. Final increases must be clipped and the empty
-	# slot must revert to a normal upgrade once both bonuses are capped.
-	for i in range(1,35):
-		xp.xp = xp.required()-xp.XP_PER_KILL
-		xp.award_kill()
-		var slot := xp.choices.find_custom(func(card): return xp.HERO_CAPS.has(card.stat))
-		if not _check((slot>=0)==(i%2==0 and i<=32),"capped hero offer at draft %d" % i): break
-		if slot<0:
-			slot = xp.choices.find_custom(func(card): return xp.valid_boost(card))
-		else:
-			var offer := xp.choices[slot]
-			var expected := "hero_damage" if i%4==2 else "hero_rate"
-			var increment := 26 if expected=="hero_damage" else 13
-			_check(offer.stat==expected and offer.percent==mini(increment,xp.HERO_CAPS[expected]-xp.hero_bonuses[expected]),"wrong late bonus")
-		_check(xp.choose(slot) and not xp.choose(slot),"hero draft not consumed exactly once")
-	_check(xp.hero_multiplier("damage")==3.0 and xp.hero_multiplier("rate")==2.0,"axe caps")
-	_check(xp.boosts.size()==18,"hero bonus entered stock")
-	g.siege.wave = original
 	xp.free()
 
 func _earn_every_base(g: Node3D) -> void:
@@ -311,7 +288,6 @@ func _run() -> void:
 	g = fort.session
 	_fresh(g)
 	_boosts(g)
-	_hero_limits(g)
 	_earn_every_base(g)
 	fort._leave_live()
 	print("HERO XP ",tag," ok=",failures.is_empty())

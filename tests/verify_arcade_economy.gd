@@ -279,7 +279,7 @@ func _forge() -> void:
 	_check(row.forge_id==7 and row.fusion_depth==1 and row.branch=="power" and
 		not row.forge_alternate and hand==forge.hand and boosts==g.experience.boosts,"forge loadout changed")
 	var balance: float = g.progress.coins
-	g.experience._rng.seed = 7 # The second draft replaces slot 2 with a hero bonus.
+	g.experience._rng.seed = 7 # Two tower upgrades followed by a tower.
 	g.experience.xp = g.experience.required() - g.experience.XP_PER_KILL
 	var mage := _victim("mage",SITE+Vector2.RIGHT*3)
 	forge.combat.launch(row,mage)
@@ -293,11 +293,13 @@ func _forge() -> void:
 	g._physics_process(STEP)
 	await _frozen("forge kill level")
 	var reward: Dictionary = g.experience.choices[1]
-	_check(reward.stat=="hero_damage" and g.experience.valid_boost(g.experience.choices[0])
-		and g.experience.choices[2].stat=="base","second draft offers a hero, a boost and a tower")
+	_check(g.experience.valid_boost(reward) and g.experience.valid_boost(g.experience.choices[0])
+		and reward.stat!=g.experience.choices[0].stat and g.experience.choices[2].stat=="base",
+		"second draft offers two distinct upgrades and a tower")
 	_key(KEY_2)
-	_check(g.experience.hero_bonuses.hero_damage==reward.percent and g.experience.boosts==boosts
-		and g.progress.coins==balance and forge.hand==hand,"hero reward changed tower inventory or balance")
+	boosts.append(reward)
+	_check(g.experience.boosts==boosts and g.progress.coins==balance and forge.hand==hand,
+		"upgrade reward must only add its card to inventory")
 	_check(not paused and g.build.selected=="","2 selected reward, not wall: %s %d %s focus=%s"%[paused,g.experience.pending,g.build.selected,g.play_focused])
 	# Expiry wins even when the hero reaches the coin on its last tick.
 	var expiry: float = mode.drops[0].expires

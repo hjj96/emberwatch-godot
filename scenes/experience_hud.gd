@@ -3,7 +3,8 @@ extends Control
 const CARD = preload("res://scenes/experience_card.gd")
 const UI = preload("res://scenes/ember_ui.gd")
 const GAUGE_SIZE := UI.GAUGE_SIZE
-const CARD_SIZE := Vector2(296, 408)
+const CARD_SIZE := Vector2(296, 332)
+const CARD_OFFSET := 36.0
 const GAP := 26.0
 const ARM_MS := 180
 
@@ -72,7 +73,7 @@ func _deal() -> void:
 	_intro = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel()
 	for i in cards.size():
 		var card := cards[i]
-		var at := (size - CARD_SIZE) * .5 + Vector2((i-1)*(CARD_SIZE.x+GAP), 18)
+		var at := (size - CARD_SIZE) * .5 + Vector2((i-1)*(CARD_SIZE.x+GAP), CARD_OFFSET)
 		card.configure(i, track)
 		card.position = at + Vector2(0, 26)
 		card.modulate.a = 0
@@ -104,11 +105,9 @@ func after_choice(item: Dictionary) -> void:
 	if item.stat == "base":
 		var id: int = item.get("tower", game.battle_forge.CHASSIS[item.kind])
 		var title: String = game.battle_forge.combat.rules.catalog[id].name
-		game._say("%s   ·   F — установка или улучшение   ·   Tab — книга рецептов" % title)
-	elif track.HERO_CAPS.has(item.stat):
-		game._say("%s +%d%%   ·   Всего +%d%%" % [CARD.TRAIT[item.stat],item.percent,track.hero_bonuses[item.stat]])
+		game._say("В запасе   ·   %s" % title)
 	else:
-		game._say("%s +%d%% в запасе   ·   Наведи прицел на башню и нажми F" % [CARD.TRAIT[item.stat], item.percent])
+		game._say("В запасе   ·   %s +%d%%" % [CARD.TRAIT[item.stat], item.percent])
 	Input.mouse_mode = _old_mouse
 	get_tree().paused = false
 	queue_redraw()
@@ -179,14 +178,9 @@ func _draw_draft() -> void:
 	var mid := size * .5
 	var earning: int = track.level - track.pending + 1
 	draw_rect(Rect2(Vector2.ZERO, size),Color("#050d16d9"))
-	_text("УРОВЕНЬ  %d" % earning, mid-Vector2(0,272), 384, 44, UI.GOLD, UI.DISPLAY)
+	var heading := mid + Vector2(0,CARD_OFFSET-CARD_SIZE.y*.5-56)
+	_text("УРОВЕНЬ  %d" % earning, heading, 384, 44, UI.GOLD, UI.DISPLAY)
 	for side in [-1,1]:
-		var origin := mid + Vector2(side*193,-272)
+		var origin := heading + Vector2(side*193,0)
 		draw_line(origin,origin+Vector2(side*163,0),Color(UI.GOLD,.62),1.6,true)
 		draw_colored_polygon(PackedVector2Array([origin+Vector2.UP*6, origin+Vector2.RIGHT*6, origin+Vector2.DOWN*6, origin+Vector2.LEFT*6]),UI.GOLD)
-	var hint := "Выбери одну из трёх карт"
-	if track.pending > 1:
-		hint += "   ·   Осталось выбрать %d %s" % [track.pending, UI.form(track.pending, "награду", "награды", "наград")]
-	_text(hint, mid-Vector2(0,222), 850, 22, UI.TEXT)
-	_text("Герой усиливается сразу. Карты башен и их усилений попадут в запас  ·  F", mid+Vector2(0,258), 1000, 18, UI.TEXT)
-	_text("Игра на паузе   ·   Выбери карту мышью или клавишами 1, 2, 3", mid+Vector2(0,292), 800, 17, UI.GOLD)

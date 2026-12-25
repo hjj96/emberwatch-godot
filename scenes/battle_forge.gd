@@ -102,14 +102,19 @@ func grant_base(kind: String, count := 1) -> void:
 	grant_card(CHASSIS.get(kind, 0), count)
 
 func select_arcade_rig(kind: String) -> void:
+	select_card(CHASSIS.get(kind, 0))
+
+func select_card(id: int) -> void:
 	game.build.last_hint = ""
-	if base_count(kind) <= 0:
+	if id not in RECIPES.BASES or card_count(id) <= 0:
 		game.build.hide_selection()
 		game._say(NO_CARD)
 		return
-	game.build.choose(kind)
-	pending = _kit(CHASSIS[kind])
-	game._say("%s   ·   Левая кнопка — поставить   ·   Правая — отменить" % game.build.NAMES[kind])
+	# choose() clears the previous kit. Keep the exact elemental card for
+	# both the preview model and the eventual debit in _deploy().
+	var kit := _kit(id)
+	game.build.choose(kit.type)
+	pending = kit
 
 func close() -> void:
 	if not is_instance_valid(workbench):

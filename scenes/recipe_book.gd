@@ -251,7 +251,7 @@ func _draw_steps(id: int) -> void:
 
 func _draw_base(id: int) -> void:
 	_label(_page,Rect2(20,278,742,36),"БАЗОВАЯ БАШНЯ",23,UI.GOLD,false,true)
-	_label(_page,Rect2(20,321,742,60),"Выбери эту карту при повышении уровня. Наведи прицел на землю для установки или на башню для слияния. Нажми F, затем цифру карты.",17,UI.TEXT)
+	_label(_page,Rect2(20,321,742,60),"Наведи прицел на землю, нажми F и цифру карты. Поверни силуэт колёсиком и поставь башню левой кнопкой мыши. Правая кнопка отменяет установку.",17,UI.TEXT)
 	_label(_page,Rect2(20,392,742,34),"Рецепты с этой башней",19,UI.MINT)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

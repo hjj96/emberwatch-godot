@@ -1607,7 +1607,7 @@ func axe(heading: float, style:=&"") -> int:
 	hits.sort_custom(func(a,b): return from.distance_squared_to(a.at)<from.distance_squared_to(b.at))
 	for i in mini(3,hits.size()):
 		var before := int(hits[i].hp)
-		var amount := roundi([29,13,9][i]*g.experience.hero_multiplier("damage"))
+		var amount: int = [29,13,9][i]
 		var foe: Dictionary=hits[i]
 		var at: Vector2=foe.at
 		var height: float=float(foe.node.position.y)-g.ground(at)+.83

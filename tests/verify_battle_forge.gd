@@ -99,6 +99,7 @@ func _run() -> void:
 		var target := origin+heading*6.0
 		for i in 4:
 			var p := target+heading*((i-1)*.86)+heading.orthogonal()*(.38*(i%2))
+			if id == 62 and i == 3: p = target + heading*3.0 # Rear line under the broadside.
 			if recipe.alternate and i == 2:
 				p = target + heading.orthogonal()*1.62
 			siege._spawn({"portal":0,"type":"orc","x":p.x,"z":p.y,"hp":1000})
@@ -118,7 +119,11 @@ func _run() -> void:
 		var damage := 0
 		for foe in siege.enemies:
 			damage += 1000-int(foe.hp)
-		check(damage > 0,"%d%s failed to damage an enemy" % [id,"a" if recipe.alternate else ""])
+		if id in combat.ICE_TOWERS or id in combat.FIRE_TOWERS:
+			var status := "forge_ice" if id in combat.ICE_TOWERS else "forge_burn"
+			check(damage == 0 and siege.enemies.any(func(foe): return foe.has(status)),"status without damage %d" % id)
+		else:
+			check(damage > 0,"%d%s failed to damage an enemy" % [id,"a" if recipe.alternate else ""])
 		check(g.events.size() > before,"no firing events for %d" % id)
 		check(is_instance_valid(rig.node) and rig.ammo==6,"invalid model or arcade ammo for %d" % id)
 		if id == 65:

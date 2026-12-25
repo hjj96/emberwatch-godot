@@ -14,37 +14,45 @@ const TONES := {"Y":"a4e84c", "M":"d493ff", "L":"77daff", "F":"ff9a32", "I":"b9f
 # range, and radius (half-width for attacks in a line).
 const ATTACKS := {
 	4:["venom",18,1.12,18.0,0.0], 5:["echo",21,1.10,18.0,0.0],
-	6:["arc",34,1.10,18.0,3.8], 7:["fire",29,1.15,18.0,0.0],
+	6:["arc",34,1.10,18.0,3.8], 7:["fire",0,1.15,18.0,0.0],
 	8:["venom",32,3.55,17.0,2.7], 9:["echo",38,3.25,17.0,2.6],
-	10:["arc",42,2.85,17.0,2.55], 11:["fire",25,3.65,17.0,2.55],
+	10:["arc",42,2.85,17.0,2.55], 11:["fire",0,3.65,17.0,2.55],
 	12:["venom",37,3.05,16.0,2.65], 13:["echo",37,3.05,16.0,2.65],
-	14:["arc",28,3.25,16.0,2.65], 15:["fire",35,3.05,16.0,2.65],
-	16:["burst",24,1.95,18.0,2.8], 17:["mill",42,1.80,14.0,1.3],
+	14:["arc",28,3.25,16.0,2.65], 15:["fire",0,3.05,16.0,2.65],
+	16:["burst",24,1.95,18.0,2.8], 17:["mill",0,1.80,14.0,1.3],
 	18:["knives",35,1.24,15.0,3.5], 19:["tesla",52,1.30,10.0,4.0],
 	20:["ravens",39,0.90,18.0,0.0], 21:["boulder",48,3.15,17.5,3.0],
 	22:["meteor",33,4.20,18.0,2.65], 23:["beetles",38,2.12,17.0,3.0],
 	24:["cyclone",68,2.80,16.0,1.5], 25:["bomb",50,3.15,19.5,2.65],
-	26:["burst",30,5.25,18.0,3.1], 27:["jet",37,3.60,12.0,1.4],
+	26:["burst",30,5.25,18.0,3.1], 27:["jet",0,3.60,12.0,1.4],
 	28:["mortar",49,3.15,19.0,3.35], 29:["signal",32,3.75,18.0,2.55],
 	30:["rift",72,2.66,18.0,1.4], 31:["pierce",78,2.02,19.0,1.15],
 	32:["wheel",56,2.00,16.0,1.2], 33:["snakes",40,2.00,17.0,2.4],
 	34:["sheep",44,1.32,15.0,2.2], 35:["meteors",46,4.45,20.0,2.55],
 	36:["plague",38,4.00,17.0,2.3], 37:["shatter",56,4.05,17.0,3.0],
 	38:["stone",52,5.15,17.0,2.7], 39:["storm_burst",33,4.92,18.0,3.4],
-	40:["venom_burst",36,3.60,18.0,2.15], 41:["dragon",40,3.55,13.2,1.55],
+	40:["venom_burst",36,3.60,18.0,2.15], 41:["dragon",0,3.55,13.2,1.55],
 	42:["toxic_wave",55,3.15,16.0,2.1], 43:["snake_link",115,1.18,18.0,5.0],
 	44:["bridge",67,1.78,17.0,4.0], 45:["boom",142,3.45,19.0,4.1],
-	46:["storm_eye",72,4.25,18.0,2.6], 47:["hydra",66,3.30,13.0,1.3],
+	46:["storm_eye",72,4.25,18.0,2.6], 47:["hydra",0,3.30,13.0,1.3],
 	48:["ignite_poison",100,1.50,17.0,3.65], 49:["spruce",112,1.56,15.0,2.75],
-	50:["fireworks",38,4.50,21.0,2.25], 51:["frost",22,1.05,18.0,0.0],
-	52:["rink",34,3.65,17.0,2.65], 53:["ice_shell",41,2.65,16.0,2.65],
-	54:["ice_shards",39,1.50,18.0,1.8], 55:["ridge",73,2.85,15.0,1.45],
-	56:["snowball",67,2.50,16.0,1.55], 57:["volcano",116,3.50,7.2,3.3],
+	50:["fireworks",38,4.50,21.0,2.25], 51:["frost",0,1.05,18.0,0.0],
+	52:["rink",0,3.65,17.0,2.65], 53:["ice_shell",0,2.65,16.0,2.65],
+	54:["ice_shards",0,1.50,18.0,1.8], 55:["ridge",0,2.85,15.0,1.45],
+	56:["snowball",0,2.50,16.0,1.55], 57:["volcano",0,3.50,7.2,3.3],
 	58:["odin",55,2.57,19.5,0.0], 59:["black_hole",89,3.55,17.0,4.2],
 	60:["time",50,3.30,17.0,4.1], 61:["hammer",108,4.20,18.0,3.7],
 	62:["ship",104,2.72,18.0,1.7], 63:["horn",111,3.45,20.0,1.85],
-	64:["kraken",80,4.10,19.0,2.2], 65:["eclipse",114,3.20,21.0,1.65],
+	64:["kraken",80,4.10,19.0,2.2], 65:["eclipse",156,3.20,21.0,1.65],
 }
+const FIRE_TOWERS := [7,11,15,17,27,41,47,57]
+const BURN_SECONDS := 2.18
+const POISON_SECONDS := 2.18
+const POISON_TICKS := 12
+const ICE_TOWERS := [51,52,53,54,55,56]
+const ICE_SECONDS := COMBOS.FROST_SECONDS
+const SHELL_SECONDS := 2.6
+const STATUS_POWER_SECONDS := .35
 const INDIRECT := [19,22,28,30,33,35,44,55,57,58,59,61,63,64,65]
 const SHOVE := [21,32,42,46,55,61,62,63,64]
 var aim_rules := AIM.new()
@@ -308,6 +316,10 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 		"damage_scale":g.build.upgrades.run_multiplier(row,"damage"),
 		"damage":int(profile[1])+extra.count("P")*7+(7 if row.get("branch","") == "power" else 0),
 		"extra":extra,"alternate":row.forge_alternate}
+	# Snapshot upgrades at launch. Support upgrades improve duration, never damage.
+	if id in ICE_TOWERS or id in FIRE_TOWERS:
+		s.damage = 0
+		s.duration_bonus = STATUS_POWER_SECONDS if row.get("branch","") == "power" else 0.0
 	row.forge_cycle = int(row.get("forge_cycle",0))+1
 	if id in [26,39]:
 		var aligned := heading.dot(row.get("forge_axis",Vector2.ZERO)) > .84
@@ -405,7 +417,7 @@ func _ballistic(s:Dictionary,muzzle:Vector3,weapon:String) -> void:
 	var arc := 3.0 if weapon == "catapult" or id in [25,28,61] else 0.0
 	var delay := .58 if arc > 0 else .2
 	var strike := _queue(s,ATTACKS[id][0],delay,aim)
-	if id in [6,54] or (id in [4,5,7,20,51] and strike.radius==0.0):
+	if id == 6 or (id in [4,5,20] and strike.radius==0.0):
 		battle.arcade_volley.claim(strike)
 	if id == 25:
 		strike.aim = aim+s.direction*1.35
@@ -565,14 +577,13 @@ func _impact(s: Dictionary) -> void:
 		if rune == "":
 			if mode in ["venom","venom_splash","mortar"]: rune = "Y"
 			if mode == "fire" or mode == "ship_volley": rune = "F"
-			if mode in ["frost","ice_shell"]: rune = "I"
-		if id in [12,15,53] and n > 0: rune = ""
-		if id == 52 and foe.family == "champion": rune = ""
+			if mode in ["frost","ice_shell","ice_shards"]: rune = "I"
+		if id == 12 and n > 0: rune = ""
 		var stored_poison := 0
 		if mode == "ignite_poison":
 			var key := str(foe.id)+"Y"
 			if dots.has(key):
-				stored_poison = int(dots[key].power)*int(dots[key].left)
+				stored_poison = int(dots[key].remaining)
 				dots.erase(key)
 				foe.forge_poison = 0.0
 		# Keep the focus hit strong when upgrading a single-target rig to
@@ -687,6 +698,10 @@ func _chain(s: Dictionary, used: Array, count: int, origin: Vector2) -> void:
 func _slow(foe:Dictionary, duration:float) -> void:
 	foe.slow_until = maxf(float(foe.get("slow_until",0)),float(battle.elapsed)+duration)
 
+func _ice(foe: Dictionary, seconds: float) -> void:
+	if foe.get("tide_until",0.0) > battle.elapsed: return
+	foe.forge_ice = maxf(float(foe.get("forge_ice",0.0)),battle.elapsed+seconds)
+
 func _move(foe: Dictionary, shift: Vector2, stun: float) -> void:
 	if foe.hp <= 0 or foe.family in ["flyer","champion"] or foe.has("gust"):
 		return
@@ -731,45 +746,76 @@ func _hurt(s: Dictionary, foe: Dictionary, damage: int, rune: String, primary: b
 	if foe.hp <= 0: return
 	# Snapshot once per launch, scale once per hit. Poison already includes the
 	# original tower's bonus, as do spare effects on ordinary artillery.
-	damage = roundi(damage*float(s.get("damage_scale",1.0))) + stored_poison
-	# Resolve lightning after all natural arcs and blast contacts are known.
-	# A shatter boosts the impact alone, not future ticks of poison or fire.
-	var impact := damage if rune == "L" else COMBOS.impact(self,s,foe,rune,damage)
-	var direct: bool = s.mode != "field"
-	battle._damage(foe,impact,s.origin,id in SHOVE and foe.family != "champion",&"",0,&"support",direct)
+	# Pure fire and lingering fire patches apply vulnerability only.
+	# Mixed recipes can still land a physical hit (e.g. a meteor or rolling wheel).
+	if rune == "F" and (id in FIRE_TOWERS or s.mode == "field"):
+		COMBOS.impact(self,s,foe,rune,0)
+		var duration := BURN_SECONDS
+		if id in FIRE_TOWERS:
+			duration = duration*float(s.get("damage_scale",1.0)) + float(s.get("duration_bonus",0.0))
+		_burn(foe,duration)
+		damage = 0
+	elif rune == "I":
+		# The drakkar's ice path only slows. Its later fire volley is independent.
+		var shell := id == 53 and primary
+		var duration := SHELL_SECONDS if shell else ICE_SECONDS
+		if id in ICE_TOWERS:
+			duration = duration*float(s.get("damage_scale",1.0)) + float(s.get("duration_bonus",0.0))
+		_ice(foe,duration)
+		COMBOS.impact(self,s,foe,rune,0)
+		if shell and foe.get("forge_ice",0.0) > battle.elapsed:
+			foe.forge_shell = maxf(float(foe.get("forge_shell",0)),battle.elapsed+duration)
+		damage = 0
+	else:
+		damage = roundi(damage*float(s.get("damage_scale",1.0))) + stored_poison
+		# Shatter only boosts this hit. Natural arcs resolve before conduction.
+		var impact := damage if rune=="L" else COMBOS.impact(self,s,foe,rune,damage)
+		var direct: bool = s.mode != "field"
+		battle._damage(foe,impact,s.origin,id in SHOVE and foe.family != "champion",&"",0,&"support",direct)
+		if rune == "F" and foe.hp>0: _burn(foe,BURN_SECONDS)
 	if foe.hp <= 0: return
 	# Secondary targets of chains, fields and area attacks did not see the launch.
 	if g.arcade_horde: g.arcade_horde.targets.fired(foe,s.get("source",""))
-	if id == 53 and rune == "I":
-		foe.forge_shell = battle.elapsed + 2.6
-		foe.forge_shell_damage = roundi(19*float(s.get("damage_scale",1.0)))
-	if id == 51 or s.has("stun"): _stun(foe,float(s.get("stun",.50)))
-	if rune != "": _element(foe,rune,damage,s.origin,id == 40 and s.mode == "direct")
+	if s.has("stun"): _stun(foe,float(s.stun))
+	if rune == "Y": _element(foe,rune,damage,s.origin,id == 40 and s.mode == "direct")
 	if primary:
 		for card in ["Y","F","I"]:
 			if String(s.extra).contains(card) and rune != card:
 				_element(foe,card,maxi(8,damage/2),s.origin)
 
+func _burn(foe: Dictionary, seconds: float) -> void:
+	if foe.get("forge_burn",0.0) <= battle.elapsed: foe.erase("burn_half")
+	foe.forge_burn = maxf(float(foe.get("forge_burn",0.0)),battle.elapsed+seconds)
+
 func _element(foe: Dictionary, rune: String, damage: int, origin: Vector2, stack:=false) -> void:
 	if rune == "I":
-		_slow(foe,COMBOS.FROST_SECONDS)
+		_ice(foe,ICE_SECONDS)
 		return
-	if rune not in ["Y","F"]: return
-	var key := str(foe.id)+rune
-	var power := maxi(2,roundi(damage*(.19 if rune == "Y" else .23)))
+	if rune == "F":
+		_burn(foe,BURN_SECONDS)
+		return
+	if rune != "Y": return
+	# Keep the original poison budget but divide it among smaller hits.
+	# Refreshing a dose never postpones its next tick or weakens a stronger dose.
+	var key := str(foe.id)+"Y"
+	var total := 4*maxi(2,roundi(damage*.19))
 	var old: Dictionary = dots.get(key,{})
-	if stack and not old.is_empty(): power = mini(power*2,power+int(old.power))
-	dots[key] = {"foe":foe,"power":maxi(power,int(old.get("power",0))),"left":4,"from":origin,
-		"at":float(old.get("at",float(battle.elapsed)+.53))}
-	foe["forge_poison" if rune == "Y" else "forge_burn"] = dots[key].at+1.65
+	if stack and not old.is_empty(): total = mini(total*2,total+int(old.total))
+	total = maxi(total,int(old.get("total",0)))
+	var count := mini(POISON_TICKS,total)
+	var interval := POISON_SECONDS / count
+	var next := minf(battle.elapsed+interval,float(old.get("at",INF)))
+	dots[key] = {"foe":foe,"total":total,"remaining":total,"left":count,"from":origin,
+		"at":next,"interval":interval}
+	foe.forge_poison = next+interval*(count-1)
 
 func _tick_dots(now: float) -> void:
 	for key in dots.keys():
 		var spot: Dictionary = dots[key]
-		if spot.foe.hp <= 0 or spot.left <= 0:
-			dots.erase(key)
-		elif now >= spot.at:
-			spot.at += .55
+		while spot.foe.hp > 0 and spot.left > 0 and now+0.000001 >= spot.at:
+			var amount := roundi(float(spot.remaining)/spot.left)
+			spot.at += spot.interval
 			spot.left -= 1
-			battle._damage(spot.foe,spot.power,spot.from,false,&"",0,&"support",false)
-			if spot.left <= 0: dots.erase(key)
+			spot.remaining -= amount
+			battle._damage(spot.foe,amount,spot.from,false,&"",0,&"support",false,true)
+		if spot.left <= 0 or spot.foe.hp <= 0: dots.erase(key)

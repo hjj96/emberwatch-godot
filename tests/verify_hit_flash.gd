@@ -97,4 +97,7 @@ func _run() -> void:
 	print("HIT FLASH batch=",a.node.has_meta(&"crowd_skin")," burst=153 new_nodes=",get_node_count()-before," errors=",errors)
 	fort._leave_live()
 	await process_frame
+	await fort.menu.stop_music_for_exit()
+	fort.queue_free()
+	for i in 12: await process_frame
 	quit(1 if errors else 0)

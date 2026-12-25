@@ -31,7 +31,9 @@ func _run() -> void:
 		_equip(id)
 		for branch in ["","power","control"]:
 			var base := _power(id,branch)
-			if RECIPES.PAIRS.has(id):
+			if not _status_key(id).is_empty():
+				check(base==0,"support profile has damage")
+			elif RECIPES.PAIRS.has(id):
 				var pair: Array = RECIPES.PAIRS[id]
 				check(base > _power(pair[0],branch) and base > _power(pair[1],""),"non-increasing damage "+branch)
 		if DisplayServer.get_name() == "headless" or OS.get_environment("EMBERWATCH_DPS") == "1":
@@ -42,12 +44,15 @@ func _run() -> void:
 				print("DPS ",id," ",solo," ",pack)
 		if id % 8 == 0: await process_frame
 	for id in reports:
+		if not _status_key(id).is_empty():
+			check(reports[id]==[0.0,0.0],"tower %d status dealt damage" % id)
+			continue
 		check(reports[id][1] > 0,"tower %d failed to damage a group" % id)
 		if not RECIPES.PAIRS.has(id): continue
 		var source: int = RECIPES.PAIRS[id][0]
 		check(reports[id][1] > reports[source][1],"group DPS decreased %d -> %d" % [source,id])
-		# Midgard's serpent requires two live targets for its tether.
-		if id != 43:
+		# The serpent needs two targets. The drakkar fires into a rear rank.
+		if id not in [43,62]:
 			check(reports[id][0] > reports[source][0],"solo DPS decreased %d -> %d" % [source,id])
 	if not reports.is_empty(): _tiers(reports)
 	_reset()
@@ -64,7 +69,7 @@ func _tiers(reports: Dictionary) -> void:
 		var ratios: Array[float] = []
 		for id in RECIPES.PAIRS:
 			var path := RECIPES.chain(id)
-			if path.size()!=depth+1: continue
+			if path.size()!=depth+1 or not _status_key(id).is_empty(): continue
 			var opening: float = reports[path.front()][1]
 			if opening>0: ratios.append(reports[id][1]/opening)
 		if ratios.is_empty():
@@ -83,6 +88,7 @@ func _equip(id: int) -> void:
 	g.battle_forge._install(rig,kit)
 
 func _power(id: int, branch: String) -> int:
+	if not _status_key(id).is_empty(): return int(combat.ATTACKS[id][1])
 	if id > 3: return int(combat.ATTACKS[id][1]) + (7 if branch=="power" else 0)
 	var profile: Dictionary = g.build.upgrades.profile(RECIPES.family(id),branch)
 	return int(profile.base+profile.impact) if id==2 else int(profile.damage)
@@ -131,6 +137,7 @@ func _sample(count: int) -> float:
 	_reset()
 	combat.fit_model(rig)
 	var points := [Vector2(6,0),Vector2(5.2,.25),Vector2(6.6,-.65),Vector2(6.25,1.1)]
+	if rig.forge_id==62: points[3]=Vector2(8.2,.25)
 	for i in count:
 		_spawn(AT+points[i])
 		siege.enemies[i].hp = HEALTH
@@ -145,6 +152,9 @@ func _sample(count: int) -> float:
 			combat.tick()
 		# Return displaced test actors to their approach after each frame.
 		for j in count: siege.enemies[j].at = AT+points[j]
+	var status := _status_key(rig.forge_id)
+	if not status.is_empty():
+		check(siege.enemies.any(func(foe): return foe.has(status)),"%s missed group of %d" % [status,count])
 	var dealt := 0
 	for foe in siege.enemies: dealt += HEALTH-int(foe.hp)
 	return snappedf(dealt/DURATION,.1)

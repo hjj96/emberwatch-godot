@@ -91,7 +91,7 @@ func choose(row: Dictionary,id: int, lock: Dictionary={}) -> Dictionary:
 			49:
 				score = gap
 			51:
-				if foe.get("slow_until",0.0) > c.battle.elapsed: score -= 30
+				if foe.get("forge_ice",0.0) > c.battle.elapsed: score -= 30
 		if score <= best_score or not _visible(row,foe,id): continue
 		if split and not _covers_flank(origin,foe.at,cells): continue
 		# A lone orc cannot stretch the snake's loop. Reserve the charge

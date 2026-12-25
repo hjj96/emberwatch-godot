@@ -684,6 +684,10 @@ func _bat_hunt_pose(foe: Dictionary, dt: float) -> void:
 			if u>=1.0: _finish_bat_hunt(foe,order,false)
 	_pose(foe,aim,from.distance_to(foe.at),dt)
 
+# Frost scales voluntary movement only. Repeated hits extend the timer.
+func _ice_speed(foe: Dictionary) -> float:
+	return .5 if float(foe.get("forge_ice",0.0)) > elapsed else 1.0
+
 func _bat(foe: Dictionary, dt: float) -> void:
 	if foe.stun>0 and foe.has("bat_hunt"): foe.erase("bat_hunt")
 	if foe.stun<=0 and (foe.has("bat_hunt") or _start_bat_hunt(foe)):
@@ -716,7 +720,7 @@ func _bat(foe: Dictionary, dt: float) -> void:
 		else:
 			foe.lift=2.45+sin(elapsed*6.4+float(foe.stride)*.3)*.16
 		if gap>.89 or direction.dot(from)>0:
-			foe.at=from+direction*float(foe.stats.speed)*(1.32 if stage<.8 else .92)*dt
+			foe.at=from+direction*float(foe.stats.speed)*(1.32 if stage<.8 else .92)*dt*_ice_speed(foe)
 	_pose(foe,direction,from.distance_to(foe.at),dt)
 
 func interrupt_hex(foe: Dictionary) -> void:
@@ -776,7 +780,7 @@ func _stone_contact(foe: Dictionary,forward: Vector2,dt: float) -> bool:
 	var side:=toward.orthogonal()
 	if side.dot(forward)<0: side=-side
 	var travel:=float(foe.stats.speed)*dt
-	if float(foe.get("slow_until",0))>elapsed: travel*=.44
+	travel*=.44 if float(foe.get("slow_until",0))>elapsed else _ice_speed(foe)
 	if absf(side.dot(forward))>.32 and _move(foe,at+side*travel):
 		_pose(foe,side,at.distance_to(foe.at),dt)
 		return true
@@ -806,7 +810,7 @@ func _flee_as_sheep(foe: Dictionary,dt: float) -> bool:
 	var at: Vector2=foe.at
 	var away:=Vector2.ZERO.direction_to(at)
 	if away.is_zero_approx(): away=Vector2.UP
-	var stride:=dt*clampf(float(foe.stats.speed)*1.24,2.1,3.8)
+	var stride:=dt*clampf(float(foe.stats.speed)*1.24,2.1,3.8)*_ice_speed(foe)
 	if not _move(foe,at+away*stride):
 		_move(foe,at+away.orthogonal()*stride*(1 if int(foe.march_id)%2 else -1))
 	foe.next=maxf(foe.next,elapsed+.15)
@@ -1201,7 +1205,10 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 		if panel.is_empty():
 			var following_path: bool=foe.point<foe.route.size()
 			var slow := 1.0-(.17 if following_path else 0.0)
-			if float(foe.get("slow_until",0))>elapsed: slow*=.44
+			var ice_speed := _ice_speed(foe)
+			if float(foe.get("slow_until",0))>elapsed:
+				slow*=.44
+				ice_speed=1.0 # Only the stronger movement penalty applies.
 			if elapsed<float(foe.get("charge_until",0.0)): slow*=1.3
 			var step := _march(foe,forward)
 			if elapsed<float(foe.get("bypass_until",-1.0)): step=foe.bypass_heading
@@ -1212,14 +1219,16 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 				var previous: Vector2=foe.get("tide_velocity",Vector2.ZERO)
 				velocity=previous.lerp(velocity*pace,1.0-exp(-(13.5 if previous.dot(velocity)>=0.0 else 21.0)*dt))
 				locomoting=true
-			_move(foe,at+velocity*dt)
+			# Keep the raid acceleration independent of frost, including the
+			# first and last steps of a slow on an already moving formation.
+			_move(foe,at+velocity*dt*ice_speed)
 			if locomoting:
 				# On a wall or tree slide, retain the speed that actually got through.
-				var actual: Vector2=(foe.at-at)/maxf(dt,.001)
+				var actual: Vector2=(foe.at-at)/maxf(dt*ice_speed,.001)
 				foe.tide_velocity=velocity.lerp(actual,.55)
 			var moved: Vector2=foe.at-at
 			if moved.length_squared()>.00001: forward=moved.normalized()
-			if at.distance_squared_to(foe.at)<pow(float(foe.stats.speed)*dt*.42,2):
+			if at.distance_squared_to(foe.at)<pow(float(foe.stats.speed)*dt*ice_speed*.42,2):
 				foe.stuck+=dt
 				if foe.stuck>=2.0 and _clear_blocker(foe,step):
 					locomoting=false
@@ -1594,12 +1603,16 @@ func _turrets(dt: float) -> void:
 		if not boss_combat.ready(row, elapsed, _bolt_cycle(row,cycle)): continue
 		_shot(row,target,false)
 
-func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_style := &"", axe_part := 0, number_kind := DamageType.SUPPORT, direct := true) -> void:
+func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_style := &"", axe_part := 0, number_kind := DamageType.SUPPORT, direct := true, poison_tick := false) -> void:
 	if foe.hp<=0 or amount<=0: return
 	if direct and foe.has("forge_shell"):
-		if float(foe.forge_shell)>elapsed: amount+=int(foe.get("forge_shell_damage",19))
 		foe.erase("forge_shell")
-		foe.erase("forge_shell_damage")
+	# Apply vulnerability once at the common damage entry, before shields.
+	# Carry half points between odd hits so two 1 HP ticks deal exactly 3 HP.
+	if foe.get("forge_burn",0.0)>elapsed:
+		var halves := amount + int(foe.get("burn_half",1))
+		foe.burn_half = halves % 2
+		amount += halves >> 1
 	amount=RALLY.absorb(foe,amount,elapsed)
 	if amount<=0: return
 	var before:=int(foe.hp)
@@ -1611,11 +1624,14 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 		g.arcade_horde.warlord.check_fury(g)
 		g.arcade_horde.updated=-10.0
 	if is_instance_valid(g.damage_type):
-		g.hit_flash.strike(foe,g.now)
+		if not poison_tick: g.hit_flash.strike(foe,g.now)
 		var lift: float=foe.lift
 		var height:=DamageType.crown(foe)
 		var kind:=number_kind if axe_style==&"" else DamageType.HEAVY if axe_style==&"overhead" and axe_part==0 else DamageType.STRIKE
 		g.show_damage(StringName(foe.id),_world(foe.at,lift+height),mini(before,amount),kind)
+	# Frequent venom ticks must not repeatedly cancel attacks or replay a hit.
+	# Lethal ticks still follow the normal death, rewards and cleanup path.
+	if poison_tick and foe.hp>0: return
 	var impulse:float=g.engineering.lab.impact(foe) if g.engineering else 1.0
 	var axe_recoil: Dictionary={}
 	if axe_style!=&"" and shove and EnemyMelee.biped(foe) and not foe.has("gust") and float(foe.lift)<.15:
@@ -1802,6 +1818,7 @@ func tick(dt: float) -> void:
 		if foe.hp<=0 or fire<=0: continue
 		if foe.has("bestiary") and boss_combat.step(self, foe, dt): continue
 		RALLY.maintain(foe,elapsed)
+		if foe.has("forge_ice") and foe.forge_ice<=elapsed: foe.erase("forge_ice")
 		if foe.has("forge_time"): _slow_attack(foe,dt)
 		if foe.has("forge_sheep") and _flee_as_sheep(foe,dt): continue
 		if foe.get("raid_link",false):
@@ -1810,7 +1827,7 @@ func tick(dt: float) -> void:
 			var distance: float=foe.at.length()
 			foe.raid.raid_pace=foe.raid_base_pace*(1.0+.65*smoothstep(23.0,70.0,distance))
 		_guide(foe)
-		if horde_kernel and (foe.has("native_gait") or foe.has("native_march")) and not foe.has("siege_target") and not foe.has("arcade_detour") and not _special_attack_near(foe) and (not has_rocks or g.battle_forge.combat.blocking_stone(foe.at,1.8).is_empty()):
+		if horde_kernel and not foe.has("forge_ice") and (foe.has("native_gait") or foe.has("native_march")) and not foe.has("siege_target") and not foe.has("arcade_detour") and not _special_attack_near(foe) and (not has_rocks or g.battle_forge.combat.blocking_stone(foe.at,1.8).is_empty()):
 			var target: Vector2=foe.goal
 			foe.goal=_lane_target(foe,target)
 			var step: Vector3=horde_kernel.advance(foe,dt,raid_leads)

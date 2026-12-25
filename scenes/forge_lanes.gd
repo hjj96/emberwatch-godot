@@ -152,7 +152,7 @@ func fan(s:Dictionary,muzzle:Vector3) -> void:
 		ray.radius = .64 if shatter else .52
 		ray.seen = seen
 		ray.damage = roundi(s.damage*.62) if shatter else s.damage
-		ray.rune = "" if shatter else "Y"
+		ray.rune = "I" if shatter else "Y"
 		var hits: Array[Dictionary] = c._strip(ray)
 		hits.sort_custom(func(a,b): return start.distance_squared_to(a.at) < start.distance_squared_to(b.at))
 		var contact: Vector3 = c._world(aim,.58)
@@ -190,14 +190,12 @@ func targets(s:Dictionary) -> Array[Dictionary]:
 		for i in selected.size():
 			var foe:Dictionary = selected[i]
 			if foe.family == "champion":
-				c._slow(foe,1.5)
+				if s.id == 24: c._slow(foe,1.5)
 			else:
 				var side:Vector2 = s.direction.orthogonal()
 				var signed_gap := side.dot(Vector2(foe.at)-s.origin)
 				c._move(foe,side*(1.2 if signed_gap > 0 else -1.2),.22)
 	if s.id == 56:
-		for foe in selected:
-			if foe.family == "champion": c._slow(foe,1.55)
 		if s.heavy and s.has("rider") and s.rider.hp > 0 and s.rider.at.distance_squared_to(s.aim) < 3.24:
 			c._lift(s,s.rider)
 	if s.id not in [18,54]: c.fx.line_attack(s)

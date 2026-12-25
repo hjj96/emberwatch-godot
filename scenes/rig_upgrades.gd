@@ -1,6 +1,7 @@
 extends Node
 ## Committed choices, scoped to the one reachable rig. Economy and
 ## combat tooltips are derived from the same v430 balance fixture.
+const COMBAT = preload("res://scenes/forge_combat.gd")
 var b: Node3D
 var g: Node3D
 var config: Dictionary
@@ -47,7 +48,12 @@ func offer(row: Dictionary, path: String) -> Dictionary:
 	# own fire cycle, so the base artillery's tooltip would be misleading.
 	var forged := info.duplicate()
 	forged.name = "Мощь" if path == "power" else "Контроль"
-	forged.description = "+7 к базовому урону" if path == "power" else "Перезарядка короче на 11 %"
+	if path == "power":
+		forged.description = "+7 к базовому урону"
+		if int(row.forge_id) in COMBAT.ICE_TOWERS: forged.description = "+0,35 с замедления льдом"
+		if int(row.forge_id) in COMBAT.FIRE_TOWERS: forged.description = "+0,35 с уязвимости"
+	else:
+		forged.description = "Перезарядка короче на 11 %"
 	return forged
 
 func _reason(row: Dictionary,info: Dictionary) -> String:

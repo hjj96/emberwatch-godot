@@ -25,7 +25,7 @@ static func verify(fort: Node3D) -> void:
 	if journal.text != "Журнал рецептов" or menu.find_child("Graphics",true,false).is_visible_in_tree():
 		failures.append("Title should show a short journal caption and keep settings closed")
 	for child in menu.find_children("*","Button",true,false):
-		if child != start and child.name not in ["TowerForge","Settings","Back","Language_ru","Language_en","MSAA0","MSAA1","MSAA2","RenderScale100","RenderScale125"]:
+		if child != start and child.name not in ["TowerForge","Settings","ExitGame","Mute","Back","Language_ru","Language_en","MSAA0","MSAA1","MSAA2","RenderScale100","RenderScale125"]:
 			failures.append("Unexpected menu route "+str(child.name))
 	for mode in ["normal","creator","fort_test","orc_tide"]:
 		menu.launch_requested.emit(MAIN.MAP_ID,mode)

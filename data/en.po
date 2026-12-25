@@ -244,8 +244,8 @@ msgstr "Player 2 · Arrows and . or stick and A · Revive with / or X"
 msgid "Второй игрок отключён"
 msgstr "Player 2 disconnected"
 
-msgid "Основной режим"
-msgstr "Main Mode"
+msgid "Начать оборону!"
+msgstr "Start Defense!"
 
 msgid "Камнемет целится в тебя. Выйди из круга!"
 msgstr "A rock is coming your way! Leave the circle!"
@@ -315,6 +315,15 @@ msgstr "PAUSED"
 
 msgid "Продолжить"
 msgstr "Resume"
+
+msgid "Выйти из игры"
+msgstr "Exit Game"
+
+msgid "Выйти из игры?"
+msgstr "Exit the game?"
+
+msgid "Звук"
+msgstr "Sound"
 
 msgid "Эффекты"
 msgstr "Effects"

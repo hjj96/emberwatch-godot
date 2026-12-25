@@ -52,11 +52,13 @@ var _bus := &""
 var _audible := false
 var _focused := true
 
-static func read_levels() -> void:
+static func read_levels(path: String = VOLUME_FILE) -> void:
 	if loaded: return
 	loaded = true
 	var config := ConfigFile.new()
-	if config.load(VOLUME_FILE)!=OK: return
+	if config.load(path)!=OK: return
+	var saved_mute: Variant = config.get_value("volume","muted",false)
+	muted_for_run = saved_mute is bool and saved_mute
 	for group in levels:
 		var saved: Variant = config.get_value("volume",group,levels[group])
 		if saved is int: levels[group] = clampi(saved,0,100)
@@ -74,10 +76,13 @@ func set_level(group: String, value: int) -> void:
 	if group=="nature": ambience.update_volume()
 	if group=="music": music.refresh()
 
-func save_levels() -> void:
+static func save_levels(path: String = VOLUME_FILE, save_mute := false) -> void:
 	var config := ConfigFile.new()
+	config.load(path)
 	for group in levels: config.set_value("volume",group,levels[group])
-	var result := config.save(VOLUME_FILE)
+	# F5 remains temporary. Only the settings switch changes the saved mute state.
+	if save_mute: config.set_value("volume","muted",muted_for_run)
+	var result := config.save(path)
 	if result!=OK: push_warning(LANG.t("Громкость не сохранена (%s)")%error_string(result))
 
 func _level_voice(slot: Dictionary) -> void:

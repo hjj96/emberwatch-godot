@@ -50,9 +50,15 @@ func _check_layout() -> void:
 		var settings := _menu.find_child("Settings",true,false) as Button
 		var panel := _menu.find_child("Graphics", true, false) as Control
 		_check(not panel.is_visible_in_tree(), "Graphics should start hidden")
-		for id in ["MainMode","TowerForge"]:
-			var other := _menu.find_child(id, true, false) as Control
-			_check(not settings.get_global_rect().intersects(other.get_global_rect()), "Settings overlaps "+id)
+		var bounds_home := _host.get_global_rect()
+		var bottom := bounds_home.position.y
+		for id in ["MainMode","TowerForge","Settings","ExitGame"]:
+			var button := _menu.find_child(id,true,false) as Button
+			var rect := button.get_global_rect()
+			_check(button.is_visible_in_tree() and bounds_home.encloses(rect), "Button outside title: "+id)
+			_check(absf(rect.get_center().x-bounds_home.get_center().x) < 1.0, "Off-center: "+id)
+			_check(rect.position.y >= bottom, "Wrong title order: "+id)
+			bottom = rect.end.y
 		_press("Settings")
 		await process_frame
 		await process_frame
@@ -68,6 +74,8 @@ func _check_layout() -> void:
 
 func _expect_language(code: String, caption: String) -> void:
 	_check(LANG.current == code and _menu.tr("Настройки") == caption, "Expected " + caption)
+	var start := _menu.find_child("MainMode",true,false) as Button
+	_check(start.tr(start.text) == ("Start Defense!" if code == "en" else "Начать оборону!"), "Start button label")
 	for key in LANG.CODES:
 		var button := _menu.find_child("Language_" + key, true, false) as Button
 		_check(button.button_pressed == (key == code), "Language selection " + key)

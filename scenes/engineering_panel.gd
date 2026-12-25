@@ -78,7 +78,7 @@ func choose(parent:Control,key:String,title:String,items:Array)->OptionButton:
 	popup.add_theme_constant_override("v_separation",10)
 	popup.add_theme_stylebox_override("panel",UI.box(UI.INK,UI.LINE,7,10,8))
 	popup.add_theme_stylebox_override("hover",UI.box(UI.RAISED,UI.LINE,4))
-	for s in items: opt.add_item(LANG.t(str(s)))
+	for s in items: opt.add_item(str(s))
 	h.add_child(opt);picks[key]=opt;return opt
 
 func number(parent:Control,title:String,initial:int,maximum:int)->SpinBox:
@@ -115,20 +115,20 @@ func setup(live:Node3D)->void:
 	col.add_theme_constant_override("separation",12)
 	shell.add_child(col)
 	var cap:=row(col)
-	grow(label(cap,LANG.t("EMBERWATCH   /   ПОЛИГОН"),15,UI.GOLD))
-	label(cap,LANG.t("●   НА ПАУЗЕ"),15,UI.MINT)
+	grow(label(cap,"EMBERWATCH   /   ПОЛИГОН",15,UI.GOLD))
+	label(cap,"●   НА ПАУЗЕ",15,UI.MINT)
 	var title:=row(col)
-	var heading:=label(title,LANG.t("ИНЖЕНЕРНАЯ ПАНЕЛЬ"),32,UI.TEXT)
+	var heading:=label(title,"ИНЖЕНЕРНАЯ ПАНЕЛЬ",32,UI.TEXT)
 	heading.add_theme_font_override("font",UI.heading())
 	grow(heading)
-	title.add_child(button(LANG.t("Закрыть  ·  F3"),toggle))
+	title.add_child(button("Закрыть  ·  F3",toggle))
 	headline=label(col,"",17,UI.MUTED)
 	headline.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var switches:=row(col)
-	gold_switch=_switch(switches,LANG.t("Бесконечное золото"),LANG.t("Строительство, улучшения и ремонт без списания монет."),g.arcade_horde.infinite_gold,_toggle_gold)
-	spawn_switch=_switch(switches,LANG.t("Автоматические волны"),LANG.t("Запускает волны врагов и таймер вождя. При отключении враги на поле продолжат бой."),g.arcade_horde.auto_spawn,_toggle_spawn)
+	gold_switch=_switch(switches,"Бесконечное золото","Строительство, улучшения и ремонт без списания монет.",g.arcade_horde.infinite_gold,_toggle_gold)
+	spawn_switch=_switch(switches,"Автоматические волны","Запускает волны врагов и таймер вождя. При отключении враги на поле продолжат бой.",g.arcade_horde.auto_spawn,_toggle_spawn)
 	var nav:=row(col)
-	var names:=[LANG.t("01   Враги"),LANG.t("02   Снабжение"),LANG.t("03   Физика")]
+	var names:=["01   Враги","02   Снабжение","03   Физика"]
 	for i in names.size():
 		var tab:=button(names[i],switch_page.bind(i));grow(tab);nav.add_child(tab);tabs.append(tab)
 	var sep:=ColorRect.new()
@@ -151,30 +151,43 @@ func setup(live:Node3D)->void:
 	if is_instance_valid(g.get("arcade_horde")):
 		breach=preload("res://scenes/engineering_breach.gd").new()
 		breach.setup(self,pages[0])
-	choose(pages[0],"foe",LANG.t("Тип противника"),Lab.FOES);choose(pages[0],"point",LANG.t("Место появления"),Lab.POINTS)
-	nfoes=number(pages[0],LANG.t("Число бойцов  ·  от 1 до 100"),10,100)
-	var actions:=row(pages[0]);actions.add_child(button(LANG.t("Выпустить отряд"),spawn,true));actions.add_child(button(LANG.t("Убрать тестовый отряд"),clear))
-	label(pages[0],LANG.t("Отряд можно вызвать и без волн. На поле помещается до 150 врагов."),16)
-	var keys:=lab.supply_keys();var names_list:Array=[]
-	for key in keys: names_list.append(lab.supply_name(key))
-	var list:=choose(pages[1],"supply",LANG.t("Запасы и снаряжение"),names_list)
+	choose(pages[0],"foe","Тип противника",Lab.FOES);choose(pages[0],"point","Место появления",Lab.POINTS)
+	nfoes=number(pages[0],"Число бойцов  ·  от 1 до 100",10,100)
+	var actions:=row(pages[0]);actions.add_child(button("Выпустить отряд",spawn,true));actions.add_child(button("Убрать тестовый отряд",clear))
+	label(pages[0],"Отряд можно вызвать и без волн. На поле помещается до 150 врагов.",16)
+	var keys:=lab.supply_keys()
+	var list:=choose(pages[1],"supply","Запасы и снаряжение",keys)
 	for i in keys.size(): list.set_item_metadata(i,keys[i])
-	amount=number(pages[1],LANG.t("Количество"),50,9999)
-	var tools:=row(pages[1]);tools.add_child(button(LANG.t("Добавить"),supply,true));tools.add_child(button(LANG.t("Восстановить здоровье героя и костра"),heal))
-	label(pages[1],LANG.t("Монеты идут в кошелёк. Склад и сумка учитываются отдельно."),16)
-	tower_cards=button(LANG.t("Открыть все базовые башни и выдать по %d карт")%BASE_CARD_GRANT,_grant_tower_cards)
-	tower_cards.tooltip_text=LANG.t("Карты появятся над шкалой опыта. Колёсико мыши листает страницы. Повторное нажатие добавит ещё один комплект.")
+	amount=number(pages[1],"Количество",50,9999)
+	var tools:=row(pages[1]);tools.add_child(button("Добавить",supply,true));tools.add_child(button("Восстановить здоровье героя и костра",heal))
+	label(pages[1],"Монеты идут в кошелёк. Склад и сумка учитываются отдельно.",16)
+	tower_cards=button("",_grant_tower_cards)
+	tower_cards.tooltip_text="Карты появятся над шкалой опыта. Колёсико мыши листает страницы. Повторное нажатие добавит ещё один комплект."
 	pages[1].add_child(tower_cards)
-	for info in [["hero_speed",LANG.t("Скорость героя"),.25,3.],["orc_speed",LANG.t("Скорость орков"),.25,3.],["monster_speed",LANG.t("Скорость прочих врагов"),.25,3.],["hero_mass",LANG.t("Масса героя в толпе"),.25,4.],["orc_mass",LANG.t("Масса орков в толпе"),.25,4.],["knockback",LANG.t("Импульс от удара"),0.,3.]]:
+	for info in [["hero_speed","Скорость героя",.25,3.],["orc_speed","Скорость орков",.25,3.],["monster_speed","Скорость прочих врагов",.25,3.],["hero_mass","Масса героя в толпе",.25,4.],["orc_mass","Масса орков в толпе",.25,4.],["knockback","Импульс от удара",0.,3.]]:
 		var h:=row(pages[2]);var t:=label(h,info[1],17);t.custom_minimum_size.x=246
 		var bar:=HSlider.new();bar.min_value=info[2];bar.max_value=info[3];bar.step=.05;bar.value=1.;grow(bar);h.add_child(bar)
 		UI.slider(bar)
-		var value:=label(h,LANG.t("1,00×"),17,UI.TEXT);value.custom_minimum_size.x=60;sliders[info[0]]=[bar,value]
+		var value:=label(h,"",17,UI.TEXT);value.custom_minimum_size.x=60;sliders[info[0]]=[bar,value]
 		bar.value_changed.connect(change.bind(info[0],value))
-	pages[2].add_child(button(LANG.t("Вернуть обычную физику"),reset))
-	status=label(col,LANG.t("Изменения действуют только в текущем забеге."),16,UI.MINT)
+	pages[2].add_child(button("Вернуть обычную физику",reset))
+	status=label(col,"",16,UI.MINT)
 	status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	switch_page(0)
+	refresh_language()
+
+# Keep the selected entries, custom physics and active rehearsal. Plain labels
+# use Godot auto-translation; formatted strings need the original data again.
+func refresh_language()->void:
+	tower_cards.text=LANG.t("Открыть все базовые башни и выдать по %d карт")%BASE_CARD_GRANT
+	status.text=LANG.t("Изменения действуют только в текущем забеге.")
+	for pair in sliders.values():
+		pair[1].text=LANG.decimal("%.2f×"%pair[0].value)
+	var list: OptionButton=picks.supply
+	for i in list.item_count:
+		list.set_item_text(i,lab.supply_name(str(list.get_item_metadata(i))))
+	if breach: breach.refresh_language()
+	refresh()
 
 func switch_page(idx:int)->void:
 	for i in pages.size():

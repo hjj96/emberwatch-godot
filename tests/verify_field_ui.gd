@@ -227,20 +227,28 @@ func _pause() -> void:
 	await _capture("guide")
 	_key(KEY_F1)
 	_check(not menu.guide.visible and menu.opened, "return to pause from guide")
+	var settings: Control = menu.settings
+	settings.audio_path = "user://verify-pause-%d-%d.cfg" % [OS.get_process_id(),Time.get_ticks_usec()]
+	menu.settings_button.pressed.emit()
+	_check(settings.is_visible_in_tree() and not menu.panel.visible and paused, "settings over pause")
+	_key(KEY_F1)
+	_check(not menu.guide.visible and settings.visible, "settings own keyboard input")
 	var muted: bool = g.siege_audio.muted
-	menu.sound_button.pressed.emit()
+	settings.sound_button.pressed.emit()
 	_check(g.siege_audio.muted != muted and paused, "sound switch on pause")
-	menu.sound_button.pressed.emit()
+	settings.sound_button.pressed.emit()
 	_check(g.siege_audio.muted == muted, "restore audio preference")
 	var mix: Dictionary = g.siege_audio.levels.duplicate()
-	menu.sliders.effects.value = 50
-	menu.sliders.nature.value = 0
-	menu.sliders.music.value = 25
+	settings.sliders.effects.value = 50
+	settings.sliders.nature.value = 0
+	settings.sliders.music.value = 25
 	_check(is_equal_approx(g.siege_audio.group_gain("effects"),linear_to_db(.25)) and
 		g.siege_audio.group_gain("nature")<=-80 and paused and
 		is_equal_approx(g.siege_audio.group_gain("music"),linear_to_db(.0625)),"independent volume controls")
-	for group in mix: menu.sliders[group].value = mix[group]
-	menu.volume_changed = false # Never write test values to the user's settings.
+	for group in mix: settings.sliders[group].value = mix[group]
+	_key(KEY_ESCAPE)
+	_check(paused and menu.opened and menu.panel.visible and not settings.visible and menu.settings_button.has_focus(), "Escape back to pause")
+	_check(DirAccess.remove_absolute(ProjectSettings.globalize_path(settings.audio_path)) == OK, "saved volume fixture")
 	for key in [KEY_F3, KEY_TAB, KEY_C, KEY_F, KEY_1, KEY_R, KEY_BACKSPACE]:
 		_key(key)
 		_check(paused and menu.opened and not g.engineering.opened and

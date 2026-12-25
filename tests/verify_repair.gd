@@ -55,7 +55,7 @@ func run_repair() -> void:
 	var missing: int = row.max_hp-start
 	key(KEY_E,true)
 	steps(6)
-	check(row.hp==start+floori(missing*.03) and count("repairHit")==0,"wind-up")
+	check(row.hp==start+floori(row.max_hp*.03) and count("repairHit")==0,"wind-up")
 	check(tool.hammer.is_visible_in_tree() and not tool.palm.visible,"weapon replacement")
 	var raised: Vector3 = tool.face_position()
 	await capture("lift")
@@ -70,18 +70,18 @@ func run_repair() -> void:
 		check(g.find_child("RepairStrike",true,false)!=null,"missing strike particles")
 		if not g.siege_audio.muted:
 			check(g.siege_audio.last_at.has("repair"),"strike sound")
-	steps(84)
+	steps(34) # 1.25 s of work, starting at half durability.
 	check(row.hp==start+missing/2 and is_equal_approx(g.crosshair.durability[0],float(row.hp)/row.max_hp),"half bar")
 	check(g.crosshair.hint.get_parsed_text().contains("%d / %d"%[row.hp,row.max_hp]),"durability numbers")
 	key(KEY_E,false)
 	check(not tool.hammer.visible and tool.palm.visible and g.crosshair.durability[0]<0,"release")
 	steps(20)
-	check(row.hp==start+missing/2 and count("repairHit")==5 and count("repaired")==0,"released at halfway")
+	check(row.hp==start+missing/2 and count("repairHit")==2 and count("repaired")==0,"released at halfway")
 	key(KEY_E,true)
-	steps(99)
-	check(row.hp<row.max_hp and count("repairHit")==10,"early finish")
+	steps(49)
+	check(row.hp<row.max_hp and count("repairHit")==5,"early finish")
 	steps(1)
-	check(row.hp==row.max_hp and b.repair_id=="" and not tool.hammer.visible and tool.palm.visible,"five seconds")
+	check(row.hp==row.max_hp and b.repair_id=="" and not tool.hammer.visible and tool.palm.visible,"2.5 seconds at half durability")
 	check(count("repaired")==1 and g.progress.coins==0,"free completion")
 	check(g.crosshair.durability[0]==1.0,"bar never reached full")
 	steps(6)
@@ -95,9 +95,28 @@ func run_repair() -> void:
 	key(KEY_E,true)
 	steps(24)
 	key(KEY_E,false)
-	check(count("repairHit")==10 and count("repaired")==1,"repair at full HP")
+	check(count("repairHit")==5 and count("repaired")==1,"repair at full HP")
 	await capture("rest")
 	check(g.find_child("RepairStrike",true,false)==null,"effect survived")
+
+func durations() -> void:
+	for sample in [[75,1.25],[50,2.50],[25,3.75]]:
+		row.hp = row.max_hp*sample[0]/100
+		key(KEY_E,true)
+		var frames := roundi(sample[1]/STEP)
+		steps(frames-1)
+		check(b.repair_id==row.id and row.hp<row.max_hp,"early finish at %d%%"%sample[0])
+		steps(1)
+		check(row.hp==row.max_hp and b.repair_id=="","late finish at %d%%"%sample[0])
+		key(KEY_E,false)
+		print("REPAIR start=%d%% elapsed=%.2fs"%[sample[0],frames*STEP])
+	# One missing HP must still produce a contact, without a minimum hold.
+	row.hp -= 1
+	var before := count("repairHit")
+	key(KEY_E,true)
+	b.tick_repair(5.0/row.max_hp)
+	check(row.hp==row.max_hp and count("repairHit")==before+1,"single HP repair")
+	key(KEY_E,false)
 
 func interruptions() -> void:
 	row.hp -= 100
@@ -130,13 +149,13 @@ func interruptions() -> void:
 		check(row.hp==hp and b.repair_id=="" and not b.repair.hammer.hammer.visible,"held through "+why)
 		key(KEY_E,false)
 	# Damage just before completion must not be erased by the last tick.
-	row.hp = row.max_hp-50
+	row.hp = row.max_hp/2
 	key(KEY_E,true)
-	steps(196)
+	steps(96)
 	g.siege._structure_hit(row,{"id":"orc"},15)
 	var hit_hp: int = row.hp
 	steps(4)
-	check(row.hp==hit_hp+1 and row.hp<row.max_hp and b.repair_id==row.id,"incoming damage overwritten")
+	check(row.hp==hit_hp+5 and row.hp<row.max_hp and b.repair_id==row.id,"incoming damage overwritten")
 	key(KEY_E,false)
 	LANG.select("en")
 	g._update_hud()
@@ -148,6 +167,7 @@ func second_player() -> void:
 	g.battle_forge.grant_base("turret")
 	var id: String = g.battle_forge.place_base("turret",WALL+Vector2.RIGHT*2)
 	if not check(id!="","adjacent ballista"): return
+	row.hp = row.max_hp/2
 	g.crew.set_local(true)
 	g.crew.at = WALL+Vector2(1.45,1.55)
 	g.crew.set_local_focus(true)
@@ -168,7 +188,9 @@ func second_player() -> void:
 		check((b.crew_repair.id==row.id)==pressed,"gamepad hold or release")
 	g.crew.local_pad_id = -1
 	key(KEY_SLASH,true)
-	b.tick_repair(5.0)
+	b.tick_repair(2.19) # 0.2 s on keyboard + 0.1 s on gamepad + 2.19 s.
+	check(row.hp<row.max_hp and b.crew_repair.id==row.id,"second player finished early")
+	b.tick_repair(.01)
 	check(row.hp==row.max_hp and g.progress.coins==0,"second player completion")
 	key(KEY_SLASH,false)
 	row.hp -= 80
@@ -177,7 +199,8 @@ func second_player() -> void:
 	key(KEY_SLASH,true)
 	key(KEY_E,true)
 	b.tick_repair(.5)
-	check(b.crew_repair.id==id and b.repair_id==row.id and rig.hp==rig.max_hp-90 and row.hp==row.max_hp-72,
+	check(b.crew_repair.id==id and b.repair_id==row.id and rig.hp==rig.max_hp-100+floori(rig.max_hp*.1)
+		and row.hp==row.max_hp-80+floori(row.max_hp*.1),
 		"two independent targets")
 	key(KEY_E,false)
 	g.crew.set_local(false)
@@ -209,10 +232,11 @@ func _run() -> void:
 	var id: String = g.arcade_horde.place("wall",WALL)
 	if check(id!="","place wall"):
 		row = b.records[id]
-		row.hp -= 160
+		row.hp = row.max_hp/2
 		g._update_hud()
 		if check(b.focused_id==id,"aim at wall"):
 			await run_repair()
+			durations()
 			interruptions()
 			second_player()
 			await loss()

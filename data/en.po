@@ -37,8 +37,8 @@ msgstr "Scroll   Rotate   ·   Shift   Fine rotation   ·   R   90°"
 msgid "Левая кнопка   Поставить     Правая   Отмена"
 msgstr "Left click   Place     Right click   Cancel"
 
-msgid "У (E)   Бесплатный ремонт · держать 5 с"
-msgstr "E   Repair for free · Hold for 5s"
+msgid "У (E)   Удерживай для ремонта · 20% прочности в секунду"
+msgstr "E   Hold to repair · 20% durability per second"
 
 msgid "Й (Q)   Разобрать · держать 0,5 с"
 msgstr "Q   Dismantle · Hold for 0.5s"
@@ -244,8 +244,8 @@ msgstr "Rotate · Shift for precision"
 msgid "У (E)"
 msgstr "E"
 
-msgid "Бесплатный ремонт · держать 5 с"
-msgstr "Free repair · Hold for 5s"
+msgid "Бесплатный ремонт · до 5 с"
+msgstr "Free repair · Up to 5s"
 
 msgid "Й (Q)"
 msgstr "Q"

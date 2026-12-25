@@ -2,6 +2,7 @@ extends Control
 ## Quick construction selector. One press opens it and one explicit confirmation
 ## changes the preview. World input stays paused until the triggering event is consumed.
 const UI = preload("res://scenes/ember_ui.gd")
+const PLATFORM = preload("res://scenes/forge_platform.gd")
 const ART := [
 	preload("res://assets/forge/1.webp"),
 	preload("res://assets/forge/2.webp"),
@@ -113,13 +114,13 @@ static func draw_icon(canvas: CanvasItem, slot: int, center: Vector2, width: flo
 			for y in [-18,14]:
 				_block(canvas, center, unit, Vector3(x,y,14), Vector3(5,5,3), UI.MINT)
 		return
-	_block(canvas, center, unit, Vector3(0,-29,0), Vector3(88,10,31), Color("#635755"))
+	_block(canvas, center, unit, Vector3(0,-29,0), Vector3(88,10,31), Color("#393f4a"))
 	for course in 3:
 		var seams := [-42,-16,13,42] if course != 1 else [-42,-29,0,29,42]
 		for i in seams.size()-1:
 			var start: float = seams[i]
 			var end: float = seams[i+1]
-			var stone := Color("#b7aaa0") if (i+course)%2 == 0 else Color("#948b86")
+			var stone := Color(PLATFORM.SLATE[(i+course*2)%PLATFORM.SLATE.size()]).lightened(.20)
 			_block(canvas, center, unit, Vector3((start+end)*.5,course*15-16,0), Vector3(end-start-1.6,13.4,23), stone)
 	_block(canvas, center, unit, Vector3(0,27,0), Vector3(92,10,29), oak)
 	for x in [-34,34]:

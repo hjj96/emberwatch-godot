@@ -73,6 +73,25 @@ func verify(model: Node3D, label: String, masonry := false) -> void:
 				check(data[Mesh.ARRAY_COLOR].size() == data[Mesh.ARRAY_VERTEX].size(), label + " lost pigment")
 	check(changed > 0, label + " no finished parts")
 
+func verify_slate(model: Node3D, label: String) -> void:
+	var pigments := {}
+	var shaded := 0
+	var lit := 0
+	for part: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
+		for i in part.mesh.get_surface_count():
+			if (part.get_active_material(i) as BaseMaterial3D).transparency: continue
+			for c: Color in part.mesh.surface_get_arrays(i)[Mesh.ARRAY_COLOR]:
+				var rgb := c.to_rgba32() >> 8
+				pigments[rgb] = true
+				if c.b > c.g and c.g > c.r:
+					if c.b < .40: shaded += 1
+					if c.b > .52: lit += 1
+	for rgb in BEVELS.WALL_SLATE:
+		check(not pigments.has(rgb),label+" leftover green stone")
+	for rgb in [0x1f2b11,0x150d08,0x5c2f14,0x141a1a,0x914c14]:
+		check(pigments.has(rgb),label+" changed moss, wood or hardware")
+	check(lit > 100 and shaded > 100,label+" missing slate highlights or shadows")
+
 func run() -> void:
 	for kit in ["live-kits","storey-v430"]:
 		var stash: Node3D = load("res://assets/%s.glb" % kit).instantiate()
@@ -80,7 +99,9 @@ func run() -> void:
 		for label: String in names:
 			var model := stash.find_child(label,true,false) as Node3D
 			check(model != null,label + " missing")
-			if model: verify(model,label,label.ends_with("wall"))
+			if model:
+				verify(model,label,label.ends_with("wall"))
+				if label.ends_with("wall"): verify_slate(model,label)
 		stash.free()
 	for tier in [1,2]:
 		var tower := WATCH.make(tier)

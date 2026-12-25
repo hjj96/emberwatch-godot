@@ -2,6 +2,7 @@ extends Node3D
 ## One shared PackedScene per species, one skinned mesh per instance.
 ## The siege clock drives living actors. Death continues after removal from enemies.
 const MELEE = preload("res://scenes/enemy_melee.gd")
+const LOOK = preload("res://scenes/mob_gaze.gd")
 const RALLY = preload("res://scenes/bestiary/rally.gd")
 const BOSSES := {"B01-gorr":"B01", "B02-matriarch":"B02"}
 const ROSTER = preload("res://scenes/bestiary/threat_roster.gd")
@@ -15,6 +16,11 @@ const IMPACT := {
 }
 static var _sources := {}
 var rig: Skeleton3D
+var eyes := preload("res://scenes/bestiary/eye_rig.gd").new()
+var _gaze := Vector2.ZERO
+var _serial := 0
+var _next_look := 0.0
+var _last_look := -1.0
 var cast_bone := -1
 var actor: Node3D
 var skill: Node3D
@@ -53,6 +59,8 @@ func _init(id: String, serial: int) -> void:
 	_impact = IMPACT.get(id, .5)
 	rig = actor.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 	cast_bone = rig.find_bone("Mandible" if id == "08-reaver" else "CastPoint")
+	_serial = serial
+	eyes.bind(id,rig,actor.find_children("*","MeshInstance3D",true,false)[0])
 	_stride = fposmod(serial * .305573, .8)
 
 func _ready() -> void:
@@ -72,6 +80,8 @@ func _sample(clip: StringName, moment: float) -> void:
 func sync_skill() -> void:
 	if skill and skill.is_casting() and not _dead:
 		_sample(&"Skill", skill.elapsed)
+		_gaze = _gaze.lerp(Vector2(0,-.46),smoothstep(.0,.32,skill.elapsed))
+		eyes.apply(rig,_gaze)
 
 func hurt(now: float) -> void:
 	if _dead or (skill and skill.is_casting()): return
@@ -83,6 +93,7 @@ func hurt(now: float) -> void:
 func die() -> void:
 	if _dead: return
 	_dead = true
+	eyes.apply(rig,Vector2.ZERO)
 	if skill: skill.cancel()
 	set_meta(&"trial_effect", true)
 	rotation.x = 0.0
@@ -124,6 +135,29 @@ func _attack(foe: Dictionary, now: float) -> float:
 	if last < 0.0 or last < _hurt_at or now - last >= .39: return -1.0
 	return lerpf(_impact, 1.0, (now - last) / .39)
 
+func _look(foe: Dictionary, forward: Vector2, now: float) -> void:
+	if now<_next_look: return
+	var camera:=get_viewport().get_camera_3d()
+	var gap:=camera.global_position.distance_squared_to(global_position) if camera else 0.0
+	if gap>1600.0 or (not skill and gap>841.0):
+		_next_look=now+.2
+		return
+	var delta:=clampf(now-_last_look,0.0,.12)
+	_last_look=now
+	_next_look=now+(.05 if gap>196.0 else .015)
+	var focus:=foe.has("hero_swing") or foe.has("ranged_order") or foe.has("wall_order") or foe.has("actor_attack")
+	var side:=Vector2(cos(rotation.y),-sin(rotation.y)).dot(forward)
+	var aim:=Vector2(clampf(side*1.7,-.85,.85),0)
+	if foe.has("ranged_order"):
+		var to: Vector3=foe.ranged_order.to
+		aim.y=clampf((to.y-global_position.y-hit_height)*.32,-.6,.6)
+	elif focus:
+		aim.y=clampf((1.05-hit_height)*.68,-.58,.44)
+	var target:=LOOK.offset(now,_serial,aim,focus)
+	if now-_hurt_at<.21: target*=.18
+	_gaze=_gaze.lerp(target,1.0-exp(-delta*(24.0 if focus else 18.0)))
+	eyes.apply(rig,_gaze)
+
 func pose(foe: Dictionary, forward: Vector2, distance: float, dt: float, now: float) -> void:
 	if _dead: return
 	if foe.has("actor_attack") and now >= float(foe.actor_attack.end):
@@ -131,6 +165,7 @@ func pose(foe: Dictionary, forward: Vector2, distance: float, dt: float, now: fl
 	if skill and skill.is_casting():
 		sync_skill()
 		return
+	if dt>0.0: _look(foe,forward,now)
 	if forward.length_squared() > .001:
 		rotation.y = lerp_angle(rotation.y, -atan2(forward.x, -forward.y), 1.0 - exp(-14.0 * dt))
 	if foe.has("axe_recoil"):

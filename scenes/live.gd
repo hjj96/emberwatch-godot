@@ -800,7 +800,7 @@ func _update_view(dt: float,snap := false) -> void:
 	if is_instance_valid(watchtower): watchtower.decorate_climb()
 	if is_instance_valid(melee_fx):
 		_melee_recovery_fx()
-		melee_fx.draw_tick(now,actor.position,hero_motion,cam)
+		melee_fx.draw_tick(now,actor.position,hero_motion,cam,siege.elapsed)
 	rune_hammer.pose()
 	field_stones.pose()
 	cam.projection=Camera3D.PROJECTION_PERSPECTIVE
@@ -869,14 +869,17 @@ func attack(_id: String) -> bool:
 	if now<attack_at or not rune_hammer.flight.is_empty() or not field_stones.windup.is_empty(): return false
 	target_id = ""
 	last_attack=now
+	var animation_end: float
 	if rune_hammer.equipped:
-		contact_at=now+float(rune_hammer.cfg.melee.windup)
-		attack_at=now+float(rune_hammer.cfg.melee.finish if melee_held or melee_queued else rune_hammer.cfg.melee.period)
+		contact_at=now+float(rune_hammer.cfg.melee.windup)/hero_motion.MELEE_RATE
+		animation_end=now+float(rune_hammer.cfg.melee.finish)/hero_motion.MELEE_RATE
+		attack_at=animation_end if melee_held or melee_queued else now+float(rune_hammer.cfg.melee.period)/hero_motion.MELEE_RATE
 	else:
 		var timing:Vector2=hero_motion.axe_timing(now,false)
 		contact_at=now+float(timing.x)
 		attack_at=now+float(timing.y)
-	hero_motion.swing(yaw,now,contact_at,now+float(rune_hammer.cfg.melee.finish) if rune_hammer.equipped else attack_at,rune_hammer.equipped)
+		animation_end=attack_at
+	hero_motion.swing(yaw,now,contact_at,animation_end,rune_hammer.equipped)
 	siege_audio.actor_cue("attack",position_xz,"hero",rune_hammer.equipped or hero_motion.strike_style==&"overhead")
 	return true
 

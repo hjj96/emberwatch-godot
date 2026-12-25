@@ -64,6 +64,7 @@ func update(foe: Dictionary, forward: Vector2) -> bool:
 	foe.heavy_order={"start":time,"contact":time+duration,"mark":mark,"target":kind,"panel":panel,
 		"aim":heading,"marker":marker,"slam":slam}
 	foe.heavy_aim=heading
+	battle._trace_swing(foe,foe.heavy_order,"heavy_order")
 	if not spider:
 		foe.guardian_strikes=int(foe.get("guardian_strikes",0))+1
 		foe.node.begin_raid_attack(slam)

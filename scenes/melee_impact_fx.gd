@@ -20,6 +20,7 @@ var paint := StandardMaterial3D.new()
 var hits: Array[Dictionary]=[]
 var incoming: Array[Dictionary]=[]
 var dust: Array[Dictionary]=[]
+var swings := preload("res://scenes/enemy_swing_trails.gd").new()
 var renderer: MeshInstance3D
 var visible_last := false
 
@@ -36,6 +37,7 @@ func setup() -> void:
 	renderer.hide()
 
 func clear_impact() -> void:
+	swings.clear()
 	hits.clear()
 	incoming.clear()
 	dust.clear()
@@ -59,8 +61,9 @@ func recovery_contact(at: Vector3, away: Vector2, style: StringName, phase: Stri
 	if dust.size()>=MAX_DUST: dust.pop_front()
 	dust.append({"at":at,"away":away,"style":style,"phase":phase,"strength":clampf(strength,0,1),"time":time})
 
-func draw_tick(time: float, at: Vector3, motion: RefCounted, camera: Camera3D) -> void:
+func draw_tick(time: float, at: Vector3, motion: RefCounted, camera: Camera3D, siege_time := 0.0) -> void:
 	if not renderer: return
+	swings.update(siege_time, camera)
 	for i in range(hits.size()-1,-1,-1):
 		var hit: Dictionary=hits[i]
 		var cutoff:=.413 if hit.style==&"overhead" and hit.primary and float(hit.ground)>(hit.at as Vector3).y-2.0 else .30 if hit.style!=&"overhead" else .39
@@ -72,9 +75,9 @@ func draw_tick(time: float, at: Vector3, motion: RefCounted, camera: Camera3D) -
 	var kind: Variant=motion.get("strike_style")
 	var style:=StringName(kind) if kind!=null else &""
 	var cross: float=motion.strike_contact
-	var age:=time-cross
+	var age: float=(time-cross)*preload("res://scenes/hero_motion.gd").MELEE_RATE
 	var trail: bool=style in STYLES and motion.strike_from>=0 and age>=-.06 and age<=.19
-	if not trail and hits.is_empty() and incoming.is_empty() and dust.is_empty():
+	if not trail and hits.is_empty() and incoming.is_empty() and dust.is_empty() and swings.visible.is_empty():
 		if visible_last:
 			geometry.clear_surfaces()
 			renderer.hide()
@@ -86,6 +89,7 @@ func draw_tick(time: float, at: Vector3, motion: RefCounted, camera: Camera3D) -
 	for step in dust:
 		var life:=time-float(step.time)
 		if life>=0.0: _recovery_dust(step,life,camera)
+	swings.draw(self,camera)
 	if trail: _trail(at,motion.strike_yaw,style,age)
 	for hit in hits:
 		var life:=time-float(hit.time)

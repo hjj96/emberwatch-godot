@@ -207,9 +207,14 @@ func pose(foe: Dictionary, forward: Vector2, distance: float, dt: float, now: fl
 		facing.x = 0.0
 		facing.z = 0.0
 	if rotation!=facing: rotation=facing
+	# Only a newer wind-up can supersede an earlier flinch. A fresh
+	# interruption during a swing must still display the Hurt clip.
 	if now - _hurt_at < .42:
-		_sample(&"Hurt", now - _hurt_at)
-		return
+		var latest := float(foe.get("strike",-1.0))
+		if foe.has("hero_swing"): latest=maxf(latest,foe.hero_swing.start)
+		if latest <= _hurt_at:
+			_sample(&"Hurt", now - _hurt_at)
+			return
 	var strike := _attack(foe, now)
 	if strike >= 0.0:
 		_sample(&"Attack", strike)

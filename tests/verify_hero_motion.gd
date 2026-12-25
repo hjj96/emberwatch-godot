@@ -134,7 +134,7 @@ func run()->void:
 	var back_hp:int=behind.hp
 	if not g.attack(""): fail(map+" swing refused")
 	g.yaw=PI
-	tick(g,6,Vector2.ZERO)
+	tick(g,ceili((g.contact_at-g.now)*60.0),Vector2.ZERO)
 	check_heading(g,Vector2.UP,map+" impact locks old bearing after camera rotates")
 	if absf(angle_difference(g.actor.rotation.y,0.))>.03 or initial.hp>=front_hp or behind.hp!=back_hp:
 		fail(map+" locked bearing/root/damage target mismatch")

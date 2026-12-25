@@ -14,9 +14,12 @@ func check(ok: bool, label: String) -> void:
 		errors += 1
 		push_error("Scenery / "+label)
 
+func finish_swing() -> void:
+	for i in ceili((g.attack_at-g.now)/STEP)+1: g.tick(STEP,Vector2.ZERO)
+
 func swing() -> void:
 	check(g.attack(""),"could not start swing")
-	for i in 30: g.tick(STEP,Vector2.ZERO)
+	finish_swing()
 
 func hero(id: String) -> void:
 	var row: Dictionary = g.resources[id]
@@ -36,7 +39,7 @@ func hero(id: String) -> void:
 		check(g.attack(""),id+" missed attack")
 		g.tick(STEP,Vector2.ZERO)
 		check(int(row.hp)==hp-i,id+" early damage")
-		for j in 29: g.tick(STEP,Vector2.ZERO)
+		finish_swing()
 		check(int(row.hp)==hp-i-1,id+" missed or repeated contact")
 	check(not g._blocked(at,at,0.0,.2,"",false),id+" stale collision")
 	check(g.build.harvest_obstruction(at,at,.1,true).is_empty(),id+" stale build blocker")

@@ -233,9 +233,9 @@ func _record_replant(game:Node3D,foot:Node3D,rest:Vector3,anchors:Array,phases:V
 	if phase==&"return": force*=.51
 	recovery_stamps.append({"at":Vector3(q.x,level+.02,q.z),"foot":REPLANT_KEYS[i],"phase":phase,"style":hit_style,"strength":force})
 
-# 3 clicks at the existing average cadence: .38 + .34 + .42 = 3*.38.
-# Style is frozen with attack bearing; damage, cone and distance are not
-# defined here. Axe resource work and Mjolnir keep their old timings.
+# Scale the full melee timeline (wind-up, contact and recovery) together.
+# The authored keys below describe the original animation at 1x.
+const MELEE_RATE := .70
 const AXE_CHAIN: Array[StringName]=[&"side",&"rising",&"overhead"]
 const AXE_CONTACT := [.085,.110,.154]
 const AXE_PERIOD := [.380,.340,.420]
@@ -253,7 +253,7 @@ func axe_timing(time: float,harvesting: bool) -> Vector2:
 	var step:=chain_next if time<=chain_until else 0
 	strike_style=AXE_CHAIN[step]
 	chain_next=posmod(step+1,AXE_CHAIN.size())
-	var timing := Vector2(AXE_CONTACT[step],AXE_PERIOD[step])
+	var timing := Vector2(AXE_CONTACT[step],AXE_PERIOD[step])/MELEE_RATE
 	chain_until=time+timing.y+CHAIN_GRACE
 	return timing
 
@@ -287,7 +287,7 @@ func facing(aim: float,overhead: bool,locked: bool,stone: bool,stone_yaw: float,
 		primed=true
 	var running:=time<hold_until and not locked
 	var destination:=travel_yaw if (overhead and not locked) or running else aim
-	var weight:=1.0-smoothstep(.075 if heavy else .026,.224 if heavy else .122,time-strike_contact) if strike_contact>=0 else 0.0
+	var weight:=1.0-smoothstep(.075 if heavy else .026,.224 if heavy else .122,(time-strike_contact)*MELEE_RATE) if strike_contact>=0 else 0.0
 	if overhead and not running and weight>.8:
 		travel_yaw=strike_yaw
 	if weight>0: destination=lerp_angle(destination,strike_yaw,weight)

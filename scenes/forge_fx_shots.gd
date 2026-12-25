@@ -203,11 +203,13 @@ func _flight(c: Dictionary,t: float,sec: float) -> void:
 	var tone: Color = c.tone
 	var a: Vector3 = c.a
 	var b := _destination(c)
-	var d := a.direction_to(b)
+	var from: Vector3 = c.shot.get("turn_point",a)
+	var d := from.direction_to(b)
 	if d.is_zero_approx(): d = Vector3.DOWN
 	var side := d.cross(UP).normalized()
 	if side.is_zero_approx(): side = Vector3.RIGHT
 	var p := a.lerp(b,t)+UP*(float(c.arc)*4*t*(1.0-t))
+	if c.shot.has("turn_at"): p = combat.redirected_point(c.shot,a,b,t)
 	var r := float(c.r)
 	var angle := t*TAU
 	var ghost := bool(c.ghost)

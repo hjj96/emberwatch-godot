@@ -43,6 +43,8 @@ func _flight_trail(c: Dictionary,b: Vector3,p: Vector3,side: Vector3,t: float,se
 	# still have a valid trail even when there is no horizontal motion.
 	var length := 5.2 if heavy else 4.4 if id in [29,44,50] else 3.35
 	var path_length := a.distance_to(b)+2.0*arc
+	var turned: bool = c.shot.has("turn_at")
+	if turned: path_length = a.distance_to(c.shot.turn_point)+b.distance_to(c.shot.turn_point)
 	var span := minf(t,length/maxf(.01,path_length))
 	if span < .002: return
 	width *= smoothstep(0,.71,t*path_length)
@@ -59,6 +61,7 @@ func _flight_trail(c: Dictionary,b: Vector3,p: Vector3,side: Vector3,t: float,se
 		var u := float(i)/n
 		var v := t-span*u
 		var at := a.lerp(b,v)+UP*(arc*4.0*v*(1.0-v))+drift*sin(v*PI)
+		if turned: at = combat.redirected_point(c.shot,a,b,v)
 		var k := 1.0-(i-.5)/n
 		var ink := tone
 		if kind == Wake.FIRE: ink = tone.lerp(GOLD,k*k*.79)

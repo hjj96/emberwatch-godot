@@ -98,7 +98,7 @@ func _check_map(fort: Node3D) -> void:
 	if not _check(fort.menu.mode_buttons.keys()==[MODE], label+"expected a single playable mode"):
 		return
 	var button: Button = fort.menu.mode_buttons[MODE]
-	_check(button.text=="Основной режим", label+"unexpected main button label")
+	_check(button.text=="Начать оборону", label+"unexpected main button label")
 	if not _check(button.is_visible_in_tree() and not button.disabled, label+"unavailable menu choice"): return
 	button.pressed.emit()
 	var g: Node3D = fort.session

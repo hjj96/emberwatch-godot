@@ -89,6 +89,7 @@ func _play(fort: Node3D, code: String) -> void:
 	await _screen(game.canvas, "hud")
 	_key(KEY_F1)
 	_check(game.preview.visible and game.preview.tr(game.preview.text).to_lower().contains(journal.to_lower()), "F1 help")
+	_check(game.preview.text.contains("within 5 m" if en else "с 5 м"), "F1 coin magnet radius")
 	await _screen(game.field_hud, "help")
 	_key(KEY_F1)
 	_key(KEY_ESCAPE)

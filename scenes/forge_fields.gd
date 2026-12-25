@@ -176,7 +176,9 @@ func link(s:Dictionary) -> Array[Dictionary]:
 		if group.size() < 2: return pair
 		s.target = group[0]
 		s.partner = group[1]
-		for foe in [s.target,s.partner]: c._hurt(s,foe,roundi(s.damage*.27),"",false)
+		# The coil deals direct damage, even if the pair walks in lockstep.
+		# Stretching it triggers a second hit with venom.
+		for foe in [s.target,s.partner]: c._hurt(s,foe,s.damage,"",false)
 		s.length = s.target.at.distance_to(s.partner.at)
 		s.expires = float(c.battle.elapsed)+3.4
 	if s.target.hp <= 0 or s.partner.hp <= 0: return pair

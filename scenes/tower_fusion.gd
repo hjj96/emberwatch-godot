@@ -3,12 +3,20 @@ extends Control
 ## fixed until the menu closes. Neither movement nor attacks pause the run.
 const UI = preload("res://scenes/ember_ui.gd")
 const RECIPES = preload("res://scenes/fusion_recipes.gd")
-const WIDTH := 264
-const ROW := 52
+const CARD = preload("res://scenes/experience_card.gd")
+const WIDTH := 294
+const ROW := 47
+const PAGE_SIZE := 8
+const UPGRADE_TOP := 106
+const GROUND_TOP := 38
+const FOOTER := 32
 var game: Node3D
 var opened := false
 var target_id := ""
 var keys: Array[int] = []
+var boost_cards: Array[Dictionary] = []
+var page := 0
+var _quantities: Array[int] = []
 var _icons := {}
 var _source := 0
 
@@ -28,7 +36,25 @@ func dismiss() -> void:
 	opened = false
 	target_id = ""
 	keys.clear()
+	boost_cards.clear()
+	_quantities.clear()
+	page = 0
 	hide()
+
+func page_count() -> int:
+	return maxi(1, ceili(float(keys.size()+boost_cards.size()) / PAGE_SIZE))
+
+func _rows() -> int:
+	return mini(PAGE_SIZE, keys.size()+boost_cards.size()-page*PAGE_SIZE)
+
+func _height() -> int:
+	var top := UPGRADE_TOP if _source else GROUND_TOP
+	return top + maxi(_rows(),1)*ROW + (FOOTER if page_count() > 1 else 5)
+
+func _turn(step: int) -> void:
+	if page_count() <= 1: return
+	page = posmod(page+step,page_count())
+	queue_redraw()
 
 func refresh() -> void:
 	if not game.play_focused or game.hp <= 0 or game.siege.phase not in ["prep","wave"] or get_tree().paused:
@@ -58,12 +84,17 @@ func refresh() -> void:
 	if not opened and (game.build.selected != "" or game.shortcuts_open):
 		hide()
 		return
-	var w := WIDTH if opened else (112 if merging else 208)
-	var h := 46 + maxi(keys.size(),1)*ROW if opened else 34
+	var w := WIDTH if opened else (162 if merging else 208)
+	var h := _height() if opened else 34
 	var viewport: Vector2 = game.field_hud.size
-	var corner := center - Vector2(w+143, h*.5)
+	# Keep the reticle, status plates and transient combat message clear.
+	var ratio := clampf((viewport.y - 251.0)/h, .5, 1.0)
+	scale = Vector2.ONE * ratio
+	var extent := Vector2(w,h)*ratio
+	var corner := center - Vector2(extent.x+143, extent.y*.5)
+	corner.x = minf(corner.x, game.aim_pixel().x - extent.x - 26)
 	if not merging and not opened: corner = center + Vector2(26, 22)
-	position = corner.clamp(Vector2(UI.EDGE,85), viewport - Vector2(w+UI.EDGE, h+145)).round()
+	position = corner.clamp(Vector2(UI.EDGE,106), viewport - extent - Vector2(UI.EDGE,145)).round()
 	show()
 	if changed: queue_redraw()
 
@@ -85,14 +116,25 @@ func _open() -> void:
 		return
 	for id in RECIPES.BASES:
 		if game.battle_forge.card_count(id) > 0: keys.append(id)
+	if _source:
+		# Group identical rewards for display only. Preserve the actual first
+		# card in each stack so applying one can consume it by identity.
+		var stacks := {}
+		for card in game.experience.boosts:
+			var key := "%s:%d" % [card.stat,card.percent]
+			if not stacks.has(key):
+				stacks[key] = boost_cards.size()
+				boost_cards.append(card)
+				_quantities.append(0)
+			_quantities[stacks[key]] += 1
 	opened = true
 	game.field_hud.queue_redraw()
 	refresh()
 	queue_redraw()
 
 func _choose(index: int) -> void:
-	if index >= keys.size(): return
-	var id := keys[index]
+	if index < 0 or index >= _rows(): return
+	index += page*PAGE_SIZE
 	# Revalidate on the actual input frame, including a disappearing target.
 	var rig: Dictionary = game.build._center_target()
 	if rig.get("id","") != target_id:
@@ -105,14 +147,20 @@ func _choose(index: int) -> void:
 		if not at.is_finite():
 			dismiss()
 			return
-		success = not forge.place_card(id, at, game.build.rotation_index).is_empty()
+		success = not forge.place_card(keys[index], at, game.build.rotation_index).is_empty()
+	elif index < keys.size():
+		success = forge.fuse(target_id,keys[index])
 	else:
-		success = forge.fuse(target_id, id)
+		success = forge.apply_boost(target_id,boost_cards[index-keys.size()])
 	if success: dismiss()
 
 func handle(event: InputEvent) -> bool:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT and opened:
-		dismiss()
+	if event is InputEventMouseButton and event.pressed and opened:
+		match event.button_index:
+			MOUSE_BUTTON_RIGHT: dismiss()
+			MOUSE_BUTTON_WHEEL_UP: _turn(-1)
+			MOUSE_BUTTON_WHEEL_DOWN: _turn(1)
+			_: return false
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var code: Key = event.physical_keycode if event.physical_keycode else event.keycode
 		if code == KEY_F:
@@ -120,6 +168,11 @@ func handle(event: InputEvent) -> bool:
 			else: _open()
 		elif opened and code == KEY_ESCAPE:
 			dismiss()
+		elif opened and code == KEY_F1:
+			dismiss()
+			return false
+		elif opened and code in [KEY_PAGEUP, KEY_PAGEDOWN]:
+			_turn(1 if code == KEY_PAGEDOWN else -1)
 		elif opened and code >= KEY_1 and code <= KEY_9:
 			_choose(code - KEY_1)
 		else: return false
@@ -140,32 +193,67 @@ func _key(value: String, y: float, tone: Color) -> void:
 	draw_style_box(UI.box(tone,tone,5),bounds)
 	_text(value,bounds,16,UI.INK,true)
 
+func _totals(title: String, boosts: Dictionary) -> void:
+	draw_style_box(UI.box(UI.PANEL,UI.LINE,6),Rect2(5,35,WIDTH-10,66))
+	_text("Бонусы  ·  "+title,Rect2(10,36,WIDTH-20,21),14,UI.TEXT,true)
+	var x := 6
+	for stat in ["damage","rate","range"]:
+		var width := 126 if stat == "rate" else 78
+		var value := int(boosts.get(stat,0))
+		var tone: Color = CARD.TONES[stat] if value else UI.MUTED
+		var label: String = "Дальность" if stat == "range" else CARD.TRAIT[stat]
+		_text(label,Rect2(x,57,width,18),13,UI.MUTED,true)
+		_text("+%d%%" % value,Rect2(x,74,width,24),16,tone,true)
+		x += width
+
+func _tower_row(slot: int, y: int, id: int, catalog: Dictionary) -> void:
+	var result := RECIPES.result(_source,id) if _source else 0
+	var tone := UI.MINT if result or not _source else UI.MUTED
+	_key(str(slot+1),y+22,tone)
+	draw_texture_rect(_icons[id],Rect2(37,y+1,42,42),false)
+	_text(catalog[id].name,Rect2(84,y+1,WIDTH-94,22),15,UI.TEXT)
+	_text("×%d" % game.battle_forge.card_count(id),Rect2(84,y+21,36,21),14,UI.GOLD)
+	var subtitle: String = catalog[id].role
+	if _source: subtitle = catalog[result].name if result else "Нет рецепта"
+	_text(subtitle,Rect2(120,y+21,WIDTH-130,21),13,tone)
+
+func _boost_row(slot: int, y: int, index: int, boosts: Dictionary) -> void:
+	var card := boost_cards[index]
+	var tone: Color = CARD.TONES[card.stat]
+	var after := int(boosts.get(card.stat,0)) + int(card.percent)
+	_key(str(slot+1),y+22,tone)
+	CARD.draw_boost(self,card.stat,Vector2(58,y+22),40)
+	_text(CARD.TRAIT[card.stat],Rect2(84,y+1,WIDTH-154,22),15,UI.TEXT)
+	_text("+%d%%" % card.percent,Rect2(WIDTH-66,y,58,43),18,tone,true)
+	_text("×%d" % _quantities[index],Rect2(84,y+21,36,21),14,UI.GOLD)
+	_text("Станет +%d%%" % after,Rect2(120,y+21,WIDTH-186,21),13,tone)
+
 func _draw() -> void:
-	var merging := _source != 0
-	var title := "Слить" if merging else "Поставить башню"
 	if not opened:
-		var w := 112 if merging else 208
+		var title := "Улучшение" if _source else "Поставить башню"
+		var w := 162 if _source else 208
 		draw_style_box(UI.box(Color(UI.INK,.93),UI.LINE,7),Rect2(0,0,w,34))
 		_key("F",17,UI.GOLD)
 		_text(title,Rect2(43,0,w-49,34),16,UI.TEXT)
 		return
-	var forge: Node = game.battle_forge
-	var catalog: Dictionary = forge.combat.rules.catalog
-	draw_style_box(UI.box(Color(UI.INK,.97),UI.GOLD.darkened(.4),9),Rect2(0,0,WIDTH,46+maxi(1,keys.size())*ROW))
-	_text("Слияние" if merging else "Установка",Rect2(14,0,150,38),17,UI.GOLD)
-	_text("F   Закрыть",Rect2(160,0,100,38),13,UI.MUTED,true)
-	if keys.is_empty():
-		_text("Нет карт в инвентаре",Rect2(0,39,WIDTH,ROW),16,UI.TEXT,true)
-	for i in keys.size():
-		var card := keys[i]
-		var result := RECIPES.result(_source,card) if merging else 0
-		var y := 38 + i * ROW
-		var tone := UI.MINT if result or not merging else UI.MUTED
+	var catalog: Dictionary = game.battle_forge.combat.rules.catalog
+	var top := UPGRADE_TOP if _source else GROUND_TOP
+	var boosts: Dictionary = game.build.records.get(target_id,{}).get("boosts",{})
+	draw_style_box(UI.box(Color(UI.INK,.97),UI.GOLD.darkened(.4),9),Rect2(0,0,WIDTH,_height()))
+	_text("Улучшение" if _source else "Установка",Rect2(14,0,174,35),18,UI.GOLD)
+	_text("F   Закрыть",Rect2(WIDTH-100,0,96,35),14,UI.MUTED,true)
+	if _source: _totals(catalog[_source].name,boosts)
+	if _rows() == 0:
+		_text("Нет карт для улучшения" if _source else "Нет карт башен",Rect2(0,top,WIDTH,ROW),16,UI.TEXT,true)
+	for slot in _rows():
+		var index := page*PAGE_SIZE+slot
+		var y := top + slot*ROW
 		draw_style_box(UI.box(UI.PANEL,UI.LINE,6),Rect2(5,y,WIDTH-10,ROW-3))
-		_key(str(i+1),y+24,tone)
-		draw_texture_rect(_icons[card],Rect2(37,y+2,44,44),false)
-		_text(catalog[card].name,Rect2(84,y+3,170,22),15,UI.TEXT)
-		_text("×%d" % forge.card_count(card),Rect2(84,y+24,36,21),14,UI.GOLD)
-		var subtitle: String = catalog[card].role
-		if merging: subtitle = catalog[result].name if result else "Нет рецепта"
-		_text(subtitle,Rect2(120,y+24,135,21),13,tone)
+		if index < keys.size():
+			_tower_row(slot,y,keys[index],catalog)
+		else:
+			_boost_row(slot,y,index-keys.size(),boosts)
+	if page_count() > 1:
+		var y := _height()-FOOTER
+		_text("Колесо мыши   ·   Page Up / Down",Rect2(10,y,222,FOOTER-2),13,UI.MUTED)
+		_text("%d / %d" % [page+1,page_count()],Rect2(WIDTH-62,y,56,FOOTER-2),15,UI.GOLD,true)

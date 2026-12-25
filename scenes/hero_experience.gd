@@ -3,19 +3,28 @@ extends Node
 const XP_PER_KILL := 100
 const BASE_KINDS := ["turret", "catapult", "cannon"]
 const RECIPES = preload("res://scenes/fusion_recipes.gd")
-const BONUS_PERCENT := {"damage":12, "rate":8, "range":5}
+# Inclusive percentage intervals on waves 1, 5 and 9.
+const BOOST_RANGES := {
+	"damage":[Vector2(10,20), Vector2(25,35), Vector2(40,50)],
+	"rate":[Vector2(20,40), Vector2(50,70), Vector2(80,100)],
+	"range":[Vector2(50,80), Vector2(100,150), Vector2(160,200)],
+}
 
 var level := 1
 var xp := 0
-var pending := 0
+var _earned_waves: Array[int] = []
+var pending: int:
+	get: return _earned_waves.size()
 var choices: Array[Dictionary] = []
-var bonuses := {}
+var boosts: Array[Dictionary] = []
 var overlay: Control
 var _forge: Node
+var _siege: Node
 var _rng := RandomNumberGenerator.new()
 
 func setup(game: Node3D, ui: bool) -> void:
 	_forge = game.battle_forge
+	_siege = game.siege
 	_rng.randomize() # Do not consume the seeded wave or combat RNG.
 	if ui:
 		overlay = preload("res://scenes/experience_hud.gd").new()
@@ -32,48 +41,59 @@ func award_kill() -> void:
 	if xp >= cost: # One kill is always worth less than the cheapest level.
 		xp -= cost
 		level += 1
-		pending += 1
+		# A last kill can finish the wave before the next queued draft opens.
+		_earned_waves.append(_siege.wave if _siege else 1)
 		if pending == 1: _deal()
 	if overlay: overlay.gain()
 
-func multiplier(kind: String, stat: String) -> float:
-	return float(bonuses.get(kind, {}).get(stat, 1.0))
+static func boost_range(stat: String, wave: int) -> Vector2i:
+	var limits: Array = BOOST_RANGES[stat]
+	var step := 0 if wave < 5 else 1
+	var weight := clampf((wave - 1 - step*4) / 4.0, 0.0, 1.0)
+	var low: Vector2 = limits[step]
+	return Vector2i(low.lerp(limits[step+1], weight).round())
+
+static func valid_boost(card: Dictionary) -> bool:
+	if card.size()!=2 or not card.get("stat") is String or not card.get("percent") is int: return false
+	if not BOOST_RANGES.has(card.stat): return false
+	var limits: Array = BOOST_RANGES[card.stat]
+	return card.percent >= limits[0].x and card.percent <= limits[2].y
 
 func _take(pool: Array) -> String:
 	return pool.pop_at(_rng.randi_range(0, pool.size() - 1))
 
 func _deal() -> void:
-	# One usable base, two distinct stats and a different family on every card.
+	# Keep the original seeded tower draw. The other two cards apply to any rig.
 	var kinds := BASE_KINDS.duplicate()
-	var stats := BONUS_PERCENT.keys()
+	var stats := BOOST_RANGES.keys()
 	var base_slot := _rng.randi_range(0, 2)
 	for slot in 3:
 		var kind := _take(kinds)
-		var stat := "base" if slot == base_slot else _take(stats)
-		var card := {"kind":kind, "stat":stat}
-		if stat == "base":
-			# The first draft teaches the 3–5 shortcuts. Later drafts offer
-			# elemental towers in the same family as the drawn base.
-			card.tower = BASE_KINDS.find(kind) + 1
-			if level > 2 and _rng.randf() < .5:
-				var variants := RECIPES.BASES.filter(func(id): return id > 3 and RECIPES.family(id) == kind)
-				card.tower = variants[_rng.randi_range(0, variants.size()-1)]
-		choices.append(card)
+		if slot != base_slot:
+			choices.append({"stat":_take(stats)})
+			continue
+		# The first draft teaches the 3–5 shortcuts.
+		var tower := BASE_KINDS.find(kind) + 1
+		if level > 2 and _rng.randf() < .5:
+			var variants := RECIPES.BASES.filter(func(id): return id > 3 and RECIPES.family(id) == kind)
+			tower = variants[_rng.randi_range(0, variants.size()-1)]
+		choices.append({"kind":kind, "stat":"base", "tower":tower})
+	for card in choices:
+		if card.stat == "base": continue
+		var limits := boost_range(card.stat, _earned_waves.front())
+		card.percent = _rng.randi_range(limits.x, limits.y)
 
 func choose(index: int) -> bool:
 	if pending == 0 or index < 0 or index >= choices.size(): return false
 	var card := choices[index]
-	var kind: String = card.kind
-	var stat: String = card.stat
-	if stat == "base":
-		_forge.grant_card(card.get("tower", _forge.CHASSIS[kind]))
+	if card.stat == "base":
+		if not _forge: return false
+		_forge.grant_card(card.tower)
 	else:
-		if not bonuses.has(kind): bonuses[kind] = {}
-		# Add percentage points to the original stat, never compound a bonus.
-		var percent := roundi(multiplier(kind, stat) * 100.0)
-		bonuses[kind][stat] = (percent + int(BONUS_PERCENT[stat])) / 100.0
+		if not valid_boost(card): return false
+		boosts.append(card.duplicate())
 	choices.clear()
-	pending -= 1
+	_earned_waves.pop_front()
 	if pending > 0: _deal()
 	if overlay: overlay.after_choice(card)
 	return true

@@ -143,7 +143,7 @@ func mark(s: Dictionary, foe: Dictionary) -> void:
 			var span: float = c._point(row).distance_to(foe.at)
 			if id <= 3:
 				var profile: Dictionary = c.g.build.upgrades.profile("turret",row.get("branch",""))
-				if span > c.g.build.upgrades.bolt_range(profile) or (foe.family == "flyer" and not profile.flying): continue
+				if span > c.g.build.upgrades.bolt_range(row,profile) or (foe.family == "flyer" and not profile.flying): continue
 			elif span > c.reach(row,id) or (foe.family == "flyer" and id not in c.AIR_TARGETS):
 				continue
 			if span < gap and _visible(row,foe,id):

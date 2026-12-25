@@ -13,13 +13,22 @@ func setup(builder: Node3D,game: Node3D) -> void:
 func profile(kind: String,path := "") -> Dictionary:
 	return config[kind].get(path,config[kind].base)
 
-# Read at firing time so refits and later builds inherit the family's cards.
-# Never mutate shared branch profiles, even for an already assembled rig.
-func run_multiplier(kind: String, stat: String) -> float:
-	return g.experience.multiplier(kind,stat) if g.experience else 1.0
+# Percentages belong to one installed weapon, never to its shared profile.
+func run_multiplier(row: Dictionary, stat: String) -> float:
+	return 1.0 + int(row.boosts.get(stat,0)) * .01 if row.has("boosts") else 1.0
 
-func bolt_range(cycle: Dictionary) -> float:
-	return float(cycle.range)*run_multiplier("turret","range")
+func bolt_range(row: Dictionary, cycle: Dictionary) -> float:
+	return float(cycle.range)*run_multiplier(row,"range")
+
+# Light runners have 23–32 HP, infantry 39–49 on wave one. Fixed values
+# keep enemy HP growth meaningful on subsequent waves. No HP-based scaling.
+static func runner_damage(damage: int) -> int:
+	return roundi(damage*.65)
+
+func starter_impact(foe: Dictionary, damage: int) -> int:
+	if foe.family == "runner" and not foe.get("thrower",false) and not foe.get("archer",false):
+		return runner_damage(damage)
+	return damage
 
 func offer(row: Dictionary, path: String) -> Dictionary:
 	var info := profile(row.type,path)

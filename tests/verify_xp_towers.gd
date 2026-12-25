@@ -1,8 +1,8 @@
 extends SceneTree
-## Compare the same live shot with and without a family's level-up bonuses.
+## Compare the same live volley before and after consuming individual boosts.
 const MAIN := preload("res://scenes/main_mode.gd")
 const AT := Vector2(4,4)
-const BONUS := {"damage":1.5,"range":1.25,"rate":1.25}
+const BONUS := {"damage":50,"range":200,"rate":100}
 var g: Node3D
 var siege: Node3D
 var combat: Node3D
@@ -29,6 +29,7 @@ func _run() -> void:
 	siege.phase = "wave"
 	combat = g.battle_forge.combat
 	g.battle_forge.grant_base("turret")
+	g.position_xz = AT + Vector2.DOWN*2
 	g.battle_forge.place_base("turret",AT)
 	if g.build.records.is_empty() or not g.experience:
 		push_error("Missing slot or experience")
@@ -36,7 +37,7 @@ func _run() -> void:
 		return
 	rig = g.build.records.values()[0]
 	for recipe in combat.rules.patterns:
-		rig.forge_board = recipe.row.grid.replace("*","P")
+		rig.forge_board = recipe.row.grid.replace("*","K")
 		rig.type = g.battle_forge.BASES[rig.forge_board[4]]
 		rig.forge_id = recipe.row.id
 		rig.forge_alternate = recipe.alternate
@@ -50,24 +51,35 @@ func _run() -> void:
 	quit(0 if failures.is_empty() and tested == 68 else 1)
 
 func _compare() -> void:
-	g.experience.bonuses.clear()
+	rig.erase("boosts")
 	var cycle := _cycle()
-	# Bonuses from a different chassis must not leak into this shot.
-	g.experience.bonuses["turret" if rig.type != "turret" else "cannon"] = BONUS
-	check(is_equal_approx(_cycle(),cycle),"unrelated family changed reload")
+	for stat in BONUS:
+		g.experience.boosts.append({"stat":stat,"percent":BONUS[stat]})
+	check(is_equal_approx(_cycle(),cycle),"unspent cards changed reload")
 	var damage := _fire()
-	g.experience.bonuses.clear()
-	g.experience.bonuses[rig.type] = BONUS
-	_reset()
-	check(is_equal_approx(_cycle(),cycle/1.25),"rate")
-	if rig.forge_id > 3:
-		check(is_equal_approx(combat.reach(rig,rig.forge_id),combat.ATTACKS[rig.forge_id][3]*1.25),"range")
+	# Measure the damage card alone: increasing range can bring more
+	# targets into the initial eruptions of the volcano.
+	check(g.battle_forge.apply_boost(rig.id,g.experience.boosts.front()),"damage rejected")
 	var improved := _fire()
+	for i in 2:
+		check(g.battle_forge.apply_boost(rig.id,g.experience.boosts.front()),"boost rejected")
+	_reset()
+	check(is_equal_approx(_cycle(),cycle/2.0),"rate")
+	if rig.forge_id > 3:
+		check(is_equal_approx(combat.reach(rig,rig.forge_id),combat.ATTACKS[rig.forge_id][3]*3.0),"range")
 	# Individual splash hits, damage-over-time and chain hops round independently.
 	check(damage > 0 and improved >= damage*1.35 and improved <= damage*1.65,
 		"damage %d -> %d" % [damage,improved])
 	if rig.forge_id in [1,2,3,4,8,12]:
 		_check_reach()
+	if rig.forge_id == 57:
+		_reset()
+		_spawn(AT+Vector2(19,0))
+		combat.tick()
+		for i in 16:
+			siege.elapsed += .1
+			combat.tick()
+		check(siege.enemies[0].hp < 10000,"volcano increased targeting without increasing the eruption")
 	if rig.forge_id == 1: _check_kill()
 	_reset()
 
@@ -75,12 +87,12 @@ func _check_kill() -> void:
 	_reset()
 	_spawn(AT+Vector2(5,0))
 	var enemy: Dictionary = siege.enemies[0]
-	# The power branch fires for 60. One +12% damage card makes it lethal.
+	# Snapshot the attack before changing the tower during projectile flight.
 	rig.branch = "power"
-	enemy.hp = 67
-	g.experience.bonuses.turret = {"damage":1.12}
+	enemy.hp = 36
+	rig.boosts = {"damage":50}
 	siege._turrets(.016)
-	g.experience.bonuses.clear()
+	rig.erase("boosts")
 	if siege.arcade_volley:
 		for i in 12: siege.arcade_volley.tick(.025)
 	check(enemy.hp == 0 and g.experience.xp == g.experience.XP_PER_KILL,"tower kill did not grant XP")
@@ -138,7 +150,7 @@ func _check_reach() -> void:
 			visible = true
 			break
 	check(visible,"extended range")
-	g.experience.bonuses.clear()
+	rig.erase("boosts")
 	check(not _targeted(),"unboosted range")
 
 func _targeted() -> bool:

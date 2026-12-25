@@ -46,35 +46,34 @@ func _kill_to(s: Node3D, count: int) -> bool:
 func _pick(g: Node3D, index: int) -> void:
 	var xp: Node = g.experience
 	if not _check(xp.choices.size()==3,"expected three cards"): return
-	var families := {}
 	var stats := {}
 	var base := -1
 	for i in 3:
 		var card: Dictionary = xp.choices[i]
-		if not _check(BASE.has(card.kind) and card.stat in ["base","damage","rate","range"],"unknown reward"): return
-		families[card.kind] = true
 		stats[card.stat] = true
 		if card.stat=="base":
 			if not _check(CARDS.get(card.tower)==card.kind, "wrong family or non-placeable card"): return
 			base = i
-	if not _check(base>=0 and families.size()==3 and stats.size()==3,"missing base or repeated family/stat"): return
-	# Cover both earning a chassis and applying a stat regardless of the random draw.
+		else:
+			if not _check(xp.valid_boost(card) and not card.has("kind"),"invalid universal boost"): return
+			var visual: Button = xp.overlay.cards[i]
+			_check(visual.reward=="+%d%%"%card.percent and visual.art==null, "card doesn't show its exact bonus")
+	if not _check(base>=0 and stats.size()==3,"missing base or repeated stat"): return
+	# Cover earning both a tower and a boost regardless of the random draw.
 	if index<2: index = (base+index)%3
 	var selected: Dictionary = xp.choices[index]
 	var pending: int = xp.pending
 	var hand: Dictionary = g.battle_forge.hand.duplicate()
-	var before: Dictionary = xp.bonuses.duplicate(true)
-	var multiplier := 1.0
-	if selected.stat!="base": multiplier = xp.multiplier(selected.kind,selected.stat)
+	var expected: Array = xp.boosts.duplicate(true)
 	_press(KEYS[index])
 	_check(xp.pending==pending-1 and paused==(pending>1),"one press must resolve exactly one level")
 	if selected.stat=="base":
 		var key: String = BASE[selected.kind] if selected.tower <= 3 else str(selected.tower)
 		hand[key] = int(hand.get(key,0))+1
-		_check(xp.bonuses==before,"base modified stats")
 	else:
-		var delta := float(xp.BONUS_PERCENT[selected.stat])*.01
-		_check(is_equal_approx(xp.multiplier(selected.kind,selected.stat),multiplier+delta),"wrong bonus amount")
+		expected.append(selected)
+		_check(not is_same(xp.boosts.back(),selected),"stored boost shares the offered dictionary")
+	_check(xp.boosts==expected,"wrong upgrade inventory")
 	_check(g.battle_forge.hand==hand,"wrong tower inventory")
 	if pending>1:
 		_press(KEYS[index])
@@ -85,7 +84,8 @@ func _combat(fort: Node3D) -> void:
 	var s: Node3D = g.siege
 	var xp: Node = g.experience
 	if not _check(is_instance_valid(xp),"no progression in live mode"): return
-	_check(xp.level==1 and xp.xp==0 and xp.pending==0 and xp.bonuses.is_empty(),"progress carried across sessions")
+	_check(xp.level==1 and xp.xp==0 and xp.pending==0 and xp.boosts.is_empty(),"progress carried across sessions")
+	xp._rng.seed = 7
 	_check(g.battle_forge.hand.is_empty(),"starting cards or cards carried across sessions")
 	if not _check(g.engineering.lab.spawn(0,0,1)==1,"lab spawn"): return
 	var dummy: Dictionary = s.enemies.back()
@@ -127,9 +127,10 @@ func _combat(fort: Node3D) -> void:
 		while Time.get_ticks_msec()<armed: await process_frame
 		_check(g.now==clock and s.elapsed==battle,"player or combat clock ran during selection")
 		var dir := OS.get_environment("EMBERWATCH_CAPTURE_DIR")
-		if i == 0 and not dir.is_empty() and DisplayServer.get_name() != "headless":
+		if not dir.is_empty() and DisplayServer.get_name() != "headless":
 			await RenderingServer.frame_post_draw
-			_check(root.get_texture().get_image().save_png(dir.path_join("level-rewards.png")) == OK, "reward screenshot")
+			var path := "level-rewards.png" if i==0 else "level-rewards-%d.png" % (i+1)
+			_check(root.get_texture().get_image().save_png(dir.path_join(path)) == OK, "reward screenshot")
 		_pick(g,i)
 	await physics_frame
 	await physics_frame
@@ -141,15 +142,15 @@ func _next_wave(g: Node3D) -> void:
 	var s: Node3D = g.siege
 	var xp: Node = g.experience
 	var count: int = s.opening.queue.size()
+	var earned: Array = xp.boosts.duplicate(true)
 	for i in 1800:
 		for foe in s.enemies:
 			if foe.hp>0: s._damage(foe,foe.hp,foe.at,false)
 		s.tick(.05)
 		if s.wave==2 or s.phase!="wave": break
 	if not _check(s.kills==0 and s.wave==2 and s.phase=="wave","second stage did not start"): return
-	var earned := [xp.level,xp.xp,xp.pending,xp.bonuses.duplicate(true)]
 	_check(count==58 and xp.level==4 and xp.xp==370 and xp.pending==0,"expected three rewards for 58 kills")
-	_check(earned==[xp.level,xp.xp,xp.pending,xp.bonuses],"progress reset with wave")
+	_check(not earned.is_empty() and xp.boosts==earned,"boost inventory reset with wave")
 	if not _kill_to(s,14): return
 	_check(xp.level==4 and xp.pending==0,"fourth reward before kill 73")
 	if not _kill_to(s,15): return
@@ -180,6 +181,51 @@ func _curve() -> void:
 			print("HERO XP ",tag," kills=",kills," level=",xp.level," xp=",xp.xp,"/",cost)
 	xp.free()
 
+func _boosts(g: Node3D) -> void:
+	var xp := preload("res://scenes/hero_experience.gd").new()
+	xp.setup(g,false)
+	xp._rng.seed = 430
+	var stats := ["damage","rate","range"]
+	var intervals := {
+		1:[Vector2i(10,20),Vector2i(20,40),Vector2i(50,80)],
+		3:[Vector2i(18,28),Vector2i(35,55),Vector2i(75,115)],
+		5:[Vector2i(25,35),Vector2i(50,70),Vector2i(100,150)],
+		7:[Vector2i(33,43),Vector2i(65,85),Vector2i(130,175)],
+		9:[Vector2i(40,50),Vector2i(80,100),Vector2i(160,200)],
+	}
+	for i in stats.size():
+		var stat: String = stats[i]
+		_check(xp.boost_range(stat,0)==intervals[1][i] and xp.boost_range(stat,99)==intervals[9][i],"wave clamp "+stat)
+		var lo: int = intervals[1][i].x
+		var hi: int = intervals[9][i].y
+		for value in [lo-1,lo,hi,hi+1]:
+			_check(xp.valid_boost({"stat":stat,"percent":value})==(value>=lo and value<=hi), "global limits "+stat)
+	for invalid in [{},{"stat":"damage","percent":12.5},{"stat":"bogus","percent":15},{"stat":"rate","percent":"20"}]:
+		_check(not xp.valid_boost(invalid), "malformed boost")
+	# Queue rewards before choosing any. Later waves cannot change earned values.
+	var original_wave: int = g.siege.wave
+	for wave in intervals:
+		g.siege.wave = wave
+		for i in stats.size():
+			_check(xp.boost_range(stats[i],wave)==intervals[wave][i],"wave %d limits for %s" % [wave,stats[i]])
+		xp.xp = xp.required()-xp.XP_PER_KILL
+		xp.award_kill()
+	g.siege.wave = original_wave
+	for wave in intervals:
+		var slot := -1
+		for i in xp.choices.size():
+			var offer := xp.choices[i]
+			if offer.stat=="base": continue
+			var limits: Vector2i = intervals[wave][stats.find(offer.stat)]
+			_check(offer.percent>=limits.x and offer.percent<=limits.y,"wrong wave for queued boost")
+			slot = i
+		var chosen := xp.choices[slot]
+		_check(xp.choose(slot) and xp.boosts.back()==chosen,"value changed on selection")
+		chosen.percent = -1
+		_check(xp.boosts.back().percent>0,"stored card mutated with offer")
+	_check(xp.pending==0 and xp.boosts.size()==intervals.size(),"queued boosts lost")
+	xp.free()
+
 func _earn_every_base(g: Node3D) -> void:
 	var xp: Node = g.experience
 	xp._rng.seed = 430
@@ -196,7 +242,7 @@ func _earn_every_base(g: Node3D) -> void:
 		var key: String = BASE[reward.kind] if reward.tower<=3 else str(reward.tower)
 		earned[key] = int(earned.get(key,0))+1
 		xp.choose(slot)
-		_check(g.battle_forge.hand==earned and xp.bonuses.is_empty(),"tower reward mismatch")
+		_check(g.battle_forge.hand==earned and xp.boosts.is_empty(),"tower reward mismatch")
 		missing.erase(reward.tower)
 		if missing.is_empty(): break
 	_check(missing.is_empty(),"unobtainable tower cards %s" % str(missing.keys()))
@@ -218,7 +264,8 @@ func _run() -> void:
 	fort._open_live(MAP_ID,"arcade_horde")
 	g = fort.session
 	_check(g.experience.level==1 and g.experience.xp==0 and g.experience.pending==0
-		and g.experience.bonuses.is_empty() and g.battle_forge.hand.is_empty(),"rewards leaked into a new run")
+		and g.experience.boosts.is_empty() and g.battle_forge.hand.is_empty(),"rewards leaked into a new run")
+	_boosts(g)
 	_earn_every_base(g)
 	fort._leave_live()
 	print("HERO XP ",tag," ok=",failures.is_empty())

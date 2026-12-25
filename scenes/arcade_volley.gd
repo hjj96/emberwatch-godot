@@ -8,6 +8,8 @@ var g: Node3D
 var streaks: MultiMesh
 var bolts: Array[Dictionary]=[]
 var serial := 0
+var free_slots: Array[int] = []
+var slots := 0
 # Keyed by the actual scene instance; scripted lab units can share logical IDs.
 var promised := {}
 
@@ -46,7 +48,22 @@ func _hide(slot: int) -> void:
 func reset() -> void:
 	for shot in bolts: _hide(shot.slot)
 	bolts.clear()
+	free_slots.clear()
+	slots = 0
 	promised.clear()
+
+func _reserve_slot() -> int:
+	# A long-range bolt may still be flying when the same gun fires again.
+	# Reuse only retired streaks. Growing the renderer cannot cancel a hit.
+	if not free_slots.is_empty(): return free_slots.pop_back()
+	var slot := slots
+	slots += 1
+	if streaks and slot >= streaks.instance_count:
+		streaks.instance_count *= 2
+		for i in range(slot,streaks.instance_count): _hide(i)
+		for shot in bolts:
+			_draw(shot.slot,shot.pos,shot.pos.move_toward(shot.goal,.12),shot.tone,shot.branch=="power")
+	return slot
 
 func launch(row: Dictionary, foe: Dictionary, muzzle: Vector3, damage: int) -> void:
 	var from:=Vector2(row.x,row.z)
@@ -58,12 +75,8 @@ func launch(row: Dictionary, foe: Dictionary, muzzle: Vector3, damage: int) -> v
 	if branch=="power" or posmod(spin,5)==0: style=&"rising"
 	elif posmod(spin,4)==0: style=&"overhead"
 	var tone:=Color("#ffe49e") if branch=="" else Color("#ff904a") if branch=="power" else Color("#83f3ff")
-	var slot:=serial%COUNT
+	var slot:=_reserve_slot()
 	serial+=1
-	for i in range(bolts.size()-1,-1,-1):
-		if bolts[i].slot==slot:
-			_release(bolts[i])
-			bolts.remove_at(i)
 	var key: int=foe.node.get_instance_id()
 	var extra: String=row.get("forge_spares","")
 	# Keep the normal timeout but allow bolts from extended-range towers to arrive.
@@ -101,6 +114,7 @@ func tick(dt: float) -> void:
 		if blocked: next=shot.get("stopped_at",next)
 		if blocked or reaches or shot.life>shot.lifetime:
 			_hide(shot.slot)
+			free_slots.append(shot.slot)
 			_release(shot)
 			bolts.remove_at(i)
 			if not blocked and reaches and foe.hp>0:

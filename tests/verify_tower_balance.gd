@@ -1,0 +1,129 @@
+extends "res://tests/verify_xp_towers.gd"
+## Calibrate opening hits against real Frontier profiles and measure complete
+## attack cycles (including effects) with one and four stationary targets.
+const RECIPES = preload("res://scenes/fusion_recipes.gd")
+const STEP := .025
+const DURATION := 40.0
+const HEALTH := 100000
+
+func _run() -> void:
+	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
+	root.add_child(fort)
+	await process_frame
+	fort._open_live()
+	g = fort.session
+	g.updating = false
+	g.position_xz = AT + Vector2.DOWN*2
+	siege = g.siege
+	siege.phase = "wave"
+	combat = g.battle_forge.combat
+	g.battle_forge.grant_card(1)
+	var token: String = g.battle_forge.place_card(1,AT)
+	if token.is_empty():
+		push_error("Missing artillery site")
+		quit(1)
+		return
+	rig = g.build.records[token]
+	_opening()
+	_pool()
+	var reports := {}
+	for id in range(1,66):
+		_equip(id)
+		for branch in ["","power","control"]:
+			var base := _power(id,branch)
+			if RECIPES.PAIRS.has(id):
+				var pair: Array = RECIPES.PAIRS[id]
+				check(base > _power(pair[0],branch) and base > _power(pair[1],""),"non-increasing damage "+branch)
+		if DisplayServer.get_name() == "headless" or OS.get_environment("EMBERWATCH_DPS") == "1":
+			var solo := _sample(1)
+			var pack := _sample(4)
+			reports[id] = [solo,pack]
+			if OS.get_environment("EMBERWATCH_DPS") == "1":
+				print("DPS ",id," ",solo," ",pack)
+		if id % 8 == 0: await process_frame
+	for id in reports:
+		check(reports[id][1] > 0,"tower %d failed to damage a group" % id)
+		if not RECIPES.PAIRS.has(id): continue
+		var source: int = RECIPES.PAIRS[id][0]
+		check(reports[id][1] > reports[source][1],"group DPS decreased %d -> %d" % [source,id])
+		# Midgard's serpent requires two live targets for its tether.
+		if id != 43:
+			check(reports[id][0] > reports[source][0],"solo DPS decreased %d -> %d" % [source,id])
+	_reset()
+	fort._leave_live()
+	await process_frame
+	print("TOWER BALANCE 65 towers, 57 fusions, base/power/control, opening hits, projectile pool, DPS profiles=",reports.size()," errors=",failures.size())
+	quit(0 if failures.is_empty() else 1)
+
+func _equip(id: int) -> void:
+	_reset()
+	var kit: Dictionary = g.battle_forge._kit(id)
+	rig.type = kit.type
+	g.battle_forge._install(rig,kit)
+
+func _power(id: int, branch: String) -> int:
+	if id > 3: return int(combat.ATTACKS[id][1]) + (7 if branch=="power" else 0)
+	var profile: Dictionary = g.build.upgrades.profile(RECIPES.family(id),branch)
+	return int(profile.base+profile.impact) if id==2 else int(profile.damage)
+
+func _opening() -> void:
+	for id in [1,2]:
+		_equip(id)
+		var count := 3 if id == 1 else 2
+		var opening_hp := {"orc":range(39,50),"runner":range(23,33),"archer":[40]}
+		for family in opening_hp:
+			for hp in opening_hp[family]:
+				_reset()
+				var aim := AT+Vector2(6,0)
+				siege._spawn({"portal":0,"type":"runner" if family == "archer" else family,
+					"archer":family == "archer","x":aim.x,"z":aim.y,"hp":hp})
+				var foe: Dictionary = siege.enemies[0]
+				if id == 2: _spawn(aim + Vector2(0,.35))
+				for n in count:
+					rig.ammo = 6
+					if id == 1:
+						siege._turrets(STEP)
+						for i in 16: siege.arcade_volley.tick(STEP)
+					else:
+						siege.heavy.tick(STEP)
+						rig.ammo = 0
+						for i in 31:
+							siege.elapsed += STEP
+							siege.heavy.tick(STEP)
+					check((foe.hp==0)==(n==count-1), "%s %d expected kill on hit %d, hit %d hp left %d" % [family,hp,count,n+1,foe.hp])
+					if foe.hp==0: break
+					siege.elapsed += 4.0
+	_reset()
+
+func _pool() -> void:
+	_equip(1)
+	_spawn(AT+Vector2(6,0))
+	var foe: Dictionary = siege.enemies[0]
+	var shots: int = siege.arcade_volley.COUNT + 8
+	for i in shots: siege._shot(rig,foe,false)
+	check(siege.arcade_volley.bolts.size()==shots,"lost in-flight bolts when streaks fill")
+	for i in 24: siege.arcade_volley.tick(STEP)
+	check(foe.hp==10000-shots*17 and siege.arcade_volley.promised.is_empty(),"pool damage and reservations")
+	_reset()
+
+func _sample(count: int) -> float:
+	_reset()
+	combat.fit_model(rig)
+	var points := [Vector2(6,0),Vector2(5.2,.25),Vector2(6.6,-.65),Vector2(6.25,1.1)]
+	for i in count:
+		_spawn(AT+points[i])
+		siege.enemies[i].hp = HEALTH
+	for i in roundi(DURATION/STEP):
+		siege.elapsed += STEP
+		if rig.forge_id == 1:
+			siege._turrets(STEP)
+			siege.arcade_volley.tick(STEP)
+		elif rig.forge_id <= 3:
+			siege.heavy.tick(STEP)
+		else:
+			combat.tick()
+		# Return displaced test actors to their approach after each frame.
+		for j in count: siege.enemies[j].at = AT+points[j]
+	var dealt := 0
+	for foe in siege.enemies: dealt += HEALTH-int(foe.hp)
+	return snappedf(dealt/DURATION,.1)

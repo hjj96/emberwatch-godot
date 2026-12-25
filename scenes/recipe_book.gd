@@ -6,6 +6,7 @@ const UI = preload("res://scenes/ember_ui.gd")
 const RECIPES = preload("res://scenes/fusion_recipes.gd")
 const RULES = preload("res://scenes/tower_recipes.gd")
 const COMBAT = preload("res://scenes/forge_combat.gd")
+const UPGRADES = preload("res://scenes/rig_upgrades.gd")
 const DEMO = preload("res://scenes/forge_demo.gd")
 const DESIGN := Vector2(1440,810)
 const FILTERS := ["Все", "Основы", "1 слияние", "2 слияния", "3 слияния"]
@@ -208,7 +209,13 @@ func _draw_stats(id: int) -> void:
 	if id <= 3:
 		var kind: String = ["turret","catapult","cannon"][id-1]
 		var profile: Dictionary = _balance[kind].base
-		damage = "%d–%d" % [profile.base,profile.base+profile.impact] if id == 2 else str(int(profile.damage))
+		if id == 2:
+			var full := int(profile.base + profile.impact)
+			damage = "%d–%d / %d–%d" % [profile.base,full,UPGRADES.runner_damage(profile.base),UPGRADES.runner_damage(full)]
+		elif id == 1:
+			damage = "%d / %d" % [profile.damage,UPGRADES.runner_damage(profile.damage)]
+		else:
+			damage = str(int(profile.damage))
 		interval = profile.interval
 		reach = profile.max if id == 2 else profile.range
 		air = profile.get("flying",false)
@@ -219,6 +226,7 @@ func _draw_stats(id: int) -> void:
 		reach = attack[3]
 	var strip := _panel(_page,Rect2(20,200,742,68),UI.INK,UI.LINE)
 	var titles := ["Базовый урон","Интервал","Дальность","Цели"]
+	if id in [1,2]: titles[0] = "Урон  ·  орк / бегун"
 	var stats := [damage,_number(interval)+" с",_number(reach)+" м","Земля и воздух" if air else "Земля"]
 	for i in stats.size():
 		_label(strip,Rect2(i*185,5,185,24),titles[i],15,UI.MUTED,true)
@@ -239,7 +247,7 @@ func _draw_steps(id: int) -> void:
 		_tile(_page,Rect2(278,y,226,70),pair[1])
 		_label(_page,Rect2(504,y,32,70),"=",25,UI.GOLD,true)
 		_tile(_page,Rect2(536,y,226,70),result,result == id)
-	_label(_page,Rect2(20,590,742,40),"У башни нажми F и выбери номер карты из инвентаря.",17,UI.MINT,true)
+	_label(_page,Rect2(20,590,742,40),"Улучшение   ·   Наведи прицел на башню и нажми F для выбора карты.",17,UI.MINT,true)
 
 func _draw_base(id: int) -> void:
 	_label(_page,Rect2(20,278,742,36),"БАЗОВАЯ БАШНЯ",23,UI.GOLD,false,true)

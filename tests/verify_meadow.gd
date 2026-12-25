@@ -27,6 +27,12 @@ func _run()->void:
 	if not meadow:
 		quit(1)
 		return
+	var surface := g.terrain.find_child("Stoneborn*worn*earth*",true,false) as MeshInstance3D
+	var material := surface.material_override as ShaderMaterial if surface else null
+	var earth := material.get_shader_parameter("soil_detail") as Texture2D if material else null
+	check(earth != null and earth.get_width() >= 1024, id+" missing high-resolution trail detail")
+	if earth and DisplayServer.get_name()!="headless":
+		check(earth.get_image().has_mipmaps(),id+" missing trail mipmaps")
 	var batches:=0
 	var count:=0
 	var near_yard:=0
@@ -68,16 +74,31 @@ func _run()->void:
 		" yard=",yard_violation," wet=",wet_violation," paths=",route_violation," portal=",portal_violation," terrain=",height_violation)
 	var directory:=OS.get_environment("EMBERWATCH_CAPTURE_DIR")
 	if not directory.is_empty() and DisplayServer.get_name()!="headless":
+		await _capture(g, directory, "spawn")
+		g.canvas.hide()
+		g.actor.hide()
+		for pose in [
+			["yard",Vector3(0,22,10),Vector3.ZERO],
+			["hearth",Vector3(3.12,2.4,4.1),Vector3(-.2,.65,.16)],
+			["trail",Vector3(8,3.8,1.8),Vector3(21,.3,-1.7)],
+			["crossing",Vector3(1,4,16),Vector3(0,.1,3)]
+		]:
+			g.cam.position=pose[1]
+			g.cam.look_at(pose[2])
+			await _capture(g,directory,pose[0])
+		g.actor.show()
 		var mark:=Vector2(18.5,4.0)
 		g.position_xz=mark
 		g.yaw=-1.36
 		g.pitch=.32
 		g.distance=8.5
-		g.canvas.hide()
 		g._update_view(.016,true)
-		for i in 3: await RenderingServer.frame_post_draw
-		var img:Image=root.get_texture().get_image()
-		if img.save_png(directory.path_join(id+"-meadow.png"))!=OK: failed=true
+		await _capture(g,directory,"meadow")
 	fort._leave_live()
 	await process_frame
 	quit(1 if failed else 0)
+
+func _capture(g: Node3D, directory: String, shot: String) -> void:
+	for i in 3: await RenderingServer.frame_post_draw
+	var img: Image=root.get_texture().get_image()
+	check(img.save_png(directory.path_join(g.map_id+"-"+shot+".png"))==OK, "save "+shot)

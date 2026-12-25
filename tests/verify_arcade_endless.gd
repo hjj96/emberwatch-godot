@@ -142,7 +142,7 @@ func run() -> void:
 	var mode:Node=g.arcade_horde
 	var raid:Node3D=g.siege
 	var cycle: float=mode.PRESSURE.STAGE_SECONDS
-	check(g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE and is_zero_approx(raid.assault_time()) and is_equal_approx(mode.PRESSURE.BOSS_AT,935.0),"initial state")
+	check(g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE and is_zero_approx(raid.assault_time()) and is_equal_approx(mode.PRESSURE.BOSS_AT,825.0),"initial state")
 	check(not graphical or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED,"cursor at game start")
 	check(mode.auto_spawn and g.engineering.spawn_switch.button_pressed,"initial spawn setting")
 	for i in 310: g.tick(.025,Vector2.ZERO)
@@ -187,7 +187,7 @@ func run() -> void:
 	advance(g,arrival+.2)
 	g._update_hud()
 	var boss:Dictionary=mode.warlord.boss
-	check(not boss.is_empty() and raid.wave==mode.PRESSURE.BOSS_WAVE,"boss missing at 15:35")
+	check(not boss.is_empty() and raid.wave==mode.PRESSURE.BOSS_WAVE,"boss missing at 13:45")
 	if not boss.is_empty():
 		var birth:Vector2=g.events.filter(func(e): return e.kind=="spawn" and e.id==boss.id).back().at
 		check(maxf(absf(birth.x),absf(birth.y))>=96.0 and boss.hp==4320 and mode.warlord.FURY_HEALTH==2160,"perimeter boss and HP")
@@ -223,7 +223,7 @@ func run() -> void:
 			"ordinary endless dispatch did not continue")
 	check(g.events.filter(func(e): return e.kind=="arcadeBoss").size()==1,"extra boss spawned")
 	g._update_hud()
-	check(floori(raid.assault_time())==2550,"timer restarted")
+	check(floori(raid.assault_time())==30*cycle,"timer restarted")
 	raid.fire=0
 	g.tick(.025,Vector2.ZERO)
 	check(raid.phase=="lose","hearth loss did not end run")

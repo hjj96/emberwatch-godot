@@ -50,7 +50,9 @@ func _passage() -> void:
 	g.buckets.clear()
 	raid.opening.queue.clear()
 	raid.fire=1000000
-	g.arcade_horde.due=3600.0
+	# Only the 36 scripted actors belong in this passage. Freeze the dispatch
+	# clock too, so the respite heal cannot clamp our test hearth to 420 HP.
+	g.arcade_horde.auto_spawn=false
 	for side in [-1,1]:
 		g._index_one_solid([1.65*side,-21,1.65*side,-18,.25,3.0,null])
 		for z in range(-21,-17):

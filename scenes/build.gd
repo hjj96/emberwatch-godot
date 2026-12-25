@@ -22,6 +22,12 @@ var crew_repair := REPAIR.new(true)
 var repair_id: String:
 	get: return repair.id
 const DISMANTLE_SECONDS := .5
+const WALL_SECONDS := 3.0
+const WALL_RISING := 2
+var wall_site := {}
+var last_wall_id := ""
+var wall_elapsed := 0.0
+var wall_paint := ShaderMaterial.new()
 var dismantle_id := ""
 var dismantle_elapsed := 0.0
 var blueprints := {}
@@ -122,6 +128,7 @@ const WATCHTOWER=preload("res://scenes/watchtower.gd")
 
 func setup(session: Node3D) -> void:
 	game = session
+	wall_paint.shader=preload("res://scenes/wall_construction.gdshader")
 	db = JSON.parse_string(FileAccess.get_file_as_string("res://data/live-build.json"))
 	map_data = db.maps[game.map_id]
 	items = game.data.meta.players.host.items.duplicate()
@@ -198,6 +205,8 @@ func setup(session: Node3D) -> void:
 	hide_selection()
 
 func hide_selection() -> void:
+	cancel_wall()
+	last_wall_id=""
 	if game.battle_forge: game.battle_forge.pending.clear()
 	selected=""
 	overlay.hide()
@@ -205,6 +214,8 @@ func hide_selection() -> void:
 	if is_instance_valid(ghost): ghost.hide()
 
 func choose(key: String) -> void:
+	cancel_wall()
+	last_wall_id=""
 	cancel_repair()
 	if game.battle_forge: game.battle_forge.pending.clear()
 	game.cancel_melee_input()
@@ -224,10 +235,19 @@ func rotate_wheel(step: int, fine: bool) -> void:
 	_rotate_degrees(degrees * step)
 
 func _rotate_degrees(delta: int) -> void:
+	if not wall_site.is_empty(): return
+	last_wall_id=""
 	rotation_index = posmod(roundi(rotation_index * 90.0) + delta, 360) / 90.0
 	last_grid=""
 
 func placement_hint(title: String, cost: String) -> String:
+	if selected=="wall":
+		if last_wall_id!="": return LANG.t("Стена построена  %d°   ·   Выбери следующий участок") % roundi(rotation_index*90.0)
+		if not wall_site.is_empty():
+			var percent:=floori(100.0*wall_elapsed/WALL_SECONDS+.000001)
+			return LANG.t("Кладка стены  %d%%   ·   %s   ·   Отпусти для отмены") % [percent,cost]
+		var instruction:=last_hint if last_hint!="" else LANG.t("Удерживай левую кнопку 3 секунды   ·   Правая — отмена")
+		return "%s  %d°   ·   %s   ·   %s" % [title,roundi(rotation_index*90.0),cost,instruction]
 	var action := last_hint if last_hint != "" else LANG.t("Левая кнопка — поставить   ·   Правая — отменить")
 	var controls := LANG.t("Колесо 15° · Shift + колесо 1° · R 90°") if _free_rotation(selected) else LANG.t("Колесо мыши / R — поворот")
 	return "%s  %d°   ·   %s   ·   %s   ·   %s" % [title, roundi(rotation_index*90.0), controls, cost, action]
@@ -713,8 +733,50 @@ func aim_point(pixel := Vector2.INF, ground_only := false) -> Vector2:
 
 func confirm() -> bool:
 	if selected=="": return false
+	if selected=="wall":
+		if not wall_site.is_empty(): return true
+		last_wall_id=""
+		var target:=aim_point()
+		if not target.is_finite(): return true
+		var site:=snap("wall",target,rotation_index)
+		# Placement checks can attach temporary tower socket data.
+		var why: String=game.arcade_horde.reason(site.duplicate())
+		if why!="":
+			game._say(why)
+			return true
+		cancel_dismantle()
+		cancel_repair()
+		wall_site=site
+		wall_elapsed=0.0
+		preview()
+		return true
 	game.arcade_horde.place(selected,aim_point(),rotation_index)
 	return true
+
+func cancel_wall() -> void:
+	if wall_site.is_empty(): return
+	wall_site={}
+	wall_elapsed=0.0
+	game.crosshair.set_hold(0.0)
+	if ghost_paint==WALL_RISING:
+		ghost_paint=-1
+		for part: MeshInstance3D in ghost.find_children("*","MeshInstance3D",true,false):
+			part.material_override=valid_paint
+
+func tick_wall(dt: float) -> void:
+	if wall_site.is_empty(): return
+	if selected!="wall" or not game.play_focused or game.hp<=0 or game.siege.phase not in ["prep","wave"] or get_tree().paused:
+		cancel_wall()
+		return
+	wall_elapsed+=dt
+	if wall_elapsed+.000001<WALL_SECONDS:
+		var fraction:=wall_elapsed/WALL_SECONDS
+		game.crosshair.set_hold(fraction)
+		wall_paint.set_shader_parameter("progress",fraction)
+		return
+	var site:=wall_site
+	cancel_wall()
+	last_wall_id=game.arcade_horde.place_section(site)
 
 func _line(mesh: ImmediateMesh,a: Vector2,b: Vector2) -> void:
 	var mounted: bool=mounts.enabled and mounts.RIGS.has(selected)
@@ -730,9 +792,19 @@ func _preview_reason(row: Dictionary, _grid_slot := false) -> String:
 
 func preview() -> void:
 	if selected=="": return
-	cursor=aim_point()
-	var row := snap(selected,cursor,rotation_index)
+	cursor=aim_point() if wall_site.is_empty() else _at(wall_site)
+	var row := snap(selected,cursor,rotation_index) if wall_site.is_empty() else wall_site.duplicate()
 	last_hint=_preview_reason(row)
+	if last_hint!="": cancel_wall()
+	# Don't draw a red duplicate on top of the section that just finished.
+	if last_wall_id!="":
+		var placed: Dictionary=records.get(last_wall_id,{})
+		if placed.get("hp",0)>0 and _at(placed).is_equal_approx(_at(row)):
+			ghost.hide()
+			overlay.hide()
+			last_grid=""
+			return
+		last_wall_id=""
 	var key:=selected+"/"+str(row.get("story",0)) if selected==WATCHTOWER.TYPE else selected
 	if row.has("sockets"): key += str(row.sockets,row.joint_profiles)
 	var forged := 0
@@ -767,10 +839,17 @@ func preview() -> void:
 	else:
 		tower_range.hide()
 	var valid := last_hint==""
-	if ghost_paint!=int(valid):
-		ghost_paint=int(valid)
-		for child in ghost.find_children("*","MeshInstance3D",true,false):
-			child.material_override=valid_paint if valid else invalid_paint
+	var paint_mode:=int(valid) if wall_site.is_empty() else WALL_RISING
+	if ghost_paint!=paint_mode:
+		ghost_paint=paint_mode
+		for child: MeshInstance3D in ghost.find_children("*","MeshInstance3D",true,false):
+			var bounds:=child.get_aabb()
+			if paint_mode==WALL_RISING and bounds.size.y>.01:
+				wall_paint.set_shader_parameter("height",bounds.end.y)
+				wall_paint.set_shader_parameter("progress",wall_elapsed/WALL_SECONDS)
+				child.material_override=wall_paint
+			else:
+				child.material_override=valid_paint if valid else invalid_paint
 	var hash_key := "%s/%s/%s/%s/%s/%s/%s/%s" % [selected,row.x,row.z,row.yaw,valid,game.events.size(),floori(game.position_xz.x),floori(game.position_xz.y)] + str(storeys.story)+str(mounted)
 	if hash_key==last_grid: return
 	last_grid=hash_key
@@ -1189,6 +1268,7 @@ func _ray_distance(part: Node3D, box: AABB, origin: Vector3, ray: Vector3) -> fl
 	return origin.distance_squared_to(part.global_transform * hit)
 
 func _center_target() -> Dictionary:
+	if not wall_site.is_empty(): return {}
 	if game.hp <= 0 or not game.play_focused or game.siege.phase not in ["prep","wave"] or get_tree().paused:
 		return {}
 	var cam: Camera3D = game.cam
@@ -1264,6 +1344,7 @@ func cancel_dismantle() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PAUSED:
+		cancel_wall()
 		cancel_dismantle()
 		cancel_repair()
 		crew_repair.stop(game)

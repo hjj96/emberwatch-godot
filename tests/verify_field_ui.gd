@@ -24,7 +24,7 @@ func _key(code: Key) -> void:
 		event.pressed = down
 		root.push_input(event, true)
 
-func _mouse(code: MouseButton, fine := false) -> void:
+func _mouse(code: MouseButton, fine := false, hold := 0.0) -> void:
 	for down in [true, false]:
 		var event := InputEventMouseButton.new()
 		event.button_index = code
@@ -32,6 +32,7 @@ func _mouse(code: MouseButton, fine := false) -> void:
 		event.position = root.get_visible_rect().get_center()
 		event.pressed = down
 		root.push_input(event, true)
+		if down and hold>0: g.build.tick_wall(hold)
 
 func _capture(tag: String) -> void:
 	var dir := OS.get_environment("EMBERWATCH_CAPTURE_DIR")
@@ -264,7 +265,7 @@ func _pause() -> void:
 	_key(KEY_ESCAPE)
 	menu.resume_button.pressed.emit()
 	_check(not paused and g.build.selected == "wall", "resume button")
-	_mouse(MOUSE_BUTTON_LEFT)
+	_mouse(MOUSE_BUTTON_LEFT,false,3.0)
 	if not _check(g.build.records.size() == 1 and g.progress.coins == 9 and g.build.selected == "wall", "place one section after resume"): return
 	var wall: Dictionary = g.build.records.values().front()
 	var edge: Array = g.build.shape(wall)

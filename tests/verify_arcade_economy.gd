@@ -164,7 +164,7 @@ func _wall() -> void:
 	g.progress.coins = 8
 	_check(mode.place("wall",g.build.aim_point())=="" and g.progress.coins==8 and g.build.records.is_empty(),"unaffordable wall")
 	g.progress.coins = 19
-	_mouse(MOUSE_BUTTON_LEFT)
+	_mouse(MOUSE_BUTTON_LEFT,3.0)
 	if not _check(g.build.records.size()==1 and g.progress.coins==10,"wall bought for 9"): return
 	var row: Dictionary = g.build.records.values()[0]
 	_check(row.type=="wall","stone wall")
@@ -221,7 +221,7 @@ func _barrier_chain(map_id: String, kind: String, key: Key, price: int) -> void:
 		g.position_xz = Vector2(1+2*i,9.3)
 		g._update_view(STEP,true)
 		b.preview()
-		_mouse(MOUSE_BUTTON_LEFT)
+		_mouse(MOUSE_BUTTON_LEFT,3.0 if kind=="wall" else 0.0)
 		if not _check(b.records.size()==i+1 and g.progress.coins==price*(2-i),"chain cost and count %d: %s"%[i,g.message]): return
 		var placed: Dictionary = b.records.values().back()
 		_check(placed.type==kind and b.selected==kind and is_equal_approx(b.rotation_index,2.0) and b.ghost.visible and
@@ -253,7 +253,7 @@ func _barrier_chain(map_id: String, kind: String, key: Key, price: int) -> void:
 	g._update_view(STEP,true)
 	b.preview()
 	_check(is_equal_approx(b.rotation_index,1.0) and b.cursor.distance_to(aim)<.25 and b.last_hint=="","corner preview at crosshair")
-	_mouse(MOUSE_BUTTON_LEFT)
+	_mouse(MOUSE_BUTTON_LEFT,3.0 if kind=="wall" else 0.0)
 	var corner: Dictionary = b.records.values().back()
 	_check(b.records.size()==4 and g.progress.coins==0 and b.selected==kind and
 		_same_edge(b.shape(corner),[6.0,4.0,6.0,6.0]),"fourth section snapped perpendicular at corner")
@@ -383,11 +383,12 @@ func _ordinary_tower() -> void:
 	mode.collect()
 	_check(mode.drops.is_empty() and g.progress.coins==balance+11,"single pickup after wave")
 
-func _mouse(button: MouseButton) -> void:
+func _mouse(button: MouseButton, hold:=0.0) -> void:
 	var click := InputEventMouseButton.new()
 	click.button_index = button
 	click.pressed = true
 	g._unhandled_input(click)
+	if hold>0: g.build.tick_wall(hold)
 	click.pressed = false
 	g._input(click)
 

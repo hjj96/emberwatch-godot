@@ -62,10 +62,10 @@ func _hud_layout() -> void:
 	_check(bounds.encloses(radar) and radar.position.y==14 and radar.end.x==bounds.end.x-UI.EDGE, "upper right minimap")
 	_check(hud.find_children("*","Button",true,false).is_empty(), "retired toolbar buttons")
 	_check(hud.RIBBON_TOP < bounds.size.y * .14, "compact inventory ribbon")
-	var full: int = hud.RECIPES.BASES.size()+hud.STATS.size()
-	_check((hud.SLOT.x+hud.GAP)*full-hud.GAP <= UI.GAUGE_SIZE.x,"all owned cards fit over the gauge")
+	var full: int = g.battle_forge.HOTKEYS.size()+2
+	_check((hud.SLOT.x+hud.GAP)*full-hud.GAP+66 <= UI.GAUGE_SIZE.x,"a full page fits over the gauge")
 	hud.refresh()
-	_check(not hud.inventory.has("wall") and not hud.inventory.has("fence"),"shop entries in inventory")
+	_check(hud.inventory==[g.battle_forge.starter_id],"starter next to two fixed barriers")
 
 func _preview_angle(degrees: int, zoom: float) -> void:
 	var b: Node3D = g.build
@@ -106,14 +106,17 @@ func _tower_rotation(kind: String) -> void:
 
 func _slots() -> void:
 	_check(g.battle_forge.hand.size()==1 and g.battle_forge.card_count(g.battle_forge.starter_id)==1, "starting tower card")
-	g.battle_forge.hand.clear()
+	g.battle_forge.clear_hand()
 	for i in 3:
-		_key([KEY_3, KEY_4, KEY_5][i])
+		g.select_build_slot(i+2)
 		_check(g.build.selected=="" and g.battle_forge.pending.is_empty() and g.build_slot_price(i+2)=="Нет карты"
 			and g.prompt.text.contains("повышении уровня"),"missing card "+SLOTS[i+2])
 	await _capture("no-card")
 	_key(KEY_C)
 	_key(KEY_5)
+	_check(paused and g.build_wheel.opened,"tower shortcut still active inside C")
+	_mouse(MOUSE_BUTTON_WHEEL_UP)
+	_mouse(MOUSE_BUTTON_LEFT)
 	_check(not paused and g.build.selected=="" and g.battle_forge.pending.is_empty(),"wheel bypassed empty hand")
 	g.experience._rng.seed = 430
 	for i in 200:
@@ -123,8 +126,14 @@ func _slots() -> void:
 		if g.battle_forge.hand.has_all(["B","K","P"]): break
 	_check(g.battle_forge.hand.has_all(["B","K","P"]), "missing earned bases")
 	var hand: Dictionary = g.battle_forge.hand.duplicate()
+	_key(KEY_F)
+	_check(g.build.selected=="" and g.battle_forge.pending.is_empty() and not paused,"F opened construction")
 	for i in 5:
-		_key([KEY_1, KEY_2, KEY_3, KEY_4, KEY_5][i])
+		if i<2: _key([KEY_1,KEY_2][i])
+		else:
+			_key(KEY_C)
+			for step in posmod(i-g.build_wheel.index,5): _mouse(MOUSE_BUTTON_WHEEL_DOWN)
+			_mouse(MOUSE_BUTTON_LEFT)
 		_check(g.build.selected == SLOTS[i], "slot " + str(i+1))
 		if i >= 2: _check(g.battle_forge.pending.get("type") == SLOTS[i] and not g.prompt.text.contains("монет"), "card-only preview")
 		if i >= 2: await _tower_rotation(SLOTS[i])
@@ -172,7 +181,10 @@ func _wheel() -> void:
 	_check(not paused and not wheel.opened and g.build.selected == "wall", "second C closes wheel")
 	_key(KEY_C)
 	_key(KEY_5)
-	_check(not paused and g.build.selected == "cannon" and g.build.records.is_empty(), "wheel number preview")
+	_check(paused and g.build.selected=="wall","digit changed selection inside C")
+	for step in 3: _mouse(MOUSE_BUTTON_WHEEL_DOWN)
+	_mouse(MOUSE_BUTTON_LEFT)
+	_check(not paused and g.build.selected == "cannon" and g.build.records.is_empty(), "wheel cannon preview")
 	_key(KEY_C)
 	_key(KEY_ESCAPE)
 	_check(not paused and g.build.selected == "cannon" and not g.pause_menu.opened, "wheel escape")
@@ -221,7 +233,7 @@ func _pause() -> void:
 	menu.volume_changed = false # Never write test values to the user's settings.
 	for key in [KEY_F3, KEY_TAB, KEY_C, KEY_F, KEY_1, KEY_R, KEY_BACKSPACE]:
 		_key(key)
-		_check(paused and menu.opened and not g.build_wheel.opened and not g.engineering.opened and not g.fusion.opened and
+		_check(paused and menu.opened and not g.build_wheel.opened and not g.engineering.opened and
 			not is_instance_valid(g.battle_forge.workbench), "pause input isolation " + str(key))
 	_mouse(MOUSE_BUTTON_WHEEL_UP)
 	_mouse(MOUSE_BUTTON_WHEEL_UP,true)

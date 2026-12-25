@@ -93,7 +93,7 @@ func _archer(lane: Array[Vector2]) -> void:
 	for i in 28:
 		raid.elapsed+=STEP
 		raid.archers.tick()
-	_check(g.hp==full-12 and raid.archers.shots.is_empty(),"detached arrow hits exactly once")
+	_check(g.hp==full-15 and raid.archers.shots.is_empty(),"detached arrow hits exactly once")
 
 	_clear_actors()
 	shot=_spawn({"type":"runner","archer":true},lane[0])
@@ -112,6 +112,11 @@ func _archer(lane: Array[Vector2]) -> void:
 	var report: Array=g.events.filter(func(row): return row.kind=="orcArrowImpact")
 	_check(id!="" and g.hp==previous and report.size()==2 and report.back().blocked,"new wall intercepts an arrow already in flight")
 	if id!="":
+		var mage:=_spawn({"type":"runner","mage":true},lane[0])
+		g.position_xz=lane[0]+Vector2.RIGHT*1.1
+		_check(not raid.hexes._target(mage).is_empty(),"mage has no reachable siege target")
+		raid._enemy(mage,STEP)
+		_check(mage.has("hero_swing") and not mage.has("hex_order"),"mage targeted wall through a blocking hero")
 		panel=g.build.records[id]
 		panel.node.queue_free()
 		g.build.records.erase(id)
@@ -159,6 +164,28 @@ func _heavy(lane: Array[Vector2]) -> void:
 	g.air=0.0
 	_clear_actors()
 
+func _intercept(lane: Array[Vector2]) -> void:
+	g.arcade_horde.auto_spawn=false
+	var origin:=lane[0]
+	var forward:=origin.direction_to(lane[1])
+	var foe:=_spawn({"type":"runner","palette":"Moss"},origin)
+	foe.goal=origin+forward*3.0
+	g.position_xz=origin+forward*1.1
+	g.hp=100
+	g.recover_at=-1.0
+	raid.damage_remainders.erase("host")
+	foe.next=raid.elapsed+.5
+	for i in 16: g.tick(STEP,Vector2.ZERO)
+	_check(foe.at.distance_to(origin)<.02 and g.hp==100 and not foe.has("hero_swing"),"runner pushed through a blocking hero on cooldown")
+	for i in 10: g.tick(STEP,Vector2.ZERO)
+	_check(foe.has("hero_swing") and g.hp==100,"blocking hero did not trigger a telegraphed attack")
+	for i in 70: g.tick(STEP,Vector2.ZERO)
+	_check(g.hp==86 and foe.at.distance_to(origin)<.02,"runner did not hold ground for a second attack")
+	g.position_xz=origin+forward.orthogonal()*3.0
+	for i in 22: g.tick(STEP,Vector2.ZERO)
+	_check((foe.at-origin).dot(forward)>.25 and g.hp==86,"runner stayed locked after hero stepped aside")
+	_clear_actors()
+
 func _run() -> void:
 	fort=load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
@@ -170,11 +197,12 @@ func _run() -> void:
 	if not lane.is_empty():
 		_archer(lane)
 		_heavy(lane)
+		_intercept(lane)
 	fort._leave_live()
 	await process_frame
 	_open()
 	_roster(8, ROLES, 4)
 	fort._leave_live()
 	await process_frame
-	print("MOB COMBAT ",MAP_ID," archer, spider, guardian, errors=",errors.size())
+	print("MOB COMBAT ",MAP_ID," archer, spider, guardian, interception, errors=",errors.size())
 	quit(int(not errors.is_empty()))

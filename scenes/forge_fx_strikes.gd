@@ -34,7 +34,8 @@ func standard_hit(p: Vector3,kind: String,branch: String,radius: float,covered: 
 	if covered or id == 1:
 		_contact(p,1,tone,.42 if covered else radius,false)
 	else:
-		_contact(_ground(p,.14),id,tone,radius,true)
+		var floor_hit := _ground(p,.14)
+		_contact(p if p.y>floor_hit.y+.6 else floor_hit,id,tone,radius,true)
 
 func _standard_rounds() -> bool:
 	var volley: Node3D = combat.battle.arcade_volley

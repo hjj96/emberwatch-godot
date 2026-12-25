@@ -78,7 +78,7 @@ func _deal() -> void:
 		if slot != base_slot:
 			choices.append({"stat":_take(stats)})
 			continue
-		# The first draft teaches the 3–5 shortcuts.
+		# The first draft offers one of the three ordinary weapons.
 		var tower := BASE_KINDS.find(kind) + 1
 		if level > 2 and _rng.randf() < .5:
 			var variants := RECIPES.BASES.filter(func(id): return id > 3 and RECIPES.family(id) == kind)
@@ -97,7 +97,8 @@ func choose(index: int) -> bool:
 		_forge.grant_card(card.tower)
 	else:
 		if not valid_boost(card): return false
-		boosts.append(card.duplicate())
+		if _game and _game.experience == self: _forge.grant_boost(card.duplicate())
+		else: boosts.append(card.duplicate())
 	choices.clear()
 	_earned_waves.pop_front()
 	if _game: _game.events.append({"kind":"rewardChosen","stat":card.stat})

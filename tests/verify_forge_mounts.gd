@@ -78,7 +78,7 @@ func _verify(g: Node3D, fixture: Dictionary, kind: String) -> void:
 	var deck: Dictionary = b.records[matched[claim.mountId]]
 	b.storeys.story = 1
 	b.mounts.enabled = true
-	g.battle_forge.hand.clear() # Deliberately test the no-card case.
+	g.battle_forge.clear_hand() # Deliberately test the no-card case.
 	_check(b.stake_blueprint(kind,origin,0)=="","blueprint bypassed the card requirement")
 	_check(b.place(kind,origin,0)=="","mounted without card")
 	g.battle_forge.grant_base(kind)

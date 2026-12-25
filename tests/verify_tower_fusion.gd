@@ -77,11 +77,10 @@ func _ground() -> Dictionary:
 	forge.grant_base("catapult")
 	var camp: Dictionary = g.data.meta.camp
 	_view(Vector2(camp.x, camp.z) + Vector2.DOWN*3)
-	_check(not g.fusion.visible,"unexpected ground prompt")
 	_key(KEY_F)
-	_check(g.fusion.opened and g.fusion.keys == [2] and not paused, "filtered inventory")
-	_key(KEY_1)
-	_check(not g.fusion.opened and g.build.ghost.visible and g.build.ghost_paint==0,"blocked preview at camp")
+	_check(not paused and g.build.selected=="" and not g.has_node("TowerInventory"),"F must be inert")
+	_key(KEY_3)
+	_check(g.build.ghost.visible and g.build.ghost_paint==0,"blocked preview at camp")
 	_mouse(MOUSE_BUTTON_LEFT)
 	_check(g.build.records.size() == 1 and forge.base_count("catapult") == 1 and g.build.selected == "catapult",
 		"failed placement spent the card or lost the preview")
@@ -92,15 +91,13 @@ func _ground() -> Dictionary:
 	# Hero is two metres from the first tower but looks to its side, at open ground.
 	g.message_until = g.now
 	_view(AIM, .53, -PI*.5)
-	_key(KEY_F)
-	if not _check(g.build.focused_id == "" and g.fusion.opened and g.fusion.target_id == "" and
-		not paused and g.fusion.keys == [1,2,3], "ground aim near a tower"): return {}
+	_check(g.build.focused_id=="" and forge.cards==[2,1,3],"order at ground beside tower")
 	await _capture("ground")
-	_key(KEY_1)
-	if not _check(not g.fusion.opened and g.build.ghost.visible and g.build.records.size()==1 and
+	_key(KEY_4)
+	if not _check(g.build.ghost.visible and g.build.records.size()==1 and
 			forge.pending.id==1 and forge.base_count("turret")==1,"selection must only preview"): return {}
 	_mouse(MOUSE_BUTTON_LEFT)
-	if not _check(not g.fusion.opened and g.build.records.size() == 2 and forge.base_count("turret") == 0 and
+	if not _check(g.build.records.size() == 2 and forge.base_count("turret") == 0 and
 		g.build.selected == "", "confirm placement from inventory"): return {}
 	var other: Dictionary = g.build.records.values().back()
 	_check(Vector2(other.x,other.z) == OTHER and other.forge_id == 1, "incorrect ground target")
@@ -108,28 +105,24 @@ func _ground() -> Dictionary:
 
 func _cancel(row: Dictionary) -> void:
 	_view(AIM)
+	var forge: Node = g.battle_forge
+	var hand: Array = forge.cards.duplicate()
 	_key(KEY_F)
-	_check(g.fusion.opened and g.fusion.target_id == row.id and g.fusion.keys == [2,3], "tower aim and filtered inventory")
-	_key(KEY_ESCAPE)
-	_check(not paused and not g.fusion.opened and not g.pause_menu.opened, "Esc leaked to pause")
-	_key(KEY_F)
-	_mouse(MOUSE_BUTTON_RIGHT)
-	_check(not g.fusion.opened, "right click")
-	_key(KEY_F)
+	_check(g.build.focused_id==row.id and forge.cards==hand and not g.build_wheel.opened and not paused,"F opened a menu")
 	_key(KEY_F3)
-	_check(paused and g.engineering.opened and not g.fusion.opened, "modal left fusion open")
+	_key(KEY_3)
+	_check(paused and g.engineering.opened and forge.cards==hand,"engineering modal leaked into hotbar")
 	_key(KEY_F3)
-	_view(AIM)
-	_key(KEY_F)
 	_view(AT + Vector2.DOWN*6)
-	_check(not g.fusion.opened, "walking out of range")
-	_view(AT + Vector2.DOWN*5, atan2(1.6,5.0))
-	_key(KEY_F)
-	_check(not g.fusion.opened, "distant tower treated as empty ground")
+	_check(g.build.focused_id=="" and not g.field_hud.matches.has(true),"walking out of range")
+	_key(KEY_3)
+	_check(g.build.selected=="catapult" and forge.cards==hand,"distant tower triggered fusion")
+	_mouse(MOUSE_BUTTON_RIGHT)
 
 func _merge(row: Dictionary) -> void:
 	var forge: Node = g.battle_forge
-	forge.grant_base("turret", 2)
+	forge.grant_base("turret",2)
+	forge.grant_card(14)
 	var hand: Dictionary = forge.hand.duplicate()
 	var coins: float = g.progress.coins
 	var model: Node3D = row.node
@@ -137,51 +130,50 @@ func _merge(row: Dictionary) -> void:
 	var hp: int = row.hp
 	g.message_until = g.now
 	_view(AIM)
-	_check(g.build.focused_id == row.id and g.fusion.is_visible_in_tree() and g.fusion.target_id == row.id, "tower prompt")
-	await _capture("near")
-	var mouse := Input.mouse_mode
-	_key(KEY_F)
-	if not _check(g.fusion.opened and not paused and not g.build_wheel.opened and Input.mouse_mode == mouse,
-		"F must open fusion without pausing"): return
-	_check(g.fusion.keys == [1,2,3], "inventory order and quantities")
+	_check(g.build.focused_id==row.id and g.crosshair.hint.visible,"tower prompt")
+	_check(forge.cards==[2,3,1,1,14] and g.field_hud.matches==[false,false,true,true,true],"highlight all valid recipes on first encounter")
+	await _capture("compatible")
+	g.build.blueprints["blocked"] = {"id":"blocked","type":"turret","x":row.x+1,"z":row.z}
+	g.field_hud.refresh()
+	_key(KEY_6)
+	_check(g.message==forge.NO_ROOM and not g.field_hud.matches.has(true) and forge.hand==hand and row.node==model,
+		"blocked upgrade highlighted or consumed")
+	g.build.blueprints.erase("blocked")
+	g.field_hud.refresh()
 	var time: float = g.siege.elapsed
 	g.tick(.05, Vector2.ZERO)
 	_view(AIM)
-	_check(g.siege.elapsed > time and g.fusion.opened, "simulation during fusion")
-	await _capture("open")
-	_key(KEY_2)
-	g._update_hud()
-	_check(g.message == "Такого слияния не существует" and forge.hand == hand and row.node == model and
-		row.forge_id == 1 and row.hp == hp and g.build.selected == "", "invalid recipe changed state")
+	_check(g.siege.elapsed>time and not paused,"highlight paused simulation")
+	_key(KEY_3)
+	_check(g.message==forge.NO_FUSION and forge.hand==hand and row.node==model and row.forge_id==1 and
+		row.hp==hp and g.build.selected=="" and forge.cards==[2,3,1,1,14],"invalid recipe changed state")
 	await _capture("error")
-	if not g.fusion.opened: _key(KEY_F)
-	_key(KEY_1)
+	_key(KEY_6)
 	hand.B -= 1
 	_view(AIM)
-	_check(not g.fusion.opened and forge.hand == hand and row.forge_id == 16 and row.node != model and
-		row.hp == hp and g.build_slot_price(2) == "Карта ×1", "first fusion")
+	_check(forge.hand==hand and row.forge_id==16 and row.node!=model and row.hp==hp and
+		g.build_slot_price(2)=="Карта ×1" and forge.cards==[2,3,1,14] and
+		g.field_hud.matches==[false,false,false,true],"first fusion and hotkey shift")
 	await _capture("done")
 	model = row.node
-	forge.grant_card(14, 1)
-	_view(AIM)
-	_key(KEY_F)
-	_check(g.fusion.keys == [1,2,3,14], "elemental tower in inventory")
-	_key(KEY_4)
-	_check(forge.hand.get("14", 0) == 0 and forge.hand.B == hand.B and forge.hand.K == hand.K and
-		forge.hand.P == hand.P and row.forge_id == 31 and row.node != model and row.hp == hp and
-		g.progress.coins == coins and g.build.selected == "", "repeat fusion consumed the wrong card")
+	_key(KEY_6)
+	_check(forge.card_count(14)==0 and forge.hand.B==hand.B and forge.hand.K==hand.K and
+		forge.hand.P==hand.P and row.forge_id==31 and row.node!=model and row.hp==hp and
+		g.progress.coins==coins and g.build.selected=="" and forge.cards==[2,3,1],"repeat fusion consumed the wrong card")
 
 func _target_lock(row: Dictionary, other: Dictionary) -> void:
 	var forge: Node = g.battle_forge
 	_view(AIM)
-	_key(KEY_F)
-	_check(g.fusion.opened and g.fusion.target_id == row.id, "original selection")
-	# A move between a rendered frame and a key event must not merge the neighbor.
+	_check(g.build.focused_id==row.id and not g.field_hud.matches.has(true),"unavailable pair highlighted")
+	# Move between a rendered frame and a key event.
 	g.position_xz = OTHER + Vector2.DOWN*2
-	g._update_view(.016, true)
-	_key(KEY_1)
-	_check(other.forge_id == 1 and forge.base_count("turret") == 1 and
-		g.build.selected == "" and not g.fusion.opened, "stale input redirected to a neighbor or build slot")
+	g._update_view(.016,true)
+	_key(KEY_5)
+	_check(other.forge_id==1 and forge.base_count("turret")==1 and g.build.selected=="","stale input redirected to a neighbor")
+	_view(OTHER + Vector2.DOWN*2)
+	_check(g.field_hud.matches==[false,false,true],"reacquired target")
+	_key(KEY_5)
+	_check(other.forge_id==16 and forge.card_count(1)==0 and not g.field_hud.matches.has(true),"repeat recipe consumed final card")
 
 func _run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
@@ -189,7 +181,7 @@ func _run() -> void:
 	await process_frame
 	fort._open_live()
 	g = fort.session
-	g.battle_forge.hand.clear() # Only the card earned by the scripted draft.
+	g.battle_forge.clear_hand() # Only the card earned by the scripted draft.
 	g.set_physics_process(false)
 	g._set_play_focus(true)
 	g.distance = 5.2
@@ -203,6 +195,10 @@ func _run() -> void:
 			_cancel(row)
 			await _merge(row)
 			_target_lock(row, other)
+	fort._leave_live()
+	await process_frame
+	fort._open_live()
+	_check(fort.session.battle_forge.cards==[fort.session.battle_forge.starter_id],"new run inherited previous cards")
 	fort._leave_live()
 	fort.queue_free()
 	await process_frame

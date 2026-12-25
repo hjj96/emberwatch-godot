@@ -89,12 +89,13 @@ func effect(key: String, unit: Dictionary, active: bool) -> void:
 			else:
 				check(unit.hp == 0, "expired revival still worked")
 		"shell", "frost":
-			battle._damage(unit,12,Vector2.ZERO,false)
+			var hit := ceili(unit.max_hp * .20) + 2
+			battle._damage(unit,hit,Vector2.ZERO,false)
 			var blocked := 0
-			if active: blocked = 12 if key == "shell" else ceili(unit.max_hp * .20)
-			check(unit.hp == hp - 12 + blocked, "incorrect absorption")
+			if active: blocked = hit if key == "shell" else ceili(unit.max_hp * .20)
+			check(unit.hp == hp - hit + blocked, "incorrect absorption")
 			battle._damage(unit,1,Vector2.ZERO,false)
-			check(unit.hp == hp - 13 + blocked, "spent shield absorbed again")
+			check(unit.hp == hp - hit - 1 + blocked, "spent shield absorbed again")
 		"sap":
 			check(unit.hp == (20 if active else 20 + 3 * ceili(.05 * unit.max_hp)), "wrong healing")
 		"eclipse":
@@ -112,9 +113,11 @@ func effect(key: String, unit: Dictionary, active: bool) -> void:
 			check(speed > .001 and absf(stride(unit) / speed - (1.3 if active else 1.0)) < .002, "march speed")
 		"embers":
 			var before := int(tower.hp)
+			var carry := int(battle.damage_remainders.get("building:"+str(tower.id), 0))
 			battle._structure_hit(tower,unit)
 			var raw := roundi(unit.stats.damage * float(unit.stats.get("siege",1.0)))
-			check(before - tower.hp == (roundi(1.3 * raw) if active else raw), "structure damage")
+			if active: raw = roundi(1.3 * raw)
+			check(before - tower.hp == floori(carry / 40000.0 + raw * 1.25), "structure damage")
 			tower.hp = before
 
 func test() -> void:

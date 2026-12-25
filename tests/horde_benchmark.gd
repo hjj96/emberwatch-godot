@@ -1,5 +1,5 @@
 extends Node
-## Реальный кадр Обороны. Размер волны меняется только в тестовой сессии.
+## Реальный кадр Frontier. Размер волны меняется только в тестовой сессии.
 ## Запуск с графикой, --disable-vsync res://tests/horde_benchmark.tscn -- 200 250 300
 const STEP := 1.0 / 60.0
 
@@ -36,6 +36,8 @@ func _run() -> void:
 		get_tree().quit(2)
 		return
 	var arena := args.has("--arena")
+	var frontline := args.has("--frontline")
+	var player_view := args.has("--player-view")
 	var fx := args.has("--impact-fx")
 	var trace := args.has("--trace")
 	var fort = load("res://scenes/fort.tscn").instantiate()
@@ -43,7 +45,7 @@ func _run() -> void:
 	await get_tree().process_frame
 	fort.menu.hide()
 	print("ARGS ", args)
-	print("DEVICE ", RenderingServer.get_video_adapter_name(), " ", root.size, " headless=", headless, " debug=", OS.is_debug_build())
+	print("DEVICE ", RenderingServer.get_video_adapter_name(), " ", root.size, " headless=", headless, " debug=", OS.is_debug_build(), " scale=", root.scaling_3d_scale, " msaa=", root.msaa_3d)
 	if not Array(args).any(func(a: String) -> bool: return a.is_valid_int()): args.append_array(PackedStringArray(["200", "250", "300"]))
 	for arg in args:
 		if not arg.is_valid_int(): continue
@@ -62,25 +64,40 @@ func _run() -> void:
 			g.pitch = 1.12
 		g.stock.merge({"wood":100, "stone":100, "shard":100}, true)
 		g.progress.camp_level = 3
-		for loc in [Vector2(4,-6), Vector2(-4,-6), Vector2(8,4), Vector2(-8,4), Vector2(6,4), Vector2(-6,4), Vector2(8,-4), Vector2(-8,-4)]:
-			if g.build.records.size() >= 4: break
-			var bp = g.build.stake_blueprint("turret" if loc.y < 0 else "catapult", loc, 0)
-			if bp != "": g.build.contribute_blueprint(bp, g.stock, 100)
+		if frontline:
+			for loc in [Vector2(4,4), Vector2(-4,4), Vector2(4,-4), Vector2(-4,-4)]:
+				var id: int = [1,2,3,1][g.build.records.size()]
+				g.battle_forge.grant_card(id)
+				g.battle_forge.place_card(id,loc)
+		if frontline and g.build.records.size()!=4:
+			push_error("Expected four active towers, got %d"%g.build.records.size())
+			get_tree().quit(2)
+			return
+		if player_view:
+			g.position_xz = Vector2(0,8)
+			g.pitch = .25
 		g._update_view(STEP, true)
 		for i in 12: await get_tree().process_frame
 		if args.has("--raid"): g.siege.wave = 11
 		if not g.siege.begin():
 			get_tree().quit(2)
 			return
-		if args.has("--sustain") or arena: g.siege.fire = 10000000
+		if args.has("--sustain") or arena or player_view: g.siege.fire = 10000000
 		print("MAP ", g.map_id, " wave=", g.siege.wave, " buildings=", g.build.records.values().map(func(r): return r.type), " kernel=", g.siege.get("horde_kernel") != null, " batch=", g.siege.get("horde_render") != null)
 		var plan: Dictionary = g.siege.opening
 		var authored: Array = plan.queue.duplicate(true)
+		if frontline: authored = g.arcade_horde.plan(g.arcade_horde.PRESSURE.PEAK_WAVE).queue
 		plan.queue.clear()
 		plan.cap = pop
 		for j in pop:
 			var entry := {"type":"runner", "startAt":.3 + float(j) / pop * 3.84, "portal":j % 4, "rank":int(j / 4), "march":true}
-			if args.has("--raid"):
+			if frontline:
+				# Use the peak roster. Keep the fixture's starting ring instead of
+				# portal/forest waypoints, so every actor is in view at once.
+				var original: Dictionary = authored[j % authored.size()]
+				for key in ["type","bestiary","threat","archer","thrower","mage","bone","palette"]:
+					if original.has(key): entry[key] = original[key]
+			elif args.has("--raid"):
 				entry = authored[j % authored.size()].duplicate(true)
 				entry.raid_pack += int(j / authored.size()) * 1000
 				entry.startAt = .3 + float(j) / pop * 3.84
@@ -91,7 +108,11 @@ func _run() -> void:
 					7: entry.type = "flyer"
 					9, 14: entry.bone = true
 					2, 4, 6, 8, 10, 12, 16, 18: entry.type = "orc"
-			if arena:
+			if player_view:
+				# Pitch and distance remain within the regular gameplay limits.
+				entry.x = (float(j%20)-9.5)*1.02
+				entry.z = -7.0 - float(j/20)*1.10
+			elif arena:
 				var angle := TAU * float(j % 32) / 32.0 + float(j / 32) * .18
 				var point := Vector2(cos(angle), sin(angle)) * (9.0 + 1.50 * float(j / 32))
 				entry.x = point.x
@@ -114,6 +135,7 @@ func _run() -> void:
 		var prev := Time.get_ticks_usec()
 		var total := 1200 if args.has("--raid") else 780 if args.has("--contact") else 600
 		if samples > 0: total = 250 + samples
+		var min_visible := pop
 		for i in total:
 			var start := Time.get_ticks_usec()
 			g.tick(STEP, Vector2.ZERO)
@@ -123,7 +145,7 @@ func _run() -> void:
 					g._chips(g.siege.enemies[pick].at, "stone" if k % 2 == 0 else "wood")
 			var tick_ms := float(Time.get_ticks_usec() - start) * .001
 			g._update_view(STEP)
-			if arena:
+			if arena and not player_view:
 				g.cam.fov = 52.0
 				g.cam.position = Vector3(0, 49, 31)
 				g.cam.look_at(Vector3.ZERO)
@@ -155,11 +177,20 @@ func _run() -> void:
 					state.append([foe.at, foe.hp, foe.family, foe.node.rotation])
 					if foe.hp > 0 and g.cam.is_position_in_frustum(foe.node.global_position + Vector3.UP * .75): count += 1
 				visible = maxi(visible, count)
+				if i>=250: min_visible = mini(min_visible, count)
 				if count == pop: all_visible_samples += 1
 				calls = maxi(calls, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+				if args.has("--capture") and i==total-1 and OS.has_environment("EMBER_TEST_DIR"):
+					root.get_texture().get_image().save_png(OS.get_environment("EMBER_TEST_DIR").path_join("crowd.png"))
 				prev = Time.get_ticks_usec()
 		print("WORST [ms, frame, alive, tick, script, render] ", worst, " first_full=", first_full)
 		if trace: print("TRACE ", slow)
+		if frontline:
+			print("FRONTLINE min_visible=", min_visible, " bestiary=", g.siege.enemies.filter(func(e): return e.has("bestiary")).size(), " damage=", g.siege.enemies.reduce(func(v,e): return v+10000-e.hp,0) if args.has("--durable") else -1)
+			if frames.size()!=total-250 or min_alive!=pop or ((arena or player_view) and min_visible!=pop):
+				push_error("Incomplete measured population or missing frames")
+				get_tree().quit(3)
+				return
 		print("ACTIVE ", min_alive, "..", peak, " visible_sample=", visible, " all_visible_samples=", all_visible_samples, " draws=", calls, " kills=", g.siege.kills, " fire=", g.siege.fire, " checksum=", hash(state))
 		_report(pop, "spawn", spawn_frames, spawn_ticks)
 		_report(pop, "wave", frames, ticks)

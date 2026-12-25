@@ -4,7 +4,7 @@ extends Control
 const UI = preload("res://scenes/ember_ui.gd")
 const RECIPES = preload("res://scenes/fusion_recipes.gd")
 const CARD = preload("res://scenes/experience_card.gd")
-const STATS := ["damage", "rate", "range"]
+const WHEEL = preload("res://scenes/build_wheel.gd")
 const SLOT := Vector2(62, 50)
 const GAP := 6
 const RIBBON_TOP := UI.GAUGE_BOTTOM + UI.GAUGE_SIZE.y + GAP + SLOT.y
@@ -13,13 +13,16 @@ const RUBY := Color("#f27c67")
 const BRASS := Color("#b37e48")
 var g: Node3D
 var snapshot := []
-var inventory := {}
+var inventory := []
+var matches: Array[bool] = []
+var _page := 0
+var _pages := 1
 var _icons := {}
-var _active_id := 0
+var _active_slot := -1
 var plate := UI.box(Color(UI.INK, .94), UI.LINE, 7)
-var chip := UI.box(UI.RAISED, UI.LINE, 5)
 var chosen := UI.box(UI.RAISED, UI.GOLD, 7, 0, 0, 2)
-var key_gold := UI.box(UI.GOLD, UI.GOLD, 5)
+var number := UI.box(Color(UI.INK,.95),UI.LINE,4)
+var match_frame := UI.box(Color("#174a47"), UI.MINT, 7, 0, 0, 2)
 
 func setup(game: Node3D) -> void:
 	g = game
@@ -60,25 +63,31 @@ func _notification(what: int) -> void:
 
 func refresh() -> void:
 	var forge: Node = g.battle_forge
-	var cards := {}
-	for id in RECIPES.BASES:
-		var count: int = forge.card_count(id)
-		if count > 0: cards[id] = count
-	# Keep the ribbon stable when cards of different strengths are used.
-	# The F menu still distinguishes their individual percentages.
-	var totals := {}
-	for boost in g.experience.boosts:
-		totals[boost.stat] = totals.get(boost.stat, 0) + 1
-	for stat in STATS:
-		if totals.has(stat): cards[stat] = totals[stat]
-	var active: int = forge.pending.get("id",0)
-	var state := [g.hp, g.siege.fire, g.arcade_horde.banner.visible, active, cards]
+	var start: int = forge.page * forge.HOTKEYS.size()
+	var cards: Array = forge.cards.slice(start,start+forge.HOTKEYS.size())
+	var rig: Dictionary = g.build.records.get(g.build.focused_id,{})
+	var compatible: Array[bool] = []
+	# A repeated tower card needs only one clearance check per type.
+	var cache := {}
+	for card in cards:
+		if rig.is_empty(): compatible.append(false)
+		elif card is Dictionary: compatible.append(forge.compatible(rig,card))
+		else:
+			if not cache.has(card): cache[card] = forge.compatible(rig,card)
+			compatible.append(cache[card])
+	var active: int = g.BUILD_SLOTS.find(g.build.selected)
+	if active >= 2:
+		var offset: int = forge.pending.get("slot",-1) - start
+		active = offset+2 if offset >= 0 else -1
+	var state := [g.hp,g.siege.fire,g.arcade_horde.banner.visible,active,cards,compatible,
+		forge.page,forge.page_count(),g.arcade_horde.infinite_gold,g.progress.coins]
 	if state == snapshot: return
 	snapshot = state
 	inventory = cards
-	_active_id = active
-	g.prompt.offset_bottom = -RIBBON_TOP - 7 + (SLOT.y + GAP if cards.is_empty() else 0)
-	g.prompt.offset_top = g.prompt.offset_bottom - 32
+	matches = compatible
+	_active_slot = active
+	_page = forge.page
+	_pages = forge.page_count()
 	queue_redraw()
 
 func _text(at: Vector2, value: String, px: int, color: Color, width := -1.0, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
@@ -121,59 +130,46 @@ func _header() -> void:
 		draw_line(Vector2(cx-40,74),Vector2(cx+40,74),BRASS,1.5,true)
 		_diamond(Vector2(cx,74),3,UI.GOLD)
 
-func _label(key: Variant) -> String:
-	if key is int: return g.battle_forge.combat.rules.catalog[key].name
-	return CARD.TRAIT[key]
-
-func _quantity(pos: Vector2, span: float, count: int, compact: bool, tone: Color) -> void:
-	var text := "×%d" % count
-	var px := 14 if compact else 15
-	var natural := ThemeDB.fallback_font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
-	var space := minf(natural,span-(11 if compact else 65))
-	var origin := pos+Vector2(57,40)
-	if compact:
-		var badge := Vector2(space+7,18)
-		var corner := pos+SLOT-badge-Vector2(2,2)
-		draw_style_box(plate,Rect2(corner,badge))
-		origin = corner+Vector2(3.5,14)
-	# Repeated engineering grants can make even a compact badge very wide.
-	draw_set_transform(origin,0,Vector2(space/natural,1))
-	_text(Vector2.ZERO,text,px,tone)
-	draw_set_transform(Vector2.ZERO)
+func _badge(p: Vector2, text: String, tint: Color, width: float) -> void:
+	draw_style_box(number, Rect2(p,Vector2(width,18)))
+	_text(p+Vector2(0,14),text,13,tint,width,HORIZONTAL_ALIGNMENT_CENTER)
 
 func _ribbon() -> void:
-	if inventory.is_empty(): return
-	# Show full names while they fit. Even all eight towers and the three
-	# boost families fit in one compact row inside the experience bar width.
-	var font := ThemeDB.fallback_font
-	var widths := {}
-	var width := -float(GAP)
-	for key in inventory:
-		if width > UI.RIBBON_WIDTH: break
-		var label_width := font.get_string_size(_label(key),HORIZONTAL_ALIGNMENT_LEFT,-1,14).x
-		widths[key] = maxf(120, label_width + 69)
-		width += widths[key] + GAP
-	var compact := width > UI.RIBBON_WIDTH
-	if compact: width = (SLOT.x+GAP)*inventory.size()-GAP
-	var pos := Vector2(roundf((size.x-width)*.5),size.y-RIBBON_TOP)
-	for key in inventory:
-		var tower := key is int
-		var active: bool = tower and key == _active_id
-		var span: float = SLOT.x if compact else widths[key]
-		var tone: Color = UI.GOLD if tower else CARD.TONES[key]
-		draw_style_box(chosen if active else plate,Rect2(pos,Vector2(span,SLOT.y)))
-		var center := pos + Vector2(31,25)
-		if tower:
-			draw_texture_rect(_icons[key],Rect2(center-Vector2(22,22),Vector2(44,44)),false)
-			if key <= 3:
-				draw_style_box(key_gold if active else chip,Rect2(pos+Vector2(3,3),Vector2(19,19)))
-				_text(pos+Vector2(3,17),str(key+2),13,UI.INK if active else UI.TEXT,19,HORIZONTAL_ALIGNMENT_CENTER)
+	# Two permanent barrier keys plus at most eight separate rewards.
+	var count := inventory.size()+2
+	# Anchor the full row to the gauge so removing a card never shifts keys
+	# to the left of it, including the two permanent barriers.
+	var pos := Vector2(roundf((size.x-UI.RIBBON_WIDTH)*.5)+2,size.y-RIBBON_TOP)
+	for slot in count:
+		var active := slot==_active_slot
+		var ready := slot>=2 and matches[slot-2]
+		var rect := Rect2(pos,SLOT)
+		if ready:
+			for ring in [7,4,2]:
+				draw_style_box(UI.box(Color(UI.MINT,.08),Color(UI.MINT,.18),8),rect.grow(ring))
+		draw_style_box(match_frame if ready else chosen if active else plate,rect)
+		var center := rect.get_center()
+		if slot<2:
+			WHEEL.draw_icon(self,slot,center+Vector2(2,-4),42)
+			var cost: int = g.arcade_horde.coin_cost(g.arcade_horde.PRICES[g.BUILD_SLOTS[slot]])
+			var price := "∞" if g.arcade_horde.infinite_gold else str(cost)
+			_badge(pos+Vector2(26,30),price,UI.GOLD if g.progress.coins>=cost else UI.DANGER,19)
+			draw_circle(pos+Vector2(52,39),6,BRASS,true,-1,true)
+			draw_circle(pos+Vector2(52,38),5,UI.GOLD,true,-1,true)
 		else:
-			CARD.draw_boost(self,key,center,38)
-		if not compact:
-			_text(pos+Vector2(57,21),_label(key),14,UI.GOLD if active else UI.TEXT)
-		_quantity(pos,span,inventory[key],compact,tone)
-		pos.x += span + GAP
+			var card = inventory[slot-2]
+			if card is int:
+				draw_texture_rect(_icons[card],Rect2(center-Vector2(21,24),Vector2(48,48)),false)
+			else:
+				CARD.draw_boost(self,card.stat,center+Vector2(5,-7),32)
+				_badge(pos+Vector2(4,30),"+%d%%"%card.percent,CARD.TONES[card.stat],54)
+		_badge(pos+Vector2(2,2),str((slot+1)%10),UI.GOLD if active else UI.TEXT,18)
+		if ready: _diamond(pos+Vector2(53,9),5,UI.MINT)
+		pos.x += SLOT.x + GAP
+	if _pages>1:
+		draw_style_box(plate,Rect2(pos,Vector2(60,SLOT.y)))
+		_text(pos+Vector2(0,19),"%d/%d"%[_page+1,_pages],14,UI.GOLD,60,HORIZONTAL_ALIGNMENT_CENTER)
+		_text(pos+Vector2(0,39),"Колесо",13,UI.MUTED,60,HORIZONTAL_ALIGNMENT_CENTER)
 
 func _shortcuts() -> void:
 	var y := size.y-UI.GAUGE_BOTTOM-UI.GAUGE_SIZE.y
@@ -191,5 +187,5 @@ func _shortcuts() -> void:
 func _draw() -> void:
 	if snapshot.is_empty(): return
 	_header()
-	if not g.fusion.opened: _ribbon()
+	_ribbon()
 	_shortcuts()

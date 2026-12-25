@@ -19,21 +19,36 @@ func closest_target(row: Dictionary) -> Dictionary:
 	var branch: Dictionary=g.build.upgrades.profile(row.type,row.get("branch",""))
 	var reach: float=profile.range*g.build.upgrades.run_multiplier(row,"range")
 	var points: Array[Vector2]=[]
+	# A flyer is a single moving target, never a point in the ground cluster.
+	# Keep the closest clear air shot as a fallback for both ranking paths.
+	var air_shot := {}
+	var air_gap := INF
+	var ground_gap := INF
 	for foe in battle.enemies:
-		if foe.hp<=0 or foe.family=="flyer": continue
+		if foe.hp<=0: continue
 		var point: Vector2=foe.at
 		var gap := point.distance_to(from)
 		if gap<float(profile.min) or gap>reach: continue
+		if foe.family=="flyer":
+			if gap>=air_gap or battle.arcade_volley.covered(foe): continue
+			var candidate := plan(row,point,foe)
+			if battle.projectile_clear(candidate.src,candidate.dst,row.id,row.get("mount",""),profile.arc,true):
+				air_shot=candidate
+				air_gap=gap
+			continue
+		ground_gap=minf(ground_gap,gap)
 		points.append(point)
+	if points.is_empty() or air_gap<=ground_gap: return air_shot
 	var area: bool=row.type=="catapult"
 	var radius_squared:=pow((float(branch.radius)+.32*String(row.get("forge_spares","")).count("K"))*.76,2) if area else 0.0
 	if battle.horde_kernel:
 		var ranked: PackedVector2Array=battle.horde_kernel.ranked_aims(PackedVector2Array(points),from,profile.min,radius_squared,area)
 		for aim in ranked:
 			var shot := plan(row,aim)
-			if battle.projectile_clear(shot.src,shot.dst,row.id,row.get("mount",""),profile.arc,true): return shot
-		return {}
-	var best: Dictionary={}
+			if battle.projectile_clear(shot.src,shot.dst,row.id,row.get("mount",""),profile.arc,true):
+				return air_shot if air_gap<from.distance_to(aim) else shot
+		return air_shot
+	var best := air_shot
 	var score := -INF
 	for point in points:
 		var aim := point
@@ -54,18 +69,20 @@ func closest_target(row: Dictionary) -> Dictionary:
 		if not battle.projectile_clear(shot.src,shot.dst,row.id,row.get("mount",""),profile.arc,true): continue
 		score=weight
 		best=shot
-	return best
+	return air_shot if not best.is_empty() and air_gap<from.distance_to(best.aim) else best
 
-func plan(row: Dictionary,aim: Vector2) -> Dictionary:
+func plan(row: Dictionary,aim: Vector2,flyer := {}) -> Dictionary:
 	var from := Vector2(row.x,row.z)
 	var dir := from.direction_to(aim)
 	var crown := from+dir*(.65 if row.type=="catapult" else minf(1.05,from.distance_to(aim)*.44))
 	var profile: Dictionary=CONFIG[row.type]
 	var x: float=g.build.mounts.datum(row)+g.build.PLATFORM.HEIGHT
 	var src := Vector3(crown.x,x+float(profile.release),crown.y)
-	var dst: Vector3=battle._world(aim,.21 if row.type=="catapult" else .55)
+	var dst: Vector3=battle.arcade_volley.aim_point(flyer) if not flyer.is_empty() else battle._world(aim,.21 if row.type=="catapult" else .55)
 	var duration := .72 if row.type=="catapult" else clampf(.095+src.distance_to(dst)*.022,.18,.42)
-	return {"src":src,"dst":dst,"aim":aim,"duration":duration,"type":row.type,"rig":row.id,"branch":row.get("branch","")}
+	var shot := {"src":src,"dst":dst,"aim":aim,"duration":duration,"type":row.type,"rig":row.id,"branch":row.get("branch","")}
+	if not flyer.is_empty(): shot.flyer=flyer
+	return shot
 
 func launch(row: Dictionary,shot: Dictionary) -> void:
 	if not g.arcade_horde: row.ammo-=1
@@ -93,10 +110,14 @@ func impact(shot: Dictionary,p: Vector3,covered: bool) -> void:
 	var primary_damage := 0
 	if not covered:
 		for foe in battle.enemies:
-			if foe.hp<=0 or foe.family=="flyer": continue
+			if foe.hp<=0: continue
 			var distance := at.distance_to(foe.at)
 			if distance>radius: continue
-			if not battle.projectile_clear(p,battle._world(foe.at,.65),shot.rig,shot.get("mount","")): continue
+			var contact: Vector3=battle.arcade_volley.aim_point(foe,.65)
+			if foe.family=="flyer" or shot.has("flyer"):
+				distance=p.distance_to(contact)
+				if distance>radius: continue
+			if not battle.projectile_clear(p,contact,shot.rig,shot.get("mount","")): continue
 			var weight := 1.0-distance/radius
 			var is_catapult: bool=shot.type=="catapult"
 			var slow: float=branch.get("slow",0)
@@ -163,6 +184,8 @@ func tick(dt: float) -> void:
 	for i in range(in_flight.size()-1,-1,-1):
 		var shot: Dictionary=in_flight[i]
 		var u:=clampf((battle.elapsed-float(shot.start))/float(shot.duration),0,1)
+		if shot.has("flyer") and shot.flyer.hp>0:
+			shot.dst=battle.arcade_volley.aim_point(shot.flyer)
 		var p: Vector3=shot.src.lerp(shot.dst,u)+Vector3.UP*sin(u*PI)*float(CONFIG[shot.type].arc)
 		var covered: bool=battle.tower_blocked(shot.last,p,shot.rig,shot.get("mount",""),shot)
 		if covered or u>=1:

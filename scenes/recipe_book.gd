@@ -205,7 +205,6 @@ func _draw_stats(id: int) -> void:
 	var damage: String
 	var interval: float
 	var reach: float
-	var air := id in COMBAT.AIR_TARGETS
 	if id <= 3:
 		var kind: String = ["turret","catapult","cannon"][id-1]
 		var profile: Dictionary = _balance[kind].base
@@ -218,7 +217,6 @@ func _draw_stats(id: int) -> void:
 			damage = str(int(profile.damage))
 		interval = profile.interval
 		reach = profile.max if id == 2 else profile.range
-		air = profile.get("flying",false)
 	else:
 		var attack: Array = COMBAT.ATTACKS[id]
 		damage = str(attack[1])
@@ -227,7 +225,7 @@ func _draw_stats(id: int) -> void:
 	var strip := _panel(_page,Rect2(20,200,742,68),UI.INK,UI.LINE)
 	var titles := ["Базовый урон","Интервал","Дальность","Цели"]
 	if id in [1,2]: titles[0] = "Урон  ·  орк / бегун"
-	var stats := [damage,_number(interval)+" с",_number(reach)+" м","Земля и воздух" if air else "Земля"]
+	var stats := [damage,_number(interval)+" с",_number(reach)+" м","Земля и воздух"]
 	for i in stats.size():
 		_label(strip,Rect2(i*185,5,185,24),titles[i],15,UI.MUTED,true)
 		_label(strip,Rect2(i*185,29,185,32),stats[i],20,UI.TEXT,true)
@@ -247,11 +245,11 @@ func _draw_steps(id: int) -> void:
 		_tile(_page,Rect2(278,y,226,70),pair[1])
 		_label(_page,Rect2(504,y,32,70),"=",25,UI.GOLD,true)
 		_tile(_page,Rect2(536,y,226,70),result,result == id)
-	_label(_page,Rect2(20,590,742,40),"Улучшение   ·   Наведи прицел на башню и нажми F для выбора карты.",17,UI.MINT,true)
+	_label(_page,Rect2(20,590,742,40),"Наведи прицел на башню и нажми цифру подсвеченной карты.",17,UI.MINT,true)
 
 func _draw_base(id: int) -> void:
 	_label(_page,Rect2(20,278,742,36),"БАЗОВАЯ БАШНЯ",23,UI.GOLD,false,true)
-	_label(_page,Rect2(20,321,742,60),"Наведи прицел на землю, нажми F и цифру карты. Поверни силуэт колёсиком и поставь башню левой кнопкой мыши. Правая кнопка отменяет установку.",17,UI.TEXT)
+	_label(_page,Rect2(20,321,742,60),"Наведи прицел на землю и нажми цифру карты над шкалой опыта. Поверни силуэт колёсиком. Левая кнопка мыши ставит башню, правая отменяет установку.",17,UI.TEXT)
 	_label(_page,Rect2(20,392,742,34),"Рецепты с этой башней",19,UI.MINT)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

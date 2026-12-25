@@ -123,7 +123,7 @@ func _adjacent_upgrades(game:Node3D) -> void:
 	var midpoint:=(location+other)*.5+Vector2.DOWN*1.5
 	g.position_xz=midpoint
 	g.progress.coins=100
-	forge.hand.clear()
+	forge.clear_hand()
 	forge.grant_base("turret",2)
 	var left:String=forge.place_base("turret",location)
 	var right:String=forge.place_base("turret",other)

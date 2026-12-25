@@ -44,7 +44,6 @@ const ATTACKS := {
 	62:["ship",104,2.72,18.0,1.7], 63:["horn",111,3.45,20.0,1.85],
 	64:["kraken",80,4.10,19.0,2.2], 65:["eclipse",114,3.20,21.0,1.65],
 }
-const AIR_TARGETS := [4,5,6,7,16,19,20,29,31,33,39,50,51,54,58,61,65]
 const INDIRECT := [19,22,28,30,33,35,44,55,57,58,59,61,63,64,65]
 const SHOVE := [21,32,42,46,55,61,62,63,64]
 var aim_rules := AIM.new()
@@ -118,8 +117,8 @@ func reset() -> void:
 		if row.has("forge_id"): _clear_cycle(row)
 	fx.clear()
 
-func marked_target(row: Dictionary, distance: float, air: bool) -> Dictionary:
-	return aim_rules.marked_target(row,distance,air)
+func marked_target(row: Dictionary, distance: float) -> Dictionary:
+	return aim_rules.marked_target(row,distance)
 
 func consume_mark(row: Dictionary, target: Dictionary) -> void:
 	aim_rules.consume_mark(row,target)
@@ -229,6 +228,8 @@ func projectile(strike: Dictionary,a: Vector3,b: Vector3,age: float,delay: float
 
 # Only direct shots follow a moving enemy. Shared by simulation and FX.
 func destination(leg: Dictionary,s: Dictionary) -> Vector3:
+	if s.has("air_contact"):
+		return battle.arcade_volley.aim_point(s.target) if s.target.hp>0 else s.air_contact
 	var id := int(s.get("id",0))
 	if not s.has("target") or id not in [4,5,6,7,16,20,23,26,29,33,39,40,51,54]: return leg.b
 	if id == 29 and (leg.get("axis",Vector3.ZERO).x < 0 or leg.get("phase",0.0) > 0.0): return leg.b
@@ -237,7 +238,7 @@ func destination(leg: Dictionary,s: Dictionary) -> Vector3:
 	var foe: Dictionary = leg.get("follow",s.target)
 	if foe.get("hp",0) <= 0:
 		if id in [23,33]:
-			foe = aim_rules.strongest(s.origin,s.range,s.air)
+			foe = aim_rules.strongest(s.origin,s.range)
 		elif s.has("redirect_goal"):
 			return s.redirect_goal
 		if foe.is_empty() or foe.hp <= 0: return leg.b
@@ -274,12 +275,10 @@ func _intercepted(s: Dictionary,now: float) -> bool:
 		var next: Vector3 = leg.a.lerp(goal,t)+Vector3.UP*(float(leg.arc)*4.0*t*(1.0-t))
 		if s.has("turn_at"): next = redirected_point(s,leg.a,goal,t)
 		if s.has("round"): leg.progress = t
-		var hit := {}
-		battle.projectile_clear(leg.last,next,s.source,leg.mount,0.0,false,hit)
-		if not hit.is_empty():
-			s.stopped_at = hit.point
-			g.scenery.hit(hit.row,s.source)
-			return true
+		if battle.tower_blocked(leg.last,next,s.source,leg.mount,s): return true
+		if s.has("air_contact"):
+			s.air_contact = goal
+			s.aim = Vector2(goal.x,goal.z)
 		leg.last = next
 		leg.done = t >= 1.0
 	return false
@@ -295,7 +294,7 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 		"target":target,"range":reach(row,id),"radius":float(profile[4]) + extra.count("K")*.32,
 		"damage_scale":g.build.upgrades.run_multiplier(row,"damage"),
 		"damage":int(profile[1])+extra.count("P")*7+(7 if row.get("branch","") == "power" else 0),
-		"extra":extra,"alternate":row.forge_alternate,"air":id in AIR_TARGETS}
+		"extra":extra,"alternate":row.forge_alternate}
 	row.forge_cycle = int(row.get("forge_cycle",0))+1
 	if id in [26,39]:
 		var aligned := heading.dot(row.get("forge_axis",Vector2.ZERO)) > .84
@@ -401,10 +400,13 @@ func _ballistic(s:Dictionary,muzzle:Vector3,weapon:String) -> void:
 		projectile(strike,muzzle,_world(aim,.18),delay,0.0,.33,arc)
 		projectile(strike,_world(aim,.18),_world(strike.aim,.18),.25,delay,.33,.52)
 	elif id == 61:
-		projectile(strike,muzzle,_world(aim,.85),delay,0.0,.56,arc)
+		projectile(strike,muzzle,battle.arcade_volley.aim_point(s.target,.85),delay,0.0,.56,arc)
 	else:
-		var altitude := float(s.target.get("hit_height",.7))+float(s.target.lift)
-		projectile(strike,_world(aim,9.0) if id == 22 else muzzle,_world(aim,altitude),delay,0.0,.33 if arc > 0 else .18,0.0 if id == 22 else arc)
+		var contact: Vector3 = battle.arcade_volley.aim_point(s.target,.7)
+		# Direct airborne hits detonate at the body, even during a dive.
+		# Ground fields, traps and warned meteor zones stay where cast.
+		if s.target.family == "flyer" and id != 22: strike.air_contact = contact
+		projectile(strike,_world(aim,9.0) if id == 22 else muzzle,contact,delay,0.0,.33 if arc > 0 else .18,0.0 if id == 22 else arc)
 	if id == 29:
 		var sparks := _queue(s,"sparks",delay+.4,aim)
 		sparks.rune = "F"
@@ -414,15 +416,16 @@ func _ballistic(s:Dictionary,muzzle:Vector3,weapon:String) -> void:
 func _queue(s: Dictionary, mode: String, delay: float, aim: Vector2) -> Dictionary:
 	var copy := s.duplicate()
 	copy.erase("flight")
+	copy.erase("air_contact")
 	copy.merge({"mode":mode,"at":float(battle.elapsed)+delay},true)
 	copy.aim = aim
 	pending.append(copy)
 	return copy
 
-func _circle(s: Dictionary, at: Vector2, radius: float) -> Array[Dictionary]:
+func _circle(_s: Dictionary, at: Vector2, radius: float) -> Array[Dictionary]:
 	var selected: Array[Dictionary] = []
 	for foe in battle.enemies:
-		if foe.hp > 0 and (s.air or foe.family != "flyer") and at.distance_squared_to(foe.at) <= radius*radius:
+		if foe.hp > 0 and at.distance_squared_to(foe.at) <= radius*radius:
 			selected.append(foe)
 	return selected
 
@@ -431,7 +434,7 @@ func _strip(s: Dictionary) -> Array[Dictionary]:
 	var a: Vector2 = s.origin
 	var b: Vector2 = s.aim
 	for foe in battle.enemies:
-		if foe.hp <= 0 or (not s.air and foe.family == "flyer"):
+		if foe.hp <= 0:
 			continue
 		var p: Vector2 = foe.at
 		var near := Geometry2D.get_closest_point_to_segment(p,a,b)
@@ -449,7 +452,7 @@ func _impact(s: Dictionary) -> void:
 	match mode:
 		"direct","swarm","odin":
 			if focus.hp <= 0 and mode in ["swarm","odin"]:
-				focus = aim_rules.strongest(s.origin,s.range,s.air)
+				focus = aim_rules.strongest(s.origin,s.range)
 				if focus.is_empty(): return
 				s.target = focus
 				s.beam_step = 0
@@ -523,23 +526,25 @@ func _impact(s: Dictionary) -> void:
 			back.damage = roundi(float(s.damage)*.6)
 			for foe in _circle(s,aim,radius):
 				if not victims.has(foe): victims.append(foe)
-				fx.beam(_world(foe.at,6.0),_world(foe.at,.8),Color("#8ce5ff"),.17,.23,s)
+				fx.beam(_world(foe.at,6.0),battle.arcade_volley.aim_point(foe,.8),Color("#8ce5ff"),.17,.23,s)
 		"ice_shards":
 			if focus.hp > 0:
 				aim = focus.at
 				s.aim = aim
 				s.direction = s.origin.direction_to(aim)
 				victims.append(focus)
-			lanes.fan(s,_world(aim,.95+float(focus.lift)))
+			lanes.fan(s,battle.arcade_volley.aim_point(focus,.95))
 		_:
 			if id == 6 and mode == "arc":
 				if focus.hp > 0: victims.append(focus)
 			else:
 				victims = _victims(s,aim)
 	if id in [8,9,10,11,12,13,14,15,21,25,29] and radius > 0.0:
+		var start: Vector3 = s.get("air_contact",_world(aim,.70))
 		for i in range(victims.size()-1,-1,-1):
-			var at: Vector2 = victims[i].at
-			if aim.distance_squared_to(at) >= .1 and not battle.projectile_clear(_world(aim,.70),_world(at,.7),s.source):
+			var other := victims[i]
+			if aim.distance_squared_to(other.at) < .1: continue
+			if not battle.projectile_clear(start,battle.arcade_volley.aim_point(other,.7),s.source):
 				victims.remove_at(i)
 	for n in victims.size():
 		var foe: Dictionary = victims[n]
@@ -593,7 +598,7 @@ func _impact(s: Dictionary) -> void:
 		if String(s.extra).contains("L") and mode != "field" and id != 6:
 			_chain(s,victims,1,victims[0].at)
 	if mode == "odin" and not victims.is_empty():
-		fx.beam(_world(aim,9.0),_world(aim,1.0),s.tone,.35,.32,s)
+		fx.beam(_world(aim,9.0),battle.arcade_volley.aim_point(focus,1.0),s.tone,.35,.32,s)
 	elif id == 45 and mode == "collapse":
 		fx.mushroom(aim,radius,s.tone,s)
 	elif mode not in ["direct","line","field"]:
@@ -616,7 +621,7 @@ func _victims(s: Dictionary, aim: Vector2) -> Array[Dictionary]:
 func _intercept_stone(row: Dictionary) -> void:
 	var s := {"id":20,"origin":_point(row),"range":reach(row,20),"tone":Color("#d493ff"),
 		"damage_scale":g.build.upgrades.run_multiplier(row,"damage"),
-		"source":row.id,"extra":"","mode":"intercept","air":true,"radius":0.0}
+		"source":row.id,"extra":"","mode":"intercept","radius":0.0}
 	var shots: Array = battle.throwers.shots
 	for i in range(shots.size()-1,-1,-1):
 		var shot: Dictionary = shots[i]
@@ -692,7 +697,7 @@ func _lift(s: Dictionary, foe: Dictionary) -> void:
 
 func spare_hit(extra:String,foe:Dictionary,source:Vector2,damage:int) -> void:
 	if extra.is_empty() or foe.hp <= 0: return
-	var s := {"id":1,"origin":source,"aim":foe.at,"damage":damage,"air":true,"extra":"",
+	var s := {"id":1,"origin":source,"aim":foe.at,"damage":damage,"extra":"",
 		"tone":Color("#d493ff"),"mode":"direct","target":foe,"radius":0.0}
 	for rune in ["Y","F","I"]:
 		if extra.contains(rune): _element(foe,rune,maxi(8,damage/2),source)

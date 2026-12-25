@@ -68,7 +68,7 @@ func test_bursts() -> void:
 	raid._damage(weak,1,HOME)
 	var air := enemy(5.1,0,"flyer")
 	advance(.8)
-	check(air.hp==HP,"ground-only burst cannot redirect to air")
+	check(air.hp<HP and raid.arcade_volley.assigned.is_empty(),"burst redirects to live flyer and releases claims")
 	reset(16)
 	tower(point(5.0),4)
 	g.build.invalidate_index()

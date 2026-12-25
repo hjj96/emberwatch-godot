@@ -16,7 +16,7 @@ func _exercise(foe: Dictionary, batch: bool) -> void:
 	var kind:=_role(foe)
 	var pair: bool=kind in ["bone","brute"]
 	var eyes: Array=[foe.parts.get("EyeGlow",[])] if pair else [foe.parts.get("EyeL",[]),foe.parts.get("EyeR",[])]
-	if batch and kind not in ["thrower","guardian","mage"]:
+	if batch and kind!="guardian":
 		_check(foe.node.has_meta(&"crowd_skin"),"lost MultiMesh "+kind)
 	for eye: Array in eyes:
 		_check(not eye.is_empty(),kind+" missing eye")
@@ -71,7 +71,6 @@ func _run() -> void:
 		group=BATCH.new()
 		raid.add_child(group)
 		for key: String in raid.cast:
-			if key.contains("thrower") or key.contains("mage"): continue
 			var skin: Node3D=raid.cast[key]
 			group.prepare(skin,skin.get_parent(),raid._motion_parts(skin))
 	for batch in [false,true]:

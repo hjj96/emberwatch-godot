@@ -112,6 +112,7 @@ static func plan(number: int, portals: Array, perimeter := true, endless_from :=
 		var fraction := (float(row.startAt)-first)/span
 		row.startAt = snappedf(started_at+lerpf(.55,STAGE_SECONDS-.35,fraction),.001)
 		row.hp = THREATS.scaled_hp(row, toughness)
+		if row.threat == 6: row.wave_toughness = toughness
 		row.raid_pace *= pace
 	return result
 

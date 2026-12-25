@@ -13,6 +13,7 @@ var g: Node3D
 var sketch: ImageTexture
 var domain := 104.0
 var contacts := PackedVector2Array()
+var markers: MultiMesh
 var chiefs := PackedVector2Array()
 var fronts := {}
 var urgent := false
@@ -54,6 +55,31 @@ func _bake_map() -> void:
 			color = color.lerp(Color("#438295"),smoothstep(.05,.46,land.b))
 			image.set_pixel(x,y,color)
 	sketch = ImageTexture.create_from_image(image)
+	# All enemies use the same outlined disc. Upload one batch and keep
+	# the player and boss pins above it, including on crowded objectives.
+	var vertices:=PackedVector2Array()
+	var colors:=PackedColorArray()
+	var indices:=PackedInt32Array()
+	const SIDES:=48
+	for radius: float in [3.1,2.1]:
+		var start:=vertices.size()
+		vertices.append(Vector2.ZERO)
+		var color:=UI.INK if start==0 else ALERT
+		colors.append(color)
+		for i in SIDES:
+			vertices.append(Vector2.from_angle(i*TAU/SIDES)*radius)
+			colors.append(color)
+			indices.append_array(PackedInt32Array([start,start+1+i,start+1+(i+1)%SIDES]))
+	var arrays: Array=[]
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=vertices
+	arrays[Mesh.ARRAY_COLOR]=colors
+	arrays[Mesh.ARRAY_INDEX]=indices
+	var disc:=ArrayMesh.new()
+	disc.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	markers=MultiMesh.new()
+	markers.transform_format=MultiMesh.TRANSFORM_2D
+	markers.mesh=disc
 
 func _mark(at: Vector2, level: int) -> void:
 	var sector := posmod(roundi(at.angle()*SECTORS/TAU),SECTORS)
@@ -76,6 +102,12 @@ func sample(cues: Array) -> void:
 			var close := at.length_squared()<18.0*18.0
 			urgent = urgent or close
 			_mark(at,3 if close else 1)
+	if markers:
+		if markers.instance_count<contacts.size():
+			markers.instance_count=maxi(32,contacts.size()*2)
+		for i in contacts.size():
+			markers.set_instance_transform_2d(i,Transform2D(0.0,contacts[i]))
+		markers.visible_instance_count=contacts.size()
 	queue_redraw()
 
 func _draw() -> void:
@@ -105,9 +137,7 @@ func _draw() -> void:
 	draw_colored_polygon(PackedVector2Array([hero,hero+forward.rotated(.47)*16,hero+forward.rotated(-.47)*16]),Color("#83fff44a"))
 	draw_circle(MID,6.0,UI.INK,true,-1.0,true)
 	draw_colored_polygon(PackedVector2Array([MID+Vector2(-4,1),MID+Vector2(-3,-3),MID+Vector2(-1,-1),MID+Vector2(1,-6),MID+Vector2(4,1),MID+Vector2(2,4),MID+Vector2(-2,4)]),HOT)
-	for p in contacts:
-		draw_circle(p,3.1,UI.INK)
-		draw_circle(p,2.1,ALERT)
+	if markers and not contacts.is_empty(): draw_multimesh(markers,null)
 	for p in chiefs:
 		draw_circle(p,6.5,UI.INK)
 		draw_colored_polygon(PackedVector2Array([p+Vector2.UP*6,p+Vector2.RIGHT*5,p+Vector2.DOWN*6,p+Vector2.LEFT*5]),UI.GOLD)

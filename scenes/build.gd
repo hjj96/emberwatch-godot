@@ -570,7 +570,7 @@ func blocking(from: Vector2,to: Vector2,height: float,pad: float,escape: bool) -
 			var foot: float=game.ground(from)+height
 			if foot>=float(row.mount_y)-.24 and foot<float(row.mount_y)+1.48+PLATFORM.HEIGHT and to.distance_to(_at(row))<=from.distance_to(_at(row))+.0001: return true
 			continue
-		if is_passable(row) or storeys.KITS.has(row.type) or row.hp<=0 or to.distance_squared_to(_at(row))>9: continue
+		if to.distance_squared_to(_at(row))>9 or row.hp<=0 or is_passable(row) or storeys.KITS.has(row.type): continue
 		var s := shape(row)
 		if row.type=="parapet":
 			var y: float=game.ground(from)+height

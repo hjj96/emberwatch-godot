@@ -84,7 +84,7 @@ func _input(event: InputEvent) -> void:
 		var key: Key = event.physical_keycode if event.physical_keycode else event.keycode
 		match key:
 			KEY_C, KEY_ESCAPE: close_wheel()
-			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
+			KEY_1, KEY_2:
 				index = key - KEY_1
 				close_wheel(true)
 			KEY_LEFT: _choose(posmod(index - 1, 5))
@@ -175,6 +175,7 @@ func _sector(slot: int) -> void:
 	_line(game.build.NAMES[kind], p+Vector2(0,63), 18, UI.TEXT)
 	var cost_tint := UI.MINT if has_card or horde.infinite_gold else UI.GOLD
 	_line(price, p+Vector2(0,87), 17, UI.DANGER if shortfall else cost_tint)
+	if slot >= 2: return
 	var badge := Vector2.from_angle(angle) * 295
 	draw_circle(badge, 20, UI.INK, true, -1, true)
 	draw_circle(badge, 17, UI.GOLD if selected else UI.RAISED, true, -1, true)

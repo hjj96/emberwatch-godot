@@ -61,6 +61,29 @@ func shift(g: Node3D, b: Body, delta: Vector2) -> bool:
 	b.at=dest
 	return true
 
+func _native(g: Node3D) -> bool:
+	var kernel: RefCounted=g.siege.horde_kernel
+	if not kernel or not kernel.has_method("solve_contacts"): return false
+	if not g.build.storeys.slots.is_empty() or not g.battle_forge.combat.stones.is_empty(): return false
+	var walls: Array=[]
+	for row: Dictionary in g.build.records.values():
+		if row.has("mount") or row.type=="parapet" or g.build.storeys.KITS.has(row.type): return false
+		if row.hp>0 and not g.build.is_passable(row): walls.append(g.build.shape(row))
+	var points:=PackedVector2Array()
+	var meta:=PackedFloat64Array()
+	points.resize(count)
+	meta.resize(count*3)
+	for i in count:
+		var b:=bodies[i]
+		if b.kind==GUARD: return false
+		points[i]=b.at
+		meta[3*i]=b.radius
+		meta[3*i+1]=b.height
+		meta[3*i+2]=minf(.32,b.radius) if b.kind else float(b.actor.stats.radius)
+	var solved: PackedVector2Array=kernel.solve_contacts(points,meta,limit,walls,g.buckets,g.resources)
+	for i in count: bodies[i].at=solved[i]
+	return true
+
 func solve(g: Node3D) -> void:
 	count=0
 	limit=g.data.meta.limit
@@ -76,8 +99,12 @@ func solve(g: Node3D) -> void:
 			if foe.hp>0 and not foe.has("gust"):
 				add_body(foe.at,foe.body_radius,foe.lift,0,foe)
 	if count<2: return
-	candidates()
 	var weighted:bool=g.engineering!=null and g.engineering.lab.weighted
+	if count<12 or weighted or not _native(g): _resolve(g,weighted)
+	_commit(g)
+
+func _resolve(g: Node3D, weighted: bool) -> void:
+	candidates()
 	for iteration in 4:
 		var worst:=0.0
 		for n in range(0,pairs.size(),2):
@@ -102,6 +129,8 @@ func solve(g: Node3D) -> void:
 				shift(g,a,-correction*(2.0-a_share))
 		if worst<.006: break
 		if iteration==1 and worst>.15: candidates()
+
+func _commit(g: Node3D) -> void:
 	for i in count:
 		var b:=bodies[i]
 		if b.start==b.at: continue

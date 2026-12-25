@@ -174,7 +174,7 @@ func _combat(fort: Node3D) -> void:
 		_press(key)
 		if not _check(fort.session==g and paused and xp.pending==3,"escaped reward screen"): return
 		_check(not g.engineering.opened and not g.pause_menu.opened and not is_instance_valid(g.battle_forge.workbench),"another menu opened")
-	_check(g.build.selected=="" and g.battle_forge.pending.is_empty() and not g.fusion.opened and not g.build_wheel.opened,
+	_check(g.build.selected=="" and g.battle_forge.pending.is_empty() and not g.build_wheel.opened,
 		"build input leaked through")
 	for i in 3:
 		var armed := Time.get_ticks_msec()+350

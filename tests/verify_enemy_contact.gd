@@ -97,7 +97,8 @@ func ordered_contact(land: Vector2) -> void:
 		var hp: int=g.hp
 		var payload: Dictionary=g.last_enemy_contact
 		var world: Vector3=payload.get("at",Vector3.INF)
-		check(hp==before-int(foe.stats.damage) and cue_count()==cues+1 and event_count("heroContact")==events+1,"not exactly one accepted hit/sound")
+		var total:=floori(foe.stats.damage*1.2*(styles.size()+1))
+		check(hp==100-total and cue_count()==cues+1 and event_count("heroContact")==events+1,"not exactly one accepted hit/sound")
 		check(g.hero_motion.received.size()==calls+1 and bool(g.hero_motion.received[-1].heavy)==(style==&"overhead") and g.hero_motion.received[-1].style==style,"body callback lost or additional calls")
 		check(g.position_xz==old_pose and is_equal_approx(g.air,air),"feedback moved physical avatar")
 		check(payload.get("style")==style and payload.get("source")==foe.id and payload.get("away",Vector2.UP).dot(Vector2.DOWN)>.999,"contact bearing or role wrong")
@@ -137,7 +138,7 @@ func rejected_contact(land: Vector2) -> void:
 	g.crew.recover_at=-1.0
 	g.position_xz=land+Vector2.RIGHT*3.0
 	if wind(foe,&"rising",true): contact(foe)
-	check(g.crew.hp==100-int(foe.stats.damage) and g.hp==hp and event_count("crewHit")==1,"local guest target failed")
+	check(g.crew.hp==100-floori(foe.stats.damage*1.2) and g.hp==hp and event_count("crewHit")==1,"local guest target failed")
 	g.crew.set_local(false)
 	check(not wind(foe,&"side",false,false),"enemy targeted a disconnected player")
 	check(event_count("heroContact")==events and cue_count()==cues and g.hero_motion.received.size()==calls,"miss, immunity or P2 leaked host feedback")

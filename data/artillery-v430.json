@@ -3,18 +3,18 @@
   "balance": {
     "turret": {
       "base": {
-        "flying": false,
+        "flying": true,
         "range": 18,
         "interval": 0.84,
         "damage": 17
       },
       "power": {
-        "flying": false,
+        "flying": true,
         "range": 18,
         "interval": 0.9,
         "damage": 24,
         "name": "Железный клык",
-        "description": "24 урона по земле",
+        "description": "24 урона по земле и воздуху",
         "camp": 2,
         "cost": {
           "wood": 3,
@@ -29,7 +29,7 @@
         "interval": 0.65,
         "damage": 18,
         "name": "Дозор",
-        "description": "Сбивает летучих мышей, стреляет дальше и чаще",
+        "description": "Стреляет дальше и чаще",
         "camp": 2,
         "cost": {
           "wood": 4,

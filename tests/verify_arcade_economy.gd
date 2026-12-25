@@ -20,13 +20,17 @@ func _check(ok: bool, what: String) -> bool:
 		push_error("%s / economy / %s" % [current_map,what])
 	return ok
 
-func _open(map_id: String) -> void:
+func _open(map_id: String, empty_hand := false) -> void:
 	fort._open_live(map_id,"arcade_horde")
 	g = fort.session
 	g.set_physics_process(false)
 	g._set_play_focus(true)
 	raid = g.siege
 	mode = g.arcade_horde
+	var forge: Node = g.battle_forge
+	if _check(forge.starter_id in [1,2,3] and forge.hand.size()==1 and
+		forge.card_count(forge.starter_id)==1,"one basic starter card") and empty_hand:
+		forge.hand.clear()
 	g.engineering.spawn_switch.button_pressed = true
 	_check(raid.begin(),"start assault")
 
@@ -275,7 +279,7 @@ func _forge() -> void:
 	_check(row.forge_id==7 and row.fusion_depth==1 and row.branch=="power" and
 		not row.forge_alternate and hand==forge.hand and boosts==g.experience.boosts,"forge loadout changed")
 	var balance: float = g.progress.coins
-	g.experience._rng.seed = 7 # Slot 2 offers a stat while slot 3 offers a tower.
+	g.experience._rng.seed = 7 # The second draft replaces slot 2 with a hero bonus.
 	g.experience.xp = g.experience.required() - g.experience.XP_PER_KILL
 	var mage := _victim("mage",SITE+Vector2.RIGHT*3)
 	forge.combat.launch(row,mage)
@@ -289,8 +293,11 @@ func _forge() -> void:
 	g._physics_process(STEP)
 	await _frozen("forge kill level")
 	var reward: Dictionary = g.experience.choices[1]
+	_check(reward.stat=="hero_damage" and g.experience.valid_boost(g.experience.choices[0])
+		and g.experience.choices[2].stat=="base","second draft offers a hero, a boost and a tower")
 	_key(KEY_2)
-	_check(g.experience.boosts==[reward] and g.progress.coins==balance and forge.hand==hand,"boost changed tower cards or balance")
+	_check(g.experience.hero_bonuses.hero_damage==reward.percent and g.experience.boosts==boosts
+		and g.progress.coins==balance and forge.hand==hand,"hero reward changed tower inventory or balance")
 	_check(not paused and g.build.selected=="","2 selected reward, not wall: %s %d %s focus=%s"%[paused,g.experience.pending,g.build.selected,g.play_focused])
 	# Expiry wins even when the hero reaches the coin on its last tick.
 	var expiry: float = mode.drops[0].expires
@@ -357,7 +364,7 @@ func _mouse(button: MouseButton) -> void:
 	g._input(click)
 
 func _reward_towers(map_id: String) -> void:
-	_open(map_id)
+	_open(map_id,true)
 	var forge: Node = g.battle_forge
 	var xp: Node = g.experience
 	var keys := {"turret":KEY_3, "catapult":KEY_4, "cannon":KEY_5}
@@ -365,7 +372,6 @@ func _reward_towers(map_id: String) -> void:
 	g.tick(.1,Vector2.ZERO)
 	g._update_hud()
 	_check(g.readout.text.contains("0 монет"),"empty wallet on HUD")
-	_check(forge.hand.is_empty(),"no starter cards")
 	for kind in keys:
 		_key(keys[kind])
 		_check(g.build.selected=="" and forge.pending.is_empty() and g.message==forge.NO_CARD
@@ -433,7 +439,7 @@ func _reward_towers(map_id: String) -> void:
 	_check(keys.is_empty(),"missing base card types")
 
 func _infinite_gold(map_id: String) -> void:
-	_open(map_id)
+	_open(map_id,true)
 	g.progress.coins = 0
 	g.position_xz = SITE + Vector2.DOWN*2
 	var toggle: CheckButton = g.engineering.gold_switch
@@ -526,7 +532,7 @@ func _run() -> void:
 	for map_id in [preload("res://scenes/main_mode.gd").MAP_ID]:
 		current_map = map_id
 		var before := errors
-		_open(map_id)
+		_open(map_id,true)
 		await _axe_and_pickup()
 		if errors==before: await _wall()
 		if errors==before: await _forge()

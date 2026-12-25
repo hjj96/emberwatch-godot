@@ -7,8 +7,10 @@ const ART := {
 	"cannon":preload("res://assets/forge/3.webp"),
 }
 const NAMES := {"turret":"Баллиста", "catapult":"Катапульта", "cannon":"Пушка"}
-const TRAIT := {"damage":"Урон", "rate":"Скорострельность", "range":"Дальность выстрела"}
-const TONES := {"base":UI.GOLD, "damage":UI.DANGER, "rate":UI.MINT, "range":Color("#99d3ff")}
+const TRAIT := {"damage":"Урон", "rate":"Скорострельность", "range":"Дальность выстрела",
+	"hero_damage":"Урон топора", "hero_rate":"Скорость ударов"}
+const TONES := {"base":UI.GOLD, "damage":UI.DANGER, "rate":UI.MINT, "range":Color("#99d3ff"),
+	"hero_damage":Color("#ffac72"), "hero_rate":Color("#c8b3ff")}
 
 var index: int
 var highlight := false
@@ -43,6 +45,8 @@ func configure(slot: int, track: Node) -> void:
 		title = TRAIT[stat]
 		reward = "+%d%%" % item.percent
 		detail = "Для любой башни"
+		if track.HERO_CAPS.has(stat):
+			detail = "Сразу  ·  Станет +%d%%" % (track.hero_bonuses[stat]+item.percent)
 	accessibility_name = "%d. %s. %s. %s" % [index + 1, title, reward, detail]
 	queue_redraw()
 
@@ -66,6 +70,27 @@ static func draw_boost(canvas: CanvasItem, stat: String, center: Vector2, width:
 	var light := tone.lightened(.7)
 	var dark := tone.darkened(.44)
 	match stat:
+		"hero_damage","hero_rate":
+			# The hero's single-edged axe, with a longer trail for rapid strikes.
+			canvas.draw_set_transform(center,0,scale_factor)
+			for i in (3 if stat == "hero_rate" else 1):
+				canvas.draw_arc(Vector2.ZERO,60+i*7,PI*1.03,PI*(1.60-.08*i),24,tone,4-i,true)
+			canvas.draw_set_transform(center,PI*.21,scale_factor)
+			canvas.draw_line(Vector2(0,-62),Vector2(0,68),UI.INK,21,true)
+			canvas.draw_line(Vector2(0,-62),Vector2(0,68),dark,14,true)
+			canvas.draw_line(Vector2(-4,-62),Vector2(-4,68),tone,4,true)
+			for y in range(25,60,8):
+				canvas.draw_line(Vector2(-7,y+3),Vector2(7,y-3),UI.GOLD,4,true)
+			canvas.draw_circle(Vector2(0,67),8,UI.GOLD,true,-1,true)
+			var edge := PackedVector2Array([Vector2(39,-62),Vector2(47,-43),Vector2(47,-24),Vector2(39,-4)])
+			var blade := PackedVector2Array([Vector2(-19,-50),Vector2(6,-50)])
+			blade.append_array(edge)
+			blade.append_array(PackedVector2Array([Vector2(10,-23),Vector2(-19,-23)]))
+			canvas.draw_colored_polygon(blade,dark)
+			canvas.draw_colored_polygon(PackedVector2Array([Vector2(7,-37),edge[0],edge[1],edge[2],edge[3]]),tone)
+			canvas.draw_polyline(edge,light,7,true)
+			canvas.draw_circle(Vector2(0,-37),8,UI.GOLD,true,-1,true)
+			canvas.draw_circle(Vector2(0,-37),4,UI.INK,true,-1,true)
 		"damage":
 			# Bevelled blade, brass guard and wrapped hilt.
 			canvas.draw_set_transform(center, PI*.25, scale_factor)
@@ -138,7 +163,9 @@ func _draw() -> void:
 	else:
 		draw_boost(self, stat, center, 144)
 
-	_line("ОСНОВА БАШНИ" if stat=="base" else "УСИЛЕНИЕ", 25, 16, tone, UI.DISPLAY)
+	var category := "ОСНОВА БАШНИ" if stat=="base" else "УСИЛЕНИЕ"
+	if stat.begins_with("hero_"): category = "ГЕРОЙ"
+	_line(category, 25, 16, tone, UI.DISPLAY)
 	for side in [-1,1]:
 		var origin := Vector2(center.x+side*119,25)
 		draw_line(origin,origin+Vector2(-side*24,0),Color(tone,.6),1.0)

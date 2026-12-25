@@ -115,6 +115,10 @@ func _run() -> void:
 	g = fort.session
 	g.updating = false
 	siege = g.siege
+	check(g.field_stones.sources.is_empty(),"loose throwing stones on Frontier")
+	check(g.terrain.find_children("Field stone*","Node3D",true,false).is_empty(),"baked throwing stone on Frontier")
+	for stone: Node3D in g.field_stones.get_children():
+		check(not stone.visible,"visible throwing stone at spawn")
 	var gold: float = g.progress.coins
 	var stock: Dictionary = g.stock.duplicate()
 	var bag: Dictionary = g.bag.duplicate()

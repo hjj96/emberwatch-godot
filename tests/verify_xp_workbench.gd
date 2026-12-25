@@ -31,6 +31,7 @@ func _capture(tag: String) -> void:
 	_check(root.get_texture().get_image().save_png(dir.path_join("recipe-"+tag+".png"))==OK, "capture "+tag)
 
 func _book() -> void:
+	var opening: Dictionary = forge.hand.duplicate()
 	_key(KEY_TAB)
 	var book: Control = forge.workbench
 	if not _check(paused and is_instance_valid(book),"open book"): return
@@ -55,7 +56,7 @@ func _book() -> void:
 	book.select_tower(1)
 	_check(book.active==1 and book._visible_ids.size()==65,"follow link across filters")
 	_key(KEY_ESCAPE)
-	_check(not paused and not is_instance_valid(forge.workbench) and forge.hand.is_empty() and not g.pause_menu.opened,"close book without spending")
+	_check(not paused and not is_instance_valid(forge.workbench) and forge.hand==opening and not g.pause_menu.opened,"close book without spending")
 	await process_frame
 
 func _all_pairs() -> void:
@@ -114,6 +115,7 @@ func _run() -> void:
 	g._update_view(.016,true)
 	g._update_hud()
 	await _book()
+	forge.hand.clear()
 	for id in RECIPES.BASES: forge.grant_card(id,100)
 	_check(g.build_slot_price(2)=="Карта ×99+" and forge.base_count("turret")==100,"large hand")
 	await _all_pairs()

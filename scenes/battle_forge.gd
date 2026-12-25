@@ -4,7 +4,7 @@ const BOOK = preload("res://scenes/recipe_book.gd")
 const RECIPES = preload("res://scenes/fusion_recipes.gd")
 const COMBAT = preload("res://scenes/forge_combat.gd")
 const BASES := {"B":"turret", "K":"catapult", "P":"cannon"}
-const START_HAND := {}
+const UPGRADES = preload("res://scenes/rig_upgrades.gd")
 const NO_CARD := "Нет карты · Выбери это орудие при повышении уровня"
 const NO_FUSION := "Такого слияния не существует"
 const NO_ROOM := "Для поворота этого орудия не хватает места рядом с другой башней."
@@ -24,7 +24,8 @@ const CHASSIS := {"turret":1,"catapult":2,"cannon":3}
 
 var game: Node3D
 var combat: Node3D
-var hand := START_HAND.duplicate()
+var hand := {}
+var starter_id := 0
 var pending := {}
 var workbench: Control
 var old_mouse: Input.MouseMode
@@ -34,6 +35,11 @@ func setup(live: Node3D, ui: bool) -> void:
 	combat = COMBAT.new()
 	game.siege.add_child(combat)
 	combat.setup(game.siege, game)
+	# Separate draw from level rewards and the deterministic wave generator.
+	var opening := RandomNumberGenerator.new()
+	opening.randomize()
+	starter_id = opening.randi_range(1,3)
+	grant_card(starter_id)
 	if DisplayServer.get_name()!="headless":
 		var status := preload("res://scenes/forge_status.gd").new()
 		game.siege.add_child(status)
@@ -145,13 +151,18 @@ func apply_boost(target: String, card: Dictionary) -> bool:
 	# Value equality would allow a stale selection to spend another copy.
 	var slot := stock.find_custom(func(item): return is_same(item,card))
 	if slot < 0: return false
+	var current := int(rig.get("boosts",{}).get(card.stat,0))
+	var gained := UPGRADES.boost_gain(current,card)
+	if gained == 0:
+		game._say("Предел достигнут  ·  Выбери другую башню")
+		return false
 	if not rig.has("boosts"): rig.boosts = {}
-	var total := int(rig.boosts.get(card.stat,0)) + int(card.percent)
+	var total := current + gained
 	rig.boosts[card.stat] = total
 	stock.remove_at(slot)
 	var label: String = preload("res://scenes/experience_card.gd").TRAIT[card.stat]
-	game._say("%s   ·   %s +%d%%   ·   Всего +%d%%" % [_rig_name(rig),label,card.percent,total])
-	game.events.append({"kind":"towerBoost","source":target,"stat":card.stat,"percent":card.percent,"total":total})
+	game._say("%s   ·   %s +%d%%   ·   Всего +%d%%" % [_rig_name(rig),label,gained,total])
+	game.events.append({"kind":"towerBoost","source":target,"stat":card.stat,"percent":gained,"nominal":card.percent,"total":total})
 	return true
 
 func fuse(target: String, card: int) -> bool:

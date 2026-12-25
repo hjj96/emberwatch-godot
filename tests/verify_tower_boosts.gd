@@ -176,6 +176,7 @@ func _run() -> void:
 	g._set_play_focus(true)
 	g.distance = 5.2
 	forge = g.battle_forge
+	forge.hand.clear() # Start with exactly five of each type in _ground.
 	menu = g.fusion
 	stock = g.experience.boosts
 	if _ground() and _check(g.siege.begin(),"start wave"):

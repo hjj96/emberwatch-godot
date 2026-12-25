@@ -24,6 +24,9 @@ func capture(tag:String)->void:
 	await RenderingServer.frame_post_draw
 	ok(root.get_texture().get_image().save_png(dir.path_join(tag+".png"))==OK,"save "+tag)
 
+func starter(forge:Node)->bool:
+	return forge.starter_id in [1,2,3] and forge.hand.size()==1 and forge.card_count(forge.starter_id)==1
+
 func tower_cards(fort:Node3D)->void:
 	fort._open_live()
 	var g:Node3D=fort.session
@@ -32,7 +35,8 @@ func tower_cards(fort:Node3D)->void:
 	g.progress.coins=0
 	var forge:Node=g.battle_forge
 	var p:Control=g.engineering
-	ok(forge.hand.is_empty(),"no starter cards")
+	ok(starter(forge),"one basic starter card")
+	forge.hand.clear() # Isolate F3 grants and missing-card checks from the random draw.
 	forge.grant_card(11,2)
 	press(KEY_F3)
 	await process_frame
@@ -86,7 +90,7 @@ func tower_cards(fort:Node3D)->void:
 func switches(fort:Node3D)->void:
 	fort._open_live()
 	var g:Node3D=fort.session
-	ok(g.battle_forge.hand.is_empty(),"test cards stay in their own run")
+	ok(starter(g.battle_forge),"fresh starter only, test cards stay in their own run")
 	g.set_physics_process(false)
 	g._set_play_focus(true)
 	var mode:Node=g.arcade_horde

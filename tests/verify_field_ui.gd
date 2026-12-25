@@ -87,7 +87,8 @@ func _tower_rotation(kind: String) -> void:
 	_check(b.rotation_index == 0, kind+" shared R rotation")
 
 func _slots() -> void:
-	_check(g.battle_forge.hand.is_empty(), "starting tower cards")
+	_check(g.battle_forge.hand.size()==1 and g.battle_forge.card_count(g.battle_forge.starter_id)==1, "starting tower card")
+	g.battle_forge.hand.clear()
 	for i in 3:
 		_key([KEY_3, KEY_4, KEY_5][i])
 		_check(g.build.selected=="" and g.battle_forge.pending.is_empty() and g.build_slot_price(i+2)=="Нет карты"

@@ -244,7 +244,7 @@ var strike_style: StringName=&"side"
 var chain_next:=0
 var chain_until:=-10.0
 
-func axe_timing(time: float,harvesting: bool) -> Vector2:
+func axe_timing(time: float,harvesting: bool,rate := 1.0) -> Vector2:
 	if harvesting:
 		chain_next=0
 		chain_until=-10.0
@@ -253,8 +253,9 @@ func axe_timing(time: float,harvesting: bool) -> Vector2:
 	var step:=chain_next if time<=chain_until else 0
 	strike_style=AXE_CHAIN[step]
 	chain_next=posmod(step+1,AXE_CHAIN.size())
-	chain_until=time+float(AXE_PERIOD[step])+CHAIN_GRACE
-	return Vector2(AXE_CONTACT[step],AXE_PERIOD[step])
+	var timing := Vector2(AXE_CONTACT[step],AXE_PERIOD[step])/rate
+	chain_until=time+timing.y+CHAIN_GRACE
+	return timing
 
 func cancel_strike() -> void:
 	strike_from=-10.0

@@ -105,6 +105,8 @@ func after_choice(item: Dictionary) -> void:
 		var id: int = item.get("tower", game.battle_forge.CHASSIS[item.kind])
 		var title: String = game.battle_forge.combat.rules.catalog[id].name
 		game._say("%s   ·   F — установка или улучшение   ·   Tab — книга рецептов" % title)
+	elif track.HERO_CAPS.has(item.stat):
+		game._say("%s +%d%%   ·   Всего +%d%%" % [CARD.TRAIT[item.stat],item.percent,track.hero_bonuses[item.stat]])
 	else:
 		game._say("%s +%d%% в запасе   ·   Наведи прицел на башню и нажми F" % [CARD.TRAIT[item.stat], item.percent])
 	Input.mouse_mode = _old_mouse
@@ -186,5 +188,5 @@ func _draw_draft() -> void:
 	if track.pending > 1:
 		hint += "   ·   Осталось выбрать %d %s" % [track.pending, UI.form(track.pending, "награду", "награды", "наград")]
 	_text(hint, mid-Vector2(0,222), 850, 22, UI.TEXT)
-	_text("Карта попадёт в запас. Чтобы усилить башню, наведи на неё прицел и нажми F.", mid+Vector2(0,258), 1000, 18, UI.TEXT)
+	_text("Герой усиливается сразу. Карты башен и их усилений попадут в запас  ·  F", mid+Vector2(0,258), 1000, 18, UI.TEXT)
 	_text("Игра на паузе   ·   Выбери карту мышью или клавишами 1, 2, 3", mid+Vector2(0,292), 800, 17, UI.GOLD)

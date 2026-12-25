@@ -17,6 +17,10 @@ func _check(condition: bool, message: String) -> bool:
 		push_error(message)
 	return condition
 
+func _starter(forge: Node, label: String) -> bool:
+	return _check(forge.starter_id in [1,2,3] and forge.hand.size()==1 and
+		forge.card_count(forge.starter_id)==1, label+"expected exactly one starter card")
+
 func _first_slot(g: Node3D, kind: String) -> Vector2:
 	# Ask the production placement validator; do not bypass terrain or reach.
 	for radius in [4, 6, 8, 10, 12]:
@@ -104,6 +108,8 @@ func _check_map(fort: Node3D) -> void:
 	if not _check(is_instance_valid(g.get("siege")) and is_instance_valid(g.get("progress")), label+"session setup incomplete"): return
 	_check(g.map_id == MAP_ID and g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE and g.arcade_horde.auto_spawn, label+"wrong map or starting camera")
 	_check(g.progress.coins == 18, label+"starting wallet is not 18")
+	if not _starter(g.battle_forge,label): return
+	g.battle_forge.hand.clear() # Exercise the no-card purchase rejection for every draw.
 	var bag: Dictionary = g.bag.duplicate()
 	var stock: Dictionary = g.stock.duplicate()
 	var arcade_speed := _early_speed(g)
@@ -218,6 +224,7 @@ func _check_map(fort: Node3D) -> void:
 	g.updating = false
 	_check(g.map_id==MAP_ID and g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE and g.arcade_horde.auto_spawn, label+"restart changed map or camera")
 	_check(g.progress.coins==18 and g.siege.wave==1 and g.build.records.is_empty(), label+"restart kept old economy or fort")
+	_starter(g.battle_forge,label+"restart ")
 	_check(not is_instance_valid(g.get("garrison")) and not is_instance_valid(g.get("companion")),label+"restart spawned allies")
 	fort._live_key(g, KEY_ESCAPE)
 	if not _check(fort.session == g and paused and g.pause_menu.opened, label+"Escape did not pause the run"): return
@@ -232,6 +239,7 @@ func _check_map(fort: Node3D) -> void:
 	g.updating = false
 	_check(g.siege.phase=="prep" and g.siege.opening.queue.size()==first_count and g.progress.coins==18, label+"wrong run after re-entry")
 	_check(g.experience.level==1 and g.experience.pending==0 and g.arcade_horde.drops.is_empty(), label+"re-entry retained old rewards")
+	_starter(g.battle_forge,label+"re-entry ")
 	_check(is_equal_approx(arcade_speed,_early_speed(g)), label+"movement speed changed after re-entry")
 	fort._leave_live()
 	await process_frame

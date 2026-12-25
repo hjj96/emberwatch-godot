@@ -8,6 +8,11 @@ const BOARDS := ["b46736","96502c","ad6031","884629","a35a30","be733e"]
 const IRON := Color("425569")
 const BRASS := Color("f6b351")
 static var _platform: ArrayMesh
+static var sill_outline := PackedVector2Array()
+
+static func platform_mesh() -> ArrayMesh:
+	if not _platform: _platform = _build()
+	return _platform
 
 static func attach(model: Node3D) -> MeshInstance3D:
 	var base := model.get_node_or_null("TimberPlatform") as MeshInstance3D
@@ -18,10 +23,9 @@ static func attach(model: Node3D) -> MeshInstance3D:
 		if not part.mesh or part.get_aabb().size.y > .001: continue
 		var paint := part.get_active_material(0) as BaseMaterial3D
 		if paint and paint.transparency: part.position.y -= HEIGHT / model.scale.y
-	if not _platform: _platform = _build()
 	base = MeshInstance3D.new()
 	base.name = "TimberPlatform"
-	base.mesh = _platform
+	base.mesh = platform_mesh()
 	# Models use .88 in the field and 1.18 in the book. Never scale the
 	# platform height twice or increment the elevation on a fusion.
 	base.scale = Vector3.ONE / model.scale
@@ -46,6 +50,12 @@ static func _course(tool: SurfaceTool,p: Vector3,half: Vector3,ink: Color,bevel:
 			var edge := p+corner*(half-cut)
 			rim.append(edge+Vector3.UP*(half.y-bevel))
 			top.append(edge-corner*bevel*.8+Vector3.UP*half.y)
+	# Between the two stone courses and the deck, the sill is recessed.
+	# Follow the real beam ends, including the notches and iron straps.
+	if not stone and absf(p.y-.80)<half.y:
+		var footprint := PackedVector2Array()
+		for edge in rim: footprint.append(Vector2(edge.x,edge.z))
+		sill_outline = footprint if sill_outline.is_empty() else Geometry2D.merge_polygons(sill_outline,footprint)[0]
 	var shade := ink.darkened(.42 if p.y<.3 else .22) if stone else ink.darkened(.19)
 	var down := Vector3.DOWN*(2*half.y-bevel)
 	var sides: Array[Vector3] = []

@@ -61,16 +61,18 @@ func sight(panel: Dictionary) -> void:
 			check(g.siege.projectile_clear(p,p+Vector3.FORWARD*1.4,"")==low,"shot at "+str(p))
 			check(is_inf(b._focus_hit(panel,p,Vector3.FORWARD))==low,"reticle at "+str(p))
 
-func contact_face(plan: Dictionary) -> Vector2:
-	var section: Node3D=b.template_for(plan).duplicate(0)
-	b.JOINT.apply(section,plan)
+func contact_face(plan: Dictionary,direction := -1) -> Vector2:
+	var section: Node3D=plan.get("node")
+	if not section:
+		section=b.template_for(plan).duplicate(0)
+		b.JOINT.apply(section,plan)
 	var end := Vector2.ZERO
 	for part: MeshInstance3D in section.find_children("*","MeshInstance3D",true,false):
 		if part.get_aabb().size.y<.01: continue
 		for v: Vector3 in part.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
-			if -v.x>end.x+.00001: end=Vector2(-v.x,0)
-			if absf(-v.x-end.x)<.00001: end.y=maxf(end.y,absf(v.z))
-	section.free()
+			if direction*v.x>end.x+.00001: end=Vector2(direction*v.x,0)
+			if absf(direction*v.x-end.x)<.00001: end.y=maxf(end.y,absf(v.z))
+	if not plan.has("node"): section.free()
 	return end
 
 # Independent measurement from the actual lower stone course, clipped
@@ -86,12 +88,16 @@ func stone_edge(hull: PackedVector2Array,yaw: float,width: float) -> float:
 				extent=maxf(extent,a.lerp(z,(bound-a.y)/(z.y-a.y)).x)
 	return extent
 
-func headings(rig: Dictionary) -> void:
+func stone_hull(rig: Dictionary,upper := false) -> PackedVector2Array:
 	var platform: MeshInstance3D=rig.node.get_node("TimberPlatform")
 	var stones := PackedVector2Array()
 	for v: Vector3 in platform.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
-		if v.y<.30: stones.append(Vector2(v.x,v.z))
-	var hull := Geometry2D.convex_hull(stones)
+		if (upper and v.y>.34 and v.y<.65) or (not upper and v.y<.30):
+			stones.append(Vector2(v.x,v.z))
+	return Geometry2D.convex_hull(stones)
+
+func headings(rig: Dictionary) -> void:
+	var hull := stone_hull(rig)
 	var faces := {}
 	# A rotated plinth can meet either end of a straight wall or fence.
 	for degree in 360:
@@ -107,15 +113,18 @@ func headings(rig: Dictionary) -> void:
 			check(b.blocking(AT,point,0,.24,false),"no passage at "+str(degree))
 	rig.yaw=0.0
 
-func capture(name: String) -> void:
+func capture(name: String,towers := 1,focus := Vector3(6,1,4),offset := Vector3(1.5,2.8,6)) -> void:
 	var dir:=OS.get_environment("EMBERWATCH_CAPTURE_DIR")
 	if dir.is_empty() or DisplayServer.get_name()=="headless": return
-	g.cam.global_position=Vector3(7.5,3.8,10)
-	g.cam.look_at(Vector3(6,1,4))
+	g.cam.global_position=focus+offset
+	g.cam.look_at(focus)
 	await create_timer(.48).timeout # let the demolition tweens and chips settle
-	check(b.records.values().filter(func(r): return b.mounts.RIGS.has(r.type) and r.node.visible).size()==1,"one visible tower")
+	check(b.records.values().filter(func(r): return b.mounts.RIGS.has(r.type) and r.node.visible).size()==towers,"visible tower count")
+	# Keep the reticle off the seam for inspection at full resolution.
+	g.canvas.hide()
 	await RenderingServer.frame_post_draw
 	check(root.get_texture().get_image().save_png(dir.path_join("tower-join-"+name+".png"))==OK,"capture")
+	g.canvas.show()
 
 func exercise() -> void:
 	g.position_xz=Vector2(4,2)
@@ -167,6 +176,97 @@ func exercise() -> void:
 	if not straight.is_empty(): seam(straight,Vector2.RIGHT)
 	await capture("slant")
 
+# A point of contact at ground level can still leave daylight above it.
+# Measure the outer contour of the narrow insert at the recessed stone course.
+func trim_edge(mesh: Mesh, direction: int) -> float:
+	if mesh.get_surface_count()<2: return -INF
+	var vertices: PackedVector3Array=mesh.surface_get_arrays(1)[Mesh.ARRAY_VERTEX]
+	var origin := Vector3(3*direction,.5,0)
+	var extent := 0.0
+	for i in range(0,vertices.size(),3):
+		var hit = Geometry3D.segment_intersects_triangle(origin,Vector3(0,.5,0),
+			vertices[i],vertices[i+1],vertices[i+2])
+		if hit != null: extent=maxf(extent,absf(hit.x))
+	return extent
+
+func reverse(kind: String,turns: float,card: int) -> void:
+	for row in b.records.values():
+		if row.hp>0: check(g.siege.dismantle(row),"clear "+str(row.id))
+	var center := Vector2(5,6)
+	g.position_xz = Vector2(5,3)
+	g._set_play_focus(true)
+	var section := place(kind,center,turns)
+	if section.is_empty(): return
+	var fixed: Vector3=section.node.position
+	var parts: Array=section.node.find_children("*","MeshInstance3D",true,false)
+	var part: MeshInstance3D=parts.filter(func(p): return p.get_aabb().size.y>.01).front()
+	var original: Mesh=part.mesh
+	var axis := Vector2.RIGHT.rotated(section.yaw)
+	var forge: Node=g.battle_forge
+	forge.clear_hand()
+	forge.grant_card(card,2)
+	var focus := Vector3(center.x-axis.x,.85,center.y-axis.y)
+	var offset := Vector3(.35,1.9,4.3)
+	await capture(kind+"-first",0,focus,offset)
+	var installed: Array[Dictionary]=[]
+	for end: int in 2:
+		var direction := axis*(end*2-1)
+		var tip := center+direction
+		# Aim beside the intended tower centre, then directly at the end in the real preview.
+		var aim := tip+direction+axis.orthogonal()*.20
+		for degree in 360:
+			var candidate: Dictionary=b.snap("turret",aim,degree/90.0)
+			if not check(b.JOINT.side(section,candidate)==end and is_zero_approx(angle_difference(candidate.yaw,deg_to_rad(degree))),
+				kind+" reverse snap "+str(degree)): return
+		b.mounts.enabled=true
+		check(b._at(b.snap("turret",aim,0)).is_equal_approx(aim.snapped(Vector2(2,2))),"deck pulled to barrier")
+		b.mounts.enabled=false
+		var point := Vector3(tip.x-direction.x*.03,0,tip.y-direction.y*.03)
+		g.cam.global_position=point+Vector3.UP*5
+		g.cam.look_at(point,Vector3.BACK)
+		g._set_play_focus(true)
+		g._update_hud()
+		if not check(b.focused_id==section.id,"aim at free end of "+kind): return
+		forge.use_slot(0)
+		if not check(forge.pending.get("id")==card,"select card while aiming at "+kind): return
+		var angle := 45 if end==0 else -13
+		b.rotation_index=angle/90.0
+		b.preview()
+		if not check(b.ghost_paint==1,kind+" tip preview "+b.last_hint): return
+		if end==0:
+			b.hide_selection()
+			check(not section.has("sockets") and part.mesh==original and forge.card_count(card)==2,"cancel mutated "+kind)
+			forge.select_card(card)
+			var hero: Vector2=g.position_xz
+			g.position_xz=Vector2(4,-10)
+			b.preview()
+			check(b.ghost_paint==0 and g.confirm_build_selection(),"out of range preview")
+			check(not section.has("sockets") and part.mesh==original and forge.card_count(card)==2,"red preview mutated "+kind)
+			g.position_xz=hero
+			b.preview()
+		var shown: Vector3=b.ghost.position
+		var before: int=b.records.size()
+		g.confirm_build_selection()
+		if not check(b.records.size()==before+1 and forge.card_count(card)==1-end,"confirm "+kind): return
+		var rig: Dictionary=b.records.values().back()
+		installed.append(rig)
+		check(rig.node.position.distance_to(shown)<.001 and is_zero_approx(angle_difference(-rig.node.rotation.y,deg_to_rad(angle))),
+			"preview differs from placed tower")
+		check(b._at(section).is_equal_approx(center) and section.node.position.is_equal_approx(fixed),"moved "+kind)
+		if not check(section.get("sockets",Vector2.ZERO)[end]>0 and b.JOINT.side(section,rig)==end,"no joint on "+kind): return
+		check(b._at(b.snap("turret",aim,0)).is_equal_approx(aim.snapped(Vector2(2,2))),"occupied end attracted tower")
+		var face := contact_face(section,end*2-1)
+		var gap := center.distance_to(b._at(rig))-face.x-stone_edge(stone_hull(rig),rig.yaw-section.yaw,face.y)
+		check(absf(gap)<.001,kind+" signed gap "+str(gap))
+		var upper := stone_edge(stone_hull(rig,true),rig.yaw-section.yaw,0)
+		var daylight := center.distance_to(b._at(rig))-trim_edge(part.mesh,end*2-1)-upper
+		check(absf(daylight)<.001,kind+" recessed stone gap "+str(daylight))
+		if end==0: await capture(kind+"-attached",1,focus,offset)
+	check(g.siege.dismantle(installed[0]),"detach first end")
+	check(section.sockets.x==0 and section.sockets.y>0 and trim_edge(part.mesh,1)>1.0,"lost other end")
+	g.siege._structure_hit(installed[1],{"id":"test"},10000)
+	check(not section.has("sockets") and part.mesh==original,"release both ends")
+
 func run() -> void:
 	var fort: Node3D=load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
@@ -176,6 +276,8 @@ func run() -> void:
 	g.updating=false
 	b=g.build
 	await exercise()
+	await reverse("wall",19.0/90.0,51)
+	await reverse("fence",0,3)
 	fort._leave_live()
 	await process_frame
 	print("TOWER JOINTS Frontier errors=",errors)

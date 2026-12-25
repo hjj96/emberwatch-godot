@@ -1,6 +1,7 @@
 extends RefCounted
 ## Tower plinths stay put even when the weapon changes. Fit the end of the
 ## kit to the plinth and step the parapet back out of the swept volume.
+const SNAP_RANGE := 1.10
 const STEP := .80
 const CAP := .86
 # The lower stones of forge_platform.gd stop at .496 + .487 metres.
@@ -11,6 +12,7 @@ const HALF_SHOE := .085
 const WALL_FACE := .24
 const POST_FACE := .195
 const BEVELS = preload("res://scenes/structure_bevels.gd")
+const INFILL = preload("res://scenes/plinth_infill.gd")
 static var _meshes := {}
 
 static func reach(yaw: float, tower_yaw: float, wall: bool) -> float:
@@ -23,17 +25,37 @@ static func reach(yaw: float, tower_yaw: float, wall: bool) -> float:
 	var half_width := WALL_FACE if wall else POST_FACE
 	return LIP + minf((STONE+half_width*s)/c,STONE*c+(STONE-cut)*s)
 
+# The two-metre section contributes one metre on either side of its centre.
+# Both build orders and the final contact test must use the same distance.
+static func spacing(yaw: float, tower_yaw: float, wall: bool) -> float:
+	return 1.0 + reach(yaw,tower_yaw,wall)
+
 static func side(section: Dictionary,tower: Dictionary) -> int:
 	var local := Vector2(tower.x-section.x,tower.z-section.z).rotated(-section.yaw)
 	if absf(local.y)>.002: return -1
-	if absf(absf(local.x)-1.0-reach(section.yaw,tower.yaw,section.type=="wall"))>.002: return -1
+	if absf(absf(local.x)-spacing(section.yaw,tower.yaw,section.type=="wall"))>.002: return -1
 	return 0 if local.x<0 else 1
 
-static func fit(section: Dictionary,end: int,rise: float) -> void:
+static func fit(section: Dictionary,end: int,rise: float,tower_yaw: float) -> void:
 	# Snap down in 5 cm increments so ordinary slopes share the same mesh.
 	var sockets: Vector2 = section.get("sockets",Vector2.ZERO)
 	sockets[end] = clampf(floorf((rise+.95)*20.0)/20.0,.30,CAP)
 	section.sockets = sockets
+	var profiles: Array = section.get("joint_profiles",[Vector2.ZERO,Vector2.ZERO]).duplicate()
+	profiles[end] = Vector2(tower_yaw-section.yaw,rise)
+	section.joint_profiles = profiles
+
+static func release(section: Dictionary,end: int) -> void:
+	var sockets: Vector2 = section.sockets
+	sockets[end] = 0
+	if sockets != Vector2.ZERO:
+		section.sockets = sockets
+		apply(section.node,section)
+		return
+	section.erase("sockets")
+	section.erase("joint_profiles")
+	for part: MeshInstance3D in section.node.find_children("*","MeshInstance3D",true,false):
+		if part.has_meta(&"joint_source"): part.mesh = part.get_meta(&"joint_source")
 
 static func crown(sockets: Vector2) -> Vector2:
 	return Vector2(-1.0+(STEP if sockets.x else 0.0),1.0-(STEP if sockets.y else 0.0))
@@ -57,7 +79,24 @@ static func apply(node: Node3D,row: Dictionary) -> void:
 		var key := str(row.type,row.sockets)
 		if not _meshes.has(key):
 			_meshes[key] = _step_mesh(part.get_meta(&"joint_source"),row.type=="wall",row.sockets)
-		part.mesh = _meshes[key]
+		# Preserve the shared stepped mesh. Only the small collar varies by angle.
+		var trim := SurfaceTool.new()
+		trim.begin(Mesh.PRIMITIVE_TRIANGLES)
+		trim.set_smooth_group(-1)
+		var wall: bool = row.type=="wall"
+		var filled := false
+		for i in 2:
+			if not row.sockets[i]: continue
+			var profile: Vector2 = row.joint_profiles[i]
+			var distance := spacing(0.0,profile.x,wall)
+			if INFILL.add(trim,i,profile,distance,1.0+LIP,WALL_FACE if wall else POST_FACE,cap_height(row.sockets)):
+				filled = true
+		if not filled:
+			part.mesh = _meshes[key]
+			continue
+		trim.generate_normals()
+		trim.set_material(part.mesh.surface_get_material(0))
+		part.mesh = trim.commit(_meshes[key].duplicate())
 
 static func _step_mesh(source: Mesh,wall: bool,sockets: Vector2) -> ArrayMesh:
 	var data := source.surface_get_arrays(0)

@@ -41,12 +41,14 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 	if is_instance_valid(key) and is_instance_valid(light):
 		# Warm rims and cool shadow fill; retain the world's single shadow caster.
 		light_backup={ "sun":key, "world":light, "rotation":key.rotation_degrees, "key":key.light_color,
-			"energy":key.light_energy, "ambient":light.ambient_light_color, "fill":light.ambient_light_energy }
-		key.rotation_degrees=Vector3(-39,-38,0)
-		key.light_color=Color("#ffd0a1")
-		key.light_energy=.77
-		light.ambient_light_color=Color("#aebde4")
-		light.ambient_light_energy=.61
+			"energy":key.light_energy, "shadow":key.shadow_opacity,
+			"ambient":light.ambient_light_color, "fill":light.ambient_light_energy }
+		key.rotation_degrees=Vector3(-35.5,-47,0)
+		key.light_color=Color("#ffcf9e")
+		key.light_energy=.85
+		key.shadow_opacity=.79
+		light.ambient_light_color=Color("#bac9eb")
+		light.ambient_light_energy=.66
 	for k in ["wood","stone","shard"]:
 		g.stock[k]=0
 		g.bag[k]=0
@@ -103,6 +105,7 @@ func restore_light() -> void:
 		key.rotation_degrees=light_backup.rotation
 		key.light_color=light_backup.key
 		key.light_energy=light_backup.energy
+		key.shadow_opacity=light_backup.shadow
 	if is_instance_valid(light):
 		light.ambient_light_color=light_backup.ambient
 		light.ambient_light_energy=light_backup.fill

@@ -1,5 +1,6 @@
 extends RefCounted
 ## Low-poly wood kit: tiers reuse the same cut timber and roofless platform.
+const BEVELS = preload("res://scenes/structure_bevels.gd")
 const HEIGHTS := [4.1,6.45]
 const DARK := Color("#6a462f")
 const OAK := Color("#986742")
@@ -25,9 +26,7 @@ static func _mat(color:Color, metal := .0, glow := .0) -> StandardMaterial3D:
 
 static func block(root:Node3D, at:Vector3, dimension:Vector3, material:Material) -> MeshInstance3D:
 	var prop:=MeshInstance3D.new()
-	var mesh:=BoxMesh.new()
-	mesh.size=dimension
-	prop.mesh=mesh
+	prop.mesh=BEVELS.block(dimension)
 	prop.material_override=material
 	root.add_child(prop)
 	prop.position=at

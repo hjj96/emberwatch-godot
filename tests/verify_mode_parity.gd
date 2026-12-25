@@ -22,7 +22,7 @@ static func verify(fort: Node3D) -> void:
 	if fort.get_viewport().gui_get_focus_owner()!=start:
 		failures.append("Initial keyboard focus")
 	for child in menu.find_children("*","Button",true,false):
-		if child != start and child.name not in ["TowerForge","MSAA0","MSAA1","MSAA2"]:
+		if child != start and child.name not in ["TowerForge","MSAA0","MSAA1","MSAA2","RenderScale100","RenderScale125"]:
 			failures.append("Unexpected menu route "+str(child.name))
 	for mode in ["normal","creator","fort_test","orc_tide"]:
 		menu.launch_requested.emit(MAIN.MAP_ID,mode)

@@ -22,8 +22,7 @@ func test_fire(g:Node3D,map:String)->void:
 	check(life.get_child_count()==2 and not life.glow.shadow_enabled,map+" extra hearth geometry or shadow pass")
 	check(life.old_fire.get_parent_node_3d().visible,map+" existing logs/bed hidden")
 	life.set_process(false)
-	# Frontier applies its .61 ambient fill after the hearth is created.
-	# Sample the settled range, which is larger than the daylight radius.
+	# Sample the range after Frontier has applied its ambient light.
 	life._process(0.0)
 	var world: Environment = g.get_world_3d().environment
 	var expected_range := lerpf(3.9,6.1,LIFE.ATMOSPHERE.night_weight(world))

@@ -17,6 +17,14 @@ void vertex() {
 	float h = clamp((VERTEX.y - root - 0.42) / max(full_height - 0.42, 0.5), 0.0, 1.0);
 	float phase = batched ? INSTANCE_CUSTOM.b : dot(center.xz, vec2(0.13, 0.18));
 	float enabled_for_tree = batched ? INSTANCE_CUSTOM.a : 1.0;
+	// All pieces of a tree share a stable phase. Change only green needles,
+	// keeping bark, stumps and non-tree instances at their authored colour.
+	vec3 base = bark_and_needles.rgb * (vertex_tint ? COLOR.rgb : vec3(1.0));
+	float needles = smoothstep(0.002, 0.045, base.g - base.r) * enabled_for_tree;
+	float tone = fract(phase * 11.31);
+	vec3 tint = mix(vec3(0.76, 1.04, 1.48), vec3(1.02, 1.17, 1.16), tone);
+	vec3 canopy = base * tint + vec3(0.016, 0.044, 0.055) * (0.65 + 0.70 * h);
+	COLOR.rgb = mix(base, canopy, needles);
 	// Shared gust travels through crowns. The root and foot of the trunk never move.
 	float gust = sin(t * 0.87 + phase) * 0.82 + sin(t * 1.83 + phase * 1.71 + h * 0.68) * 0.18;
 	float eddy = sin(t * 1.11 + phase + 1.8);
@@ -27,7 +35,7 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = bark_and_needles.rgb * (vertex_tint ? COLOR.rgb : vec3(1.0));
+	ALBEDO = COLOR.rgb;
 	ROUGHNESS = wind_roughness;
 	SPECULAR = 0.34;
 }

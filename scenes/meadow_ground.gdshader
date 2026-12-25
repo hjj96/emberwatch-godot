@@ -4,8 +4,8 @@ uniform sampler2D coverage : filter_linear, repeat_disable;
 uniform sampler2D brush : filter_linear_mipmap, repeat_enable;
 uniform sampler2D soil_detail : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float span = 208.0;
-uniform vec4 low_grass : source_color = vec4(.330,.457,.272,1.0);
-uniform vec4 meadow_grass : source_color = vec4(.398,.512,.293,1.0);
+uniform vec4 low_grass : source_color = vec4(.300,.444,.348,1.0);
+uniform vec4 meadow_grass : source_color = vec4(.365,.502,.329,1.0);
 varying vec3 world_p;
 
 void vertex() { world_p=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; }
@@ -45,6 +45,8 @@ void fragment() {
 	// with small painted leaf strokes, leaving the trails and water clear.
 	vec3 lawn = meadow_grass.rgb * (1.0 + brushwork.r*.16 + brushwork.g*.46
 			+ (grit.r-.5)*.11 + (soil.r-.5)*.13);
+	// Reuse the painted mask for broad warm and cool patches under the tufts.
+	lawn *= vec3(1.0) + vec3(.24,.065,-.20) * brushwork.b;
 	field = mix(field,lawn,clearing*dry);
 
 	// Coverage green encodes metres to the closest authored trail divided by 9.

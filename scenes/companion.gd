@@ -66,6 +66,7 @@ func _attach_player() -> void:
 	_pose(0.0,0.0)
 
 func _detach_player() -> void:
+	g.build.crew_repair.stop(g)
 	g.rescue_since=-1.0
 	rescue_since=-1.0
 	g.companion=null
@@ -144,6 +145,7 @@ func hurt(amount: int, source: String) -> bool:
 	hurt_at=g.now
 	g.events.append({"kind":"crewHit","source":source,"hp":hp,"at":at})
 	if hp==0:
+		g.build.crew_repair.stop(g)
 		down_at=g.now
 		rescue_since=-1.0
 		local_strike=false
@@ -233,6 +235,7 @@ func _sample_local_controls(axes: Vector2, keys_busy: bool, stick: Vector2, atta
 			if wish.is_zero_approx() and stick.length()>.23: wish=stick
 			swing=attack and not local_pad_held
 			if repair and not local_pad_repair and hp>0: _local_interact()
+			if local_pad_repair and not repair: g.build.crew_repair.stop(g)
 		local_pad_held=attack
 		local_pad_repair=repair
 	local_input(wish.rotated(-g.yaw),swing)
@@ -256,6 +259,7 @@ func _local_tick(dt: float) -> void:
 	if local_axes.length_squared()>.027 and impact_at<0.0:
 		look=local_axes.normalized()
 	if local_strike:
+		g.build.crew_repair.stop(g)
 		local_strike=false
 		if g.siege.phase=="wave" and g.now>=next_swing:
 			local_heading=look

@@ -3,6 +3,7 @@ extends Node3D
 ## ghost and the click, and failed actions never spend resources.
 const LANG = preload("res://scenes/language.gd")
 
+const REPAIR = preload("res://scenes/building_repair.gd")
 const UI = preload("res://scenes/ember_ui.gd")
 const BEVELS = preload("res://scenes/structure_bevels.gd")
 const JOINT = preload("res://scenes/barrier_joint.gd")
@@ -16,6 +17,10 @@ var map_data: Dictionary
 var items: Dictionary
 var records := {}
 var focused_id := ""
+var repair := REPAIR.new()
+var crew_repair := REPAIR.new(true)
+var repair_id: String:
+	get: return repair.id
 const DISMANTLE_SECONDS := .5
 var dismantle_id := ""
 var dismantle_elapsed := 0.0
@@ -200,6 +205,7 @@ func hide_selection() -> void:
 	if is_instance_valid(ghost): ghost.hide()
 
 func choose(key: String) -> void:
+	cancel_repair()
 	if game.battle_forge: game.battle_forge.pending.clear()
 	game.cancel_melee_input()
 	selected=key if (SPECS.has(key) or storeys.KITS.has(key)) else ""
@@ -1225,6 +1231,7 @@ func update_focus() -> void:
 		else: tower_range.hide()
 	focused_id = row.get("id","")
 	if focused_id != dismantle_id: cancel_dismantle()
+	if focused_id != repair.id: cancel_repair()
 	game.crosshair.show_target(_focus_hint(row))
 
 func _selected_target() -> Dictionary:
@@ -1235,18 +1242,17 @@ func _selected_target() -> Dictionary:
 
 func _focus_hint(row: Dictionary) -> String:
 	if row.is_empty(): return ""
-	var price: int = game.arcade_horde.repair_cost(row)
-	var repair := UI.GOLD if price > 0 else UI.MUTED
-	if game.progress.coins < game.arcade_horde.coin_cost(price): repair = UI.DANGER
+	var key_color := UI.GOLD if row.hp < row.max_hp else UI.MUTED
 	var gold := UI.GOLD.to_html(false)
 	return (LANG.t("[color=#%s]%s[/color]\nПрочность   %d / %d\n") +
-		LANG.t("[color=#%s]У (E)[/color]     Ремонт\n[color=#%s]Й (Q)[/color]    Разобрать")) % [
-		gold, game.battle_forge._rig_name(row), row.hp, row.max_hp, repair.to_html(false), gold]
+		LANG.t("[color=#%s]У (E)[/color]    Ремонт · держать\n[color=#%s]Й (Q)[/color]    Разобрать")) % [
+		gold, game.battle_forge._rig_name(row), row.hp, row.max_hp, key_color.to_html(false), gold]
 
 func begin_dismantle() -> void:
 	if not dismantle_id.is_empty(): return
 	var row := _selected_target()
 	if row.is_empty(): return
+	cancel_repair()
 	dismantle_id = row.id
 	dismantle_elapsed = 0.0
 
@@ -1257,7 +1263,10 @@ func cancel_dismantle() -> void:
 	if is_instance_valid(game.crosshair): game.crosshair.set_hold(0.0)
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_PAUSED: cancel_dismantle()
+	if what == NOTIFICATION_PAUSED:
+		cancel_dismantle()
+		cancel_repair()
+		crew_repair.stop(game)
 
 func tick_dismantle(dt: float) -> void:
 	if dismantle_id.is_empty(): return
@@ -1320,34 +1329,37 @@ func repair_action() -> bool:
 	if row.is_empty():
 		if not game.arcade_horde: game._say(LANG.t("Подойди к повреждённой постройке"))
 		return false
-	if game.arcade_horde:
-		var price:int=game.arcade_horde.repair_cost(row)
-		if price<=0 or game.hp<=0 or game.siege.phase not in ["prep","wave"]: return false
-		price=game.arcade_horde.coin_cost(price)
-		if game.progress.coins<price:
-			game.crosshair.show_target(_focus_hint(row))
-			game._say(LANG.t("Не хватает монет для ремонта"))
-			return false
-		row.hp=row.max_hp
-		game.progress.coins-=price
-		game.arcade_horde.updated=-10.0
-		game.events.append({"kind":"repaired","id":row.id,"hp":row.hp,"crew":false,"cost":price})
-		game.crosshair.show_target(_focus_hint(row))
-		game._say(LANG.t("Починено · %s · %s")%[game.battle_forge._rig_name(row),"−" + UI.coins(price) if price>0 else LANG.t("бесплатно")])
-		return true
-	return _repair_row(row)
+	if not game.arcade_horde: return _repair_row(row)
+	if row.id==crew_repair.id or game.contact_at>=0 or game.now<game.hero_motion.strike_end: return false
+	if not game.rune_hammer.flight.is_empty() or not game.field_stones.windup.is_empty(): return false
+	if not repair.begin(row): return false
+	game.cancel_melee_input()
+	hide_selection()
+	return true
 
-func _crew_service_target(reload: bool) -> Dictionary:
+func cancel_repair() -> void:
+	repair.stop(game)
+
+func tick_repair(dt: float) -> void:
+	if repair.id!="":
+		repair.advance(game,_selected_target(),dt)
+	if crew_repair.id!="":
+		crew_repair.advance(game,_crew_service_target(false,crew_repair.id),dt)
+
+func _crew_service_target(reload: bool, target := "") -> Dictionary:
 	if game.siege.phase not in ["prep","wave"] or not game.crew.local_player or game.crew.hp<=0: return {}
-	if not reload and game.siege.phase!="prep": return {}
+	if not game.play_focused or get_tree().paused or not game.crew.local_focus: return {}
+	if not reload and not game.arcade_horde and game.siege.phase!="prep": return {}
 	var at: Vector2=game.crew.at
 	var floor_y: float=game.ground(at)
 	var reach:=3.51
 	var closest: Dictionary={}
 	for row in nearby(at):
-		if row.has("mount"): continue
+		if row.has("mount") or (target!="" and row.id!=target): continue
 		if reload:
 			if row.type not in mounts.RIGS or row.hp<=0 or int(row.ammo)>=_rig_capacity(row): continue
+		elif game.arcade_horde:
+			if row.id==repair.id or not game.arcade_horde.PRICES.has(row.type) or row.hp<=0 or row.hp>=row.max_hp: continue
 		else:
 			if row.type not in ["wall","fence","gate"] or row.hp>=row.max_hp: continue
 			if row.hp<=0 and not _rebuildable(row): continue
@@ -1361,16 +1373,21 @@ func _crew_service_target(reload: bool) -> Dictionary:
 	return closest
 
 func _crew_service_choice() -> Dictionary:
-	var repair:=_crew_service_target(false)
+	var damaged:=_crew_service_target(false)
+	# Frontier towers have unlimited ammo. A healthy one should never
+	# intercept the guest's repair command for a nearby damaged section.
+	if game.arcade_horde: return damaged
 	var reload:=_crew_service_target(true)
-	if reload.is_empty(): return repair
-	if repair.is_empty(): return reload
+	if reload.is_empty(): return damaged
+	if damaged.is_empty(): return reload
 	var at: Vector2=game.crew.at
-	return reload if at.distance_squared_to(_at(reload))<at.distance_squared_to(_at(repair)) else repair
+	return reload if at.distance_squared_to(_at(reload))<at.distance_squared_to(_at(damaged)) else damaged
 
 func crew_service_hint() -> String:
 	var row:=_crew_service_choice()
 	if row.is_empty(): return ""
+	if game.arcade_horde and row.hp<row.max_hp:
+		return LANG.t(" · Удерживай / или X для ремонта")
 	if row.type in mounts.RIGS:
 		var supply:=_rig_supply(row)
 		if int(items[supply])<=0:
@@ -1385,6 +1402,9 @@ func crew_service_hint() -> String:
 func crew_service_action() -> bool:
 	var row:=_crew_service_choice()
 	if row.is_empty(): return false
+	if game.arcade_horde and row.hp<row.max_hp:
+		if row.id==repair.id or game.crew.impact_at>=0 or game.crew.local_strike: return false
+		return crew_repair.begin(row)
 	if row.type in mounts.RIGS: return _load_rig(row,true)
 	return _repair_row(row,true)
 

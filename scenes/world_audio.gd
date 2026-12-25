@@ -21,7 +21,10 @@ static func cue(ev: Dictionary, g: Node3D) -> Array:
 					return ["build_rig",at,4,pitch,0.0]
 				_: return ["build_stone" if ev.type in MASONRY else "build_wood",at,4,1.0,0.0]
 		"fortify": return _building(g,ev.id,"build_stone")
-		"rebuildBreach","repaired": return _building(g,ev.id,"repair")
+		"rebuildBreach","repairHit": return _building(g,ev.id,"repair")
+		"repaired":
+			# A held repair already sounded on every hammer contact.
+			return [] if g.arcade_horde else _building(g,ev.id,"repair")
 		"dismantled": return ["dismantle",ev.at,4,1.0,0.0]
 		"raidHit":
 			# A fatal hit also emits breach. Use only its collapse cue.

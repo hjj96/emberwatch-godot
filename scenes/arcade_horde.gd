@@ -85,8 +85,8 @@ func refresh_language() -> void:
 		LANG.t("1   Забор     2   Стена"),
 		LANG.t("Колесо   Поворот   ·   Shift + колесо   Точно   ·   R   90°"),
 		LANG.t("Левая кнопка   Поставить     Правая   Отмена"),
-		LANG.t("У (E)   Починить      Й (Q)   Разобрать"),
-		LANG.t("Для разборки удерживай 0,5 секунды"),
+		LANG.t("У (E)   Бесплатный ремонт · держать 5 с"),
+		LANG.t("Й (Q)   Разобрать · держать 0,5 с"),
 		LANG.t("Z   Мощь      X   Контроль"),
 		LANG.t("Tab   Журнал рецептов      F3   Инженерное меню"),
 		LANG.t("F2   Второй игрок      F5   Звук"),
@@ -369,10 +369,6 @@ func dismantle_refund(row: Dictionary) -> float:
 	# A forged weapon keeps the price of its base, even after refits.
 	return float(PRICES.get(row.type, 0)) * .5
 
-func repair_cost(row:Dictionary) -> int:
-	if row.is_empty() or not PRICES.has(row.type) or row.hp<=0 or row.hp>=row.max_hp: return 0
-	return ceili(float(PRICES[row.type]) * (row.max_hp - row.hp) / (2.0 * row.max_hp))
-
 func reason(row: Dictionary) -> String:
 	if g.hp<=0 or g.siege.phase=="lose": return LANG.t("Забег окончен")
 	var kind: String=row.type
@@ -399,6 +395,7 @@ func place(kind: String, p: Vector2, turns := 0.0) -> String:
 func upgrade(path: String) -> bool:
 	if path not in ["power","control"] or g.hp<=0 or g.siege.phase=="lose": return false
 	g.build.cancel_dismantle()
+	g.build.cancel_repair()
 	var row: Dictionary=g.build._selected_target()
 	if row.is_empty() or not UPGRADE.has(row.type):
 		g._say(LANG.t("Подойди и наведи точку на орудие"))

@@ -271,6 +271,7 @@ func build_slot_price(index: int) -> String:
 func select_build_slot(index: int) -> void:
 	if index < 0 or index >= BUILD_SLOTS.size() or hp <= 0 or siege.phase == "lose": return
 	build.cancel_dismantle()
+	build.cancel_repair()
 	build.last_hint = ""
 	var kind: String = BUILD_SLOTS[index]
 	if build.is_barrier(kind): build.choose(kind)
@@ -378,7 +379,10 @@ func _set_play_focus(focused: bool) -> void:
 	if not focused:
 		pace=Vector2.ZERO
 		cancel_melee_input()
-		if is_instance_valid(build): build.cancel_dismantle()
+		if is_instance_valid(build):
+			build.cancel_dismantle()
+			build.cancel_repair()
+			build.crew_repair.stop(self)
 	if is_instance_valid(crew): crew.set_local_focus(focused)
 	if is_instance_valid(siege_audio): siege_audio.set_focused(focused)
 
@@ -397,6 +401,7 @@ func _physics_process(dt: float) -> void:
 	tick(dt,keys.rotated(-yaw),Input.is_physical_key_pressed(KEY_SHIFT))
 	_update_view(dt)
 	build.tick_dismantle(dt)
+	build.tick_repair(dt)
 	build.preview()
 	_update_hud()
 	# Finish the damage pass first, even if a single hit earns several levels.
@@ -518,6 +523,7 @@ func hurt_hero(amount: int, source: String, impact_from := Vector2.INF, impact_s
 	events.append({"kind":"heroHit","source":source,"hp":hp,"at":position_xz,"heavy":impact_style==&"overhead"})
 	if impact_from.is_finite(): _enemy_contact(impact_from,impact_style,amount,source)
 	if hp==0:
+		build.cancel_repair()
 		cancel_melee_input()
 		down_at=now
 		rescue_since=-1.0
@@ -874,8 +880,11 @@ func cancel_melee_input() -> void:
 	melee_queued=false
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and event.physical_keycode==KEY_Q and not event.pressed:
-		build.cancel_dismantle()
+	if event is InputEventKey and not event.pressed:
+		match event.physical_keycode:
+			KEY_Q: build.cancel_dismantle()
+			KEY_E: build.cancel_repair()
+			KEY_SLASH: build.crew_repair.stop(self)
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
 		melee_held=false
 
@@ -887,6 +896,7 @@ func attack(_id: String) -> bool:
 	if is_instance_valid(watchtower) and not watchtower.climb.is_empty(): return false
 	if hp<=0: return false
 	if now<attack_at or not rune_hammer.flight.is_empty() or not field_stones.windup.is_empty(): return false
+	build.cancel_repair()
 	target_id = ""
 	last_attack=now
 	var animation_end: float

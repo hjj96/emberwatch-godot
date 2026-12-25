@@ -85,6 +85,7 @@ func grant(key:String,count:int)->int:
 	return add
 
 func spawn(kind:int,point:int,count:int)->int:
+	if g.arcade_horde.break_left>0: return 0
 	if kind<0 or kind>=FOES.size() or point<0 or point>=POINTS.size() or count<1 or not g.siege.phase in ["prep","wave"]: return 0
 	var n:=mini(clampi(count,1,100),maxi(0,LIMIT-g.siege.enemies.size()))
 	if n<=0: return 0

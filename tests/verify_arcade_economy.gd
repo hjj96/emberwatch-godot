@@ -377,9 +377,9 @@ func _ordinary_tower() -> void:
 	if not _check(enemy.hp==0 and mode.drops.size()==1 and mode.drops[0].value==4 and
 		mode.drops[0].at==enemy.at and g.progress.coins==balance,"champion drop"): return
 	_check(enemy.threat==4 and g.experience.level==3 and g.experience.xp==221,"ordinary tower XP once")
-	raid.elapsed=59.99
+	raid.elapsed=mode.PRESSURE.ACTIVE_SECONDS-.01
 	raid.tick(STEP)
-	_check(raid.phase=="wave" and mode.last_bonus==7 and g.progress.coins==balance+7,"separate stage bonus")
+	_check(raid.phase=="wave" and raid.wave==1 and mode.last_bonus==7 and g.progress.coins==balance+7,"separate bonus on entering the break")
 	g.position_xz = enemy.at
 	mode.collect()
 	mode.collect()

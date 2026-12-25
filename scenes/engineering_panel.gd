@@ -209,6 +209,9 @@ func _refresh_settings()->void:
 	refresh()
 
 func spawn()->void:
+	if g.arcade_horde.break_left>0:
+		status.text="Сейчас передышка. Отряд можно выпустить со следующей волны."
+		return
 	var n:=lab.spawn(picks.foe.selected,picks.point.selected,roundi(nfoes.value))
 	status.text="В отряде %d %s. Закрой панель, чтобы продолжить."%[n,UI.form(n,"боец","бойца","бойцов")] if n else "Отряд не вышел. Нет места, достигнут предел или бой завершён."
 	refresh()

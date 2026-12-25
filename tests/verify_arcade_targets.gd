@@ -110,9 +110,12 @@ func _reservations() -> void:
 	_decision()
 	raid._guide(extra)
 	_check(_target(extra)==nearest and targets.owners.size()==4,"switch failed or left a stale reservation")
-	raid.elapsed=60.01
+	raid.elapsed=g.arcade_horde.PRESSURE.ACTIVE_SECONDS+.01
 	g.arcade_horde.refresh_pressure()
-	_check(targets.owners.size()==4,"next stage removed occupied slots")
+	_check(raid.wave==1 and targets.owners.size()==4,"break removed occupied slots")
+	raid.elapsed=g.arcade_horde.PRESSURE.STAGE_SECONDS+.01
+	g.arcade_horde.refresh_pressure()
+	_check(raid.wave==2 and targets.owners.size()==4,"next stage removed occupied slots")
 
 func _artillery(kind: String) -> void:
 	var id: String = g.battle_forge.place_base(kind,NEAR)

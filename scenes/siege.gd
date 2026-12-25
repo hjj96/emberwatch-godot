@@ -1772,6 +1772,10 @@ func tick(dt: float) -> void:
 		# Preserve time to the next dispatch, without a backlog when resuming.
 		departure_delay+=dt
 		remaining_burst=0
+	elif g.arcade_horde.break_left>0:
+		# The live cap may have delayed a pack. Do not let it leak into
+		# the break when a death frees a slot. The next wave has a new queue.
+		remaining_burst=0
 	enemies=enemies.filter(func(e): return e.hp>0)
 	while remaining_burst>0 and spawn_index<opening.queue.size() and elapsed+.000001>=float(opening.queue[spawn_index].startAt)+departure_delay:
 		if enemies.size()>=cap:

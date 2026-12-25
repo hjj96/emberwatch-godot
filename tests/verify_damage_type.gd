@@ -276,7 +276,7 @@ func wave_pressure(fort:Node3D,capture:bool)->void:
 		return
 	var expected:int=raid.opening.queue.size()
 	# Release this roster at once while preserving the burst and crowd cap.
-	# Jumping the assault clock would cross the minute boundary mid-dispatch.
+	# Jumping the assault clock would enter a break mid-dispatch.
 	for row in raid.opening.queue: row.startAt=raid.elapsed
 	var peak:=0
 	var max_labels:=0
@@ -322,7 +322,7 @@ func wave_pressure(fort:Node3D,capture:bool)->void:
 	# Continuous mode advances by time, even when the last enemy is already dead.
 	raid.elapsed=3.0*g.arcade_horde.PRESSURE.STAGE_SECONDS
 	raid.tick(.01)
-	if raid.phase!="wave" or raid.wave!=4: fail(map+" damage blocked the next minute")
+	if raid.phase!="wave" or raid.wave!=4: fail(map+" damage blocked the next wave")
 	print("DAMAGE WAVE ",map," peak=",peak," numbers=",max_labels," heavy sparks=",max_sparks,
 		" targets=",bins.size()," kills=",killed," no alloc live children=",dm.get_child_count()," outcome=",raid.phase," stage=",raid.wave)
 

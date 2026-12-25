@@ -1,13 +1,15 @@
 extends RefCounted
-## A deterministic schedule for one minute of a running horde. The siege
+## A deterministic schedule for one attack and its respite. The siege
 ## keeps its clock, living enemies and projectiles across schedule changes.
 
 const ROSTER = preload("res://scenes/enemy_roster.gd")
 const THREATS = preload("res://scenes/bestiary/threat_roster.gd")
 const PALETTES := ["Moss", "Crest", "Slate", "Ash", "RedAsh", "CreamCrest"]
 const STYLES := ["crest", "rush", "hook", "column"]
-const STAGE_SECONDS := 60.0
-# Entries are scheduled enemies and the live cap, one pair per minute.
+const ACTIVE_SECONDS := 60.0
+const BREAK_SECONDS := 25.0
+const STAGE_SECONDS := ACTIVE_SECONDS + BREAK_SECONDS
+# Entries are scheduled enemies and the live cap, one pair per wave.
 const OPENING := [
 	Vector2i(34,30), Vector2i(46,39), Vector2i(60,48),
 	Vector2i(76,57), Vector2i(94,69), Vector2i(114,82),
@@ -110,7 +112,7 @@ static func plan(number: int, portals: Array, perimeter := true, endless_from :=
 	var pace := 1.0+mini(strength_step,18)*.006
 	for row in queue:
 		var fraction := (float(row.startAt)-first)/span
-		row.startAt = snappedf(started_at+lerpf(.55,STAGE_SECONDS-.35,fraction),.001)
+		row.startAt = snappedf(started_at+lerpf(.55 if wave==1 else 0.0,ACTIVE_SECONDS-.35,fraction),.001)
 		row.hp = THREATS.scaled_hp(row, toughness)
 		if row.threat == 6: row.wave_toughness = toughness
 		row.raid_pace *= pace

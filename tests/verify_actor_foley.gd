@@ -1,6 +1,8 @@
 extends "res://tests/verify_mob_combat.gd"
 ## Capture requests before distance attenuation and the mixer's voice budget.
 ## Reuse the combat fixtures so cancelled attacks and misses are real.
+const ROSTER = preload("res://scenes/bestiary/threat_roster.gd")
+
 class Recorder extends Node3D:
 	var actors:=preload("res://scenes/actor_foley.gd").new()
 	var cursor:=0
@@ -51,15 +53,58 @@ func _movement(lane: Array[Vector2]) -> void:
 	walker.at=lane[0]+Vector2.RIGHT*60.0
 	raid._damage(walker,5,lane[1],false)
 	raid._damage(walker,500,lane[1],false)
-	_check(audio.heard("hurt","runner").is_empty() and audio.heard("death","runner").is_empty(),"distant enemy")
+	_check(audio.heard("hurt","orc").is_empty() and audio.heard("death","orc").is_empty(),"distant enemy")
 	_clear_actors()
+
+func _voices(lane: Array[Vector2]) -> void:
+	var legacy := {"runner":"orc","orc":"orc","champion":"orc","mage":"mage",
+		"bone":"bone","brute":"insect","flyer":"wing","guardian":"stone"}
+	g.position_xz=lane[1]
+	for family in legacy:
+		_check(audio.actors.voice_family(family,"")==legacy[family],"legacy voice "+family)
+		var foe := {"family":family,"at":lane[0]}
+		for kind in ["hurt","land","death","attack","step"]:
+			audio.actors.enemy(kind,foe)
+			var expected: String=family if kind in ["attack","step"] else legacy[family]
+			_check(audio.cues.back().family==expected,"legacy "+family+" "+kind)
+	var voices: Dictionary=audio.actors.VOICES
+	_check(voices.size()==ROSTER.UNITS.size() and voices.has_all(ROSTER.UNITS.keys()),"incomplete bestiary voices")
+	var heard := {}
+	for id in ROSTER.UNITS:
+		var foe := _spawn({"type":ROSTER.UNITS[id].type,"bestiary":id},lane[0])
+		foe.lab=true # Keep the reward draft out of this combat test.
+		var voice: String=audio.actors.voice_family(foe.family,id)
+		heard[voice]=true
+		audio.cues.clear()
+		if id=="55-grinder":
+			raid._damage(foe,1,lane[0]-Vector2.RIGHT,true,&"rising")
+		else:
+			raid._damage(foe,1,lane[1],false)
+		_check(audio.heard("hurt",voice).size()==1,id+" nonlethal impact")
+		if id in ["19-hornet","55-grinder"]:
+			if id=="19-hornet":
+				g.battle_forge.combat._lift({"direction":Vector2.RIGHT,"source":"test"},foe)
+			for i in 32:
+				raid.elapsed+=STEP
+				raid._enemy(foe,STEP)
+				if not foe.has("gust") and not foe.has("axe_recoil"): break
+		else:
+			audio.actors.enemy("land",foe)
+		var landings:=audio.heard("land",voice)
+		_check(landings.size()==1 and landings[0].at==foe.at,id+" landing position and voice")
+		raid._damage(foe,foe.hp,lane[1],false)
+		raid._damage(foe,1,lane[1],false)
+		_check(audio.heard("death",voice).size()==1 and audio.cues.size()==3,id+" single death without a second hurt")
+		_clear_actors()
+	_check(heard.size()==13,"missing bestiary voice family")
+	print("CREATURE VOICES models=",ROSTER.UNITS.size()," legacy=",legacy.size()," families=",heard.size())
 
 func _missiles(lane: Array[Vector2]) -> void:
 	audio.cues.clear()
 	_archer(lane)
 	var arrows:=audio.heard("bow","runner")
 	_check(arrows.size()==2 and arrows[0].at==lane[0],"cancelled draw audible or shot at wrong end")
-	_check(audio.heard("hurt","runner").size()==1 and audio.heard("death","runner").size()==1,"nonlethal and fatal impacts")
+	_check(audio.heard("hurt","orc").size()==1 and audio.heard("death","orc").size()==1,"nonlethal and fatal impacts")
 	_check(audio.heard("hurt","hero").size()==1,"one arrow reached the hero")
 	_heavy(lane)
 	_check(audio.heard("attack","brute").size()==2,"spider windups")
@@ -104,6 +149,7 @@ func _run() -> void:
 	_check(not lane.is_empty(),"open combat lane")
 	if not lane.is_empty():
 		_movement(lane)
+		_voices(lane)
 		_missiles(lane)
 		_bosses(lane)
 		_check(g.attack("") and not g.attack(""),"one accepted swing")

@@ -2,7 +2,7 @@ extends RefCounted
 ## Drive cues from simulation events and planted steps, including headless
 ## play. The audio mixer owns playback, voice limits and muting.
 const HEAVY := ["champion","guardian","brute"]
-# Visual species and movement families are independent in the bestiary.
+# Keep attack and footstep timbres separate from voices and body impacts.
 const TIMBRES := {
 	"08-reaver":"insect","11-stinger":"insect","19-hornet":"insect","22-moth":"insect",
 	"B02-matriarch":"insect","B04-crab":"insect","21-wyvern":"insect","B10-dragon":"insect",
@@ -12,6 +12,26 @@ const TIMBRES := {
 	"B09-glacier":"construct","25-wraith":"spirit","32-banshee":"spirit","34-skull":"spirit",
 	"58-book":"spirit","B03-lich":"spirit","B06-eclipse":"spirit","14-toad":"slime",
 	"16-snail":"slime","50-worm":"slime","52-slime":"slime","B07-kraken":"slime"}
+const VOICES := {
+	"01-drummer":"orc", "02-horn":"orc", "03-sapper":"orc", "04-trapper":"orc",
+	"05-cook":"orc", "06-climber":"orc", "07-ironmaw":"metal", "08-reaver":"insect",
+	"09-abyss":"slime", "10-troll":"orc", "11-stinger":"insect", "12-hexer":"stone",
+	"13-stump":"wood", "14-toad":"beast", "15-cap":"slime", "16-snail":"stone",
+	"17-serpent":"snake", "18-briar":"wood", "19-hornet":"insect", "20-gargoyle":"stone",
+	"21-wyvern":"dragon", "22-moth":"insect", "23-ray":"wing", "24-bomber":"wing",
+	"25-wraith":"ghost", "26-mimic":"wood", "27-reaper":"bone", "28-bell":"metal",
+	"29-ram":"wood", "30-kiln":"stone", "31-mummy":"bone", "32-banshee":"ghost",
+	"33-draugr":"bone", "34-skull":"bone", "35-casket":"wood", "36-vampire":"ghost",
+	"37-glacier":"stone", "38-magma":"stone", "39-oak":"wood", "40-sand":"stone",
+	"41-copper":"metal", "42-church":"stone", "43-pyro":"mage", "44-frost":"mage",
+	"45-necro":"bone", "46-storm":"mage", "47-plague":"mage", "48-time":"mage",
+	"49-hydra":"snake", "50-worm":"slime", "51-cyclops":"orc", "52-slime":"slime",
+	"53-imp":"wing", "54-gorgon":"snake", "55-grinder":"metal", "56-ballista":"wood",
+	"57-cauldron":"metal", "58-book":"ghost", "59-flail":"metal", "60-throne":"wood",
+	"B01-gorr":"orc", "B02-matriarch":"insect", "B03-lich":"bone", "B04-crab":"metal",
+	"B05-elder":"wood", "B06-eclipse":"ghost", "B07-kraken":"slime", "B08-minotaur":"beast",
+	"B09-glacier":"beast", "B10-dragon":"dragon",
+}
 const GUARD_CUES := {"treasure_guard_windup":"attack","treasure_guard_hit":"hurt","treasure_guard_fall":"death"}
 const MARCH_SAMPLE := .10
 const MARCH_LIMIT := 20
@@ -37,10 +57,19 @@ func setup(live: Node3D) -> void:
 func _near(at: Vector2) -> bool:
 	return at.distance_squared_to(g.position_xz)<38.0*38.0 or (g.crew.local_player and at.distance_squared_to(g.crew.at)<38.0*38.0)
 
+static func voice_family(family: String, species: String) -> String:
+	if VOICES.has(species): return VOICES[species]
+	match family:
+		"bone", "mage": return family
+		"brute": return "insect"
+		"flyer": return "wing"
+		"guardian": return "stone"
+		_: return "orc" # Ordinary orcs, runners and champions.
+
 func enemy(kind: String, foe: Dictionary) -> void:
 	if _near(foe.at):
 		var species: String = foe.get("bestiary","")
-		var family: String = TIMBRES.get(species,foe.family)
+		var family: String = voice_family(foe.family,species) if kind in ["hurt","death","land"] else TIMBRES.get(species,foe.family)
 		g.siege_audio.actor_cue(kind,foe.at,family,foe.family in HEAVY)
 
 func boss_landed(point: Vector3, web: bool) -> void:
@@ -55,10 +84,13 @@ func event(ev: Dictionary) -> void:
 		"heroDown","crewDown":
 			g.siege_audio.actor_cue("death",ev.at,"hero")
 		"foeDown": enemy("death",ev)
-		"enemyRecoilLand": enemy("land",ev)
+		"enemyRecoilLand","gustLanding": enemy("land",ev)
 		"treasure_guard_windup","treasure_guard_hit","treasure_guard_fall":
 			if ev.kind=="treasure_guard_hit" and ev.hp<=0: return
-			g.siege_audio.actor_cue(GUARD_CUES[ev.kind],ev.at,"guardian" if ev.runic else "orc",ev.runic)
+			var kind: String = GUARD_CUES[ev.kind]
+			var family := "guardian" if ev.runic else "orc"
+			if kind!="attack": family=voice_family(family,"")
+			g.siege_audio.actor_cue(kind,ev.at,family,ev.runic)
 		"batHuntWindup": g.siege_audio.actor_cue("attack",ev.origin,"flyer")
 		"spiderWindup": g.siege_audio.actor_cue("attack",ev.origin,"brute",true)
 		"guardianRaidWindup": g.siege_audio.actor_cue("attack",ev.origin,"guardian",true)
@@ -71,7 +103,7 @@ func event(ev: Dictionary) -> void:
 			else: g.siege_audio.actor_cue("attack",ev.origin,TIMBRES.get(ev.model,"champion"),true)
 		"orcBoulderLaunch": g.siege_audio.actor_cue("throw",ev.origin,ev.family,true)
 		"crewStoneLaunch": g.siege_audio.actor_cue("throw",ev.origin,"hero")
-		"orcBoulderImpact","crewStoneImpact": g.siege_audio.actor_cue("land",ev.at,"stone",true)
+		"orcBoulderImpact","crewStoneImpact": g.siege_audio.actor_cue("land",ev.at,"boulder",true)
 
 func planted(at: Vector2) -> void:
 	if g.now<_next_foot: return

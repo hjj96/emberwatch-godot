@@ -15,6 +15,17 @@ const IMPACT := {
 	"09-abyss":.49, "10-troll":.56, "11-stinger":.46, "12-hexer":.44,
 	"13-stump":.45, "14-toad":.49, "15-cap":.48, "B01-gorr":.56, "B02-matriarch":.51,
 }
+# First body contact or compression in the 30 fps Death clips, before the rebound.
+# Most rigs fall on frame 25. The final frames are the settling pose.
+const FALL_FRAME := {
+	"08-reaver":24, "11-stinger":27, "13-stump":24, "14-toad":24, "15-cap":22,
+	"16-snail":23, "19-hornet":19, "20-gargoyle":18, "22-moth":20, "24-bomber":21,
+	"25-wraith":24, "26-mimic":24, "29-ram":23, "30-kiln":24, "34-skull":22,
+	"38-magma":14, "40-sand":18, "49-hydra":29, "50-worm":22, "51-cyclops":22,
+	"52-slime":32, "53-imp":18, "55-grinder":32, "56-ballista":31, "57-cauldron":27,
+	"58-book":29, "59-flail":30, "60-throne":27, "B02-matriarch":22, "B05-elder":29,
+	"B07-kraken":19, "B08-minotaur":20, "B09-glacier":32, "B10-dragon":13,
+}
 static var _sources := {}
 static var _loading := {}
 var rig: Skeleton3D
@@ -33,6 +44,7 @@ var crown_height := 2.0
 var crowd_radius := 0.0
 var hit_height := .93
 var _impact := .5
+var _fall_frame := 25
 var _stride := 0.0
 var _gait: Stride
 var _hurt_at := -5.0
@@ -88,6 +100,7 @@ func _init(id: String, serial: int) -> void:
 		actor.scale *= body_scale
 	add_child(actor)
 	_impact = IMPACT.get(id, .5)
+	_fall_frame = FALL_FRAME.get(id, 25)
 	rig = actor.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 	cast_bone = rig.find_bone("Mandible" if id == "08-reaver" else "CastPoint")
 	_serial = serial
@@ -128,7 +141,7 @@ func hurt(now: float) -> void:
 	_hurt_at = now
 	_sample(&"Hurt", 0.0)
 
-func die() -> void:
+func die(landed := Callable()) -> void:
 	if _dead: return
 	_dead = true
 	_gait.release(rig)
@@ -144,6 +157,8 @@ func die() -> void:
 		return
 	var collapse := create_tween()
 	collapse.tween_interval(player.get_animation(&"Death").length + .10)
+	if landed.is_valid():
+		collapse.parallel().tween_callback(landed).set_delay(_fall_frame / 30.0)
 	collapse.tween_callback(queue_free)
 
 func _attack(foe: Dictionary, now: float) -> float:

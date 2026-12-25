@@ -251,6 +251,8 @@ func snap(type: String, p: Vector2, turns: float) -> Dictionary:
 	var at := Vector2(floorf(raw.x),floorf(raw.y))*2+shift
 	if is_barrier(type):
 		at = _wall_center(p,at,yaw,degrees % 90 != 0,type=="wall")
+	elif mounts.RIGS.has(type) and not mounts.enabled:
+		at = _tower_center(p,at,yaw)
 	var row:Dictionary={"type":type,"x":at.x,"z":at.y,"yaw":yaw}
 	if type==WATCHTOWER.TYPE: row.story=storeys.story
 	return row
@@ -260,13 +262,13 @@ func _wall_center(aim: Vector2, grid: Vector2, yaw: float, angled: bool, wall: b
 	# takes priority, including when returning to a cardinal heading.
 	var center := aim.snapped(Vector2(.25,.25)) if angled else grid
 	var axis := Vector2.RIGHT.rotated(yaw)
-	var best := 1.10 * 1.10
+	var best := JOINT.SNAP_RANGE * JOINT.SNAP_RANGE
 	for other: Dictionary in nearby(aim):
 		if other.hp<=0 or other.has("mount"): continue
 		var anchor := _at(other)
 		if mounts.RIGS.has(other.type):
 			var towards := axis if (aim-anchor).dot(axis)>=0 else -axis
-			var socket := anchor+towards*(1.0+JOINT.reach(yaw,other.yaw,wall))
+			var socket := anchor+towards*JOINT.spacing(yaw,other.yaw,wall)
 			var gap := socket.distance_squared_to(aim)
 			if gap<best:
 				center=socket
@@ -284,6 +286,38 @@ func _wall_center(aim: Vector2, grid: Vector2, yaw: float, angled: bool, wall: b
 					center = candidate
 					best = d
 	return center
+
+func _tower_center(aim: Vector2, grid: Vector2, yaw: float) -> Vector2:
+	var center := grid
+	var best := INF
+	for section: Dictionary in nearby(aim):
+		if section.hp<=0 or section.has("mount") or not is_barrier(section.type): continue
+		var anchor := _at(section)
+		var axis := Vector2.RIGHT.rotated(section.yaw)
+		var side := 1 if (aim-anchor).dot(axis)>=0 else 0
+		var toward := axis if side==1 else -axis
+		var tip := anchor+toward
+		var socket := anchor+toward*JOINT.spacing(section.yaw,yaw,section.type=="wall")
+		var gap := socket.distance_squared_to(aim)
+		if gap>=best: continue
+		# At 45 degrees the base centre can lie beyond the normal snap
+		# range of the post. Aiming at the post itself should still work.
+		if gap>JOINT.SNAP_RANGE*JOINT.SNAP_RANGE and tip.distance_squared_to(aim)>.40*.40: continue
+		if not _free_end(section,side,tip): continue
+		best=gap
+		center=socket
+	return center
+
+func _free_end(section: Dictionary, side: int, tip: Vector2) -> bool:
+	# Socket geometry may outlive a demolished tower. Check live neighbours.
+	for other: Dictionary in nearby(tip):
+		if other.id==section.id or other.hp<=0 or other.has("mount"): continue
+		if mounts.RIGS.has(other.type) and JOINT.side(section,other)==side: return false
+		if is_barrier(other.type):
+			var axis := Vector2.RIGHT.rotated(other.yaw)
+			var delta := tip-_at(other)
+			if minf((delta-axis).length_squared(),(delta+axis).length_squared())<.0001: return false
+	return true
 
 func panel_height(row: Dictionary,at: Vector2) -> float:
 	var full: float = SPECS[row.type][2]
@@ -400,7 +434,7 @@ func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := fa
 			if end>=0:
 				var rise: float = game.ground(_at(tower))-game.ground(_at(section))
 				if absf(rise)>.56: return LANG.t("Слишком крутой склон")
-				if barrier: JOINT.fit(section,end,rise)
+				if barrier: JOINT.fit(section,end,rise,tower.yaw)
 				continue
 			# Keep unrelated sections out of the platform and gun envelope.
 			var axis := Vector2.RIGHT.rotated(section.yaw)
@@ -541,7 +575,7 @@ func _finish_ground(row: Dictionary, spend_kit: bool) -> String:
 			if section.hp<=0 or not is_barrier(section.type): continue
 			var end := JOINT.side(section,row)
 			if end<0: continue
-			JOINT.fit(section,end,game.ground(_at(row))-game.ground(_at(section)))
+			JOINT.fit(section,end,game.ground(_at(row))-game.ground(_at(section)),row.yaw)
 			JOINT.apply(section.node,section)
 	if type=="stoneBasket":
 		row.ammo=int(field_data.basketBuildStock)
@@ -552,6 +586,13 @@ func _finish_ground(row: Dictionary, spend_kit: bool) -> String:
 	game._say(LANG.t("Построено: ")+LANG.t(NAMES[type]))
 	last_grid=""
 	return id
+
+func release_tower_ends(tower: Dictionary) -> void:
+	if tower.has("mount"): return
+	for section: Dictionary in nearby(_at(tower)):
+		if section.hp<=0 or not section.has("sockets"): continue
+		var end := JOINT.side(section,tower)
+		if end>=0: JOINT.release(section,end)
 
 func fortify(id: String) -> bool:
 	var original: Dictionary = records.get(id,{})
@@ -687,7 +728,7 @@ func preview() -> void:
 	var row := snap(selected,cursor,rotation_index)
 	last_hint=_preview_reason(row)
 	var key:=selected+"/"+str(row.get("story",0)) if selected==WATCHTOWER.TYPE else selected
-	if row.has("sockets"): key += str(row.sockets)
+	if row.has("sockets"): key += str(row.sockets,row.joint_profiles)
 	var forged := 0
 	if game.battle_forge and not game.battle_forge.pending.is_empty():
 		forged = int(game.battle_forge.pending.id)
@@ -736,7 +777,8 @@ func preview() -> void:
 	grid.surface_begin(Mesh.PRIMITIVE_LINES,chalk)
 	var endpoint := p-Vector2.RIGHT.rotated(row.yaw)
 	var off_grid := is_barrier(selected) and (not is_equal_approx(rotation_index,roundf(rotation_index)) or not endpoint.is_equal_approx(endpoint.snapped(Vector2(2,2))))
-	if not off_grid:
+	var joined_base: bool = mounts.RIGS.has(selected) and not p.is_equal_approx(p.snapped(Vector2(2,2)))
+	if not off_grid and not joined_base:
 		var cell := (p/2.0).floor()*2.0
 		for x in range(-span,span+1,2):
 			for z in range(-span,span,1):
@@ -752,7 +794,16 @@ func preview() -> void:
 		_line(grid,tip-front*.28-wing,tip)
 		_line(grid,tip-front*.28+wing,tip)
 	grid.surface_end()
-	if off_grid:
+	if joined_base:
+		# The old cell markers are misleading between grid lines. Mark
+		# the actual corners of the rotated stone footprint instead.
+		grid.surface_begin(Mesh.PRIMITIVE_LINES,valid_paint if valid else invalid_paint)
+		for signs: Vector2 in [Vector2(1,1),Vector2(-1,1),Vector2(1,-1),Vector2(-1,-1)]:
+			var corner := p+(signs*(JOINT.STONE+.06)).rotated(row.yaw)
+			_line(grid,corner,corner-Vector2(signs.x*.32,0).rotated(row.yaw))
+			_line(grid,corner,corner-Vector2(0,signs.y*.32).rotated(row.yaw))
+		grid.surface_end()
+	elif off_grid:
 		# A square grid gives false attachment points for an angled wall.
 		# Draw the continuation from both ends of this exact section instead.
 		var along_wall := Vector2.RIGHT.rotated(row.yaw)
@@ -768,6 +819,7 @@ func preview() -> void:
 			_line(grid,start-tick,start+tick)
 			_line(grid,next+direction-tick,next+direction+tick)
 			grid.surface_end()
+	if joined_base or off_grid:
 		overlay.mesh=grid
 		overlay.show()
 		return

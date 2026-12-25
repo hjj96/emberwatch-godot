@@ -213,7 +213,9 @@ func compact_log() -> void:
 	g.siege_audio.cursor=maxi(0,g.siege_audio.cursor-removed)
 
 func retire(id: String) -> void:
-	if UPGRADE.has(g.build.records[id].type): targets.destroyed(id)
+	if UPGRADE.has(g.build.records[id].type):
+		targets.destroyed(id)
+		g.build.release_tower_ends(g.build.records[id])
 	scrap[id]=g.now+.62
 
 # Short readable hooks around an exposed fence end. A barricade with no

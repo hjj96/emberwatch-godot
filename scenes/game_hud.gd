@@ -23,7 +23,7 @@ var _page := 0
 var _pages := 1
 var _icons := {}
 var _gray_icons := {}
-var _targeting_structure := false
+var _targeting_tower := false
 var _active_slot := -1
 var plate := UI.box(Color("#29150f"), UI.LINE, 5)
 var chosen := UI.box(UI.RAISED, UI.GOLD, 5, 0, 0, 2)
@@ -102,7 +102,7 @@ func refresh() -> void:
 	var cards: Array = forge.cards.slice(start,start+forge.HOTKEYS.size())
 	var rig: Dictionary = g.build.records.get(g.build.focused_id,{})
 	# No target and no matching recipes can both produce an all-false list.
-	var targeting := not rig.is_empty()
+	var targeting: bool = forge.CHASSIS.has(rig.get("type",""))
 	var compatible: Array[bool] = []
 	# A repeated tower card needs only one clearance check per type.
 	var cache := {}
@@ -122,7 +122,7 @@ func refresh() -> void:
 	snapshot = state
 	inventory = cards
 	matches = compatible
-	_targeting_structure = targeting
+	_targeting_tower = targeting
 	_active_slot = active
 	_page = forge.page
 	_pages = forge.page_count()
@@ -200,7 +200,7 @@ func _badge(p: Vector2, text: String, tint: Color, width: float) -> void:
 
 func _tower_icon(index: int) -> Texture2D:
 	var id: int = inventory[index]
-	if _targeting_structure and not matches[index]: return _gray_icons[id]
+	if _targeting_tower and not matches[index]: return _gray_icons[id]
 	return _icons[id]
 
 func _ribbon() -> void:

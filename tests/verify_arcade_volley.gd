@@ -60,7 +60,7 @@ func _run() -> void:
 			b.elapsed+=.016
 			b.arcade_volley.tick(.016)
 			if enemy.hp<100: break
-		ok=ok and enemy.hp==83 and enemy.has("axe_recoil") and b.arcade_volley.bolts.is_empty() and slot.ammo==6 and near_wall.hp>0
+		ok=ok and enemy.hp==80 and enemy.has("axe_recoil") and b.arcade_volley.bolts.is_empty() and slot.ammo==6 and near_wall.hp>0
 		var hit: Dictionary=g.events.back()
 		ok=ok and hit.kind=="arcadeBoltHit" and hit.target==enemy.id
 		print("ARCADE VOLLEY ",map_id," damage=",100-enemy.hp," recoil=",enemy.has("axe_recoil")," ammo=",slot.ammo," ok=",ok)

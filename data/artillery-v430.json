@@ -14,7 +14,7 @@
         "interval": 0.9,
         "damage": 24,
         "name": "Железный клык",
-        "description": "24 урона по земле и воздуху",
+        "description": "%d урона по земле и воздуху",
         "camp": 2,
         "cost": {
           "wood": 3,
@@ -105,7 +105,7 @@
         "damage": 35,
         "shock": 0,
         "name": "Огненная корона",
-        "description": "35 урона, шире взрыв",
+        "description": "%d урона, шире взрыв",
         "camp": 3,
         "cost": {
           "wood": 2,

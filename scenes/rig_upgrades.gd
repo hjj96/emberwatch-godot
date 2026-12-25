@@ -15,10 +15,14 @@ func setup(builder: Node3D,game: Node3D) -> void:
 func refresh_language() -> void:
 	config=JSON.parse_string(FileAccess.get_file_as_string("res://data/artillery-v430.json")).balance
 	LANG.localize_rows(config)
+	for kind in ["turret","cannon"]:
+		var power: Dictionary = config[kind].power
+		power.description = power.description % base_damage(power.damage)
 
 func profile(kind: String,path := "") -> Dictionary:
 	return config[kind].get(path,config[kind].base)
 
+const TOWER_DAMAGE_SCALE := 1.20
 const BOOST_CAP := {"damage":500,"rate":300,"range":200}
 
 # Full value on the first card. Each later card scales with the remaining
@@ -33,11 +37,21 @@ func run_multiplier(row: Dictionary, stat: String) -> float:
 	if not row.has("boosts"): return 1.0
 	return 1.0 + clampi(int(row.boosts.get(stat,0)),0,BOOST_CAP[stat]) * .01
 
+# Apply once at launch, before rounding each hit. Support towers use the
+# card multiplier alone because their damage stat controls effect duration.
+func damage_multiplier(row: Dictionary) -> float:
+	var bonus := run_multiplier(row,"damage")
+	var id := int(row.get("forge_id",0))
+	if id in COMBAT.ICE_TOWERS or id in COMBAT.FIRE_TOWERS: return bonus
+	return TOWER_DAMAGE_SCALE * bonus
+
+static func base_damage(raw: int) -> int:
+	return roundi(raw*TOWER_DAMAGE_SCALE)
+
 func bolt_range(row: Dictionary, cycle: Dictionary) -> float:
 	return float(cycle.range)*run_multiplier(row,"range")
 
-# Light runners have 23–32 HP, infantry 39–49 on wave one. Fixed values
-# keep enemy HP growth meaningful on subsequent waves. No HP-based scaling.
+# Runner resistance is applied before the tower and card multipliers.
 static func runner_damage(damage: int) -> int:
 	return roundi(damage*.65)
 

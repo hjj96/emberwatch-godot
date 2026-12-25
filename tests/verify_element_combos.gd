@@ -35,7 +35,7 @@ func ice() -> void:
 	advance(.25)
 	check(foe.get("combo_frost_source","") == rig.id and foe.forge_ice > raid.elapsed,"cold mark follows ice")
 	rig = tower(point(0,3),3)
-	var base: int = g.build.upgrades.profile("cannon","").damage
+	var base := 34
 	var before: int = foe.hp
 	cannon(foe)
 	check(before-foe.hp == roundi(base*1.5) and reactions(&"shatter") == 1,"ordinary cannon shatters")
@@ -62,10 +62,10 @@ func ice() -> void:
 	rig = tower(point(0,3),12)
 	fire(foe)
 	advance(.27)
-	check(before-foe.hp == roundi(37*1.5) and reactions(&"shatter") == 1,"forged shot shatters")
+	check(before-foe.hp == roundi(44*1.5) and reactions(&"shatter") == 1,"forged shot shatters")
 	before = foe.hp
 	advance(2.4)
-	check(before-foe.hp == 4*roundi(37*.19) and reactions(&"shatter") == 1,"poison ticks do not inherit shatter")
+	check(before-foe.hp == 4*roundi(44*.19) and reactions(&"shatter") == 1,"poison ticks do not inherit shatter")
 
 	reset(53)
 	foe = enemy(5)
@@ -103,11 +103,11 @@ func steam() -> void:
 	advance(1.3)
 	fire(foe)
 	advance(.3)
-	check(extra.hp == HP-12 and reactions(&"conduction") == 1,"steam conducts after cooldown")
+	check(extra.hp == HP-14 and reactions(&"conduction") == 1,"steam conducts after cooldown")
 	advance(2.4)
 	fire(foe)
 	advance(.3)
-	check(extra.hp == HP-12 and reactions(&"conduction") == 1,"water expires on the siege clock")
+	check(extra.hp == HP-14 and reactions(&"conduction") == 1,"water expires on the siege clock")
 
 func lightning() -> void:
 	reset(24)
@@ -124,14 +124,14 @@ func lightning() -> void:
 	rig = tower(point(0,3),6)
 	fire(foe)
 	advance(.3)
-	check(before-foe.hp == 34 and first.hp == HP-19,"original hit and native arc each resolve once")
-	check(a.hp == HP-12 and b.hp == HP-12 and spare.hp == HP and far.hp == HP,"nearest two new targets only")
+	check(before-foe.hp == 41 and first.hp == HP-23,"original hit and native arc each resolve once")
+	check(a.hp == HP-14 and b.hp == HP-14 and spare.hp == HP and far.hp == HP,"nearest two new targets only")
 	check(reactions(&"conduction") == 1,"one discharge per strike")
 	c.fx._process(0.0)
 	check(c.fx.count[c.fx.Shape.WAVE] > 0,"visible discharge")
 	fire(foe)
 	advance(.3)
-	check(a.hp == HP-12 and reactions(&"conduction") == 1,"repeat strike observes recovery")
+	check(a.hp == HP-14 and reactions(&"conduction") == 1,"repeat strike observes recovery")
 
 	reset(24)
 	foe = enemy(5)
@@ -168,7 +168,7 @@ func stream() -> void:
 	g.build._finish_ground({"type":"wall","x":at.x,"z":at.y,"yaw":axis.angle()+PI/2},false)
 	fire(foe)
 	advance(.35)
-	check(native.hp == HP-19 and exposed.hp == HP-12 and blocked.hp == HP,"water conducts around cover only")
+	check(native.hp == HP-23 and exposed.hp == HP-14 and blocked.hp == HP,"water conducts around cover only")
 	g.data.wet[pos] = old_depth
 
 func rewards() -> void:
@@ -194,7 +194,7 @@ func rewards() -> void:
 	fire(foe)
 	advance(.6)
 	check(foe.hp == 0 and a.hp == 0 and b.hp == 0 and spare.hp == HP,"lethal discharge does not recurse")
-	check(horde.total_kills == prior+3 and horde.drops.size() == drops+1,"three ordinary kills, one coin")
+	check(horde.total_kills == prior+3 and horde.drops.size() == drops+3,"three ordinary kills, three drops")
 	check(g.experience.xp == expected_xp,"one XP reward per enemy")
 	var ids := {}
 	for event in g.events:

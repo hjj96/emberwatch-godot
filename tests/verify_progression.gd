@@ -67,7 +67,7 @@ func _axe(fort: Node3D, g: Node3D) -> void:
 		absf(g.hero_motion.strike_end-g.attack_at)<.0001,"base axe timing and animation")
 	for tick in 66:
 		g.tick(1.0/120.0,Vector2.ZERO)
-		_check(foe.hp==(470 if tick<14 else 441),"single 29-damage axe hit on frame fifteen")
+		_check(foe.hp==(470 if tick<14 else 426),"single 44-damage axe hit on frame fifteen")
 
 func _run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()

@@ -485,7 +485,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 		if crew.local_player: crew.tick(slice)
 		contacts.solve(self)
 		rune_hammer.tick(slice)
-	arcade_horde.collect()
+	arcade_horde.collect(dt)
 	raid_forest.renew()
 	field_stones.tick(dt)
 	progress.tick(dt)

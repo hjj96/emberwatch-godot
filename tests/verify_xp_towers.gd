@@ -11,6 +11,7 @@ var rig: Dictionary
 var failures := PackedStringArray()
 var tested := 0
 var status_duration := 0.0
+var kills_by_tower := {}
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -47,9 +48,11 @@ func _run() -> void:
 		_compare()
 		tested += 1
 		if tested % 10 == 0: await process_frame
+	var support := kills_by_tower.values().count(0)
+	check(kills_by_tower.size()==65 and support==14,"expected 51 damaging and 14 support towers")
 	fort._leave_live()
 	await process_frame
-	print("XP TOWERS patterns=",tested," failures=",failures.size())
+	print("XP TOWERS patterns=",tested," towers=",kills_by_tower.size()," support=",support," failures=",failures.size())
 	quit(0 if failures.is_empty() and tested == 68 else 1)
 
 func _status_key(id: int) -> String:
@@ -98,6 +101,7 @@ func _compare() -> void:
 		check(siege.enemies[0].hp==10000 and siege.enemies[0].get("forge_burn",0.0)>siege.elapsed,
 			"distant target must burn without direct volcano damage")
 	if rig.forge_id == 1: _check_kill()
+	_check_rewards()
 	_reset()
 
 func _check_kill() -> void:
@@ -115,6 +119,28 @@ func _check_kill() -> void:
 	check(enemy.hp == 0 and g.experience.xp == g.experience.XP_PER_KILL,"tower kill did not grant XP")
 	rig.erase("branch")
 
+func _check_rewards() -> void:
+	rig.erase("boosts")
+	var xp: int = g.experience.xp
+	var index: int = siege.spawn_index
+	var kills: int = siege.kills
+	var drops: int = g.arcade_horde.drops.size()
+	var gold: int = g.progress.coins
+	_fire(true)
+	var dead := 0
+	var earned := 0
+	for foe in siege.enemies:
+		if foe.hp > 0: continue
+		dead += 1
+		earned += g.experience.reward_for(foe.threat)
+		siege._damage(foe,1,foe.at,false) # A late hit must not pay twice.
+	kills_by_tower[rig.forge_id] = dead
+	check((dead==0)==(not _status_key(rig.forge_id).is_empty()),"unexpected lethal volley result")
+	check(siege.kills-kills==dead and g.experience.xp-xp==earned,"one XP reward per kill")
+	check(g.arcade_horde.drops.size()-drops==dead and g.progress.coins==gold,"one ground drop per kill")
+	g.experience.xp = xp # Keep each sample below the level-up threshold.
+	siege.spawn_index = index # Preserve the normal samples' palette sequence.
+
 func _cycle() -> float:
 	if rig.forge_id == 1: return siege._bolt_cycle(rig,g.build.upgrades.profile("turret"))
 	if rig.forge_id <= 3: return siege.heavy._cycle(rig)
@@ -131,17 +157,23 @@ func _reset() -> void:
 	rig.erase("aim_again")
 	siege.elapsed = 3.0
 
-func _spawn(at: Vector2) -> void:
-	siege._spawn({"portal":0,"type":"orc","x":at.x,"z":at.y,"hp":10000})
+func _spawn(at: Vector2, hp := 10000) -> void:
+	var entry := {"portal":0,"type":"orc","x":at.x,"z":at.y,"hp":hp}
+	if hp==1: entry.palette = "Moss"
+	siege._spawn(entry)
 	siege.spawn_index += 1
 
-func _fire() -> int:
+func _fire(lethal := false) -> int:
 	_reset()
 	status_duration = 0.0
 	var status := _status_key(rig.forge_id)
+	var hp := 1 if lethal else 10000
 	var rear := Vector2(9,0) if rig.forge_id==62 else Vector2(6.7,.3)
 	for offset in [Vector2(6,0),Vector2(5.2,0),Vector2(6,1.62),rear]:
-		_spawn(AT+offset)
+		var at: Vector2 = AT+offset
+		# Give the drakkar's rear volley a clear line past the scenery.
+		if lethal and rig.forge_id==62: at = AT+(offset-Vector2.RIGHT).rotated(PI*.25)
+		_spawn(at,hp)
 	if rig.forge_id <= 3:
 		check(AIM.wait_for_shot(siege,rig,.016),"missing base tower shot")
 	else:
@@ -150,16 +182,17 @@ func _fire() -> int:
 	# Let only this shot and all of its secondary effects finish.
 	rig.ammo = 0
 	rig.forge_probe = INF
-	for i in 45:
-		siege.elapsed += .1
-		if siege.arcade_volley: siege.arcade_volley.tick(.1)
-		siege.heavy.tick(.1)
+	var dt := .025 if lethal else .1
+	for i in (200 if lethal else 45):
+		siege.elapsed += dt
+		if siege.arcade_volley: siege.arcade_volley.tick(dt)
+		siege.heavy.tick(dt)
 		combat.tick()
 		if not status.is_empty():
 			for foe in siege.enemies:
 				status_duration = maxf(status_duration,float(foe.get(status,0.0))-siege.elapsed)
 	var total := 0
-	for foe in siege.enemies: total += 10000-int(foe.hp)
+	for foe in siege.enemies: total += hp-int(foe.hp)
 	return total
 
 func _check_reach() -> void:

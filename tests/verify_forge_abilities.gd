@@ -100,16 +100,17 @@ func damage_over_time() -> void:
 	var foe := enemy(5)
 	fire(foe)
 	advance(.32)
-	check(foe.hp==HP-18 and c.dots.size()==1,"poison bolt")
+	check(foe.hp==HP-22 and c.dots.size()==1,"poison bolt")
 	var history := [foe.hp]
 	for i in 12:
 		var tick_at: float = c.dots[foe.id+"Y"].at if c.dots.has(foe.id+"Y") else raid.elapsed
 		check(absf(tick_at-raid.elapsed)<.19,"short poison interval")
 		while raid.elapsed+STEP<tick_at-.00001: advance(STEP)
-		check(foe.hp==HP-18-i,"no early poison tick")
+		check(foe.hp==history.back(),"no early poison tick")
 		advance(STEP)
+		check(history.back()-foe.hp in [1,2],"one small poison tick")
 		history.append(foe.hp)
-		check(foe.hp==HP-19-i,"one HP per tick")
+	check(history.front()-foe.hp==16,"scaled poison budget over twelve ticks")
 	check(c.dots.is_empty() and foe.forge_poison<=raid.elapsed+.00001,"poison expires")
 	print("POISON HP ",history)
 	reset(7)
@@ -158,7 +159,7 @@ func damage_over_time() -> void:
 	check(foe.hp == HP and nearby.hp == foe.hp and far.hp == HP,"burn only splash victims")
 
 	reset(4)
-	foe = enemy(5,0,"orc",20)
+	foe = enemy(5,0,"orc",24)
 	var kills: int = raid.kills
 	var xp: int = g.experience.xp
 	fire(foe)
@@ -270,7 +271,7 @@ func basics() -> void:
 	advance(.1)
 	check(raid.throwers.shots.size()==1 and raid.throwers.reservations.size()==1,"one independent raven interception")
 	advance(.36)
-	check(front.hp < HP,"returned stone hits thrower")
+	check(front.hp == HP-30,"returned stone hits thrower")
 	reset(22,true)
 	front = enemy(5)
 	check(c._target(rig,22).is_empty(),"no split meteor on a lone target in the gap")
@@ -284,7 +285,7 @@ func basics() -> void:
 	front = enemy(5)
 	fire(front)
 	advance(.8)
-	check(impacts("trap")==1 and HP-front.hp == c.ATTACKS[28][1]+c.dots[front.id+"Y"].total-c.dots[front.id+"Y"].remaining,"single poison tripwire")
+	check(impacts("trap")==1 and HP-front.hp == roundi(c.ATTACKS[28][1]*1.20)+c.dots[front.id+"Y"].total-c.dots[front.id+"Y"].remaining,"single poison tripwire")
 	outer = enemy(5,1.62)
 	advance(.5)
 	check(outer.hp == HP,"no second trigger")
@@ -470,7 +471,7 @@ func control() -> void:
 	var poison: Dictionary = c.dots[front.id+"Y"]
 	fire(front)
 	advance(.4)
-	check(front.forge_poison==0.0 and HP-front.hp==c.ATTACKS[48][1]+poison.total,"consume other tower's poison")
+	check(front.forge_poison==0.0 and HP-front.hp==roundi(c.ATTACKS[48][1]*1.20)+poison.total,"consume other tower's poison once")
 	reset(49)
 	front = enemy(2)
 	back = enemy(8)

@@ -313,7 +313,7 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 	var extra: String = row.forge_spares
 	var s := {"id":id,"source":row.id,"origin":origin,"aim":aim,"direction":heading,
 		"target":target,"range":reach(row,id),"radius":float(profile[4]) + extra.count("K")*.32,
-		"damage_scale":g.build.upgrades.run_multiplier(row,"damage"),
+		"damage_scale":g.build.upgrades.damage_multiplier(row),
 		"damage":int(profile[1])+extra.count("P")*7+(7 if row.get("branch","") == "power" else 0),
 		"extra":extra,"alternate":row.forge_alternate}
 	# Snapshot upgrades at launch. Support upgrades improve duration, never damage.
@@ -651,7 +651,7 @@ func _victims(s: Dictionary, aim: Vector2) -> Array[Dictionary]:
 
 func _intercept_stone(row: Dictionary) -> void:
 	var s := {"id":20,"origin":_point(row),"range":reach(row,20),"tone":Color("#d493ff"),
-		"damage_scale":g.build.upgrades.run_multiplier(row,"damage"),
+		"damage_scale":g.build.upgrades.damage_multiplier(row),
 		"source":row.id,"extra":"","mode":"intercept","radius":0.0}
 	var shots: Array = battle.throwers.shots
 	for i in range(shots.size()-1,-1,-1):

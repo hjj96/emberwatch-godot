@@ -47,7 +47,7 @@ func chain(details: Dictionary, threat: int) -> void:
 	var cancels: int=g.events.filter(func(e): return e.kind=="enemySwingInterrupted" and e.source==foe.id).size()
 	var counters: int=g.events.filter(func(e): return e.kind=="heroHit" and e.source==foe.id).size()
 	print("AXE CHAIN ",details," threat=",threat," hits=",hits," interrupts=",cancels," counters=",counters)
-	check(hits>=7 and foe.hp==1000-29*hits,"axe damage changed "+str(details))
+	check(hits>=7 and foe.hp==1000-44*hits,"axe damage changed "+str(details))
 	if threat==1:
 		var recoils: int=g.events.filter(func(e): return e.kind=="enemyRecoil" and e.id==foe.id).size()
 		check(recoils==hits and cancels>0,"runner did not stagger on every hit")
@@ -117,7 +117,7 @@ func _run() -> void:
 	print("DEFAULT HP ",initial," -> ",normal.hp," hero=",g.hp)
 	check(g.hp<100 and normal.hp==0,"normal-health drummer failed to retaliate before dying")
 	var foe:=spawn({"type":"champion","warlord":true,"arcade_elite":true})
-	foe.hp=29
+	foe.hp=44
 	check(raid._hero_attack(foe),"lethal windup")
 	var kills: int=raid.kills
 	raid.axe(PI)

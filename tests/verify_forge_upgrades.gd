@@ -167,7 +167,7 @@ func _base_cards() -> void:
 	g.siege._shot(rig,foe,false)
 	if g.arcade_horde:
 		for i in 16:g.siege.arcade_volley.tick(.025)
-	_check(foe.hp==976,"expected 17+7 damage")
+	_check(foe.hp==971,"expected 29 damage from a powered bolt")
 	g.siege._spawn({"portal":0,"type":"orc","x":9.7,"z":4.0,"hp":1000})
 	var secondary:Dictionary=g.siege.enemies.back()
 	forge.bolt_contact("K",foe,location,36)

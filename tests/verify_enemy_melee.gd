@@ -120,7 +120,7 @@ func test_recoil(at: Vector2) -> void:
 		check(siege.axe(0.0,style)==0 and siege.last_axe_impacts.is_empty(),String(style)+" hit backwards")
 		var before: int=foe.hp
 		var hits: int=siege.axe(PI,style)
-		check(hits==1 and foe.hp==before-29 and not foe.has("hero_swing") and foe.has("axe_recoil"),String(style)+" took unexpected damage or didn't interrupt")
+		check(hits==1 and foe.hp==before-44 and not foe.has("hero_swing") and foe.has("axe_recoil"),String(style)+" took unexpected damage or didn't interrupt")
 		if not foe.has("axe_recoil"): continue
 		var snapshot: Array=siege.last_axe_impacts
 		check(snapshot.size()==1 and snapshot[0].at==at and snapshot[0].remaining_hp==foe.hp,"feedback snapshot missing actual target HP/position")

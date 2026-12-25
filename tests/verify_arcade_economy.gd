@@ -71,34 +71,38 @@ func _victim(kind: String, at: Vector2) -> Dictionary:
 
 func _frozen(tag: String) -> void:
 	var stamp: float = g.now
+	var count: int = mode.drops.size()
 	var expiry: float = mode.drops[0].expires
+	var coin_at: Vector2 = mode.drops[0].at
 	# Temporarily let the engine drive physics, so only the real pause can stop it.
 	g.set_physics_process(true)
 	# Card input is armed by the monotonic clock, even on a long map-load frame.
 	var until := Time.get_ticks_msec()+330
 	while Time.get_ticks_msec()<until: await process_frame
 	g.set_physics_process(false)
-	_check(paused and g.now==stamp and mode.drops.size()==1 and mode.drops[0].expires==expiry,
+	_check(paused and g.now==stamp and mode.drops.size()==count and mode.drops[0].expires==expiry
+		and mode.drops[0].at==coin_at,
 		tag+" advanced coin clock")
 
 func _axe_and_pickup() -> void:
 	g.position_xz = SITE + Vector2.DOWN*2
 	var xp: Node = g.experience
-	# Stage a nearly full bar so a three-orc drop and a level coincide.
+	# Stage a nearly full bar so the third kill and a level coincide.
 	xp._rng.seed = 7 # Third reward is the ballista used in the forge below.
 	# Keep all three orcs on the ordinary skin so none becomes a Crest archer.
-	xp.xp = xp.required() - 3*130
+	var expected_gain := 0
 	for i in 3:
 		var foe := _victim("orc",SITE)
 		_check(foe.threat==2,"ordinary orc threat")
+		expected_gain += xp.reward_for(foe.threat)
+	xp.xp = xp.required() - expected_gain
 	raid.axe(0.0)
-	_check(raid.kills==3 and mode.drops.size()==1 and g.progress.coins==18,"three orcs / deferred credit")
-	if mode.drops.size()!=1: return
-	var drop: Dictionary = mode.drops[0]
-	_check(drop.at==SITE and drop.value==1 and is_equal_approx(drop.expires-g.now,20.0),"position, value and lifetime")
-	if DisplayServer.get_name()!="headless":
-		_check(is_instance_valid(drop.get("node")) and drop.node.is_visible_in_tree(),"visible coin")
-	_check(xp.level==2 and xp.xp==0 and xp.pending==1 and xp.overlay._last_gain==390,"immediate XP from axe")
+	if not _check(raid.kills==3 and mode.drops.size()==3 and g.progress.coins==18,"three orcs / deferred credit"): return
+	for drop in mode.drops:
+		_check(drop.at==SITE and drop.value==1 and is_equal_approx(drop.expires-g.now,20.0),"position, value and lifetime")
+		if DisplayServer.get_name()!="headless":
+			_check(is_instance_valid(drop.get("node")) and drop.node.is_visible_in_tree(),"visible coin")
+	_check(xp.level==2 and xp.xp==0 and xp.pending==1 and xp.overlay._last_gain==expected_gain,"immediate XP from axe")
 	g._physics_process(STEP)
 	if not _check(paused and xp.overlay.opened,"level draft"): return
 	await _frozen("XP")
@@ -118,7 +122,7 @@ func _axe_and_pickup() -> void:
 	g.position_xz = SITE
 	g.tick(STEP,Vector2.ZERO)
 	mode.collect()
-	_check(g.progress.coins==19 and mode.drops.is_empty(),"exactly one pickup")
+	_check(g.progress.coins==21 and mode.drops.is_empty(),"one coin per orc, each collected once")
 	await _show("pickup")
 
 func _repair(row: Dictionary, label: String) -> void:
@@ -307,7 +311,7 @@ func _forge() -> void:
 	var balance: float = g.progress.coins
 	g.experience._rng.seed = 7 # Two tower upgrades followed by a tower.
 	var mage := _victim("mage",SITE+Vector2.RIGHT*3)
-	g.experience.xp = g.experience.required() - 169
+	g.experience.xp = g.experience.required() - g.experience.reward_for(mage.threat)
 	_check(AIM.face(row,mage),"aim before forged tower kill")
 	forge.combat.launch(row,mage)
 	for i in 12:
@@ -369,6 +373,7 @@ func _ordinary_tower() -> void:
 	await _repair(row,"ballista")
 	var balance: float = g.progress.coins
 	var enemy := _victim("champion",pos+Vector2.DOWN*3)
+	var expected_xp: int = g.experience.xp + g.experience.reward_for(enemy.threat)
 	_check(AIM.face(row,enemy),"aim before ballista kill")
 	raid._shot(row,enemy,false)
 	for i in 30: raid.arcade_volley.tick(STEP)
@@ -376,7 +381,7 @@ func _ordinary_tower() -> void:
 	raid._damage(enemy,9,pos,false)
 	if not _check(enemy.hp==0 and mode.drops.size()==1 and mode.drops[0].value==4 and
 		mode.drops[0].at==enemy.at and g.progress.coins==balance,"champion drop"): return
-	_check(enemy.threat==4 and g.experience.level==3 and g.experience.xp==221,"ordinary tower XP once")
+	_check(enemy.threat==4 and g.experience.level==3 and g.experience.xp==expected_xp,"ordinary tower XP once")
 	raid.elapsed=mode.PRESSURE.ACTIVE_SECONDS-.01
 	raid.tick(STEP)
 	_check(raid.phase=="wave" and raid.wave==1 and mode.last_bonus==7 and g.progress.coins==balance+7,"separate bonus on entering the break")
@@ -536,6 +541,86 @@ func _infinite_gold(map_id: String) -> void:
 	_key(KEY_E)
 	_check(rig.hp==rig.max_hp and g.progress.coins==5,"paid repair after F3")
 
+func _magnet(map_id: String) -> void:
+	_open(map_id)
+	var gold: float = g.progress.coins
+	g.position_xz = SITE + Vector2.DOWN*3.1
+	mode.award({"id":"magnet","type":"champion","family":"champion","at":SITE})
+	g.tick(STEP,Vector2.ZERO)
+	if not _check(mode.drops.size()==1 and mode.drops[0].at==SITE,"outside magnet range"): return
+	g.position_xz = SITE + Vector2.DOWN*2.8
+	var drop: Dictionary = mode.drops[0]
+	g.air = 1.0
+	mode.collect(STEP)
+	g.air = 0.0
+	_check(drop.at==SITE and g.progress.coins==gold,"coin pulled while airborne")
+	var distance := 2.8
+	for i in 6:
+		g.tick(STEP,Vector2.ZERO)
+		var gap: float = g.position_xz.distance_to(drop.at)
+		_check(gap<distance and gap>mode.PICKUP_RADIUS and g.progress.coins==gold,"gradual pull before contact")
+		distance = gap
+	if drop.has("node"):
+		var p: Vector3 = drop.node.position
+		_check(Vector2(p.x,p.z).is_equal_approx(drop.at) and p.y>g.ground(drop.at)+.49,"visible coin follows pull")
+	await _show("magnet")
+	_key(KEY_F3)
+	await _frozen("magnet")
+	_key(KEY_F3)
+	# Sprint across the pickup path. The original coin stays well off the route.
+	var from: Vector2 = g.position_xz
+	for i in 32:
+		g.tick(STEP,Vector2.RIGHT,true)
+		_check(g.position_xz.distance_to(SITE)>mode.PICKUP_RADIUS,"hero stepped on original drop")
+		if mode.drops.is_empty(): break
+		_check(g.progress.coins==gold,"premature credit")
+	mode.collect()
+	_check(g.position_xz.distance_to(from)>1.0 and mode.drops.is_empty() and g.progress.coins==gold+4,
+		"moving hero collected exactly once")
+	_check(g.position_xz.distance_to(drop.at)<=mode.PICKUP_RADIUS,"credit on contact")
+
+	# An expiring coin must not pay even after attraction has started.
+	var start: Vector2 = g.position_xz + Vector2.UP*2.5
+	mode.award({"id":"expiry","type":"orc","family":"orc","at":start})
+	mode.collect(STEP)
+	if not _check(mode.drops.size()==1 and mode.drops[0].at!=start,"expiry during pull"): return
+	g.now = mode.drops[0].expires
+	mode.collect(1.0)
+	_check(mode.drops.is_empty() and g.progress.coins==gold+4,"expired magnet paid")
+
+	g.position_xz = SITE
+	for fps in [30,60,120]:
+		var before: float = g.progress.coins
+		var at: Vector2 = g.position_xz + Vector2.RIGHT*3.0
+		mode.award({"id":"edge","type":"orc","family":"orc","at":at})
+		var elapsed := 0.0
+		while not mode.drops.is_empty() and elapsed<.5:
+			mode.collect(1.0/fps)
+			elapsed += 1.0/fps
+		_check(elapsed>=.26 and elapsed<.30 and g.progress.coins==before+1,
+			"pickup time at %d Hz was %.3f" % [fps,elapsed])
+
+func _roster_loot(map_id: String) -> void:
+	_open(map_id)
+	var balance: float = g.progress.coins
+	var runner := _victim("runner",SITE)
+	raid._damage(runner,5,Vector2.ZERO,false)
+	_check(mode.drops.size()==1 and mode.drops[0].value==1,"one coin for an ordinary runner")
+	var total := 1
+	# Bestiary enemies reuse orc and runner bodies but have their own threat.
+	var roster: Dictionary = mode.PRESSURE.THREATS.UNITS
+	for skin in roster:
+		var unit: Dictionary = roster[skin]
+		var value := clampi(unit.threat,1,5)
+		var before: int = mode.drops.size()
+		mode.award({"id":skin,"type":unit.type,"family":unit.type,"bestiary":skin,"threat":unit.threat,"at":SITE})
+		_check(mode.drops.size()==before+1 and mode.drops.back().value==value,"loot for "+skin)
+		total += value
+	_check(g.progress.coins==balance,"roster loot credited before collection")
+	g.position_xz = SITE
+	mode.collect()
+	_check(mode.drops.is_empty() and g.progress.coins==balance+total,"roster loot collected once")
+
 func _cleanup(map_id: String, outcome: String) -> void:
 	_open(map_id)
 	var enemy := _victim("champion",SITE)
@@ -572,6 +657,8 @@ func _run() -> void:
 		await _barrier_chain(map_id,"wall",KEY_2,9)
 		await _barrier_chain(map_id,"fence",KEY_1,5)
 		await _infinite_gold(map_id)
+		await _magnet(map_id)
+		_roster_loot(map_id)
 		for result in ["lose","restart"]: await _cleanup(map_id,result)
 		fort._leave_live()
 		await process_frame

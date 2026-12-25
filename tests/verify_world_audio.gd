@@ -130,8 +130,7 @@ func _orc() -> void:
 
 func _rewards() -> void:
 	var at := Vector2(2,2)
-	for i in 3:
-		g.arcade_horde.award({"id":"orc%d"%i,"type":"orc","family":"orc","at":at})
+	g.arcade_horde.award({"id":"orc","type":"orc","family":"orc","at":at})
 	_expect()
 	g.position_xz = at+Vector2.RIGHT*.5
 	g.arcade_horde.collect()

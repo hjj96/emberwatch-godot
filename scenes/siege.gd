@@ -12,6 +12,7 @@ const RALLY = preload("res://scenes/bestiary/rally.gd")
 var ranged := preload("res://scenes/bestiary/ranged.gd").new()
 var boss_combat := preload("res://scenes/bestiary/boss_combat.gd").new()
 const RunicGuardian = preload("res://scenes/runic_guardian.gd")
+const SkeletonRig = preload("res://scenes/skeleton_rig.gd")
 const OrcHitActing = preload("res://scenes/orc_hit_acting.gd")
 const LegacyGaze = preload("res://scenes/legacy_gaze.gd")
 const WoodlandMotion = preload("res://scenes/woodland_motion.gd")
@@ -106,6 +107,7 @@ func setup(live: Node3D) -> void:
 	for node in stash.find_children("Foe_*","Node3D",true,false):
 		var key:=String(node.name).trim_prefix("Foe_")
 		LegacyGaze.mount_glow(node,key)
+		if key==SkeletonRig.KEY: SkeletonRig.prepare(node)
 		cast[key]=node
 	if not ClassDB.class_exists("EmberCrowd") and FileAccess.file_exists(HORDE_EXTENSION):
 		GDExtensionManager.load_extension(HORDE_EXTENSION)
@@ -309,6 +311,7 @@ func _motion_parts(model: Node3D) -> Dictionary:
 		parts["Leg%d"%leg_index]=[joint,joint.position,joint.rotation]
 		leg_index+=1
 	LegacyGaze.bind(parts,model)
+	if model.has_meta(&"articulated_skeleton"): SkeletonRig.render_joints(model,parts)
 	return parts
 
 func _spawn(entry: Dictionary) -> void:
@@ -364,7 +367,7 @@ func _spawn(entry: Dictionary) -> void:
 		"champion": model_key="_champion_orc__"
 		"flyer": model_key="_flyer_bat__"
 	if entry.get("bone",false):
-		model_key="forest_skeleton_orc___"
+		model_key=SkeletonRig.KEY
 		family="bone"
 	elif entry.get("mage",false):
 		model_key="_runner_orc_mage_CreamCrest"
@@ -412,6 +415,7 @@ func _spawn(entry: Dictionary) -> void:
 		"march_id":spawn_index,"stride":float(spawn_index)*.173,"lift":2.5 if family=="flyer" else 0.0,"dive":-9.0,
 		"hex_end":-1.0,"hex_next":0.0,"hex_target":{},
 		"route":PackedVector2Array(),"point":0,"stuck":0.0,"replan":0.0,"stun":0.0,"push":Vector2.ZERO}
+	if family=="bone" and parts.has("Chest"): foe.skeleton_rig=SkeletonRig.new(model,parts)
 	if not skin.is_empty():
 		foe.bestiary = skin
 		foe.hit_height=model.hit_height
@@ -1339,6 +1343,7 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 		_native_pose(foe,forward,dist,dt,passage,bounce,not recoil.is_empty())
 		if foe.carries_bow: archers.pose(foe)
 		if foe.family=="brute": heavy_attacks.spider_pose(foe)
+		if foe.has("skeleton_rig"): foe.skeleton_rig.pose(foe,dist,dt)
 		if hurt and hurt.active: hurt.sample(elapsed)
 		return
 	node.position=_world(foe.at,float(foe.lift)+bounce.x)
@@ -1451,6 +1456,7 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 
 	if foe.carries_bow: archers.pose(foe)
 	if foe.family=="brute": heavy_attacks.spider_pose(foe)
+	if foe.has("skeleton_rig"): foe.skeleton_rig.pose(foe,dist,dt)
 	if hurt and hurt.active: hurt.sample(elapsed)
 
 	if true_orc and foe.has("throw_order") and is_instance_valid(foe.get("rock_prop")) and foe.parts.has("HandL") and foe.parts.has("HandR"):

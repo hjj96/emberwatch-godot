@@ -1,6 +1,7 @@
 extends Node3D
 ## Ground opening for Normal. One validation path is shared by the chalk,
 ## ghost and the click, and failed actions never spend resources.
+const LANG = preload("res://scenes/language.gd")
 
 const UI = preload("res://scenes/ember_ui.gd")
 const BEVELS = preload("res://scenes/structure_bevels.gd")
@@ -221,8 +222,8 @@ func _rotate_degrees(delta: int) -> void:
 	last_grid=""
 
 func placement_hint(title: String, cost: String) -> String:
-	var action := last_hint if last_hint != "" else "Левая кнопка — поставить   ·   Правая — отменить"
-	var controls := "Колесо 15° · Shift + колесо 1° · R 90°" if _free_rotation(selected) else "Колесо мыши / R — поворот"
+	var action := last_hint if last_hint != "" else LANG.t("Левая кнопка — поставить   ·   Правая — отменить")
+	var controls := LANG.t("Колесо 15° · Shift + колесо 1° · R 90°") if _free_rotation(selected) else LANG.t("Колесо мыши / R — поворот")
 	return "%s  %d°   ·   %s   ·   %s   ·   %s" % [title, roundi(rotation_index*90.0), controls, cost, action]
 
 func is_barrier(type: String) -> bool:
@@ -333,28 +334,28 @@ func harvest_obstruction(a: Vector2,b: Vector2,radius: float, use_collider := fa
 				if use_collider:
 					# Match the trunk or rock used by movement, without a work area around it.
 					var gap:=_gap_line(a,b,Vector2(solid[0],solid[1]),Vector2(solid[2],solid[3]))
-					if gap<radius+float(solid[4]): return "Мешает дерево" if tree else "Мешает камень"
+					if gap<radius+float(solid[4]): return LANG.t("Мешает дерево") if tree else LANG.t("Мешает камень")
 					continue
 				if _point_gap(_point(resource),a,b)>=radius+(.78 if tree else .95): continue
-				if resource.get("clearing",false): return "Сруби ель, чтобы расчистить место"
-				return "Сначала убери дерево или камень"
+				if resource.get("clearing",false): return LANG.t("Сруби ель, чтобы расчистить место")
+				return LANG.t("Сначала убери дерево или камень")
 	return ""
 
 func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := false, ignore_reach := false, own_plan := "", from_cards := false) -> String:
 	var type := str(row.type)
 	if storeys.KITS.has(type): return storeys.reason(row,needs_kit,ignore_reach)
-	if not SPECS.has(type): return "Неизвестный чертёж"
+	if not SPECS.has(type): return LANG.t("Неизвестный чертёж")
 	if type==WATCHTOWER.TYPE:
 		var reason: String=game.watchtower.reason(row)
 		if reason!="": return reason
 	if mounts.RIGS.has(type):
-		if not from_cards and game.progress.camp_level<mounts.level(type): return "Нужен костёр уровня %d (P)"%mounts.level(type)
+		if not from_cards and game.progress.camp_level<mounts.level(type): return LANG.t("Нужен костёр уровня %d (P)")%mounts.level(type)
 		if row.get("planned_mount",mounts.enabled): return mounts.reason(row,mounts.deck(row),needs_kit,ignore_reach)
 		if game.battle_forge and not game.battle_forge.swing_clear(row,int(row.get("forge_id",game.battle_forge.CHASSIS[type]))):
-			return "Не хватает места для поворота орудий"
+			return LANG.t("Не хватает места для поворота орудий")
 	if traps.has(type):
-		if game.progress.camp_level<int(traps[type].camp): return "Нужен костёр уровня %d (P)"%int(traps[type].camp)
-		if game.siege.phase!="prep": return "Ловушки ставятся между волнами"
+		if game.progress.camp_level<int(traps[type].camp): return LANG.t("Нужен костёр уровня %d (P)")%int(traps[type].camp)
+		if game.siege.phase!="prep": return LANG.t("Ловушки ставятся между волнами")
 	if type=="stoneBasket":
 		var restriction := basket_reason(own_plan)
 		if restriction!="": return restriction
@@ -367,28 +368,28 @@ func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := fa
 	var b := Vector2(s[2],s[3])
 	var radius: float = s[4]
 	var limit: float = game.data.meta.limit
-	if needs_kit and int(items[type])<=0: return "Сначала сделай комплект у верстака (F)"
-	if absf(p.x)>limit-2 or absf(p.y)>limit-2: return "Слишком близко к краю карты"
+	if needs_kit and int(items[type])<=0: return LANG.t("Сначала сделай комплект у верстака (F)")
+	if absf(p.x)>limit-2 or absf(p.y)>limit-2: return LANG.t("Слишком близко к краю карты")
 	var barrier:=is_barrier(type)
 	if not ignore_reach:
 		var hero: Vector2=game.crew.at if for_crew else game.position_xz
 		var reach:=_point_gap(hero,a,b) if barrier else p.distance_to(hero)
-		if reach>12.0: return "Подойди ближе · до участка не больше 12 метров" if barrier else "Подойди ближе"
+		if reach>12.0: return LANG.t("Подойди ближе · до участка не больше 12 метров") if barrier else LANG.t("Подойди ближе")
 	if game.map_id=="frontier":
-		if game._surface(p,game.data.wet)>.25 or boardwalk.has(Vector2i(p)): return "Оставь ручей и мост свободными"
-		if _point_gap(_point(db.tower),a,b)<1.76+radius: return "Оставь место вокруг башни"
+		if game._surface(p,game.data.wet)>.25 or boardwalk.has(Vector2i(p)): return LANG.t("Оставь ручей и мост свободными")
+		if _point_gap(_point(db.tower),a,b)<1.76+radius: return LANG.t("Оставь место вокруг башни")
 		for v in db.village:
-			if _gap_line(a,b,_point(v.a),_point(v.b))<radius+float(v.radius)+.25: return "Оставь место у форта викингов"
+			if _gap_line(a,b,_point(v.a),_point(v.b))<radius+float(v.radius)+.25: return LANG.t("Оставь место у форта викингов")
 		for v in db.gallery:
-			if _point_gap(_point(v),a,b)<radius+1: return "Оставь галерею свободной"
-	if _point_gap(_point(game.data.meta.camp),a,b)<3.0+radius: return "Оставь место вокруг костра"
-	if _point_gap(_point(db.ruin),a,b)<float(db.ruin.radius)+radius: return "Оставь руины в покое"
+			if _point_gap(_point(v),a,b)<radius+1: return LANG.t("Оставь галерею свободной")
+	if _point_gap(_point(game.data.meta.camp),a,b)<3.0+radius: return LANG.t("Оставь место вокруг костра")
+	if _point_gap(_point(db.ruin),a,b)<float(db.ruin.radius)+radius: return LANG.t("Оставь руины в покое")
 	for f in map_data.finds:
-		if _point_gap(Vector2(f[0],f[1]),a,b)<.86+radius: return "Здесь старый тайник"
+		if _point_gap(Vector2(f[0],f[1]),a,b)<.86+radius: return LANG.t("Здесь старый тайник")
 	for portal in game.data.meta.portals:
-		if _point_gap(_point(portal),a,b)<4.3+radius: return "Слишком близко к порталу"
+		if _point_gap(_point(portal),a,b)<4.3+radius: return LANG.t("Слишком близко к порталу")
 	for anchor in db.landmarks:
-		if _point_gap(_point(anchor),a,b)<float(anchor.radius)+radius+.11: return "Оставь место у путевого камня"
+		if _point_gap(_point(anchor),a,b)<float(anchor.radius)+radius+.11: return LANG.t("Оставь место у путевого камня")
 	# Checking a two-metre section only needs the neighbours of its midpoint.
 	for other in (nearby(p) if barrier else records.values()):
 		if other.id==except or other.hp<=0 or other.has("mount") or (storeys.KITS.has(other.type) and other.bottom>storeys.datum+.1) or p.distance_to(_at(other))>3.5: continue
@@ -398,15 +399,15 @@ func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := fa
 			var end := JOINT.side(section,tower)
 			if end>=0:
 				var rise: float = game.ground(_at(tower))-game.ground(_at(section))
-				if absf(rise)>.56: return "Слишком крутой склон"
+				if absf(rise)>.56: return LANG.t("Слишком крутой склон")
 				if barrier: JOINT.fit(section,end,rise)
 				continue
 			# Keep unrelated sections out of the platform and gun envelope.
 			var axis := Vector2.RIGHT.rotated(section.yaw)
 			if _point_gap(_at(tower),_at(section)-axis,_at(section)+axis)<(1.99 if section.type=="wall" else 1.59):
-				return "Мешает другая постройка"
+				return LANG.t("Мешает другая постройка")
 		if is_panel(type) and is_panel(other.type):
-			if _at(other).is_equal_approx(p): return "Эта грань уже занята"
+			if _at(other).is_equal_approx(p): return LANG.t("Эта грань уже занята")
 			var o := shape(other)
 			var c := Vector2(o[0],o[1])
 			var d := Vector2(o[2],o[3])
@@ -414,21 +415,21 @@ func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := fa
 					minf(b.distance_squared_to(c),b.distance_squared_to(d))) < .0001
 			# Shared posts are legal. Crossing segments and near-duplicates are not.
 			if (_at(other).distance_to(p) if joined else _gap_line(a,b,c,d)) < radius+float(o[4]):
-				return "Мешает другая постройка"
+				return LANG.t("Мешает другая постройка")
 		else:
 			var o := shape(other)
-			if _gap_line(a,b,Vector2(o[0],o[1]),Vector2(o[2],o[3]))<radius+float(o[4])+.14: return "Мешает другая постройка"
+			if _gap_line(a,b,Vector2(o[0],o[1]),Vector2(o[2],o[3]))<radius+float(o[4])+.14: return LANG.t("Мешает другая постройка")
 	var obstruction:=harvest_obstruction(a,b,radius,barrier)
 	if obstruction!="": return obstruction
-	if _point_gap(game.position_xz,a,b)<radius+.48: return "Отойди от места постройки"
+	if _point_gap(game.position_xz,a,b)<radius+.48: return LANG.t("Отойди от места постройки")
 	var partner: Node3D = game.companion
 	if is_instance_valid(partner) and _point_gap(game.crew.at if for_crew else Vector2(partner.position.x,partner.position.z),a,b)<radius+.48:
-		return "Второй игрок стоит на месте стройки"
+		return LANG.t("Второй игрок стоит на месте стройки")
 	var spacing := radius if mounts.RIGS.has(type) or type==WATCHTOWER.TYPE else .28
 	var heights: Array = []
 	for v in [a,b,p,p+Vector2.RIGHT*spacing,p+Vector2.LEFT*spacing,p+Vector2.UP*spacing,p+Vector2.DOWN*spacing]:
 		heights.append(game.ground(v))
-	if heights.max()-heights.min()>(.52 if mounts.RIGS.has(type) else .65): return "Слишком крутой склон"
+	if heights.max()-heights.min()>(.52 if mounts.RIGS.has(type) else .65): return LANG.t("Слишком крутой склон")
 	return ""
 
 func _apply_cost(cost: Dictionary) -> void:
@@ -441,13 +442,13 @@ func _affords(cost: Dictionary) -> bool:
 	return true
 
 func boulder_reason() -> String:
-	if game.siege.phase!="prep": return "Валун готовят и ставят между волнами"
+	if game.siege.phase!="prep": return LANG.t("Валун готовят и ставят между волнами")
 	var required: int=boulder_spec.normal.camp
-	if game.progress.camp_level<required: return "Для валуна нужен костёр %d уровня"%required
+	if game.progress.camp_level<required: return LANG.t("Для валуна нужен костёр %d уровня")%required
 	var count:=0
 	for row in records.values():
 		if row.type=="rollstone" and row.hp>0: count+=1
-	if count>=int(boulder_spec.normal.cap): return "Не больше двух валунов на форт"
+	if count>=int(boulder_spec.normal.cap): return LANG.t("Не больше двух валунов на форт")
 	return ""
 
 func draw_basket(row: Dictionary) -> void:
@@ -456,13 +457,13 @@ func draw_basket(row: Dictionary) -> void:
 		if slot: slot.visible=i<int(row.ammo)
 
 func basket_reason(own_plan := "") -> String:
-	if game.siege.phase!="prep": return "Корзины ставят между волнами"
+	if game.siege.phase!="prep": return LANG.t("Корзины ставят между волнами")
 	var count:=0
 	for row in records.values():
 		if row.type=="stoneBasket" and row.hp>0: count+=1
 	for id in blueprints:
 		if id!=own_plan and blueprints[id].type=="stoneBasket": count+=1
-	if count>=int(field_data.maxBaskets): return "Не больше четырёх корзин на форт"
+	if count>=int(field_data.maxBaskets): return LANG.t("Не больше четырёх корзин на форт")
 	return ""
 
 func price(type: String, story := 0) -> Dictionary:
@@ -477,7 +478,7 @@ func craft(type: String) -> bool:
 	if type==WATCHTOWER.TYPE: return false
 	if not SPECS.has(type): return false
 	if game.position_xz.distance_to(_point(game.data.meta.workbench))>4.5:
-		game._say("Подойди к верстаку")
+		game._say(LANG.t("Подойди к верстаку"))
 		return false
 	if type=="stoneBasket":
 		var restriction:=basket_reason()
@@ -491,23 +492,23 @@ func craft(type: String) -> bool:
 			return false
 	var level: int=traps[type].camp if traps.has(type) else mounts.level(type)
 	if traps.has(type) and game.siege.phase!="prep":
-		game._say("Ловушки готовятся между волнами")
+		game._say(LANG.t("Ловушки готовятся между волнами"))
 		return false
 	if game.progress.camp_level<level:
-		game._say("Нужен костёр уровня %d (P)"%level)
+		game._say(LANG.t("Нужен костёр уровня %d (P)")%level)
 		return false
 	var cost: Dictionary = price(type)
 	if int(cost.get("coins",0))>int(game.progress.coins):
-		game._say("Не хватает монет")
+		game._say(LANG.t("Не хватает монет"))
 		return false
 	if not _affords(cost):
-		game._say("В сундуке мало материалов")
+		game._say(LANG.t("В сундуке мало материалов"))
 		return false
 	_apply_cost(cost)
 	game.progress.coins-=int(cost.get("coins",0))
 	items[type]+=int(SPECS[type][3])
 	game.events.append({"kind":"craft","item":type})
-	game._say("Комплект готов: "+NAMES[type])
+	game._say(LANG.t("Комплект готов: ")+LANG.t(NAMES[type]))
 	last_grid=""
 	return true
 
@@ -548,19 +549,19 @@ func _finish_ground(row: Dictionary, spend_kit: bool) -> String:
 	records[id]=row
 	if spend_kit: items[type]-=1
 	game.events.append({"kind":"place","type":type,"id":id,"x":row.x,"z":row.z,"mount":row.get("mount","")})
-	game._say("Построено: "+NAMES[type])
+	game._say(LANG.t("Построено: ")+LANG.t(NAMES[type]))
 	last_grid=""
 	return id
 
 func fortify(id: String) -> bool:
 	var original: Dictionary = records.get(id,{})
 	if original.is_empty() or original.type!="fence" or original.hp<=0 or _at(original).distance_to(game.position_xz)>3.5:
-		game._say("Подойди к своему забору")
+		game._say(LANG.t("Подойди к своему забору"))
 		return false
 	var use_kit := int(items.wall)>0
 	var cost: Dictionary = map_data.reinforce
 	if not use_kit and not _affords(cost):
-		game._say("Для усиления нужно 2 дерева и 2 камня")
+		game._say(LANG.t("Для усиления нужно 2 дерева и 2 камня"))
 		return false
 	var row := original.duplicate()
 	row.type="wall"
@@ -579,7 +580,7 @@ func fortify(id: String) -> bool:
 	records[id]=row
 	invalidate_index()
 	game.events.append({"kind":"fortify","type":"wall","id":id,"hp":220})
-	game._say("Каменная стена готова")
+	game._say(LANG.t("Каменная стена готова"))
 	last_grid=""
 	return true
 
@@ -820,7 +821,7 @@ func _draft_level(row: Dictionary) -> int:
 
 func _draft_label(row: Dictionary) -> String:
 	if row.type==WATCHTOWER.TYPE: return game.watchtower.name_for(WATCHTOWER.tier(row))
-	return str(storeys.KITS[row.type][3]) if storeys.KITS.has(row.type) else str(NAMES.get(row.type,row.type))
+	return LANG.t(storeys.KITS[row.type][3]) if storeys.KITS.has(row.type) else LANG.t(NAMES.get(row.type,row.type))
 
 func blueprint_bill(type: String, story := 0) -> Dictionary:
 	if storeys.KITS.has(type):
@@ -832,12 +833,12 @@ func blueprint_bill_label(cost: Dictionary) -> String:
 	var bits := PackedStringArray()
 	for key in BILL_KEYS:
 		var n := int(cost.get(key,0))
-		if n>0: bits.append("%s %d"%[BILL_NAMES[key],n])
+		if n>0: bits.append("%s %d"%[LANG.t(BILL_NAMES[key]),n])
 	return " · ".join(bits)
 
 func _blueprint_reason(row: Dictionary, own_id := "", finishing := false) -> String:
-	if game.arcade_horde and mounts.RIGS.has(row.type): return "Для установки орудия нужна карта"
-	if own_id=="" and blueprints.size()>=BLUEPRINT_CAP: return "Сначала закончи другие чертежи (предел 24)"
+	if game.arcade_horde and mounts.RIGS.has(row.type): return LANG.t("Для установки орудия нужна карта")
+	if own_id=="" and blueprints.size()>=BLUEPRINT_CAP: return LANG.t("Сначала закончи другие чертежи (предел 24)")
 	if row.type==WATCHTOWER.TYPE:
 		var cap: String=game.watchtower.cap_reason(own_id)
 		if cap!="": return cap
@@ -854,24 +855,24 @@ func _blueprint_reason(row: Dictionary, own_id := "", finishing := false) -> Str
 		var other_mounted := _draft_is_mounted(other)
 		if _at(row).distance_squared_to(_at(other))>16.0 or level!=_draft_level(other) or mounted!=other_mounted: continue
 		if mounted:
-			if _at(row)==_at(other): return "Место на помосте занято чертежом"
+			if _at(row)==_at(other): return LANG.t("Место на помосте занято чертежом")
 			continue
 		if storeys.KITS.has(row.type) and storeys.KITS.has(other.type):
 			if _at(row)==_at(other) and (row.type==other.type or (row.type in ["deck","stairs"] and other.type in ["deck","stairs"])):
-				return "Место уже занято чертежом"
+				return LANG.t("Место уже занято чертежом")
 			continue
 		if is_panel(row.type) and is_panel(other.type):
-			if _at(row)==_at(other): return "Эта грань уже занята чертежом"
+			if _at(row)==_at(other): return LANG.t("Эта грань уже занята чертежом")
 			continue
 		var o := shape(other)
 		if _gap_line(a,b,Vector2(o[0],o[1]),Vector2(o[2],o[3]))<float(s[4])+float(o[4])+.14:
-			return "Мешает другой чертёж"
+			return LANG.t("Мешает другой чертёж")
 	if not mounted and not storeys.KITS.has(row.type):
 		for tile in [_tile(a),_tile(b),_tile(_at(row))]:
 			for block: Array in game.buckets.get(tile,[]):
 				if block[6]!=null: continue
 				if _gap_line(a,b,Vector2(block[0],block[1]),Vector2(block[2],block[3]))<float(s[4])+float(block[4])+.08:
-					return "Здесь уже стоит объект карты"
+					return LANG.t("Здесь уже стоит объект карты")
 	return ""
 
 func stake_blueprint(type: String, p: Vector2, turns: float) -> String:
@@ -916,7 +917,7 @@ func stake_blueprint(type: String, p: Vector2, turns: float) -> String:
 	blueprints[id]=row
 	_update_blueprint(row)
 	game.events.append({"kind":"blueprint","id":id,"type":type})
-	game._say("Чертёж: "+_draft_label(row)+" · Подойди и добавь материалы (F)")
+	game._say(LANG.t("Чертёж: ")+_draft_label(row)+LANG.t(" · Подойди и добавь материалы (F)"))
 	last_grid=""
 	return id
 
@@ -940,7 +941,7 @@ func _update_blueprint(row: Dictionary) -> void:
 	var tint := Color("#68d0f9").lerp(Color("#b1efbc"),ratio)
 	tint.a=lerpf(.30,.61,ratio)
 	row.paint.albedo_color=tint
-	row.label.text="%s  %d/%d\n%s"%[_draft_label(row),added,total,rest if rest!="" else "Материалы собраны"]
+	row.label.text="%s  %d/%d\n%s"%[_draft_label(row),added,total,rest if rest!="" else LANG.t("Материалы собраны")]
 
 func _complete_blueprint(id: String) -> bool:
 	var row: Dictionary=blueprints.get(id,{})
@@ -995,15 +996,15 @@ func blueprint_hint(at: Vector2) -> String:
 	var row := _nearest_blueprint(at)
 	if row.is_empty(): return ""
 	var rest := blueprint_bill_label(blueprint_remaining(row.id))
-	if rest=="": return "%s · %s"%[_draft_label(row),row.get("blocked","Готово")]
-	return "F · Добавить: %s · Нужно: %s · Del отменить"%[_draft_label(row),rest]
+	if rest=="": return "%s · %s"%[_draft_label(row),row.get("blocked",LANG.t("Готово"))]
+	return LANG.t("F · Добавить: %s · Нужно: %s · Del отменить")%[_draft_label(row),rest]
 
 func blueprint_action(at: Vector2, inventory: Dictionary) -> bool:
 	var row := _nearest_blueprint(at)
 	if row.is_empty(): return false
 	if contribute_blueprint(row.id,inventory)==0 and blueprints.has(row.id):
 		var why: String=row.get("blocked","")
-		game._say(why if why!="" else "Нет подходящих материалов")
+		game._say(why if why!="" else LANG.t("Нет подходящих материалов"))
 	return true
 
 func cancel_near_blueprint(at: Vector2) -> bool:
@@ -1017,7 +1018,7 @@ func cancel_near_blueprint(at: Vector2) -> bool:
 	row.node.queue_free()
 	last_grid=""
 	game.events.append({"kind":"blueprintCancel","id":row.id})
-	game._say("Чертёж снят · Внесённое возвращено в сундук")
+	game._say(LANG.t("Чертёж снят · Внесённое возвращено в сундук"))
 	return true
 
 func _process(dt: float) -> void:
@@ -1054,7 +1055,7 @@ func _load_rig(rig: Dictionary, for_crew := false) -> bool:
 	rig.ammo+=count
 	items[supply]-=count
 	game.events.append({"kind":"reloaded","target":rig.id,"count":count,"crew":for_crew})
-	game._say("%s: %d / %d"%[NAMES[rig.type],rig.ammo,cap])
+	game._say("%s: %d / %d"%[LANG.t(NAMES[rig.type]),rig.ammo,cap])
 	return true
 
 func bolts_action() -> bool:
@@ -1062,28 +1063,28 @@ func bolts_action() -> bool:
 	if not rig.is_empty():
 		if _load_rig(rig): return true
 		if rig.type!="turret":
-			game._say("У верстака нажми T с выбранной пушкой или катапультой")
+			game._say(LANG.t("У верстака нажми T с выбранной пушкой или катапультой"))
 			return false
 		if int(rig.ammo)>=_rig_capacity(rig):
-			game._say("Баллиста уже заряжена")
+			game._say(LANG.t("Баллиста уже заряжена"))
 			return false
 	if _point(game.data.meta.workbench).distance_to(game.position_xz)>3.5:
-		game._say("T — сделать 12 болтов у верстака, зарядить у баллисты")
+		game._say(LANG.t("T — сделать 12 болтов у верстака, зарядить у баллисты"))
 		return false
 	if mounts.INFO.has(selected):
 		var stones := {"stone":1}
 		if game.progress.camp_level<2 or not _affords(stones): return false
 		_apply_cost(stones)
 		items.slingstones+=4
-		game._say("Готово: 4 заряда. У орудия нажми T")
+		game._say(LANG.t("Готово: 4 заряда. У орудия нажми T"))
 		return true
 	var cost: Dictionary=game.siege.campaign.bolts
 	if not _affords(cost):
-		game._say("Нужны %d дерева и %d камня"%[cost.wood,cost.stone])
+		game._say(LANG.t("Нужны %d дерева и %d камня")%[cost.wood,cost.stone])
 		return false
 	_apply_cost(cost)
 	items.bolts+=12
-	game._say("Готово: 12 болтов. У баллисты нажми T")
+	game._say(LANG.t("Готово: 12 болтов. У баллисты нажми T"))
 	game.events.append({"kind":"craftBolts","count":12,"cost":cost})
 	return true
 
@@ -1186,8 +1187,8 @@ func _focus_hint(row: Dictionary) -> String:
 	var repair := UI.GOLD if price > 0 else UI.MUTED
 	if game.progress.coins < game.arcade_horde.coin_cost(price): repair = UI.DANGER
 	var gold := UI.GOLD.to_html(false)
-	return ("[color=#%s]%s[/color]\nПрочность   %d / %d\n" +
-		"[color=#%s]У (E)[/color]     Ремонт\n[color=#%s]Й (Q)[/color]    Разобрать") % [
+	return (LANG.t("[color=#%s]%s[/color]\nПрочность   %d / %d\n") +
+		LANG.t("[color=#%s]У (E)[/color]     Ремонт\n[color=#%s]Й (Q)[/color]    Разобрать")) % [
 		gold, game.battle_forge._rig_name(row), row.hp, row.max_hp, repair.to_html(false), gold]
 
 func begin_dismantle() -> void:
@@ -1235,8 +1236,8 @@ func repair_hint() -> String:
 	if row.is_empty(): return ""
 	if _rebuildable(row):
 		var cost:=_rebuild_cost(row)
-		return "У (E) · Закрыть пролом: %d дерева / %d камня%s"%[cost.wood,cost.stone,"" if _affords(cost) else " · Не хватает материалов"]
-	return "У (E) · Починить: %s (%d / %d)"%[NAMES.get(row.type,"постройка"),row.hp,row.max_hp]
+		return LANG.t("У (E) · Закрыть пролом: %d дерева / %d камня%s")%[cost.wood,cost.stone,"" if _affords(cost) else LANG.t(" · Не хватает материалов")]
+	return LANG.t("У (E) · Починить: %s (%d / %d)")%[LANG.t(NAMES.get(row.type,"постройка")),row.hp,row.max_hp]
 
 func _rebuild_panel(row: Dictionary, for_crew := false) -> bool:
 	var reason:=_placement(row,row.id,false,for_crew)
@@ -1245,7 +1246,7 @@ func _rebuild_panel(row: Dictionary, for_crew := false) -> bool:
 		return false
 	var cost:=_rebuild_cost(row)
 	if not _affords(cost):
-		game._say("Чтобы закрыть пролом: %d дерева / %d камня"%[cost.wood,cost.stone])
+		game._say(LANG.t("Чтобы закрыть пролом: %d дерева / %d камня")%[cost.wood,cost.stone])
 		return false
 	var model:=_create_model(row)
 	if not is_instance_valid(model): return false
@@ -1257,7 +1258,7 @@ func _rebuild_panel(row: Dictionary, for_crew := false) -> bool:
 	_apply_cost(cost)
 	game.events.append({"kind":"rebuildBreach","id":row.id,"hp":row.hp,"cost":cost,"crew":for_crew})
 	game._chips(_at(row),"wood" if row.type=="fence" else "stone")
-	game._say("Пролом закрыт")
+	game._say(LANG.t("Пролом закрыт"))
 	last_grid=""
 	return true
 
@@ -1265,7 +1266,7 @@ func repair_action() -> bool:
 	cancel_dismantle()
 	var row := _repair_target()
 	if row.is_empty():
-		if not game.arcade_horde: game._say("Подойди к повреждённой постройке")
+		if not game.arcade_horde: game._say(LANG.t("Подойди к повреждённой постройке"))
 		return false
 	if game.arcade_horde:
 		var price:int=game.arcade_horde.repair_cost(row)
@@ -1273,14 +1274,14 @@ func repair_action() -> bool:
 		price=game.arcade_horde.coin_cost(price)
 		if game.progress.coins<price:
 			game.crosshair.show_target(_focus_hint(row))
-			game._say("Не хватает монет для ремонта")
+			game._say(LANG.t("Не хватает монет для ремонта"))
 			return false
 		row.hp=row.max_hp
 		game.progress.coins-=price
 		game.arcade_horde.updated=-10.0
 		game.events.append({"kind":"repaired","id":row.id,"hp":row.hp,"crew":false,"cost":price})
 		game.crosshair.show_target(_focus_hint(row))
-		game._say("Починено · %s · %s"%[game.battle_forge._rig_name(row),"−" + UI.coins(price) if price>0 else "бесплатно"])
+		game._say(LANG.t("Починено · %s · %s")%[game.battle_forge._rig_name(row),"−" + UI.coins(price) if price>0 else LANG.t("бесплатно")])
 		return true
 	return _repair_row(row)
 
@@ -1321,13 +1322,13 @@ func crew_service_hint() -> String:
 	if row.type in mounts.RIGS:
 		var supply:=_rig_supply(row)
 		if int(items[supply])<=0:
-			return " · Нет болтов в запасе" if supply=="bolts" else " · Нет зарядов в запасе"
-		return " · / или X: зарядить (%d / %d)" % [row.ammo,_rig_capacity(row)]
-	var label: String="закрыть пролом" if _rebuildable(row) else "чинить %s" % NAMES.get(row.type,"стену").to_lower()
+			return LANG.t(" · Нет болтов в запасе") if supply=="bolts" else LANG.t(" · Нет зарядов в запасе")
+		return LANG.t(" · / или X: зарядить (%d / %d)") % [row.ammo,_rig_capacity(row)]
+	var label: String=LANG.t("закрыть пролом") if _rebuildable(row) else LANG.t("чинить %s") % LANG.t(NAMES.get(row.type,"стену")).to_lower()
 	var cost:=_rebuild_cost(row) if _rebuildable(row) else _panel_repair_cost(row)
 	if not _affords(cost) and (_rebuildable(row) or int(items.repair)<=0):
-		return " · Не хватает материалов: %d дерева / %d камня" % [cost.wood,cost.stone]
-	return " · / или X: %s" % label
+		return LANG.t(" · Не хватает материалов: %d дерева / %d камня") % [cost.wood,cost.stone]
+	return LANG.t(" · / или X: %s") % label
 
 func crew_service_action() -> bool:
 	var row:=_crew_service_choice()
@@ -1350,10 +1351,10 @@ func _repair_row(row: Dictionary, for_crew := false) -> bool:
 			_apply_cost(cost)
 			heal=ceili(float(row.max_hp)*.40)
 	if heal<=0:
-		game._say("Нужен ремонтный набор или материалы между волнами")
+		game._say(LANG.t("Нужен ремонтный набор или материалы между волнами"))
 		return false
 	row.hp=mini(int(row.max_hp),int(row.hp)+heal)
-	game._say("Починено: %d / %d"%[row.hp,row.max_hp])
+	game._say(LANG.t("Починено: %d / %d")%[row.hp,row.max_hp])
 	game.events.append({"kind":"repaired","id":row.id,"hp":row.hp,"crew":for_crew})
 	if for_crew: game._chips(_at(row),"stone" if row.type=="wall" else "wood")
 	return true

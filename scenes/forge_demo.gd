@@ -1,5 +1,6 @@
 extends Control
 ## A short, repeatable illustration of a recipe, isolated from the combat world.
+const LANG = preload("res://scenes/language.gd")
 signal closed
 const UI = preload("res://scenes/ember_ui.gd")
 const FIELD = preload("res://scenes/forge_field.gd")
@@ -52,9 +53,9 @@ func start(row: Dictionary) -> void:
 	_progress.size = Vector2(1,6)
 	add_child(_progress)
 	ui._label(self, Rect2(76,670,738,109), row.effect, 19, UI.TEXT)
-	_pause = ui._button(self, Rect2(836,699,165,52), "Пауза", _toggle)
-	ui._button(self, Rect2(1012,699,153,52), "Сначала", _restart)
-	var done: Button = ui._button(self, Rect2(1176,699,192,52), "К книге", closed.emit)
+	_pause = ui._button(self, Rect2(836,699,165,52), LANG.t("Пауза"), _toggle)
+	ui._button(self, Rect2(1012,699,153,52), LANG.t("Сначала"), _restart)
+	var done: Button = ui._button(self, Rect2(1176,699,192,52), LANG.t("К книге"), closed.emit)
 	UI.button(done, true, 19)
 	done.focus_mode = Control.FOCUS_ALL
 	done.grab_focus()
@@ -66,7 +67,7 @@ func _restart() -> void:
 
 func _toggle() -> void:
 	paused = not paused
-	_pause.text = "Продолжить" if paused else "Пауза"
+	_pause.text = LANG.t("Продолжить") if paused else LANG.t("Пауза")
 
 func _process(delta: float) -> void:
 	if not paused:

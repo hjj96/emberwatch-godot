@@ -21,6 +21,7 @@ func _check(condition:bool,what:String) -> void:
 func _run() -> void:
 	var game:Node3D=load("res://scenes/fort.tscn").instantiate()
 	root.add_child(game)
+	preload("res://scenes/language.gd").select("ru")
 	await process_frame
 	for map in [preload("res://scenes/main_mode.gd").MAP_ID]:
 		for mode in ["arcade_horde"]:

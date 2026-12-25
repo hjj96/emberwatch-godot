@@ -1,6 +1,7 @@
 extends RefCounted
 ## Rules shared by the workbench, placement hints and the book.
 ## "." is unused by a recipe. A spare card never blocks a shorter recipe.
+const LANG = preload("res://scenes/language.gd")
 const WEAPONS := "BKP"
 const DECK := "BKPYMLFI"
 const LIMIT := 5
@@ -12,6 +13,7 @@ var patterns: Array[Dictionary] = []
 
 func _init() -> void:
 	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/tower_forge.json"))
+	LANG.localize_rows(rows)
 	for row in rows:
 		var id := int(row.id)
 		row.id = id

@@ -133,6 +133,7 @@ func check_boss_approach(fort: Node3D) -> void:
 func run() -> void:
 	var fort:Node3D=load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
+	preload("res://scenes/language.gd").select("ru")
 	await process_frame
 	fort.menu.mode_buttons[preload("res://scenes/main_mode.gd").ID].pressed.emit()
 	var g:Node3D=fort.session

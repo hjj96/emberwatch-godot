@@ -1,5 +1,6 @@
 extends Control
 ## Recipe book and the workbench used both in training and during a run.
+const LANG = preload("res://scenes/language.gd")
 signal closed
 signal cards_chosen(index: int)
 signal deployed(layout: String, id: int, alternate: bool)
@@ -120,11 +121,11 @@ func _ready() -> void:
 	for key in RULES.DECK:
 		var i := RULES.WEAPONS.find(key)
 		_textures[key] = _textures[i+1] if i >= 0 else load("res://assets/forge/%s.webp" % key)
-	_label(_root, Rect2(48,22,248,52), "КУЗНИЦА", 36, GOLD, true)
+	_label(_root, Rect2(48,22,248,52), LANG.t("КУЗНИЦА"), 36, GOLD, true)
 	_rule(_root, Rect2(275,28,2,40), LINE)
 	_progress = _label(_root, Rect2(304,24,550,50), "", 20, MUTED)
-	_switch = _button(_root, Rect2(929,24,259,50), "Книга башен", _toggle_book)
-	_button(_root, Rect2(1203,24,188,50), "Назад   ·   Esc", _back)
+	_switch = _button(_root, Rect2(929,24,259,50), LANG.t("Книга башен"), _toggle_book)
+	_button(_root, Rect2(1203,24,188,50), LANG.t("Назад   ·   Esc"), _back)
 	_rule(_root, Rect2(48,86,1343,1), LINE)
 	_bench = _place(_root, Control.new(), Rect2(0,90,1440,710))
 	_book = _place(_root, Control.new(), Rect2(0,90,1440,710))
@@ -232,21 +233,21 @@ func _picture(parent: Control, rect: Rect2, icon: Texture2D = null) -> TextureRe
 
 func _build_bench() -> void:
 	_panel(Rect2(48,10,261,635))
-	_label(_bench, Rect2(67,23,222,40), "КАРТЫ", 25, GOLD, true)
+	_label(_bench, Rect2(67,23,222,40), LANG.t("КАРТЫ"), 25, GOLD, true)
 	_rule(_bench, Rect2(65,67,227,1), LINE)
 	for i in RULES.DECK.length():
 		var key := RULES.DECK[i]
 		var b := _button(_bench, Rect2(65,80+i*69,227,61), "", _select.bind(key))
 		b.name = "Card_" + key
 		_picture(b, Rect2(6,4,53,53), _textures[key])
-		_label(b, Rect2(65,0,116 if battle_mode else 154,61), NAMES[key], 18 if battle_mode else 20, Color(HUES[key]))
+		_label(b, Rect2(65,0,116 if battle_mode else 154,61), LANG.t(NAMES[key]), 18 if battle_mode else 20, Color(HUES[key]))
 		if battle_mode:
 			var count := _label(b, Rect2(177,0,41,61), "", 17, INK)
 			count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_cards[key] = b
 
 	_panel(Rect2(327,10,489,635))
-	_label(_bench, Rect2(355,23,292,40), "ВЕРСТАК", 25, GOLD, true)
+	_label(_bench, Rect2(355,23,292,40), LANG.t("ВЕРСТАК"), 25, GOLD, true)
 	_rule(_bench, Rect2(355,67,433,1), LINE)
 	_limit = _label(_bench, Rect2(603,23,185,40), "", 19, MUTED)
 	_limit.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -261,14 +262,14 @@ func _build_bench() -> void:
 	_guide = _label(_bench, Rect2(355,501,433,76), "", 18, MUTED)
 	_guide.add_theme_constant_override("line_spacing", 0)
 	if battle_mode:
-		_button(_bench, Rect2(355,584,208,44), "Новое орудие", func(): new_tower.emit())
+		_button(_bench, Rect2(355,584,208,44), LANG.t("Новое орудие"), func(): new_tower.emit())
 	else:
-		_button(_bench, Rect2(355,584,208,44), "Сменить основу", _cycle)
-	_button(_bench, Rect2(576,584,211,44), "Очистить", _clear)
+		_button(_bench, Rect2(355,584,208,44), LANG.t("Сменить основу"), _cycle)
+	_button(_bench, Rect2(576,584,211,44), LANG.t("Очистить"), _clear)
 
 	_panel(Rect2(834,10,557,635))
 	_status = _label(_bench, Rect2(860,25,291,40), "", 18, MINT)
-	_demo_button = _button(_bench, Rect2(1164,22,208,46), "Показать атаку", _show_attack)
+	_demo_button = _button(_bench, Rect2(1164,22,208,46), LANG.t("Показать атаку"), _show_attack)
 	_demo_button.name = "PreviewAttack"
 	UI.button(_demo_button, true, 18)
 	_dial = _place(_bench, Control.new(), Rect2(860,68,505,212))
@@ -290,17 +291,17 @@ func _build_bench() -> void:
 	_extras = _label(_bench, Rect2(860,590,505,46), "", 17, GOLD)
 	_extras.add_theme_constant_override("line_spacing", 0)
 	_modes = _label(_bench, Rect2(53,653,1330,52), "", 18, MUTED)
-	_variant = _button(_bench, Rect2(1100,658,290,44), "Другая раскладка", _swap)
+	_variant = _button(_bench, Rect2(1100,658,290,44), LANG.t("Другая раскладка"), _swap)
 	for i in 4:
 		var b := _button(_bench, Rect2(508+i*218,658,210,44), "", _choose.bind(i))
 		b.add_theme_font_size_override("font_size", 16)
 		_choices.append(b)
 
 func _build_book() -> void:
-	_label(_book, Rect2(49,4,511,52), "КНИГА БАШЕН", 29, INK, true)
+	_label(_book, Rect2(49,4,511,52), LANG.t("КНИГА БАШЕН"), 29, INK, true)
 	_legends = _label(_book, Rect2(544,4,500,52), "", 19, GOLD)
 	_legends.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_spoilers = _button(_book, Rect2(1072,4,318,48), "Показать все рецепты", _toggle_reveal)
+	_spoilers = _button(_book, Rect2(1072,4,318,48), LANG.t("Показать все рецепты"), _toggle_reveal)
 	for i in rules.catalog.size():
 		var id := i+1
 		var legendary := id >= RULES.FIRST_LEGEND
@@ -314,7 +315,7 @@ func _build_book() -> void:
 			b.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			b.add_theme_constant_override("outline_size", 1)
 			_picture(b, Rect2(165,1,87,85))
-			_label(b, Rect2(14,8,145,24), "ЛЕГЕНДА   %02d" % id, 15, GOLD, true)
+			_label(b, Rect2(14,8,145,24), LANG.t("ЛЕГЕНДА   %02d") % id, 15, GOLD, true)
 			_label(b, Rect2(14,31,158,50), "", 17, INK)
 		else:
 			_picture(b, Rect2(25,1,86,71))
@@ -342,19 +343,19 @@ func _draw_book() -> void:
 		var known := seen.has(id) or reveal
 		b.get_child(0).texture = _textures[id] if known else null
 		b.text = "" if known else "?"
-		b.tooltip_text = rules.catalog[id].name if known else "Загадка №%d" % id
+		b.tooltip_text = rules.catalog[id].name if known else LANG.t("Загадка №%d") % id
 		var legendary := id >= RULES.FIRST_LEGEND
 		if legendary:
 			if seen.has(id):
 				unlocked += 1
-			b.get_child(2).text = rules.catalog[id].name if known else "Пять карт"
+			b.get_child(2).text = rules.catalog[id].name if known else LANG.t("Пять карт")
 		b.add_theme_color_override("font_color", GOLD if legendary else LINE.lightened(0.35))
 		var bg := BRASS if legendary else PAPER if known else DARK
 		var edge := GOLD if active == id else Color("#d28a3e") if legendary else LINE
 		b.add_theme_stylebox_override("normal", _style(bg, edge, 2 if active == id else 1))
-	_legends.text = "Легенды   %d / %d" % [unlocked, rules.catalog.size()-RULES.FIRST_LEGEND+1]
-	_spoilers.text = "Скрыть неоткрытые" if reveal else "Показать все рецепты"
-	_clue.text = "Выбери башню для сборки. За знаком вопроса спрятана подсказка." if not reveal else "Просмотр схем не открывает рецепты. Собери их самостоятельно, чтобы пополнить книгу."
+	_legends.text = LANG.t("Легенды   %d / %d") % [unlocked, rules.catalog.size()-RULES.FIRST_LEGEND+1]
+	_spoilers.text = LANG.t("Скрыть неоткрытые") if reveal else LANG.t("Показать все рецепты")
+	_clue.text = LANG.t("Выбери башню для сборки. За знаком вопроса спрятана подсказка.") if not reveal else LANG.t("Просмотр схем не открывает рецепты. Собери их самостоятельно, чтобы пополнить книгу.")
 
 func _toggle_reveal() -> void:
 	reveal = not reveal
@@ -363,7 +364,7 @@ func _toggle_reveal() -> void:
 func _toggle_book() -> void:
 	_book.visible = not _book.visible
 	_bench.visible = not _book.visible
-	_switch.text = "К верстаку" if _book.visible else "Книга башен"
+	_switch.text = LANG.t("К верстаку") if _book.visible else LANG.t("Книга башен")
 	if _book.visible:
 		_draw_book()
 		_tiles[active-1].grab_focus()
@@ -409,19 +410,19 @@ func _place_card(i: int) -> void:
 	if battle_mode and _refitting and i == 4:
 		return
 	if battle_mode and held != "" and held != board[i] and int(_hand.get(held, 0)) <= board.count(held):
-		_guide.text = "Все карты «%s» уже на поле." % NAMES[held]
+		_guide.text = LANG.t("Все карты «%s» уже на поле.") % LANG.t(NAMES[held])
 		return
 	if i == 4 and held == "":
 		_cycle()
 		return
 	if i == 4 and not RULES.WEAPONS.contains(held):
-		_guide.text = "В центр поставь орудие. Стихия подходит в любую из клеток вокруг."
+		_guide.text = LANG.t("В центр поставь орудие. Стихия подходит в любую из клеток вокруг.")
 		return
 	if held == "" and board[i] == ".":
-		_guide.text = "Сначала выбери карту слева."
+		_guide.text = LANG.t("Сначала выбери карту слева.")
 		return
 	if board[i] == "." and 9 - board.count(".") == RULES.LIMIT:
-		_guide.text = "Уже пять карт. Замени карту на поле или сними одну нажатием."
+		_guide.text = LANG.t("Уже пять карт. Замени карту на поле или сними одну нажатием.")
 		return
 	board[i] = held if held != "" else "."
 	held = ""
@@ -461,7 +462,7 @@ func _unlock(id: int) -> bool:
 	cfg.set_value("collection", "version", SAVE_VERSION)
 	cfg.set_value("collection", "forms", learned.keys())
 	if _can_save_collection(path) and cfg.save(path) != OK:
-		_progress.tooltip_text = "Не удалось записать открытия на диск."
+		_progress.tooltip_text = LANG.t("Не удалось записать открытия на диск.")
 		push_warning(_progress.tooltip_text)
 	_chime.play()
 	if _pulse:
@@ -489,8 +490,8 @@ func _refresh() -> void:
 	var fresh := false if battle_mode else _unlock(active)
 	if active == target:
 		target = 0
-	_progress.text = "Башни   %d / %d       ·       Схемы   %d / %d" % [seen.size(), rules.catalog.size(), learned.size(), rules.patterns.size()]
-	_limit.text = "Карты   %d / %d" % [9-board.count("."), RULES.LIMIT]
+	_progress.text = LANG.t("Башни   %d / %d       ·       Схемы   %d / %d") % [seen.size(), rules.catalog.size(), learned.size(), rules.patterns.size()]
+	_limit.text = LANG.t("Карты   %d / %d") % [9-board.count("."), RULES.LIMIT]
 	var hints := rules.suggestions(board, held, target)
 	for key in _cards:
 		var pick: bool = key == held
@@ -501,20 +502,20 @@ func _refresh() -> void:
 		var b := _cells[i]
 		var extra: bool = k != "." and match_data.mask[i] == "."
 		if extra:
-			spare.append(BONUSES[k])
+			spare.append(LANG.t(BONUSES[k]))
 		b.text = "+" if k == "." else ""
 		b.get_child(0).texture = _textures.get(k)
-		b.tooltip_text = NAMES.get(k, "Пустая клетка")
+		b.tooltip_text = LANG.t(NAMES.get(k, "Пустая клетка"))
 		if i in hints:
-			b.tooltip_text = "Завершает новую схему"
+			b.tooltip_text = LANG.t("Завершает новую схему")
 			if active == 20 and held == "M":
-				b.tooltip_text = "Вороны перестанут ловить камни."
+				b.tooltip_text = LANG.t("Вороны перестанут ловить камни.")
 			elif active == 23 and held == "Y":
-				b.tooltip_text = "Жуки больше не будут отмечать цель."
+				b.tooltip_text = LANG.t("Жуки больше не будут отмечать цель.")
 			elif active == 35 and held == "K":
-				b.tooltip_text = "Метеориты сменятся ударом вокруг башни."
+				b.tooltip_text = LANG.t("Метеориты сменятся ударом вокруг башни.")
 			elif active == 34 and held == "M":
-				b.tooltip_text = "Вместо превращения в овец появится луч."
+				b.tooltip_text = LANG.t("Вместо превращения в овец появится луч.")
 		var edge := GOLD if i == 4 else Color(HUES.get(k, LINE))
 		if extra:
 			edge = LINE
@@ -522,18 +523,18 @@ func _refresh() -> void:
 			edge = GUIDE_EDGE
 		var bg := BRASS if i == 4 else GUIDE_FILL if i in hints else DARK
 		b.add_theme_stylebox_override("normal", _style(bg, edge, 2 if i in hints or i == 4 else 1))
-	_guide.text = "Выбери карту слева и укажи клетку. Чтобы снять карту, нажми на неё ещё раз."
+	_guide.text = LANG.t("Выбери карту слева и укажи клетку. Чтобы снять карту, нажми на неё ещё раз.")
 	if target > 0:
-		_guide.text = "Загадка №%d   ·   %s" % [target,rules.catalog[target].clue]
+		_guide.text = LANG.t("Загадка №%d   ·   %s") % [target,rules.catalog[target].clue]
 	elif held != "":
-		_guide.text = "Зелёные клетки сразу дадут новый рецепт. Другие клетки тоже доступны." if hints else "Выбрана карта «%s». Можно заменить карту на поле." % NAMES[held]
+		_guide.text = LANG.t("Зелёные клетки сразу дадут новый рецепт. Другие клетки тоже доступны.") if hints else LANG.t("Выбрана карта «%s». Можно заменить карту на поле.") % LANG.t(NAMES[held])
 	elif active <= 3 and not spare:
-		_guide.text = "Выбери заморозку слева. Поставь один лёд над орудием, а второй под ним."
+		_guide.text = LANG.t("Выбери заморозку слева. Поставь один лёд над орудием, а второй под ним.")
 	_demo_button.visible = DEMO.supports(active)
 	_result.texture = _textures[active]
-	_status.text = "№ %02d    /    %s" % [active, "Просмотр" if preview_id == active else "Новое открытие!" if fresh else "Рецепт открыт"]
+	_status.text = "№ %02d    /    %s" % [active, LANG.t("Просмотр") if preview_id == active else LANG.t("Новое открытие!") if fresh else LANG.t("Рецепт открыт")]
 	if active >= RULES.FIRST_LEGEND:
-		_status.text = "№ %02d   /   " % active + ("Просмотр легенды" if preview_id == active else "Новая легенда!" if fresh else "Легенда")
+		_status.text = "№ %02d   /   " % active + (LANG.t("Просмотр легенды") if preview_id == active else LANG.t("Новая легенда!") if fresh else LANG.t("Легенда"))
 	_status.add_theme_color_override("font_color", GOLD if active >= RULES.FIRST_LEGEND else MINT)
 	_heading.text = row.name.to_upper()
 	_fit_line(_heading, 30)
@@ -545,23 +546,23 @@ func _refresh() -> void:
 	_tip.text = row.detail
 	_fit_copy(_effect,18,104)
 	_fit_copy(_tip,17,82)
-	_extras.text = "Дополнительное усиление   ·   " + ", ".join(spare) if spare else ""
+	_extras.text = LANG.t("Дополнительное усиление   ·   ") + ", ".join(spare) if spare else ""
 	_extras.add_theme_font_size_override("font_size", 16 if spare.size() >= 3 else 17)
 	if spare.size() >= 3:
 		_extras.text = " + ".join(spare)
 	var switchable := reveal or (learned.has(active) and learned.has(-active))
 	if spare.is_empty() and row.has("alternate") and target == 0:
 		if switchable:
-			_extras.text = "Вторая форма   ·   " + (rules.catalog[active].role if alternate else row.alternate.role)
+			_extras.text = LANG.t("Вторая форма   ·   ") + (rules.catalog[active].role if alternate else row.alternate.role)
 		else:
-			_extras.text = "Есть ещё одна раскладка для тех же карт."
-			_guide.text = "Переставь обе стихии на середины противоположных сторон." if alternate else "Переставь обе стихии в два угла на одной стороне поля."
-	_modes.text = "Схемы можно вращать и отражать. Приоритет у самой длинной. Остальные карты дают бонусы."
+			_extras.text = LANG.t("Есть ещё одна раскладка для тех же карт.")
+			_guide.text = LANG.t("Переставь обе стихии на середины противоположных сторон.") if alternate else LANG.t("Переставь обе стихии в два угла на одной стороне поля.")
+	_modes.text = LANG.t("Схемы можно вращать и отражать. Приоритет у самой длинной. Остальные карты дают бонусы.")
 	_variant.visible = row.has("alternate") and spare.is_empty() and switchable
 	if _variant.visible:
-		_modes.text = "Из тех же карт можно собрать второй вариант атаки."
+		_modes.text = LANG.t("Из тех же карт можно собрать второй вариант атаки.")
 	if _hits.size() > 1:
-		_modes.text = "Подходит несколько схем. Выбери одну."
+		_modes.text = LANG.t("Подходит несколько схем. Выбери одну.")
 	for i in _choices.size():
 		var b := _choices[i]
 		b.visible = i < _hits.size() and _hits.size() > 1
@@ -569,8 +570,8 @@ func _refresh() -> void:
 			var hit: Dictionary = _hits[i]
 			var key: int = -hit.row.id if hit.alternate else hit.row.id
 			var known := learned.has(key) or reveal
-			b.text = hit.row.role if known else "Открыть №%02d" % hit.row.id
-			b.tooltip_text = hit.row.name if known else "Испытать этот рецепт"
+			b.text = hit.row.role if known else LANG.t("Открыть №%02d") % hit.row.id
+			b.tooltip_text = hit.row.name if known else LANG.t("Испытать этот рецепт")
 			b.add_theme_stylebox_override("normal", _style(BRASS if hit == match_data else RAISED, GOLD if hit == match_data else LINE))
 
 	if battle_mode:
@@ -579,7 +580,7 @@ func _refresh() -> void:
 	_fit_line(_status,18)
 
 func _range_text(id: int) -> String:
-	var targets := "Земля и воздух"
+	var targets := LANG.t("Земля и воздух")
 	var reach: float
 	if id == 1: reach = _bolt_profile.get("range", 18.0)
 	elif id <= 3: reach = HEAVY.CONFIG["catapult" if id==2 else "cannon"].range
@@ -588,16 +589,16 @@ func _range_text(id: int) -> String:
 	reach = snappedf(reach * scale_range, .001)
 	var minimum := ""
 	if id == 2 or id == 3:
-		minimum = str(HEAVY.CONFIG["catapult" if id==2 else "cannon"].min).replace(".",",")+"–"
-	var rule := "с усилением" if scale_range > 1.0 else "базовые параметры"
-	if id == 2: rule = "группа или летун"
-	if id == 43: rule = "от двух целей"
-	if alternate and id == 22: rule = "нужна цель на фланге"
-	if alternate and id == 18: rule = "засада по краям"
-	var unit := "метра"
+		minimum = LANG.decimal(str(HEAVY.CONFIG["catapult" if id==2 else "cannon"].min))+"–"
+	var rule := LANG.t("с усилением") if scale_range > 1.0 else LANG.t("базовые параметры")
+	if id == 2: rule = LANG.t("группа или летун")
+	if id == 43: rule = LANG.t("от двух целей")
+	if alternate and id == 22: rule = LANG.t("нужна цель на фланге")
+	if alternate and id == 18: rule = LANG.t("засада по краям")
+	var unit := LANG.t("метра")
 	if is_equal_approx(reach, roundf(reach)):
-		unit = UI.form(roundi(reach), "метр", "метра", "метров")
-	return "%s  ·  %s%s %s  ·  %s" % [targets,minimum,str(reach).trim_suffix(".0").replace(".",","),unit,rule]
+		unit = UI.form(roundi(reach), LANG.t("метр"), LANG.t("метра"), LANG.t("метров"))
+	return "%s  ·  %s%s %s  ·  %s" % [targets,minimum,LANG.decimal(str(reach).trim_suffix(".0")),unit,rule]
 
 func configure_battle(inventory: Dictionary, offers: Array[PackedStringArray], rig_name: String, refitting: bool, bolt_profile := {}) -> void:
 	# Start a new layout on a base the player actually holds. With no bases
@@ -640,7 +641,7 @@ func _build_battle_controls() -> void:
 	var panel := Panel.new()
 	_place(_draft, panel, Rect2(240,42,960,606))
 	panel.add_theme_stylebox_override("panel", _style(PAPER, LINE))
-	_offer_title = _label(_draft, Rect2(275,68,890,65), "Выбери руну", 38, GOLD, true)
+	_offer_title = _label(_draft, Rect2(275,68,890,65), LANG.t("Выбери руну"), 38, GOLD, true)
 	_offer_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for i in 3:
 		var b := _button(_draft, Rect2(283+i*302,208,270,304), "", func(): cards_chosen.emit(i))
@@ -652,9 +653,9 @@ func _build_battle_controls() -> void:
 		stock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_rule(b, Rect2(30,209,210,1), LINE)
 		_offer_cards.append(b)
-	var tip := _label(_draft, Rect2(280,137,880,52), "Руна попадёт на верстак. Карты орудий дают за повышение уровня.", 21, MUTED)
+	var tip := _label(_draft, Rect2(280,137,880,52), LANG.t("Руна попадёт на верстак. Карты орудий дают за повышение уровня."), 21, MUTED)
 	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_button(_draft, Rect2(587,552,266,52), "Отложить выбор", _leave_draft)
+	_button(_draft, Rect2(587,552,266,52), LANG.t("Отложить выбор"), _leave_draft)
 	_draft.hide()
 
 func _show_draft() -> void:
@@ -669,21 +670,21 @@ func _show_draft() -> void:
 	_offer_cards[0].grab_focus()
 
 func _draw_draft() -> void:
-	_offer_title.text = "ВЫБЕРИ РУНУ"
+	_offer_title.text = LANG.t("ВЫБЕРИ РУНУ")
 	for i in 3:
 		var key: String = _offers[0][i]
 		var b := _offer_cards[i]
 		b.get_child(0).texture = _textures[key]
-		b.get_child(1).text = NAMES[key]
+		b.get_child(1).text = LANG.t(NAMES[key])
 		b.get_child(1).add_theme_color_override("font_color", Color(HUES[key]))
-		b.get_child(2).text = "В запасе   ×%d" % int(_hand.get(key, 0))
+		b.get_child(2).text = LANG.t("В запасе   ×%d") % int(_hand.get(key, 0))
 		b.add_theme_stylebox_override("normal", _style(DARK, Color(HUES[key])))
 
 func _leave_draft() -> void:
 	_draft.hide()
 	_bench.show()
 	_switch.disabled = false
-	_switch.text = "Книга башен"
+	_switch.text = LANG.t("Книга башен")
 	if not _offers.is_empty(): _offer_button.grab_focus()
 	else: _cards[board[4]].grab_focus()
 
@@ -699,20 +700,20 @@ func _update_battle_controls() -> void:
 		b.get_child(2).add_theme_color_override("font_color", UI.DANGER if left < 0 else MUTED if left == 0 else MINT)
 		if left < 0:
 			fits = false
-	_offer_button.text = "Выбор руны  (%d)" % _offers.size()
+	_offer_button.text = LANG.t("Выбор руны  (%d)") % _offers.size()
 	_offer_button.visible = not _offers.is_empty() and not _draft.visible and not is_instance_valid(_demo)
 	_demo_button.visible = false
 	_build_button.disabled = not fits
-	_build_button.text = "Улучшить" if _refitting else "К установке"
-	_progress.text = "Орудие · %s" % _rig_name if _refitting else "Карты и руны · верстак"
+	_build_button.text = LANG.t("Улучшить") if _refitting else LANG.t("К установке")
+	_progress.text = LANG.t("Орудие · %s") % _rig_name if _refitting else LANG.t("Карты и руны · верстак")
 	_progress.tooltip_text = _progress.text
-	_status.text = "БОЕВАЯ КУЗНИЦА  ·  %02d" % active
+	_status.text = LANG.t("БОЕВАЯ КУЗНИЦА  ·  %02d") % active
 	_update_level_stats()
-	_guide.text = "Выбери карту и клетку. Нажми на занятую клетку, чтобы снять карту." if fits else "Для этой схемы пока не хватает карт. Выбери другие карты или дождись следующего выбора."
+	_guide.text = LANG.t("Выбери карту и клетку. Нажми на занятую клетку, чтобы снять карту.") if fits else LANG.t("Для этой схемы пока не хватает карт. Выбери другие карты или дождись следующего выбора.")
 	if not _refitting and int(_hand.get(board[4],0)) == 0:
-		_guide.text = "Нет карты основы. Выбери доступное орудие или получи его при повышении уровня."
+		_guide.text = LANG.t("Нет карты основы. Выбери доступное орудие или получи его при повышении уровня.")
 	if _refitting and _hits.size() < 2:
-		_modes.text = "При улучшении можно переставить карты орудия. Снятые карты вернутся в запас."
+		_modes.text = LANG.t("При улучшении можно переставить карты орудия. Снятые карты вернутся в запас.")
 	_switch.disabled = _draft.visible
 
 func _update_level_stats() -> void:
@@ -720,14 +721,14 @@ func _update_level_stats() -> void:
 	var labels := PackedStringArray()
 	for stat in LEVEL_STATS:
 		var percent := roundi((float(boosts.get(stat, 1.0))-1.0)*100.0)
-		if percent > 0: labels.append("%s +%d%%" % [LEVEL_STATS[stat], percent])
+		if percent > 0: labels.append("%s +%d%%" % [LANG.t(LEVEL_STATS[stat]), percent])
 	_bonus_line.text = "   ·   ".join(labels)
 	_fit_line(_bonus_line, 17)
 	_bonus_line.visible = not labels.is_empty()
 	_result.size.y = 186 if _bonus_line.visible else 212
 	_dial.scale = Vector2.ONE * (_result.size.y / _dial.size.y)
 	if _bonus_line.visible:
-		_status.text = "ОСНОВА  ·  %s  ·  %02d" % [NAMES[board[4]].to_upper(), active]
+		_status.text = LANG.t("ОСНОВА  ·  %s  ·  %02d") % [LANG.t(NAMES[board[4]]).to_upper(), active]
 
 static func record_recipe(id: int, alternate_form: bool) -> void:
 	if not _can_save_collection(SAVE): return
@@ -744,7 +745,7 @@ static func record_recipe(id: int, alternate_form: bool) -> void:
 	cfg.set_value("collection", "version", SAVE_VERSION)
 	cfg.set_value("collection", "forms", entries)
 	if cfg.save(SAVE) != OK:
-		push_warning("Не удалось сохранить рецепт башни.")
+		push_warning(LANG.t("Не удалось сохранить рецепт башни."))
 
 func _show_attack() -> void:
 	if not DEMO.supports(active) or is_instance_valid(_demo):

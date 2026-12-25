@@ -171,6 +171,7 @@ func finale() -> void:
 func run() -> void:
 	fort=load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
+	preload("res://scenes/language.gd").select("ru")
 	await process_frame
 	open_run(2)
 	rosters()

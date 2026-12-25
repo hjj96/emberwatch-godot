@@ -1,5 +1,6 @@
 extends Node
 ## A rig has exactly one deck. A deck may lose one support without losing a rig.
+const LANG = preload("res://scenes/language.gd")
 const RIGS := ["turret","catapult","cannon"]
 const INFO := {"catapult":{"cost":{"wood":4,"stone":3,"shard":0},"camp":2,"capacity":7,"start":3},
 	"cannon":{"cost":{"wood":5,"stone":5,"shard":0},"camp":3,"capacity":8,"start":4}}
@@ -28,21 +29,21 @@ func level(kind: String) -> int:
 	return int(INFO.get(kind,{}).get("camp",1))
 
 func reason(row: Dictionary,seat: Dictionary, needs_kit := true, ignore_reach := false) -> String:
-	if g.siege.phase!="prep": return "Устанавливай орудия между волнами"
-	if seat.is_empty(): return "Выбери помост на этом этаже (V)"
-	if not ignore_reach and Vector2(row.x,row.z).distance_to(g.position_xz)>12: return "Подойди к помосту"
-	if has_rig(seat.id): return "На помосте уже стоит орудие"
+	if g.siege.phase!="prep": return LANG.t("Устанавливай орудия между волнами")
+	if seat.is_empty(): return LANG.t("Выбери помост на этом этаже (V)")
+	if not ignore_reach and Vector2(row.x,row.z).distance_to(g.position_xz)>12: return LANG.t("Подойди к помосту")
+	if has_rig(seat.id): return LANG.t("На помосте уже стоит орудие")
 	if g.battle_forge:
 		var placed := row.duplicate()
 		placed.mount_y = seat.top
 		if not g.battle_forge.swing_clear(placed,placed.get("forge_id",g.battle_forge.CHASSIS[row.type])):
-			return "Не хватает места для поворота орудий"
-	if on_landing(seat.id): return "Оставь лестничную площадку свободной"
+			return LANG.t("Не хватает места для поворота орудий")
+	if on_landing(seat.id): return LANG.t("Оставь лестничную площадку свободной")
 	var at := Vector2(row.x,row.z)
 	if at.distance_to(g.position_xz)<1.01 and absf(g.ground(g.position_xz)+g.air-float(seat.top))<.43:
-		return "Отойди от точки крепления"
-	if g.progress.camp_level<level(row.type): return "Нужен костёр уровня %d (P)"%level(row.type)
-	if needs_kit and int(b.items[row.type])<=0: return "Сделай комплект у верстака (F)"
+		return LANG.t("Отойди от точки крепления")
+	if g.progress.camp_level<level(row.type): return LANG.t("Нужен костёр уровня %d (P)")%level(row.type)
+	if needs_kit and int(b.items[row.type])<=0: return LANG.t("Сделай комплект у верстака (F)")
 	return ""
 
 func collapse() -> void:

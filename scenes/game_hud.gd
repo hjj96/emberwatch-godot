@@ -1,6 +1,7 @@
 extends Control
 ## Stable, low-frequency combat readout. The reward gauge and centre reticle
 ## draw on their own schedules so their animation never rebuilds the ribbon.
+const LANG = preload("res://scenes/language.gd")
 const UI = preload("res://scenes/ember_ui.gd")
 const RECIPES = preload("res://scenes/fusion_recipes.gd")
 const CARD = preload("res://scenes/experience_card.gd")
@@ -65,7 +66,7 @@ func setup(game: Node3D) -> void:
 func _setup_journal() -> void:
 	add_child(journal)
 	journal.name="RecipeJournal"
-	journal.text="Журнал рецептов"
+	journal.text=LANG.t("Журнал рецептов")
 	journal.focus_mode=Control.FOCUS_NONE
 	journal.alignment=HORIZONTAL_ALIGNMENT_RIGHT
 	UI.button(journal,false,14,true)
@@ -160,7 +161,7 @@ func _crest(center: Vector2, hero: bool) -> void:
 	draw_set_transform(Vector2.ZERO)
 
 func _status(top: int, label: String, current: int, limit: int, tint: Color) -> void:
-	_crest(Vector2(39,top+13),label == "Герой")
+	_crest(Vector2(39,top+13),label == LANG.t("Герой"))
 	_text(Vector2(57,top+14), label, 15, UI.TEXT)
 	_text(Vector2(128,top+14), "%d / %d" % [maxi(0,current),limit], 15, UI.TEXT, 105, HORIZONTAL_ALIGNMENT_RIGHT)
 	var start := Vector2(60,top+22)
@@ -179,8 +180,8 @@ func _status(top: int, label: String, current: int, limit: int, tint: Color) -> 
 
 func _header() -> void:
 	UI.plank(self,Rect2(UI.EDGE,14,238,86),9.0)
-	_status(19, "Герой", g.hp, g.HERO_MAX_HP, RUBY)
-	_status(46, "Костёр", g.siege.fire, g.arcade_horde.CAMP_MAX, UI.GOLD)
+	_status(19, LANG.t("Герой"), g.hp, g.HERO_MAX_HP, RUBY)
+	_status(46, LANG.t("Костёр"), g.siege.fire, g.arcade_horde.CAMP_MAX, UI.GOLD)
 	_coin(Vector2(39,83),9)
 	if g.arcade_horde.banner.visible:
 		var cx := size.x*.5
@@ -237,7 +238,7 @@ func _ribbon() -> void:
 	if _pages>1:
 		UI.plank(self,Rect2(pos,Vector2(PAGE_WIDTH,SLOT.y)),7.0,false)
 		_text(pos+Vector2(0,19),"%d/%d"%[_page+1,_pages],14,UI.GOLD,PAGE_WIDTH,HORIZONTAL_ALIGNMENT_CENTER)
-		_text(pos+Vector2(0,35),"Колесо",13,UI.MUTED,PAGE_WIDTH,HORIZONTAL_ALIGNMENT_CENTER)
+		_text(pos+Vector2(0,35),LANG.t("Колесо"),13,UI.MUTED,PAGE_WIDTH,HORIZONTAL_ALIGNMENT_CENTER)
 
 func _barrier_icon(slot: int, center: Vector2, width: float) -> void:
 	var unit := width * .01
@@ -284,9 +285,9 @@ func _shortcuts() -> void:
 	var x := size.x-UI.EDGE-UI.SHORTCUT_WIDTH
 	UI.plank(self,Rect2(x,y,UI.SHORTCUT_WIDTH,UI.GAUGE_SIZE.y),9.0,false)
 	_key(Vector2(x+8,y+6),26,"F1")
-	_text(Vector2(x+39,y+22),"Справка",14,UI.TEXT)
+	_text(Vector2(x+39,y+22),LANG.t("Справка"),14,UI.TEXT)
 	_key(Vector2(x+108,y+6),33,"Esc")
-	_text(Vector2(x+146,y+22),"Пауза",14,UI.TEXT)
+	_text(Vector2(x+146,y+22),LANG.t("Пауза"),14,UI.TEXT)
 
 func _draw() -> void:
 	if snapshot.is_empty(): return

@@ -175,7 +175,9 @@ func switches(fort:Node3D)->void:
 	await process_frame
 
 func run()->void:
-	var fort:Node3D=load("res://scenes/fort.tscn").instantiate();root.add_child(fort);await process_frame
+	var fort:Node3D=load("res://scenes/fort.tscn").instantiate();root.add_child(fort)
+	preload("res://scenes/language.gd").select("ru")
+	await process_frame
 	var id:=preload("res://scenes/main_mode.gd").MAP_ID
 	fort.menu.mode_buttons.arcade_horde.pressed.emit()
 	var g:Node3D=fort.session

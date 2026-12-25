@@ -1,6 +1,7 @@
 extends Node3D
 ## A completed watchtower provides passive vision. Use live building records
 ## so unfinished blueprints stay inactive.
+const LANG = preload("res://scenes/language.gd")
 const TYPE := "watchtower"
 const ART = preload("res://scenes/watchtower_art.gd")
 const TIERS := [
@@ -51,8 +52,8 @@ func model(story:int) -> Node3D:
 	return prototypes[story]
 
 func gate(grade:int) -> String:
-	if g.siege.phase!="prep": return "Дозорную башню строят между волнами"
-	if grade==2 and g.progress.camp_level<2: return "Для башни II нужен костёр II (P)"
+	if g.siege.phase!="prep": return LANG.t("Дозорную башню строят между волнами")
+	if grade==2 and g.progress.camp_level<2: return LANG.t("Для башни II нужен костёр II (P)")
 	return ""
 
 func cap_reason(own_plan := "") -> String:
@@ -61,7 +62,7 @@ func cap_reason(own_plan := "") -> String:
 		if r.type==TYPE and r.hp>0: existing+=1
 	for r:Dictionary in g.build.blueprints.values():
 		if r.id!=own_plan and r.type==TYPE: existing+=1
-	return "Лимит дозорных башен: %d"%CAP if existing>=CAP else ""
+	return LANG.t("Лимит дозорных башен: %d")%CAP if existing>=CAP else ""
 
 func reason(row:Dictionary) -> String:
 	var warning:=gate(tier(row))
@@ -69,14 +70,14 @@ func reason(row:Dictionary) -> String:
 	var base:=point(row)
 	var door:=base+facing(row)*2.12
 	var limit:=float(g.data.meta.limit)
-	if absf(door.x)>limit-1 or absf(door.y)>limit-1: return "Оставь площадку перед лестницей"
+	if absf(door.x)>limit-1 or absf(door.y)>limit-1: return LANG.t("Оставь площадку перед лестницей")
 	if g._surface(door,g.data.wet)>.20 or absf(g.ground(base)-g.ground(door))>.36:
-		return "Для лестницы нужна сухая ровная площадка"
-	if g._blocked(door,door,0.0,.57,"",false): return "Освободи подход к лестнице"
+		return LANG.t("Для лестницы нужна сухая ровная площадка")
+	if g._blocked(door,door,0.0,.57,"",false): return LANG.t("Освободи подход к лестнице")
 	return ""
 
 func name_for(story:int) -> String:
-	return "Дозорная башня %s"%("II" if story==2 else "I")
+	return LANG.t("Дозорная башня %s")%("II" if story==2 else "I")
 
 func _climb_spot(row:Dictionary, top:bool) -> Vector2:
 	return point(row)+facing(row)*(.56 if top else 1.99)
@@ -102,24 +103,24 @@ func _close_by() -> Dictionary:
 
 func hint() -> String:
 	if g.hp<=0: return ""
-	if not climb.is_empty(): return "Деревянная лестница"
+	if not climb.is_empty(): return LANG.t("Деревянная лестница")
 	var r:=_close_by()
 	if r.is_empty(): return ""
 	var grade:=tier(r)
 	var meters := int(TIERS[grade-1].look)
-	return "%s · F %s · Обзор %d %s"%[name_for(grade),"спуститься" if r.id==g.floor_id else "подняться",meters,g.UI.form(meters,"метр","метра","метров")]
+	return LANG.t("%s · F %s · Обзор %d %s")%[name_for(grade),LANG.t("спуститься") if r.id==g.floor_id else LANG.t("подняться"),meters,g.UI.form(meters,LANG.t("метр"),LANG.t("метра"),LANG.t("метров"))]
 
 func use_ladder() -> bool:
 	if not climb.is_empty(): return true
 	var r:=_close_by()
 	if r.is_empty() or g.hp<=0: return false
 	if g.attack_at>g.now or not g.field_stones.windup.is_empty():
-		g._say("Дождись окончания замаха")
+		g._say(LANG.t("Дождись окончания замаха"))
 		return true
 	var down: bool=r.id==g.floor_id
 	var entry:=_climb_spot(r,false)
 	if down and g._blocked(entry,entry,0.0,.42,"",false):
-		g._say("Подход к лестнице перекрыт")
+		g._say(LANG.t("Подход к лестнице перекрыт"))
 		return true
 	var pos:Vector2=g.position_xz
 	climb={"id":r.id,"start":pos,"from_y":g.ground(pos)+g.air,"down":down,"t":.0,"duration":height(r)/2.75+.48}

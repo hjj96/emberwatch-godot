@@ -1,5 +1,6 @@
 extends Button
 ## Reusable reward card for the tower and upgrade inventories.
+const LANG = preload("res://scenes/language.gd")
 const UI = preload("res://scenes/ember_ui.gd")
 const ART := {
 	"turret":preload("res://assets/forge/1.webp"),
@@ -30,15 +31,15 @@ func configure(slot: int, track: Node) -> void:
 	kind = item.get("kind", "")
 	stat = item.stat
 	if stat == "base":
-		title = NAMES[kind]
+		title = LANG.t(NAMES[kind])
 		art = ART[kind]
 		if item.get("tower",0) > 3:
 			title = track._forge.combat.rules.catalog[item.tower].name
 			art = load("res://assets/forge/%d.webp" % item.tower)
-		reward = "Одна карта орудия"
+		reward = LANG.t("Одна карта орудия")
 	else:
 		art = null
-		title = TRAIT[stat]
+		title = LANG.t(TRAIT[stat])
 		reward = "+%d%%" % item.percent
 	accessibility_name = "%d. %s. %s" % [slot + 1, title, reward]
 	queue_redraw()
@@ -138,7 +139,7 @@ func _draw() -> void:
 	var face := UI.heading()
 	var baseline := roundf(key.get_center().y + (face.get_ascent(18)-face.get_descent(18))*.5)
 	draw_string(face, Vector2(key.position.x,baseline), str(slot_number), HORIZONTAL_ALIGNMENT_CENTER, key.size.x, 18, UI.INK if active else UI.TEXT)
-	var category := "ОСНОВА БАШНИ" if stat=="base" else "УСИЛЕНИЕ"
+	var category := LANG.t("ОСНОВА БАШНИ") if stat=="base" else LANG.t("УСИЛЕНИЕ")
 	_line(category, 26, 16, tone, UI.heading(), 50.0)
 	var label := Rect2(10, 230, size.x-20, size.y-240)
 	draw_style_box(UI.box(Color(UI.INK,.87), UI.GOLD if active else UI.LINE, 7), label)

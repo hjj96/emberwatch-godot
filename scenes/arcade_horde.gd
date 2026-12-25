@@ -1,5 +1,6 @@
 extends Node
 ## A session-local arcade economy. Nothing here touches campaign inventories.
+const LANG = preload("res://scenes/language.gd")
 const UI = preload("res://scenes/ember_ui.gd")
 const PRESSURE = preload("res://scenes/arcade_pressure.gd")
 const SCOUT = preload("res://scenes/wave_scout.gd")
@@ -68,24 +69,24 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 	scout=SCOUT.new()
 	g.field_hud.add_child(scout)
 	g.preview.text = "\n".join([
-		"УПРАВЛЕНИЕ     ·     F1",
-		"WASD   Движение      Shift   Бег",
-		"Пробел   Прыжок      Левая кнопка   Удар",
-		"3–9, 0   Карты над шкалой опыта",
-		"На земле   Выбери карту башни для установки",
-		"На башне   Нажми цифру сияющей карты для улучшения",
-		"Колесо   Страницы карт     Shift + колесо   Камера",
-		"1   Забор     2   Стена",
-		"Колесо   Поворот   ·   Shift + колесо   Точно   ·   R   90°",
-		"Левая кнопка   Поставить     Правая   Отмена",
-		"У (E)   Починить      Й (Q)   Разобрать",
-		"Для разборки удерживай 0,5 секунды",
-		"Z   Мощь      X   Контроль",
-		"Tab   Журнал рецептов      F3   Инженерное меню",
-		"F2   Второй игрок      F5   Звук",
-		"Backspace   Начать заново     Esc   Пауза",
-		"Enter   Начать волну досрочно и получить монеты",
-		"Монеты лежат на земле " + UI.seconds(int(coin_lifetime)),
+		LANG.t("УПРАВЛЕНИЕ     ·     F1"),
+		LANG.t("WASD   Движение      Shift   Бег"),
+		LANG.t("Пробел   Прыжок      Левая кнопка   Удар"),
+		LANG.t("3–9, 0   Карты над шкалой опыта"),
+		LANG.t("На земле   Выбери карту башни для установки"),
+		LANG.t("На башне   Нажми цифру сияющей карты для улучшения"),
+		LANG.t("Колесо   Страницы карт     Shift + колесо   Камера"),
+		LANG.t("1   Забор     2   Стена"),
+		LANG.t("Колесо   Поворот   ·   Shift + колесо   Точно   ·   R   90°"),
+		LANG.t("Левая кнопка   Поставить     Правая   Отмена"),
+		LANG.t("У (E)   Починить      Й (Q)   Разобрать"),
+		LANG.t("Для разборки удерживай 0,5 секунды"),
+		LANG.t("Z   Мощь      X   Контроль"),
+		LANG.t("Tab   Журнал рецептов      F3   Инженерное меню"),
+		LANG.t("F2   Второй игрок      F5   Звук"),
+		LANG.t("Backspace   Начать заново     Esc   Пауза"),
+		LANG.t("Enter   Начать волну досрочно и получить монеты"),
+		LANG.t("Монеты лежат на земле ") + UI.seconds(int(coin_lifetime)),
 	])
 	banner = _top_label(18, 21, UI.MINT)
 	banner.add_theme_font_override("font", UI.heading())
@@ -162,7 +163,7 @@ func start_early() -> bool:
 	refresh_pressure()
 	g.progress.coins+=gold
 	g.events.append({"kind":"earlyWave","wave":raid.wave,"saved":saved,"bonus":gold})
-	g._say("Досрочный старт   +"+UI.coins(gold))
+	g._say(LANG.t("Досрочный старт   +")+UI.coins(gold))
 	if is_instance_valid(banner): g._update_hud()
 	return true
 
@@ -370,10 +371,10 @@ func coin_cost(price: int) -> int:
 	return 0 if infinite_gold else price
 
 func coin_label(price: int) -> String:
-	return "бесплатно" if infinite_gold else UI.coins(price)
+	return LANG.t("бесплатно") if infinite_gold else UI.coins(price)
 
 func gold_text(amount: float) -> String:
-	return ("%.1f" % amount).trim_suffix(".0").replace(".", ",")
+	return LANG.decimal(("%.1f" % amount).trim_suffix(".0"))
 
 func dismantle_refund(row: Dictionary) -> float:
 	# A forged weapon keeps the price of its base, even after refits.
@@ -384,11 +385,11 @@ func repair_cost(row:Dictionary) -> int:
 	return ceili(float(PRICES[row.type]) * (row.max_hp - row.hp) / (2.0 * row.max_hp))
 
 func reason(row: Dictionary) -> String:
-	if g.hp<=0 or g.siege.phase=="lose": return "Забег окончен"
+	if g.hp<=0 or g.siege.phase=="lose": return LANG.t("Забег окончен")
 	var kind: String=row.type
-	if not PRICES.has(kind): return "Недоступно в этом режиме"
+	if not PRICES.has(kind): return LANG.t("Недоступно в этом режиме")
 	if not g.build.is_barrier(kind): return g.battle_forge.NO_CARD
-	if g.progress.coins<coin_cost(PRICES[kind]): return "Не хватает монет"
+	if g.progress.coins<coin_cost(PRICES[kind]): return LANG.t("Не хватает монет")
 	return g.build._placement(row,"",false)
 
 func place(kind: String, p: Vector2, turns := 0.0) -> String:
@@ -411,14 +412,14 @@ func upgrade(path: String) -> bool:
 	g.build.cancel_dismantle()
 	var row: Dictionary=g.build._selected_target()
 	if row.is_empty() or not UPGRADE.has(row.type):
-		g._say("Подойди и наведи точку на орудие")
+		g._say(LANG.t("Подойди и наведи точку на орудие"))
 		return false
 	if row.get("branch","")!="":
-		g._say("Ветка этого орудия уже выбрана")
+		g._say(LANG.t("Ветка этого орудия уже выбрана"))
 		return false
 	var fee:=coin_cost(UPGRADE[row.type])
 	if g.progress.coins<fee:
-		g._say("Нужно " + UI.coins(fee))
+		g._say(LANG.t("Нужно ") + UI.coins(fee))
 		return false
 	row.branch=path
 	g.progress.coins-=fee
@@ -439,7 +440,7 @@ func hud() -> void:
 			scout.show_wave(forecast if scouting else {},rush_bonus() if g.hp>0 else 0)
 			approaches.sample()
 			minimap.sample(approaches.cues)
-		g.readout.text = "∞ монет" if infinite_gold else UI.coins(g.progress.coins)
+		g.readout.text = LANG.t("∞ монет") if infinite_gold else UI.coins(g.progress.coins)
 		if is_instance_valid(g.field_hud): g.field_hud.refresh()
 		if is_instance_valid(banner):
 			var cue:="%s/%d"%[battle.phase,battle.wave]
@@ -456,33 +457,33 @@ func hud() -> void:
 				cue_animation.tween_property(banner,"scale",Vector2.ONE,.48).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 			match battle.phase:
 				"prep":
-					banner.text="ОРДА ПРИБЛИЖАЕТСЯ   ·   %d" % ceili(maxf(0.0,due-g.now))
-					emblem.text="УКРЕПИ КОСТЁР"
+					banner.text=LANG.t("ОРДА ПРИБЛИЖАЕТСЯ   ·   %d") % ceili(maxf(0.0,due-g.now))
+					emblem.text=LANG.t("УКРЕПИ КОСТЁР")
 				"wave":
-					var stage := "НАТИСК %02d" % battle.wave
-					if warlord.endless_from>0: stage="БЕСКОНЕЧНАЯ ОРДА"
-					elif not warlord.boss.is_empty(): stage="БИТВА С ВОЖДЁМ"
-					elif battle.wave==PRESSURE.PEAK_WAVE: stage="ОБЩИЙ ШТУРМ"
+					var stage := LANG.t("НАТИСК %02d") % battle.wave
+					if warlord.endless_from>0: stage=LANG.t("БЕСКОНЕЧНАЯ ОРДА")
+					elif not warlord.boss.is_empty(): stage=LANG.t("БИТВА С ВОЖДЁМ")
+					elif battle.wave==PRESSURE.PEAK_WAVE: stage=LANG.t("ОБЩИЙ ШТУРМ")
 					banner.text="%s   ·   %s" % [_time_string(battle.assault_time()),stage]
 					emblem.text=warlord.hint(battle.assault_time()+skipped_breaks)
 					var event: String=battle.opening.get("event","")
 					if not event.is_empty():
-						var title: String=PRESSURE.EVENTS.TITLES[event]
+						var title: String=LANG.t(PRESSURE.EVENTS.TITLES[event])
 						emblem.text=title+"   ·   "+emblem.text if warlord.endless_from==0 else title
 					if break_left>0:
-						banner.text="ПЕРЕДЫШКА   ·   "+_time_string(ceili(break_left))
-						emblem.text=forecast.get("heading","ДО ВОЛНЫ %d" % (battle.wave+1))
+						banner.text=LANG.t("ПЕРЕДЫШКА   ·   ")+_time_string(ceili(break_left))
+						emblem.text=forecast.get("heading",LANG.t("ДО ВОЛНЫ %d") % (battle.wave+1))
 						if not warlord.boss.is_empty(): emblem.text+="   ·   "+warlord.hint(battle.assault_time())
 				"lose":
-					banner.text="КОСТЁР ПОГАС   ·   %s" % _time_string(battle.assault_time())
-					emblem.text="ПОВЕРЖЕНО  %d" % total_kills
+					banner.text=LANG.t("КОСТЁР ПОГАС   ·   %s") % _time_string(battle.assault_time())
+					emblem.text=LANG.t("ПОВЕРЖЕНО  %d") % total_kills
 			if battle.phase in ["prep","wave"] and not auto_spawn:
-				if battle.phase=="prep": banner.text="ПОДГОТОВКА"
-				emblem.text="Автоматические волны выключены  ·  F3"
+				if battle.phase=="prep": banner.text=LANG.t("ПОДГОТОВКА")
+				emblem.text=LANG.t("Автоматические волны выключены  ·  F3")
 			if prior_title != banner.text: _fit_title(banner,21)
 			if prior_hint != emblem.text: _fit_title(emblem,15)
 	if battle.phase=="lose":
-		g.prompt.text="Backspace — новый забег   ·   Esc — пауза"
+		g.prompt.text=LANG.t("Backspace — новый забег   ·   Esc — пауза")
 		return
 	if g.hp<=0:
 		g.prompt.text=g.revive_hint()
@@ -492,7 +493,7 @@ func hud() -> void:
 		return
 	var kind: String=g.build.selected
 	if g.build.is_barrier(kind):
-		g.prompt.text=g.build.placement_hint(g.build.NAMES[kind], coin_label(PRICES[kind]))
+		g.prompt.text=g.build.placement_hint(LANG.t(g.build.NAMES[kind]), coin_label(PRICES[kind]))
 	else:
 		if g.now<g.message_until:
 			g.prompt.text=g.message

@@ -49,6 +49,7 @@ func _perimeter(fort: Node3D,kind: String,price: int,free: bool) -> void:
 func _run() -> void:
 	var fort: Node3D=load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
+	preload("res://scenes/language.gd").select("ru")
 	await process_frame
 	for map_id in [preload("res://scenes/main_mode.gd").MAP_ID]:
 		fort.menu.mode_buttons["arcade_horde"].pressed.emit()

@@ -1,5 +1,6 @@
 extends Node3D
 ## Original Mjolnir model, native contact and two swept flight passes.
+const LANG = preload("res://scenes/language.gd")
 var g: Node3D
 var cfg: Dictionary
 var equipped := false
@@ -63,16 +64,16 @@ func choose(want: bool) -> bool:
 	if not flight.is_empty(): return false
 	if want and not made:
 		if g.siege.wave<2 or g.progress.camp_level<2 or not _bench():
-			g._say("Мьёльнир: переживи первую волну, улучши костёр (P), подойди к верстаку")
+			g._say(LANG.t("Мьёльнир: переживи первую волну, улучши костёр (P), подойди к верстаку"))
 			return false
 		var quote: Dictionary=cfg.costs.mjolnir
 		if not g.build._affords(quote):
-			g._say("Мьёльнир: 2 дерева, 3 камня, 1 осколок")
+			g._say(LANG.t("Мьёльнир: 2 дерева, 3 камня, 1 осколок"))
 			return false
 		g.build._apply_cost(quote)
 		made=true
 		g.events.append({"kind":"forgeMjolnir","cost":quote})
-		g._say("Мьёльнир готов. C — бросить или вернуть")
+		g._say(LANG.t("Мьёльнир готов. C — бросить или вернуть"))
 	equipped=want
 	_sync_mesh()
 	return true
@@ -80,16 +81,16 @@ func choose(want: bool) -> bool:
 func engrave() -> bool:
 	if rune: return false
 	if not made or not _bench() or g.progress.camp_level<2:
-		g._say("Руна: сначала выкуй Мьёльнир и подойди к верстаку")
+		g._say(LANG.t("Руна: сначала выкуй Мьёльнир и подойди к верстаку"))
 		return false
 	var price: Dictionary=cfg.costs.upgradeMjolnir
 	if not g.build._affords(price):
-		g._say("Для руны нужен 1 камень")
+		g._say(LANG.t("Для руны нужен 1 камень"))
 		return false
 	g.build._apply_cost(price)
 	rune=true
 	g.events.append({"kind":"forgeStormRune","cost":price})
-	g._say("Руна грозы: попадай молотом. H — когда заряд полон")
+	g._say(LANG.t("Руна грозы: попадай молотом. H — когда заряд полон"))
 	return true
 
 func empowered() -> bool:
@@ -107,7 +108,7 @@ func activate() -> bool:
 		var a := float(i)*TAU/5.0
 		_arc_vfx(feet+Vector3(0,.24,0),feet+Vector3(cos(a)*1.95,.07,sin(a)*1.95),.22)
 	g.events.append({"kind":"thunderBegin","until":thunder_end})
-	g._say("Режим бога · 7 секунд")
+	g._say(LANG.t("Режим бога · 7 секунд"))
 	return true
 
 func speed() -> float:
@@ -397,8 +398,8 @@ func pose() -> void:
 	carried.position=Vector3(0,.15-snap*.038,-.068+snap*.045)
 
 func status() -> String:
-	if not made: return "Костёр %s · P улучшить · 5 Мьёльнир"%["I" if g.progress.camp_level==1 else "II"]
-	if empowered(): return "Режим бога  ·  " + g.UI.seconds(ceili(thunder_end-g.now))
-	if not flight.is_empty(): return "Мьёльнир: C вернуть" if flight.phase=="out" else "Мьёльнир возвращается"
-	if not rune: return "Мьёльнир · C бросок · U руна у верстака"
-	return "Гром: %d%%  ·  %s"%[charge,"H активировать" if charge>=100 else "C бросок"]
+	if not made: return LANG.t("Костёр %s · P улучшить · 5 Мьёльнир")%["I" if g.progress.camp_level==1 else "II"]
+	if empowered(): return LANG.t("Режим бога  ·  ") + g.UI.seconds(ceili(thunder_end-g.now))
+	if not flight.is_empty(): return LANG.t("Мьёльнир: C вернуть") if flight.phase=="out" else LANG.t("Мьёльнир возвращается")
+	if not rune: return LANG.t("Мьёльнир · C бросок · U руна у верстака")
+	return LANG.t("Гром: %d%%  ·  %s")%[charge,LANG.t("H активировать") if charge>=100 else LANG.t("C бросок")]

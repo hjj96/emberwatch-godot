@@ -1,5 +1,6 @@
 extends Node3D
 ## Hand-thrown stones, distinct from stone resources, artillery and lever rigs.
+const LANG = preload("res://scenes/language.gd")
 var g: Node3D
 var cfg: Dictionary
 var sources: Array=[]
@@ -62,17 +63,17 @@ func hint(row: Dictionary) -> String:
 	if row.is_empty(): return ""
 	if row.get("type","")=="stoneBasket":
 		if int(row.ammo)<=0:
-			return "Корзина пуста · I пополнить за 1 камень между волнами"
-		return "N · Взять камень из корзины (%d осталось)"%int(row.ammo)
-	return "N · Поднять метательный камень"
+			return LANG.t("Корзина пуста · I пополнить за 1 камень между волнами")
+		return LANG.t("N · Взять камень из корзины (%d осталось)")%int(row.ammo)
+	return LANG.t("N · Поднять метательный камень")
 
 func take() -> bool:
 	var row:=near()
 	if row.is_empty():
-		g._say("Подойди к метательному камню")
+		g._say(LANG.t("Подойди к метательному камню"))
 		return false
 	if carried>=int(cfg.capacity):
-		g._say("Обе руки заняты · Y бросить")
+		g._say(LANG.t("Обе руки заняты · Y бросить"))
 		return false
 	var basket: bool=row.get("type","")=="stoneBasket"
 	if basket:
@@ -87,19 +88,19 @@ func take() -> bool:
 		row.mesh.hide()
 	carried+=1
 	g.events.append({"kind":"fieldStoneTake","source":row.id,"basket":basket,"count":carried})
-	g._say("Камни %d/2 · Y бросить"%carried)
+	g._say(LANG.t("Камни %d/2 · Y бросить")%carried)
 	return true
 
 func refill() -> bool:
 	var row:=near()
 	if row.get("type","")!="stoneBasket" or row.ammo>0 or g.siege.phase!="prep" or g.stock.stone<1:
-		g._say("Нужна пустая корзина и 1 камень в сундуке между волнами")
+		g._say(LANG.t("Нужна пустая корзина и 1 камень в сундуке между волнами"))
 		return false
 	g.stock.stone-=1
 	row.ammo=2
 	g.build.draw_basket(row)
 	g.events.append({"kind":"fieldBasketRefill","id":row.id,"count":2})
-	g._say("Корзина пополнена")
+	g._say(LANG.t("Корзина пополнена"))
 	return true
 
 func renew() -> void:

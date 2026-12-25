@@ -50,6 +50,7 @@ func _retired_keys(fort: Node3D, g: Node3D) -> void:
 func _run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
+	preload("res://scenes/language.gd").select("ru")
 	await process_frame
 	tag = "frontier/arcade_horde"
 	var before := failures.size()

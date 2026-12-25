@@ -1,6 +1,7 @@
 extends Node3D
 ## Optional wilderness encounters. Their lifetime is exactly the current Normal
 ## expedition: siege waves do not respawn guards or pay the chest again.
+const LANG = preload("res://scenes/language.gd")
 const ART=preload("res://scenes/guarded_treasure_art.gd")
 const RUNIC = preload("res://scenes/runic_guardian.gd")
 const RUNIC_SITES := ["east-grave","quarry-grave"]
@@ -52,7 +53,7 @@ func setup(live: Node3D) -> void:
 		add_child(chest)
 		chest.position=_world(at,0)
 		chest.rotation.y=float(info[3])
-		var site:Dictionary={"id":info[0],"name":info[1],"at":at,"reward":info[5],"chest":chest,"guards":[],"claimed":false,"alert":false,"visit":false}
+		var site:Dictionary={"id":info[0],"name":LANG.t(info[1]),"at":at,"reward":info[5],"chest":chest,"guards":[],"claimed":false,"alert":false,"visit":false}
 		if native_art:
 			site.art=ART.forge(chest,info[0]=="quarry-grave")
 			site.title=ART.marker(chest,Vector3(0,1.50,0),ART.WATCH)
@@ -143,38 +144,38 @@ func _site_near(at:Vector2) -> Dictionary:
 
 func _loot(site:Dictionary) -> String:
 	var reward:Dictionary=site.reward
-	var list:=PackedStringArray(["монеты +%d"%int(reward.coins)])
+	var list:=PackedStringArray([LANG.t("монеты +%d")%int(reward.coins)])
 	for id in ["wood","stone","shard"]:
-		if reward.has(id): list.append("%s +%d"%[g.build.BILL_NAMES[id],int(reward[id])])
+		if reward.has(id): list.append("%s +%d"%[LANG.t(g.build.BILL_NAMES[id]),int(reward[id])])
 	return " · ".join(list)
 
 func hint(at:Vector2) -> String:
 	if not _phase_open() or g.hp<=0 or g.air>.80: return ""
 	var site:=_site_near(at)
 	if site.is_empty(): return ""
-	if site.claimed: return "%s · Уже открыт"%site.name
+	if site.claimed: return LANG.t("%s · Уже открыт")%site.name
 	var remaining:=_alive(site)
 	if remaining>0:
 		var runic_alive:bool=site.guards.any(func(foe): return foe.runic and foe.hp>0)
-		return "%s · Стражи: %d%s"%[site.name,remaining," · Страж рун" if runic_alive else ". Сначала одолей их."]
-	return "F · Открыть: %s\n%s"%[site.name,_loot(site)]
+		return LANG.t("%s · Стражи: %d%s")%[site.name,remaining,LANG.t(" · Страж рун") if runic_alive else LANG.t(". Сначала одолей их.")]
+	return LANG.t("F · Открыть: %s\n%s")%[site.name,_loot(site)]
 
 func interact() -> bool:
 	var site:=_site_near(g.position_xz) if g.hp>0 and g.air<=.80 and _phase_open() else {}
 	if site.is_empty(): return false
 	if site.claimed:
-		g._say("Этот клад уже забран")
+		g._say(LANG.t("Этот клад уже забран"))
 		return true
 	var remaining:=_alive(site)
 	if remaining>0:
-		g._say("Клад под охраной · Стражи: %d"%remaining)
+		g._say(LANG.t("Клад под охраной · Стражи: %d")%remaining)
 		return true
 	site.claimed=true # Commit before updating art or HUD, exactly once.
 	var reward:Dictionary=site.reward
 	g.progress.coins+=int(reward.coins)
 	for id in ["wood","stone","shard"]: g.bag[id]+=int(reward.get(id,0))
 	g.events.append({"kind":"treasure_claim","id":site.id,"reward":reward.duplicate(),"at":site.at})
-	g._say("Клад забран · "+_loot(site))
+	g._say(LANG.t("Клад забран · ")+_loot(site))
 	if native_art:
 		var art:Dictionary=site.art
 		art.rune.hide()
@@ -238,7 +239,7 @@ func _damage(site:Dictionary,foe:Dictionary,damage:int,from:Vector2,kind:=&"stri
 	else: foe.node.hide()
 	if _alive(site)==0:
 		g.events.append({"kind":"treasure_unsealed","id":site.id})
-		g._say("%s · Теперь открой клад (F)"%site.name)
+		g._say(LANG.t("%s · Теперь открой клад (F)")%site.name)
 		if native_art:
 			var art:Dictionary=site.art
 			art.rune.material_override=art.coin

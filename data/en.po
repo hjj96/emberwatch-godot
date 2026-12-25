@@ -1,0 +1,2846 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Emberwatch\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "УПРАВЛЕНИЕ     ·     F1"
+msgstr "CONTROLS     ·     F1"
+
+msgid "WASD   Движение      Shift   Бег"
+msgstr "WASD   Move      Shift   Sprint"
+
+msgid "Пробел   Прыжок      Левая кнопка   Удар"
+msgstr "Space   Jump      Left click   Attack"
+
+msgid "3–9, 0   Карты над шкалой опыта"
+msgstr "3–9, 0   Select a card above the XP bar"
+
+msgid "На земле   Выбери карту башни для установки"
+msgstr "On the ground   Pick a tower card to build"
+
+msgid "На башне   Нажми цифру сияющей карты для улучшения"
+msgstr "Aim at a tower   Press a glowing card’s key to upgrade"
+
+msgid "Колесо   Страницы карт     Shift + колесо   Камера"
+msgstr "Scroll   Card pages     Shift + scroll   Camera"
+
+msgid "1   Забор     2   Стена"
+msgstr "1   Fence     2   Stone Wall"
+
+msgid "Колесо   Поворот   ·   Shift + колесо   Точно   ·   R   90°"
+msgstr "Scroll   Rotate   ·   Shift   Fine rotation   ·   R   90°"
+
+msgid "Левая кнопка   Поставить     Правая   Отмена"
+msgstr "Left click   Place     Right click   Cancel"
+
+msgid "У (E)   Починить      Й (Q)   Разобрать"
+msgstr "E   Repair      Q   Dismantle"
+
+msgid "Для разборки удерживай 0,5 секунды"
+msgstr "Hold Q for 0.5 seconds to dismantle"
+
+msgid "Z   Мощь      X   Контроль"
+msgstr "Z   Power      X   Control"
+
+msgid "Tab   Журнал рецептов      F3   Инженерное меню"
+msgstr "Tab   Recipe Journal      F3   Engineering"
+
+msgid "F2   Второй игрок      F5   Звук"
+msgstr "F2   Player 2      F5   Sound"
+
+msgid "Backspace   Начать заново     Esc   Пауза"
+msgstr "Backspace   Restart     Esc   Pause"
+
+msgid "Enter   Начать волну досрочно и получить монеты"
+msgstr "Enter   Start the wave early for bonus coins"
+
+msgid "Монеты лежат на земле "
+msgstr "Dropped coins last "
+
+msgid "Досрочный старт   +"
+msgstr "Early start   +"
+
+msgid "бесплатно"
+msgstr "free"
+
+msgid "Забег окончен"
+msgstr "Run over"
+
+msgid "Недоступно в этом режиме"
+msgstr "Unavailable in this mode"
+
+msgid "Не хватает монет"
+msgstr "Not enough coins"
+
+msgid "Подойди и наведи точку на орудие"
+msgstr "Move closer and aim at the tower"
+
+msgid "Ветка этого орудия уже выбрана"
+msgstr "This tower already has an upgrade path"
+
+msgid "Нужно "
+msgstr "Requires "
+
+msgid "∞ монет"
+msgstr "∞ coins"
+
+msgid "ОРДА ПРИБЛИЖАЕТСЯ   ·   %d"
+msgstr "HORDE INCOMING   ·   %d"
+
+msgid "УКРЕПИ КОСТЁР"
+msgstr "DEFEND THE CAMPFIRE"
+
+msgid "НАТИСК %02d"
+msgstr "WAVE %02d"
+
+msgid "БЕСКОНЕЧНАЯ ОРДА"
+msgstr "ENDLESS HORDE"
+
+msgid "БИТВА С ВОЖДЁМ"
+msgstr "CHIEFTAIN BATTLE"
+
+msgid "ОБЩИЙ ШТУРМ"
+msgstr "ALL-OUT ASSAULT"
+
+msgid "ПЕРЕДЫШКА   ·   "
+msgstr "BREATHER   ·   "
+
+msgid "ДО ВОЛНЫ %d"
+msgstr "NEXT WAVE   ·   %d"
+
+msgid "КОСТЁР ПОГАС   ·   %s"
+msgstr "CAMPFIRE OUT   ·   %s"
+
+msgid "ПОВЕРЖЕНО  %d"
+msgstr "DEFEATED  %d"
+
+msgid "ПОДГОТОВКА"
+msgstr "PREPARE"
+
+msgid "Автоматические волны выключены  ·  F3"
+msgstr "Automatic waves off  ·  F3"
+
+msgid "Backspace — новый забег   ·   Esc — пауза"
+msgstr "Backspace — new run   ·   Esc — pause"
+
+msgid "ПРОДЕРЖИСЬ КАК МОЖНО ДОЛЬШЕ"
+msgstr "SURVIVE AS LONG AS YOU CAN"
+
+msgid "ЯРОСТЬ ВОЖДЯ"
+msgstr "CHIEFTAIN’S RAGE"
+
+msgid "ВОЖДЬ ОРДЫ"
+msgstr "HORDE CHIEFTAIN"
+
+msgid "ВОЖДЬ С СЕВЕРА   ·   %02d С"
+msgstr "CHIEFTAIN FROM THE NORTH   ·   %02d S"
+
+msgid "ВОЖДЬ ЧЕРЕЗ %02d:%02d"
+msgstr "CHIEFTAIN IN %02d:%02d"
+
+msgid "Вождь Орды наступает с севера"
+msgstr "The Horde Chieftain approaches from the north"
+
+msgid "Вождь ярится · Его удары стали быстрее"
+msgstr "The Chieftain is enraged and attacks faster"
+
+msgid "Вождь повержен · Началась бесконечная Орда"
+msgstr "Chieftain defeated · The endless horde begins"
+
+msgid "Игрок 2 упал! Подойди, чтобы поднять его"
+msgstr "Player 2 is down! Move closer to revive them"
+
+msgid "Игрок 2 снова в строю"
+msgstr "Player 2 is back in the fight"
+
+msgid "Геймпад отключён · F2 — подключить второго игрока"
+msgstr "Controller disconnected · F2 to rejoin"
+
+msgid "монеты"
+msgstr "coins"
+
+msgid "монета"
+msgstr "coin"
+
+msgid "монет"
+msgstr "coins"
+
+msgid "секунда"
+msgstr "second"
+
+msgid "секунды"
+msgstr "seconds"
+
+msgid "секунд"
+msgstr "seconds"
+
+msgid "В запасе   ·   %s"
+msgstr "In hand   ·   %s"
+
+msgid "В запасе   ·   %s +%d%%"
+msgstr "In hand   ·   %s +%d%%"
+
+msgid "УРОВЕНЬ  %d"
+msgstr "LEVEL  %d"
+
+msgid "ОПЫТ    %d / %d"
+msgstr "XP    %d / %d"
+
+msgid "Журнал рецептов"
+msgstr "Recipe Journal"
+
+msgid "Герой"
+msgstr "Hero"
+
+msgid "Костёр"
+msgstr "Campfire"
+
+msgid "Колесо"
+msgstr "Scroll"
+
+msgid "Справка"
+msgstr "Help"
+
+msgid "Пауза"
+msgstr "Pause"
+
+msgid "Стартовая карта  ·  %s  ·  3"
+msgstr "Starting card  ·  %s  ·  3"
+
+msgid "Нет карты"
+msgstr "No card"
+
+msgid "Карта ×%d"
+msgstr "Card ×%d"
+
+msgid "Карта ×99+"
+msgstr "Card ×99+"
+
+msgid "Бесплатно"
+msgstr "Free"
+
+msgid "Второй игрок поднимает тебя…"
+msgstr "Player 2 is reviving you…"
+
+msgid "До возвращения к костру  ·  "
+msgstr "Back at the campfire in  "
+
+msgid "Костёр вернул тебя в бой"
+msgstr "The campfire brought you back"
+
+msgid "Второй игрок поставил тебя на ноги"
+msgstr "Player 2 revived you"
+
+msgid "Ресурсы в общем сундуке"
+msgstr "Resources are in the shared chest"
+
+msgid "Игрок 2 · стрелки и точка или стик и A · помощь / или X"
+msgstr "Player 2 · Arrows and . or stick and A · Revive with / or X"
+
+msgid "Второй игрок отключён"
+msgstr "Player 2 disconnected"
+
+msgid "Основной режим"
+msgstr "Main Mode"
+
+msgid "Камнемет целится в тебя. Выйди из круга!"
+msgstr "A rock is coming your way! Leave the circle!"
+
+msgid "Камнемет метит в стену. Сбей замах!"
+msgstr "The thrower is aiming at the wall. Interrupt the throw!"
+
+msgid "Движение и бег"
+msgstr "Move and sprint"
+
+msgid "Пробел"
+msgstr "Space"
+
+msgid "Прыжок"
+msgstr "Jump"
+
+msgid "Левая кнопка"
+msgstr "Left click"
+
+msgid "Удар или установка"
+msgstr "Attack or place"
+
+msgid "Правая кнопка"
+msgstr "Right click"
+
+msgid "Отменить строительство"
+msgstr "Cancel building"
+
+msgid "Установка или улучшение"
+msgstr "Build or upgrade"
+
+msgid "Забор или каменная стена"
+msgstr "Fence or stone wall"
+
+msgid "Колесо мыши / R"
+msgstr "Scroll / R"
+
+msgid "Поворот · с Shift точнее"
+msgstr "Rotate · Shift for precision"
+
+msgid "У (E)"
+msgstr "E"
+
+msgid "Починить постройку"
+msgstr "Repair structure"
+
+msgid "Й (Q)"
+msgstr "Q"
+
+msgid "Разобрать за 0,5 секунды"
+msgstr "Hold 0.5 s to dismantle"
+
+msgid "Мощь или контроль"
+msgstr "Power or Control"
+
+msgid "Инженерное меню"
+msgstr "Engineering"
+
+msgid "Начать волну досрочно"
+msgstr "Start wave early"
+
+msgid "Начать заново"
+msgstr "Restart"
+
+msgid "ПАУЗА"
+msgstr "PAUSED"
+
+msgid "Продолжить"
+msgstr "Resume"
+
+msgid "Эффекты"
+msgstr "Effects"
+
+msgid "Окружение"
+msgstr "Ambience"
+
+msgid "Музыка"
+msgstr "Music"
+
+msgid "Главное меню"
+msgstr "Main Menu"
+
+msgid "Отмена"
+msgstr "Cancel"
+
+msgid "Esc   Назад"
+msgstr "Esc   Back"
+
+msgid "F1   Управление"
+msgstr "F1   Controls"
+
+msgid "УПРАВЛЕНИЕ"
+msgstr "CONTROLS"
+
+msgid "Натиск %02d   ·   Побеждено %d"
+msgstr "Wave %02d   ·   Defeated %d"
+
+msgid "Начать заново?"
+msgstr "Restart this run?"
+
+msgid "Выйти в главное меню?"
+msgstr "Return to the main menu?"
+
+msgid "\nПрогресс текущего забега будет потерян."
+msgstr "\nYou’ll lose progress on this run."
+
+msgid "Выйти в меню"
+msgstr "Exit to Menu"
+
+msgid "Включить звук"
+msgstr "Unmute"
+
+msgid "Выключить звук"
+msgstr "Mute"
+
+msgid "Орки выходят из леса"
+msgstr "Orcs are emerging from the forest"
+
+msgid "Вождь Орды"
+msgstr "Horde Chieftain"
+
+msgid "Вождь подкрепления"
+msgstr "Reinforcement Chief"
+
+msgid "Пролом! Орки идут к костру"
+msgstr "Breach! Orcs are heading for the campfire"
+
+msgid "Разобрано · %s · +%s"
+msgstr "Dismantled · %s · +%s"
+
+msgid "Костёр погас. Esc — пауза"
+msgstr "Campfire out. Press Esc to pause"
+
+msgid "Громкость не сохранена (%s)"
+msgstr "Could not save volume (%s)"
+
+msgid "Звуки выключены · F5"
+msgstr "Sound off · F5"
+
+msgid "Звуки включены · F5"
+msgstr "Sound on · F5"
+
+msgid "Стая летучих мышей"
+msgstr "Bat Swarm"
+
+msgid "Быстрый натиск"
+msgstr "Rapid Assault"
+
+msgid "Осадный отряд"
+msgstr "Siege Party"
+
+msgid "Железная гвардия"
+msgstr "Iron Guard"
+
+msgid "Горр Крушитель"
+msgstr "Gorr the Crusher"
+
+msgid "Мать выводка"
+msgstr "Broodmother"
+
+msgid "Костяной царь"
+msgstr "Bone King"
+
+msgid "Краб-бастион"
+msgstr "Bastion Crab"
+
+msgid "Ярость рощи"
+msgstr "Wrath of the Grove"
+
+msgid "Владычица затмения"
+msgstr "Lady of the Eclipse"
+
+msgid "Кракен глубин"
+msgstr "Kraken of the Deep"
+
+msgid "Хозяин лабиринта"
+msgstr "Labyrinth Lord"
+
+msgid "Живой ледник"
+msgstr "Living Glacier"
+
+msgid "Пожиратель солнца"
+msgstr "Sun Eater"
+
+msgid "Босс"
+msgstr "Boss"
+
+msgid "Вождь с севера"
+msgstr "Northern Chieftain"
+
+msgid "Волна %d"
+msgstr "Wave %d"
+
+msgid "  ·  ВОЖДЬ ОРДЫ"
+msgstr "  ·  HORDE CHIEFTAIN"
+
+msgid "враг"
+msgstr "enemy"
+
+msgid "врага"
+msgstr "enemies"
+
+msgid "врагов"
+msgstr "enemies"
+
+msgid "Летающие ×%d"
+msgstr "Flying ×%d"
+
+msgid "Броня ×%d"
+msgstr "Armored ×%d"
+
+msgid "Быстрые ×%d"
+msgstr "Fast ×%d"
+
+msgid "Сапёры ×%d"
+msgstr "Sappers ×%d"
+
+msgid "Тяжёлые ×%d"
+msgstr "Heavy ×%d"
+
+msgid "Стрелки ×%d"
+msgstr "Ranged ×%d"
+
+msgid "Начать сейчас    +"
+msgstr "Start now    +"
+
+msgid "Настройки"
+msgstr "Settings"
+
+msgid "НАСТРОЙКИ"
+msgstr "SETTINGS"
+
+msgid "Язык"
+msgstr "Language"
+
+msgid "Назад"
+msgstr "Back"
+
+msgid "Сглаживание 3D"
+msgstr "3D Anti-Aliasing"
+
+msgid "Выкл."
+msgstr "Off"
+
+msgid "Масштаб рендера 3D"
+msgstr "3D Render Scale"
+
+msgid "Исходное разрешение 3D"
+msgstr "Native 3D resolution"
+
+msgid "Более гладкие контуры. Повышает нагрузку на видеокарту. Размер интерфейса сохраняется."
+msgstr "Smoother edges at a higher GPU cost. UI size stays the same."
+
+msgid "ЗАЩИТИ ОГОНЬ"
+msgstr "DEFEND THE FLAME"
+
+msgid "Защити костёр и повергни вождя"
+msgstr "Defend the campfire and defeat the Chieftain"
+
+msgid "Все башни и последовательности слияния"
+msgstr "Browse towers and fusion recipes"
+
+msgid "Не удалось сохранить настройки графики (%s)"
+msgstr "Could not save graphics settings (%s)"
+
+msgid "Назад   ·   Esc"
+msgstr "Back   ·   Esc"
+
+msgid "Забор"
+msgstr "Fence"
+
+msgid "Каменная стена"
+msgstr "Stone Wall"
+
+msgid "Баллиста"
+msgstr "Ballista"
+
+msgid "Катапульта"
+msgstr "Catapult"
+
+msgid "Тяжёлая пушка"
+msgstr "Cannon"
+
+msgid "Шипы"
+msgstr "Spikes"
+
+msgid "Вихревая плита"
+msgstr "Gust Plate"
+
+msgid "Ворота"
+msgstr "Gate"
+
+msgid "Парапет"
+msgstr "Parapet"
+
+msgid "Колючий ковёр"
+msgstr "Thorn Mat"
+
+msgid "Корзина"
+msgstr "Stone Basket"
+
+msgid "Дозорная башня"
+msgstr "Watchtower"
+
+msgid "Валун"
+msgstr "Boulder"
+
+msgid "дерево"
+msgstr "wood"
+
+msgid "камень"
+msgstr "stone"
+
+msgid "осколки"
+msgstr "shards"
+
+msgid "Левая кнопка — поставить   ·   Правая — отменить"
+msgstr "Left-click to place   ·   Right-click to cancel"
+
+msgid "Колесо 15° · Shift + колесо 1° · R 90°"
+msgstr "Wheel 15° · Shift + wheel 1° · R 90°"
+
+msgid "Колесо мыши / R — поворот"
+msgstr "Mouse wheel / R to rotate"
+
+msgid "Мешает дерево"
+msgstr "A tree is in the way"
+
+msgid "Мешает камень"
+msgstr "A rock is in the way"
+
+msgid "Сруби ель, чтобы расчистить место"
+msgstr "Chop down the fir to clear this spot"
+
+msgid "Сначала убери дерево или камень"
+msgstr "Clear the tree or rock first"
+
+msgid "Неизвестный чертёж"
+msgstr "Unknown blueprint"
+
+msgid "Нужен костёр уровня %d (P)"
+msgstr "Requires a level %d campfire (P)"
+
+msgid "Не хватает места для поворота орудий"
+msgstr "Not enough room for the weapons to turn"
+
+msgid "Ловушки ставятся между волнами"
+msgstr "Place traps between waves"
+
+msgid "Сначала сделай комплект у верстака (F)"
+msgstr "Craft a kit at the workbench first (F)"
+
+msgid "Слишком близко к краю карты"
+msgstr "Too close to the map edge"
+
+msgid "Подойди ближе · до участка не больше 12 метров"
+msgstr "Move within 12 m of the site"
+
+msgid "Подойди ближе"
+msgstr "Move closer"
+
+msgid "Оставь ручей и мост свободными"
+msgstr "Keep the stream and bridge clear"
+
+msgid "Оставь место вокруг башни"
+msgstr "Leave room around the tower"
+
+msgid "Оставь место у форта викингов"
+msgstr "Leave room around the Viking fort"
+
+msgid "Оставь галерею свободной"
+msgstr "Keep the walkway clear"
+
+msgid "Оставь место вокруг костра"
+msgstr "Leave room around the campfire"
+
+msgid "Оставь руины в покое"
+msgstr "Keep the ruins clear"
+
+msgid "Здесь старый тайник"
+msgstr "An old cache is buried here"
+
+msgid "Слишком близко к порталу"
+msgstr "Too close to the portal"
+
+msgid "Оставь место у путевого камня"
+msgstr "Leave room around the waystone"
+
+msgid "Слишком крутой склон"
+msgstr "Slope too steep"
+
+msgid "Мешает другая постройка"
+msgstr "Another structure is in the way"
+
+msgid "Эта грань уже занята"
+msgstr "This edge is taken"
+
+msgid "Отойди от места постройки"
+msgstr "Step away from the build site"
+
+msgid "Второй игрок стоит на месте стройки"
+msgstr "Player 2 is on the build site"
+
+msgid "Валун готовят и ставят между волнами"
+msgstr "Prepare and place boulders between waves"
+
+msgid "Для валуна нужен костёр %d уровня"
+msgstr "Boulders require a level %d campfire"
+
+msgid "Не больше двух валунов на форт"
+msgstr "Limit of two boulders per fort"
+
+msgid "Корзины ставят между волнами"
+msgstr "Place baskets between waves"
+
+msgid "Не больше четырёх корзин на форт"
+msgstr "Limit of four baskets per fort"
+
+msgid "Подойди к верстаку"
+msgstr "Move closer to the workbench"
+
+msgid "Ловушки готовятся между волнами"
+msgstr "Prepare traps between waves"
+
+msgid "В сундуке мало материалов"
+msgstr "Not enough materials in the chest"
+
+msgid "Комплект готов: "
+msgstr "Kit ready · "
+
+msgid "Построено: "
+msgstr "Built · "
+
+msgid "Подойди к своему забору"
+msgstr "Move closer to your fence"
+
+msgid "Для усиления нужно 2 дерева и 2 камня"
+msgstr "Upgrade requires 2 wood and 2 stone"
+
+msgid "Каменная стена готова"
+msgstr "Stone Wall ready"
+
+msgid "Для установки орудия нужна карта"
+msgstr "You need a card to place this weapon"
+
+msgid "Сначала закончи другие чертежи (предел 24)"
+msgstr "Finish another blueprint first (limit 24)"
+
+msgid "Место на помосте занято чертежом"
+msgstr "A blueprint occupies this platform"
+
+msgid "Место уже занято чертежом"
+msgstr "A blueprint occupies this spot"
+
+msgid "Эта грань уже занята чертежом"
+msgstr "A blueprint occupies this edge"
+
+msgid "Мешает другой чертёж"
+msgstr "Another blueprint is in the way"
+
+msgid "Здесь уже стоит объект карты"
+msgstr "A map object occupies this spot"
+
+msgid "Чертёж: "
+msgstr "Blueprint · "
+
+msgid " · Подойди и добавь материалы (F)"
+msgstr " · Move closer to add materials (F)"
+
+msgid "Материалы собраны"
+msgstr "All materials collected"
+
+msgid "Готово"
+msgstr "Ready"
+
+msgid "F · Добавить: %s · Нужно: %s · Del отменить"
+msgstr "F · Supply %s · Needs %s · Del to cancel"
+
+msgid "Нет подходящих материалов"
+msgstr "No matching materials"
+
+msgid "Чертёж снят · Внесённое возвращено в сундук"
+msgstr "Blueprint canceled · Materials returned to the chest"
+
+msgid "У верстака нажми T с выбранной пушкой или катапультой"
+msgstr "Select a cannon or catapult and press T at the workbench"
+
+msgid "Баллиста уже заряжена"
+msgstr "Ballista already loaded"
+
+msgid "T — сделать 12 болтов у верстака, зарядить у баллисты"
+msgstr "T · Craft 12 bolts at the workbench or load them at the ballista"
+
+msgid "Готово: 4 заряда. У орудия нажми T"
+msgstr "4 rounds ready · Press T at the weapon"
+
+msgid "Нужны %d дерева и %d камня"
+msgstr "Requires %d wood and %d stone"
+
+msgid "Готово: 12 болтов. У баллисты нажми T"
+msgstr "12 bolts ready · Press T at the ballista"
+
+msgid "[color=#%s]%s[/color]\nПрочность   %d / %d\n"
+msgstr "[color=#%s]%s[/color]\nDurability   %d / %d\n"
+
+msgid "[color=#%s]У (E)[/color]     Ремонт\n[color=#%s]Й (Q)[/color]    Разобрать"
+msgstr "[color=#%s]E[/color]     Repair\n[color=#%s]Q[/color]    Dismantle"
+
+msgid "У (E) · Закрыть пролом: %d дерева / %d камня%s"
+msgstr "E · Seal breach for %d wood / %d stone%s"
+
+msgid " · Не хватает материалов"
+msgstr " · Not enough materials"
+
+msgid "У (E) · Починить: %s (%d / %d)"
+msgstr "E · Repair %s (%d / %d)"
+
+msgid "постройка"
+msgstr "structure"
+
+msgid "Чтобы закрыть пролом: %d дерева / %d камня"
+msgstr "Sealing the breach requires %d wood / %d stone"
+
+msgid "Пролом закрыт"
+msgstr "Breach sealed"
+
+msgid "Подойди к повреждённой постройке"
+msgstr "Move closer to a damaged structure"
+
+msgid "Не хватает монет для ремонта"
+msgstr "Not enough coins for repairs"
+
+msgid "Починено · %s · %s"
+msgstr "Repaired · %s · %s"
+
+msgid " · Нет болтов в запасе"
+msgstr " · Out of bolts"
+
+msgid " · Нет зарядов в запасе"
+msgstr " · Out of ammo"
+
+msgid " · / или X: зарядить (%d / %d)"
+msgstr " · / or X to reload (%d / %d)"
+
+msgid "закрыть пролом"
+msgstr "seal breach"
+
+msgid "чинить %s"
+msgstr "repair %s"
+
+msgid "стену"
+msgstr "wall"
+
+msgid " · Не хватает материалов: %d дерева / %d камня"
+msgstr " · Requires %d wood / %d stone"
+
+msgid " · / или X: %s"
+msgstr " · / or X to %s"
+
+msgid "Нужен ремонтный набор или материалы между волнами"
+msgstr "Use a repair kit or spend materials between waves"
+
+msgid "Починено: %d / %d"
+msgstr "Repaired · %d / %d"
+
+msgid "EMBERWATCH   /   ПОЛИГОН"
+msgstr "EMBERWATCH   /   TEST RANGE"
+
+msgid "●   НА ПАУЗЕ"
+msgstr "●   PAUSED"
+
+msgid "ИНЖЕНЕРНАЯ ПАНЕЛЬ"
+msgstr "ENGINEERING PANEL"
+
+msgid "Закрыть  ·  F3"
+msgstr "Close  ·  F3"
+
+msgid "Бесконечное золото"
+msgstr "Infinite Gold"
+
+msgid "Строительство, улучшения и ремонт без списания монет."
+msgstr "Build, upgrade and repair without spending coins."
+
+msgid "Автоматические волны"
+msgstr "Automatic Waves"
+
+msgid "Запускает волны врагов и таймер вождя. При отключении враги на поле продолжат бой."
+msgstr "Starts waves and the Chieftain timer. Existing enemies keep fighting if turned off."
+
+msgid "01   Враги"
+msgstr "01   Enemies"
+
+msgid "02   Снабжение"
+msgstr "02   Supplies"
+
+msgid "03   Физика"
+msgstr "03   Physics"
+
+msgid "Тип противника"
+msgstr "Enemy type"
+
+msgid "Место появления"
+msgstr "Spawn point"
+
+msgid "Число бойцов  ·  от 1 до 100"
+msgstr "Squad size  ·  1 to 100"
+
+msgid "Выпустить отряд"
+msgstr "Spawn Squad"
+
+msgid "Убрать тестовый отряд"
+msgstr "Remove Test Squad"
+
+msgid "Отряд можно вызвать и без волн. На поле помещается до 150 врагов."
+msgstr "Spawn a squad even with waves off. The field holds up to 150 enemies."
+
+msgid "Запасы и снаряжение"
+msgstr "Supplies and gear"
+
+msgid "Количество"
+msgstr "Amount"
+
+msgid "Добавить"
+msgstr "Add"
+
+msgid "Восстановить здоровье героя и костра"
+msgstr "Restore Hero and Campfire HP"
+
+msgid "Монеты идут в кошелёк. Склад и сумка учитываются отдельно."
+msgstr "Coins go to your wallet. Storage and bag items are tracked separately."
+
+msgid "Открыть все базовые башни и выдать по %d карт"
+msgstr "Unlock all base towers and grant %d cards each"
+
+msgid "Карты появятся над шкалой опыта. Колёсико мыши листает страницы. Повторное нажатие добавит ещё один комплект."
+msgstr "Cards appear above the XP bar. Scroll to change pages. Click again for another set."
+
+msgid "Скорость героя"
+msgstr "Hero speed"
+
+msgid "Скорость орков"
+msgstr "Orc speed"
+
+msgid "Скорость прочих врагов"
+msgstr "Other enemy speed"
+
+msgid "Масса героя в толпе"
+msgstr "Hero mass in crowds"
+
+msgid "Масса орков в толпе"
+msgstr "Orc mass in crowds"
+
+msgid "Импульс от удара"
+msgstr "Knockback"
+
+msgid "1,00×"
+msgstr "1.00×"
+
+msgid "Вернуть обычную физику"
+msgstr "Reset Physics"
+
+msgid "Изменения действуют только в текущем забеге."
+msgstr "Changes apply to this run only."
+
+msgid "∞  (в запасе %s)"
+msgstr "∞  (%s in reserve)"
+
+msgid "%s   ·   Волна %d   ·   Враги  %d   ·   Монеты  %s"
+msgstr "%s   ·   Wave %d   ·   Enemies  %d   ·   Coins  %s"
+
+msgid "Монеты не тратятся. Подобранное золото остаётся в запасе."
+msgstr "Spending is free. Collected coins stay in reserve."
+
+msgid "Обычные цены восстановлены."
+msgstr "Normal prices restored."
+
+msgid "Автоматические волны включены."
+msgstr "Automatic waves enabled."
+
+msgid "Новые враги и вождь не появятся. Враги на поле продолжат бой."
+msgstr "No new enemies or Chieftain will spawn. Existing enemies keep fighting."
+
+msgid "Сейчас передышка. Отряд можно выпустить со следующей волны."
+msgstr "Wait until the next wave to spawn a squad."
+
+msgid "В отряде %d %s. Закрой панель, чтобы продолжить."
+msgstr "Spawned %d %s. Close the panel to resume."
+
+msgid "боец"
+msgstr "enemy"
+
+msgid "бойца"
+msgstr "enemies"
+
+msgid "бойцов"
+msgstr "enemies"
+
+msgid "Отряд не вышел. Нет места, достигнут предел или бой завершён."
+msgstr "Spawn failed. Out of space, enemy limit reached or battle over."
+
+msgid "Тестовых бойцов убрано — %d. Бойцы волны остались."
+msgstr "Test enemies removed · %d. Wave enemies remain."
+
+msgid "Получено по %d карт каждой из %d башен   ·   Страницы карт — колёсиком"
+msgstr "Added %d cards for each of %d towers   ·   Scroll to change pages"
+
+msgid "Здоровье героя  %d   ·   Здоровье костра  %d"
+msgstr "Hero HP  %d   ·   Campfire HP  %d"
+
+msgid "Скорости, массы и импульс снова стандартные."
+msgstr "Speed, mass and knockback reset."
+
+msgid "Пролом и перестройка"
+msgstr "Breach and Rebuild"
+
+msgid "Репетиция…"
+msgstr "Run Drill…"
+
+msgid "Короткий обход, закрытый фланг, новый забор за 5 монет."
+msgstr "Watch the detour, block the flank and rebuild the wall for 5 coins."
+
+msgid "Повторить…"
+msgstr "Retry…"
+
+msgid "Сначала выйдет один орк, затем отряд из четырёх."
+msgstr "One orc appears first, followed by a squad of four."
+
+msgid "Начать новый тест"
+msgstr "Start New Test"
+
+msgid "Текущий забег будет заменён. Тест начнётся с нуля на той же карте."
+msgstr "This replaces your current run and starts a fresh test on the same map."
+
+msgid "Не найдена свободная испытательная площадка."
+msgstr "No open area found for the test."
+
+msgid "Разведчик не вышел на поле."
+msgstr "The scout failed to spawn."
+
+msgid "Разведчик ищет свободный край забора."
+msgstr "The scout is looking for a way around the wall."
+
+msgid "Пролом подтверждён. Площадка освобождена для ремонта."
+msgstr "Breach confirmed. The site is clear for repairs."
+
+msgid "Отряд отозван. Восстанови отмеченную клетку."
+msgstr "Squad recalled. Rebuild on the marked tile."
+
+msgid "Участок снова защищён. Повтори испытание через F3."
+msgstr "Defenses restored. Press F3 to repeat the test."
+
+msgid "Разведчик выбыл до обхода."
+msgstr "The scout fell before getting around the wall."
+
+msgid "Центральная секция повреждена до обхода."
+msgstr "The center section took damage before the detour."
+
+msgid "Условия испытания изменились. Можно повторить."
+msgstr "Test conditions changed. Try again."
+
+msgid "Нет места для боковых секций."
+msgstr "No room for the side sections."
+
+msgid "Не удалось собрать отряд."
+msgstr "Could not assemble the squad."
+
+msgid "Фланги закрыты. Смотри, куда бьёт отряд."
+msgstr "Flanks blocked. Watch where the squad strikes."
+
+msgid "Пока нельзя построить. "
+msgstr "Cannot build yet. "
+
+msgid "Тестовый отряд выбыл до цели. Волна и монеты не начислены."
+msgstr "Squad lost before reaching the target. No wave progress or coins awarded."
+
+msgid "  Повтори через F3."
+msgstr "  Press F3 to retry."
+
+msgid "ПОЛИГОН   /   ПРОЛОМ"
+msgstr "TEST RANGE   /   BREACH"
+
+msgid "Восстановить здесь   ·   "
+msgstr "Rebuild Here   ·   "
+
+msgid "Обход"
+msgstr "Detour"
+
+msgid "Пролом"
+msgstr "Breach"
+
+msgid "Ремонт"
+msgstr "Repair"
+
+msgid "Рядовой"
+msgstr "Grunt"
+
+msgid "Вожак"
+msgstr "Champion"
+
+msgid "Метатель"
+msgstr "Thrower"
+
+msgid "Маг"
+msgstr "Mage"
+
+msgid "Скелет"
+msgstr "Skeleton"
+
+msgid "Паук"
+msgstr "Spider"
+
+msgid "Летучая мышь"
+msgstr "Bat"
+
+msgid "Вокруг героя"
+msgstr "Around the hero"
+
+msgid "Перед героем"
+msgstr "In front of the hero"
+
+msgid "Из северного леса"
+msgstr "From the north woods"
+
+msgid "Из западного леса"
+msgstr "From the west woods"
+
+msgid "Из восточного леса"
+msgstr "From the east woods"
+
+msgid "Из южного леса"
+msgstr "From the south woods"
+
+msgid "Монеты"
+msgstr "Coins"
+
+msgid "Дерево"
+msgstr "Wood"
+
+msgid "Камень"
+msgstr "Stone"
+
+msgid "Осколки"
+msgstr "Shards"
+
+msgid "Болты"
+msgstr "Bolts"
+
+msgid "Огненные болты"
+msgstr "Fire Bolts"
+
+msgid "Набор для ремонта"
+msgstr "Repair Kit"
+
+msgid "Комплект усиления"
+msgstr "Upgrade Kit"
+
+msgid "Снаряды"
+msgstr "Sling Stones"
+
+msgid "Жёлуди"
+msgstr "Acorns"
+
+msgid "Настил"
+msgstr "Deck"
+
+msgid "Лестница"
+msgstr "Stairs"
+
+msgid "Пружина"
+msgstr "Spring"
+
+msgid "Ядра"
+msgstr "Cannonballs"
+
+msgid "Валуны"
+msgstr "Boulders"
+
+msgid "Опора"
+msgstr "Support"
+
+msgid "Склад"
+msgstr "Storage"
+
+msgid "Сумка"
+msgstr "Bag"
+
+msgid "Снаряжение"
+msgstr "Gear"
+
+msgid "Мьёльнир: переживи первую волну, улучши костёр (P), подойди к верстаку"
+msgstr "Mjolnir · Survive wave 1, upgrade the campfire (P) and visit the workbench"
+
+msgid "Мьёльнир: 2 дерева, 3 камня, 1 осколок"
+msgstr "Mjolnir requires 2 wood, 3 stone and 1 shard"
+
+msgid "Мьёльнир готов. C — бросить или вернуть"
+msgstr "Mjolnir ready. Press C to throw or recall it"
+
+msgid "Руна: сначала выкуй Мьёльнир и подойди к верстаку"
+msgstr "Forge Mjolnir first, then visit the workbench for the rune"
+
+msgid "Для руны нужен 1 камень"
+msgstr "The rune requires 1 stone"
+
+msgid "Руна грозы: попадай молотом. H — когда заряд полон"
+msgstr "Storm Rune · Land hammer hits to charge it. Press H at full charge"
+
+msgid "Режим бога · 7 секунд"
+msgstr "God Mode · 7 seconds"
+
+msgid "Костёр %s · P улучшить · 5 Мьёльнир"
+msgstr "Campfire %s · P to upgrade · 5 for Mjolnir"
+
+msgid "Режим бога  ·  "
+msgstr "God Mode  ·  "
+
+msgid "Мьёльнир: C вернуть"
+msgstr "Mjolnir · C to recall"
+
+msgid "Мьёльнир возвращается"
+msgstr "Mjolnir is returning"
+
+msgid "Мьёльнир · C бросок · U руна у верстака"
+msgstr "Mjolnir · C to throw · U for the rune at the workbench"
+
+msgid "Гром: %d%%  ·  %s"
+msgstr "Thunder %d%%  ·  %s"
+
+msgid "H активировать"
+msgstr "H to activate"
+
+msgid "C бросок"
+msgstr "C to throw"
+
+msgid "Корзина пуста · I пополнить за 1 камень между волнами"
+msgstr "Basket empty · I to refill for 1 stone between waves"
+
+msgid "N · Взять камень из корзины (%d осталось)"
+msgstr "N · Take a stone from the basket (%d left)"
+
+msgid "N · Поднять метательный камень"
+msgstr "N · Pick up a throwing stone"
+
+msgid "Подойди к метательному камню"
+msgstr "Move closer to a throwing stone"
+
+msgid "Обе руки заняты · Y бросить"
+msgstr "Hands full · Y to throw"
+
+msgid "Камни %d/2 · Y бросить"
+msgstr "Stones %d/2 · Y to throw"
+
+msgid "Нужна пустая корзина и 1 камень в сундуке между волнами"
+msgstr "Refill an empty basket between waves with 1 stone from the chest"
+
+msgid "Корзина пополнена"
+msgstr "Basket refilled"
+
+msgid "Клад дозорных руин"
+msgstr "Watchtower Ruins Cache"
+
+msgid "Клад старого карьера"
+msgstr "Old Quarry Cache"
+
+msgid "монеты +%d"
+msgstr "coins +%d"
+
+msgid "%s · Уже открыт"
+msgstr "%s · Already opened"
+
+msgid "%s · Стражи: %d%s"
+msgstr "%s · Guards left %d%s"
+
+msgid " · Страж рун"
+msgstr " · Rune Guardian"
+
+msgid ". Сначала одолей их."
+msgstr ". Defeat the guards first."
+
+msgid "F · Открыть: %s\n%s"
+msgstr "F · Open %s\n%s"
+
+msgid "Этот клад уже забран"
+msgstr "Treasure already claimed"
+
+msgid "Клад под охраной · Стражи: %d"
+msgstr "Treasure guarded · Guards left %d"
+
+msgid "Клад забран · "
+msgstr "Treasure claimed · "
+
+msgid "%s · Теперь открой клад (F)"
+msgstr "%s · Open the cache (F)"
+
+msgid "Осадный валун · рычаг доступен во время волны"
+msgstr "Siege Boulder · Pull the lever during a wave"
+
+msgid "Осадный валун · зарядится к следующей волне"
+msgstr "Siege Boulder · Ready again next wave"
+
+msgid "L · Потянуть рычаг валуна (1 на волну)"
+msgstr "L · Pull the boulder lever (once per wave)"
+
+msgid "Камень пошёл!"
+msgstr "Boulder released!"
+
+msgid "Урон"
+msgstr "Damage"
+
+msgid "Скорострельность"
+msgstr "Fire Rate"
+
+msgid "Дальность"
+msgstr "Range"
+
+msgid "Пушка"
+msgstr "Cannon"
+
+msgid "Яд"
+msgstr "Poison"
+
+msgid "Магия"
+msgstr "Magic"
+
+msgid "Молния"
+msgstr "Lightning"
+
+msgid "Огонь"
+msgstr "Fire"
+
+msgid "Заморозка"
+msgstr "Ice"
+
+msgid "Область удара"
+msgstr "Blast Radius"
+
+msgid "Прямой урон"
+msgstr "Direct Damage"
+
+msgid "Повтор"
+msgstr "Repeat"
+
+msgid "Разряд"
+msgstr "Shock"
+
+msgid "Поджог"
+msgstr "Burn"
+
+msgid "Холод"
+msgstr "Chill"
+
+msgid "КУЗНИЦА"
+msgstr "FORGE"
+
+msgid "Книга башен"
+msgstr "Recipe Journal"
+
+msgid "КАРТЫ"
+msgstr "CARDS"
+
+msgid "ВЕРСТАК"
+msgstr "WORKBENCH"
+
+msgid "Новое орудие"
+msgstr "New Tower"
+
+msgid "Сменить основу"
+msgstr "Change Base"
+
+msgid "Очистить"
+msgstr "Clear"
+
+msgid "Показать атаку"
+msgstr "Preview Attack"
+
+msgid "Другая раскладка"
+msgstr "Switch Layout"
+
+msgid "КНИГА БАШЕН"
+msgstr "RECIPE JOURNAL"
+
+msgid "Показать все рецепты"
+msgstr "Show All Recipes"
+
+msgid "ЛЕГЕНДА   %02d"
+msgstr "LEGEND   %02d"
+
+msgid "Загадка №%d"
+msgstr "Mystery #%d"
+
+msgid "Пять карт"
+msgstr "Five Cards"
+
+msgid "Легенды   %d / %d"
+msgstr "Legends   %d / %d"
+
+msgid "Скрыть неоткрытые"
+msgstr "Hide Undiscovered"
+
+msgid "Выбери башню для сборки. За знаком вопроса спрятана подсказка."
+msgstr "Choose a tower to build. Select a question mark for a hint."
+
+msgid "Просмотр схем не открывает рецепты. Собери их самостоятельно, чтобы пополнить книгу."
+msgstr "Build a tower yourself to unlock its recipe. Viewing a pattern alone won't unlock it."
+
+msgid "К верстаку"
+msgstr "Workbench"
+
+msgid "Все карты «%s» уже на поле."
+msgstr "All %s cards are already on the board."
+
+msgid "В центр поставь орудие. Стихия подходит в любую из клеток вокруг."
+msgstr "Place a weapon in the center. Elements go in any surrounding slot."
+
+msgid "Сначала выбери карту слева."
+msgstr "Choose a card on the left first."
+
+msgid "Уже пять карт. Замени карту на поле или сними одну нажатием."
+msgstr "Five cards placed. Replace a card or click one to remove it."
+
+msgid "Не удалось записать открытия на диск."
+msgstr "Could not save your discoveries."
+
+msgid "Башни   %d / %d       ·       Схемы   %d / %d"
+msgstr "Towers   %d / %d       ·       Patterns   %d / %d"
+
+msgid "Карты   %d / %d"
+msgstr "Cards   %d / %d"
+
+msgid "Пустая клетка"
+msgstr "Empty slot"
+
+msgid "Завершает новую схему"
+msgstr "Completes a new pattern"
+
+msgid "Вороны перестанут ловить камни."
+msgstr "Ravens will stop catching rocks."
+
+msgid "Жуки больше не будут отмечать цель."
+msgstr "Beetles will stop marking targets."
+
+msgid "Метеориты сменятся ударом вокруг башни."
+msgstr "A blast around the tower replaces the meteors."
+
+msgid "Вместо превращения в овец появится луч."
+msgstr "A beam replaces the sheep spell."
+
+msgid "Выбери карту слева и укажи клетку. Чтобы снять карту, нажми на неё ещё раз."
+msgstr "Choose a card on the left, then a slot. Click a placed card to remove it."
+
+msgid "Загадка №%d   ·   %s"
+msgstr "Mystery #%d   ·   %s"
+
+msgid "Зелёные клетки сразу дадут новый рецепт. Другие клетки тоже доступны."
+msgstr "Green slots unlock a recipe immediately. You can still use other slots."
+
+msgid "Выбрана карта «%s». Можно заменить карту на поле."
+msgstr "%s selected. You can replace a card on the board."
+
+msgid "Выбери заморозку слева. Поставь один лёд над орудием, а второй под ним."
+msgstr "Choose Ice on the left. Place one Ice card above the weapon and one below."
+
+msgid "Просмотр"
+msgstr "Preview"
+
+msgid "Новое открытие!"
+msgstr "New discovery!"
+
+msgid "Рецепт открыт"
+msgstr "Recipe unlocked"
+
+msgid "Просмотр легенды"
+msgstr "Legend preview"
+
+msgid "Новая легенда!"
+msgstr "New legend!"
+
+msgid "Легенда"
+msgstr "Legend"
+
+msgid "Дополнительное усиление   ·   "
+msgstr "Bonus   ·   "
+
+msgid "Вторая форма   ·   "
+msgstr "Alternate attack   ·   "
+
+msgid "Есть ещё одна раскладка для тех же карт."
+msgstr "These cards also form another pattern."
+
+msgid "Переставь обе стихии на середины противоположных сторон."
+msgstr "Move the two elements to the middle slots on opposite sides."
+
+msgid "Переставь обе стихии в два угла на одной стороне поля."
+msgstr "Move both elements to the corners on the same side of the board."
+
+msgid "Схемы можно вращать и отражать. Приоритет у самой длинной. Остальные карты дают бонусы."
+msgstr "Rotate or mirror patterns. The largest match wins. Extra cards grant bonuses."
+
+msgid "Из тех же карт можно собрать второй вариант атаки."
+msgstr "Rearrange the same cards to unlock another attack."
+
+msgid "Подходит несколько схем. Выбери одну."
+msgstr "Several patterns match. Choose one."
+
+msgid "Открыть №%02d"
+msgstr "Unlock #%02d"
+
+msgid "Испытать этот рецепт"
+msgstr "Try this recipe"
+
+msgid "Земля и воздух"
+msgstr "Ground and Air"
+
+msgid "с усилением"
+msgstr "boosted"
+
+msgid "базовые параметры"
+msgstr "base stats"
+
+msgid "группа или летун"
+msgstr "group or flying target"
+
+msgid "от двух целей"
+msgstr "at least two targets"
+
+msgid "нужна цель на фланге"
+msgstr "needs a flanking target"
+
+msgid "засада по краям"
+msgstr "ambush on the flanks"
+
+msgid "метра"
+msgstr "meters"
+
+msgid "метр"
+msgstr "meter"
+
+msgid "метров"
+msgstr "meters"
+
+msgid "Выбери руну"
+msgstr "Choose a Rune"
+
+msgid "Руна попадёт на верстак. Карты орудий дают за повышение уровня."
+msgstr "Your rune goes to the workbench. Level up to earn tower cards."
+
+msgid "Отложить выбор"
+msgstr "Choose Later"
+
+msgid "ВЫБЕРИ РУНУ"
+msgstr "CHOOSE A RUNE"
+
+msgid "В запасе   ×%d"
+msgstr "In stock   ×%d"
+
+msgid "Выбор руны  (%d)"
+msgstr "Choose Rune  (%d)"
+
+msgid "Улучшить"
+msgstr "Upgrade"
+
+msgid "К установке"
+msgstr "Place Tower"
+
+msgid "Орудие · %s"
+msgstr "Weapon · %s"
+
+msgid "Карты и руны · верстак"
+msgstr "Cards and Runes · Workbench"
+
+msgid "БОЕВАЯ КУЗНИЦА  ·  %02d"
+msgstr "BATTLE FORGE  ·  %02d"
+
+msgid "Выбери карту и клетку. Нажми на занятую клетку, чтобы снять карту."
+msgstr "Choose a card, then a slot. Click an occupied slot to remove its card."
+
+msgid "Для этой схемы пока не хватает карт. Выбери другие карты или дождись следующего выбора."
+msgstr "You need more cards for this pattern. Try other cards or wait for the next pick."
+
+msgid "Нет карты основы. Выбери доступное орудие или получи его при повышении уровня."
+msgstr "No base card. Choose an available weapon or get one when you level up."
+
+msgid "При улучшении можно переставить карты орудия. Снятые карты вернутся в запас."
+msgstr "Rearrange cards as you upgrade. Removed cards return to your inventory."
+
+msgid "ОСНОВА  ·  %s  ·  %02d"
+msgstr "BASE  ·  %s  ·  %02d"
+
+msgid "Не удалось сохранить рецепт башни."
+msgstr "Could not save the tower recipe."
+
+msgid "Все"
+msgstr "All"
+
+msgid "Основы"
+msgstr "Bases"
+
+msgid "1 слияние"
+msgstr "1 Fusion"
+
+msgid "2 слияния"
+msgstr "2 Fusions"
+
+msgid "3 слияния"
+msgstr "3 Fusions"
+
+msgid "ЖУРНАЛ РЕЦЕПТОВ"
+msgstr "RECIPE JOURNAL"
+
+msgid "%d башен"
+msgstr "%d towers"
+
+msgid "Посмотреть атаку"
+msgstr "Preview Attack"
+
+msgid "Закрыть   ·   Esc"
+msgstr "Close   ·   Esc"
+
+msgid "Базовый урон"
+msgstr "Base Damage"
+
+msgid "Интервал"
+msgstr "Interval"
+
+msgid "Цели"
+msgstr "Targets"
+
+msgid "Урон  ·  орк / бегун"
+msgstr "Damage · Orc / Runner"
+
+msgid "Замедление"
+msgstr "Slow"
+
+msgid " с"
+msgstr " s"
+
+msgid "Уязвимость"
+msgstr "Vulnerability"
+
+msgid " м"
+msgstr " m"
+
+msgid "КАК СОБРАТЬ"
+msgstr "HOW TO BUILD"
+
+msgid "На поле"
+msgstr "On the Field"
+
+msgid "Из инвентаря"
+msgstr "From Inventory"
+
+msgid "Результат"
+msgstr "Result"
+
+msgid "Наведи прицел на башню и нажми цифру подсвеченной карты."
+msgstr "Aim at the tower and press the number on the highlighted card."
+
+msgid "БАЗОВАЯ БАШНЯ"
+msgstr "BASE TOWER"
+
+msgid "Наведи прицел на землю и нажми цифру карты над шкалой опыта. Поверни силуэт колёсиком. Левая кнопка мыши ставит башню, правая отменяет установку."
+msgstr "Aim at the ground and press the number on a card above the XP bar. Scroll to rotate. Left-click to build or right-click to cancel."
+
+msgid "Рецепты с этой башней"
+msgstr "Recipes Using This Tower"
+
+msgid "Нет карты · Выбери это орудие при повышении уровня"
+msgstr "No card · Choose this tower when you level up"
+
+msgid "Такого слияния не существует"
+msgstr "These towers cannot be fused"
+
+msgid "Для поворота этого орудия не хватает места рядом с другой башней."
+msgstr "Too close to another tower to turn freely."
+
+msgid "Наведи прицел на башню"
+msgstr "Aim at a tower"
+
+msgid "Для улучшения нужна башня"
+msgstr "Choose a tower to upgrade"
+
+msgid "Предел достигнут  ·  Выбери другую башню"
+msgstr "Limit reached  ·  Choose another tower"
+
+msgid "%s   ·   %s +%d%%   ·   Всего +%d%%"
+msgstr "%s   ·   %s +%d%%   ·   Total +%d%%"
+
+msgid "По карте"
+msgstr "Use card"
+
+msgid "Готово · "
+msgstr "Built · "
+
+msgid "Сначала"
+msgstr "Restart"
+
+msgid "К книге"
+msgstr "Back to Journal"
+
+msgid "откроет Мьёльнир"
+msgstr "unlocks Mjolnir"
+
+msgid "+45 к здоровью костра"
+msgstr "+45 Campfire HP"
+
+msgid "P · Улучшить костёр (%s)"
+msgstr "P · Upgrade Campfire (%s)"
+
+msgid "Костёр: дерево %d / камень %d / монеты %d"
+msgstr "Campfire · Wood %d / Stone %d / Coins %d"
+
+msgid "Костёр улучшается рядом с ним между волнами"
+msgstr "Stand by the Campfire between waves to upgrade it"
+
+msgid "Костёр уже на максимальном уровне"
+msgstr "Campfire is already at max level"
+
+msgid "Костёр: %d дерева, %d камня, %d монет"
+msgstr "Campfire · %d wood, %d stone, %d coins"
+
+msgid "Костёр II: открыт Мьёльнир. После первой волны нажми 5 у верстака"
+msgstr "Campfire II · Mjolnir unlocked. After Wave 1, press 5 at the workbench."
+
+msgid "Костёр III"
+msgstr "Campfire III"
+
+msgid "Дальность выстрела"
+msgstr "Range"
+
+msgid "Одна карта орудия"
+msgstr "One tower card"
+
+msgid "ОСНОВА БАШНИ"
+msgstr "TOWER BASE"
+
+msgid "УСИЛЕНИЕ"
+msgstr "BOOST"
+
+msgid "Мощь"
+msgstr "Power"
+
+msgid "Контроль"
+msgstr "Control"
+
+msgid "+7 к базовому урону"
+msgstr "+7 base damage"
+
+msgid "+0,35 с замедления льдом"
+msgstr "+0.35 s to Ice slow duration"
+
+msgid "+0,35 с уязвимости"
+msgstr "+0.35 s of vulnerability"
+
+msgid "Перезарядка короче на 11 %"
+msgstr "11% shorter reload time"
+
+msgid "Улучшай орудия между волнами"
+msgstr "Upgrade weapons between waves"
+
+msgid "У этого орудия уже выбрана ветка"
+msgstr "This weapon already has an upgrade path"
+
+msgid "Сначала нужен костёр уровня %d (P)"
+msgstr "Requires Campfire level %d (P)"
+
+msgid "Не хватает материалов в сундуке"
+msgstr "Not enough materials in the chest"
+
+msgid "Подойди к орудию на его уровне"
+msgstr "Move closer on the same floor as the weapon"
+
+msgid " / %d монет"
+msgstr " / %d coins"
+
+msgid "%s %s (дерево ×%d / камень ×%d / осколки ×%d%s)"
+msgstr "%s %s (wood ×%d / stone ×%d / shards ×%d%s)"
+
+msgid "Стена этажа"
+msgstr "Upper Wall"
+
+msgid "Помост"
+msgstr "Platform"
+
+msgid "Здесь заканчивается участок для расширения форта"
+msgstr "Outside the fort expansion area"
+
+msgid "Подойди ближе к месту стройки"
+msgstr "Move closer to the build site"
+
+msgid "Форт строится между волнами"
+msgstr "Build the fort between waves"
+
+msgid "Сначала улучши костёр до уровня %d (P)"
+msgstr "Upgrade the Campfire to level %d first (P)"
+
+msgid "Мало материалов в сундуке"
+msgstr "Not enough materials in the chest"
+
+msgid "Место занято"
+msgstr "Space occupied"
+
+msgid "Перенеси орудие: тут выход с лестницы"
+msgstr "Move the weapon away from the stair landing"
+
+msgid "Нужны две площадки для лестницы"
+msgstr "Stairs need two platforms"
+
+msgid "Нужна опора или площадка"
+msgstr "Requires a support or platform"
+
+msgid "Мешает нижняя постройка"
+msgstr "A structure below is in the way"
+
+msgid "Нужен ровный сухой фундамент"
+msgstr "Requires dry, level ground"
+
+msgid "Отойди от детали"
+msgstr "Step away from the structure"
+
+msgid "%s, этаж %d"
+msgstr "%s, floor %d"
+
+msgid "Устанавливай орудия между волнами"
+msgstr "Mount weapons between waves"
+
+msgid "Выбери помост на этом этаже (V)"
+msgstr "Select a platform on this floor (V)"
+
+msgid "Подойди к помосту"
+msgstr "Move closer to the platform"
+
+msgid "На помосте уже стоит орудие"
+msgstr "A weapon is already mounted here"
+
+msgid "Оставь лестничную площадку свободной"
+msgstr "Keep the stair landing clear"
+
+msgid "Отойди от точки крепления"
+msgstr "Step away from the mount"
+
+msgid "Сделай комплект у верстака (F)"
+msgstr "Craft a kit at the workbench (F)"
+
+msgid "Дозорную башню строят между волнами"
+msgstr "Build watchtowers between waves"
+
+msgid "Для башни II нужен костёр II (P)"
+msgstr "Watchtower II requires Campfire II (P)"
+
+msgid "Лимит дозорных башен: %d"
+msgstr "Watchtower limit · %d"
+
+msgid "Оставь площадку перед лестницей"
+msgstr "Leave space in front of the stairs"
+
+msgid "Для лестницы нужна сухая ровная площадка"
+msgstr "Stairs need dry, level ground"
+
+msgid "Освободи подход к лестнице"
+msgstr "Clear the path to the stairs"
+
+msgid "Дозорная башня %s"
+msgstr "Watchtower %s"
+
+msgid "Деревянная лестница"
+msgstr "Wooden Stairs"
+
+msgid "%s · F %s · Обзор %d %s"
+msgstr "%s · F %s · View range %d %s"
+
+msgid "спуститься"
+msgstr "Descend"
+
+msgid "подняться"
+msgstr "Climb"
+
+msgid "Дождись окончания замаха"
+msgstr "Wait for your swing to finish"
+
+msgid "Подход к лестнице перекрыт"
+msgstr "The path to the stairs is blocked"
+
+msgid "Железный клык"
+msgstr "Iron Fang"
+
+msgid "24 урона по земле и воздуху"
+msgstr "24 damage to ground and air targets"
+
+msgid "Дозор"
+msgstr "Watch"
+
+msgid "Стреляет дальше и чаще"
+msgstr "Fires faster and reaches farther"
+
+msgid "Камнелом"
+msgstr "Stonebreaker"
+
+msgid "Больше урон и радиус"
+msgstr "More damage and a wider blast"
+
+msgid "Болотная праща"
+msgstr "Swamp Sling"
+
+msgid "Слизь замедляет врагов на 3,45 секунды"
+msgstr "Slime slows enemies for 3.45 seconds"
+
+msgid "Огненная корона"
+msgstr "Crown of Fire"
+
+msgid "35 урона, шире взрыв"
+msgstr "35 damage and a wider blast"
+
+msgid "Грозовой колокол"
+msgstr "Storm Bell"
+
+msgid "Чаще залпы, удар сковывает врагов"
+msgstr "Fires faster and stuns enemies on hit"
+
+msgid "Одиночный выстрел"
+msgstr "Single shot"
+
+msgid "Баллиста быстро добивает ближайшего орка на линии огня. Каждый болт находит одну цель."
+msgstr "Quickly picks off the nearest orc in the line of fire. Each bolt hits one target."
+
+msgid "Ставь у пролома, где мимо тяжёлых орудий проскальзывают бегуны."
+msgstr "Place it by a breach to catch runners slipping past the heavy guns."
+
+msgid "Удар по группе"
+msgstr "Group attack"
+
+msgid "Катапульта бросает камень в группу из двух и более врагов. Сильнее всего достаётся тем, кто в центре."
+msgstr "Lobs a rock at groups of two or more enemies. Those at the center take the most damage."
+
+msgid "Оставь 4,7 метра до цели. Вблизи и по одиночке катапульта не стреляет."
+msgstr "Leave at least 4.7 m to the target. Catapults ignore lone enemies and groups that get too close."
+
+msgid "Прямой огонь"
+msgstr "Direct fire"
+
+msgid "Ядро бьёт по первому врагу и взрывается. Все в радиусе 2,65 метра получают равный урон, если их не прикрывает преграда."
+msgstr "The cannonball explodes on the first enemy it hits. Everyone within 2.65 m takes equal damage unless protected by cover."
+
+msgid "Оставь прямой прострел перед стволом. Для навесного огня выбирай катапульту."
+msgstr "Keep the firing lane clear. Use a Catapult to shoot over obstacles."
+
+msgid "Баллиста с ядом"
+msgstr "Poison Ballista"
+
+msgid "Смена цели"
+msgstr "Target switching"
+
+msgid "После попадания яд понемногу отнимает здоровье в течение 2,18 с. Следующий болт ищет врага без отравления."
+msgstr "Poison drains health for 2.18 s. The next bolt seeks out an enemy that has yet to be poisoned."
+
+msgid "Поставь у входа. У яда будет время подействовать."
+msgstr "Place it near the entrance to give the poison time to work."
+
+msgid "Смочи кончик болта каплей из зелёной склянки."
+msgstr "Tip a bolt with a drop from the green vial."
+
+msgid "Баллиста с магией"
+msgstr "Magic Ballista"
+
+msgid "Призрачный лук"
+msgstr "Phantom bow"
+
+msgid "Иногда над баллистой возникает второй лук. Он повторяет выстрел с короткой задержкой."
+msgstr "A second bow sometimes appears above the Ballista and repeats its shot after a short delay."
+
+msgid "Силуэт лука выдаёт второй выстрел ещё до того, как появится болт."
+msgstr "Watch for the outline of a bow. It appears just before the second bolt flies."
+
+msgid "Что подарит тетиве волшебного двойника?"
+msgstr "What would give a bowstring a magical twin?"
+
+msgid "Баллиста с молнией"
+msgstr "Lightning Ballista"
+
+msgid "Боковая дуга"
+msgstr "Side arc"
+
+msgid "Болт поражает одного врага. От него к ближайшему соседу перескакивает короткая молния."
+msgstr "The bolt strikes one enemy, then a short arc of lightning jumps to the nearest foe."
+
+msgid "Дальше второго врага искра не пойдёт. Вторая молния превратит лук в катушку, а выстрел уступит место разряду."
+msgstr "The spark stops at the second enemy. Add another Lightning card to turn the bow into a coil that fires electric arcs."
+
+msgid "Пусть по тетиве пробежит искра грозы."
+msgstr "Run a spark of lightning along the bowstring."
+
+msgid "Баллиста с огнём"
+msgstr "Fire Ballista"
+
+msgid "Тлеющий наконечник"
+msgstr "Smoldering tip"
+
+msgid "Болт обугливает цель на 2,18 с. На это время урон от башен и героя растёт на 50%. Само горение здоровья не отнимает."
+msgstr "The bolt chars its target for 2.18 s, increasing damage from towers and the hero by 50%. The burn itself deals no damage."
+
+msgid "Ставь перед другими башнями, чтобы они успели ударить по обугленной цели."
+msgstr "Place it ahead of other towers so they can hit the target while it's charred."
+
+msgid "Чем поджечь фитиль на стреле?"
+msgstr "What could light the fuse on an arrow?"
+
+msgid "Катапульта с ядом"
+msgstr "Poison Catapult"
+
+msgid "Ядовитая склянка"
+msgstr "Poison vial"
+
+msgid "Вместо камня летит склянка. При ударе яд попадает на всех, кого задели осколки. Земля остаётся чистой."
+msgstr "Launches a vial in place of a rock. Shards poison everyone they hit, leaving the ground clear."
+
+msgid "Целься в сомкнувшиеся ряды. Чтобы отравить землю, доведи яд до кипения."
+msgstr "Aim for tightly packed ranks. Bring the poison to a boil to taint the ground."
+
+msgid "Вместо камня положи в ковш зелёную склянку."
+msgstr "Put a green vial in the sling in place of a rock."
+
+msgid "Катапульта с магией"
+msgstr "Magic Catapult"
+
+msgid "Эхо броска"
+msgstr "Echoing throw"
+
+msgid "Иногда в воздухе за камнем появляется его двойник. Вторая тень ложится чуть дальше первой, под ноги подкреплению."
+msgstr "The rock sometimes splits in midair. Its twin lands a little farther away, right at the feet of reinforcements."
+
+msgid "Особенно полезно против двух шеренг подряд."
+msgstr "Works best against two rows marching in quick succession."
+
+msgid "Какая руна раздвоит камень в полёте?"
+msgstr "Which rune can split a rock in flight?"
+
+msgid "Катапульта с молнией"
+msgstr "Lightning Catapult"
+
+msgid "Дуга за край"
+msgstr "Beyond the blast"
+
+msgid "После удара камня молния достаёт ближайшего орка за краем взрыва."
+msgstr "When the rock hits, lightning strikes the nearest orc just outside the blast radius."
+
+msgid "Лови метателей, которые держатся в стороне от основной группы."
+msgstr "Pick off throwers who hang back from the main group."
+
+msgid "Притяни к ковшу грозовую тучу."
+msgstr "Draw a storm cloud to the sling."
+
+msgid "Катапульта с огнём"
+msgstr "Fire Catapult"
+
+msgid "Угли с неба"
+msgstr "Blazing rocks"
+
+msgid "Раскалённый камень обугливает всех задетых врагов. На 2,18 с они получают на 50% больше урона от башен и героя."
+msgstr "A red-hot rock chars everyone it hits. For 2.18 s, they take 50% more damage from towers and the hero."
+
+msgid "Второй огонь оставит воронку на земле для следующей группы."
+msgstr "A second Fire card leaves a crater for the next group."
+
+msgid "Раскали камень, пока он лежит в ковше."
+msgstr "Heat the rock while it's still in the sling."
+
+msgid "Пушка с ядом"
+msgstr "Poison Cannon"
+
+msgid "Ядовитое ядро"
+msgstr "Poison shot"
+
+msgid "Яд получает только первый орк. По соседям бьёт обычный взрыв."
+msgstr "Only the first orc hit takes poison damage. The blast deals normal damage to nearby enemies."
+
+msgid "Хороший выбор, когда впереди идёт один тяжёлый враг."
+msgstr "A good choice against a single heavy enemy leading the charge."
+
+msgid "Какой настой оставит зелёный след на ядре?"
+msgstr "What brew would leave a green streak on a cannonball?"
+
+msgid "Пушка с магией"
+msgstr "Magic Cannon"
+
+msgid "Эхо выстрела"
+msgstr "Echoing shot"
+
+msgid "У среза ствола иногда возникает малое кольцо. Из него следом за первым вылетает призрачное ядро."
+msgstr "A small ring sometimes forms at the muzzle. A ghostly cannonball flies through it just behind the first shot."
+
+msgid "Добавь ещё одну руну, и второе кольцо откроется в тылу врага."
+msgstr "Add another rune to open a second ring behind enemy lines."
+
+msgid "Призови на помощь пушкарю одну волшебную руну."
+msgstr "Give the gunner a single magic rune."
+
+msgid "Пушка с молнией"
+msgstr "Lightning Cannon"
+
+msgid "Остаточный заряд"
+msgstr "Residual charge"
+
+msgid "После взрыва ядра искра находит ближайшего уцелевшего орка и один раз бьёт молнией."
+msgstr "After the blast, a spark seeks out the nearest surviving orc and strikes it once with lightning."
+
+msgid "Парные контакты у дула вспыхивают перед разрядом."
+msgstr "The twin contacts at the muzzle flash just before the spark leaps out."
+
+msgid "Заряди пушку самой грозой."
+msgstr "Load the cannon with the power of a storm."
+
+msgid "Пушка с огнём"
+msgstr "Fire Cannon"
+
+msgid "Зажигательное ядро"
+msgstr "Incendiary shot"
+
+msgid "Ядро обугливает врагов в радиусе попадания. На 2,18 с они получают на 50% больше урона от башен и героя."
+msgstr "The cannonball chars enemies in the blast radius. For 2.18 s, they take 50% more damage from towers and the hero."
+
+msgid "Ещё один огонь превратит отдельные выстрелы в полосу горящей смолы."
+msgstr "Another Fire card turns individual shots into a strip of burning tar."
+
+msgid "Одной искры хватит для пушечного фитиля."
+msgstr "A single spark will light the cannon fuse."
+
+msgid "Скорострел"
+msgstr "Repeater"
+
+msgid "Очередь по трём целям"
+msgstr "Three-shot burst"
+
+msgid "Три направляющие срабатывают по очереди. Если перед башней три бегуна, каждому достанется по болту. Если один, все три полетят в него."
+msgstr "Three rails fire in sequence. Three runners each get a bolt. A lone runner takes all three."
+
+msgid "Хорошо прикрывает пролом. Молния объединит три выстрела в один тяжёлый болт."
+msgstr "Great for covering a breach. Lightning combines the three shots into one heavy bolt."
+
+msgid "К одной тетиве приставь ещё две. Кто выстрелит первым?"
+msgstr "Set two more bowstrings beside the first. Which will fire first?"
+
+msgid "Огненная мельница"
+msgstr "Fire Mill"
+
+msgid "Круговая оборона"
+msgstr "All-around defense"
+
+msgid "Каждая лопасть на полном обороте выбрасывает огненный серп туда, куда направлена в этот миг."
+msgstr "With each full turn, every blade flings a crescent of fire in the direction it faces."
+
+msgid "Ставь между двумя подходами. Когда лопасти замедляются, скоро наступит пауза."
+msgstr "Place it between two lanes. When the blades slow down, a pause is coming."
+
+msgid "Две искры на одной оси приведут лопасти в движение."
+msgstr "Two sparks on one axle will set the blades spinning."
+
+msgid "Зубья гадюки"
+msgstr "Viper Fangs"
+
+msgid "Ядовитый веер"
+msgstr "Fan of blades"
+
+msgid "Три отравленных клинка летят веером. Промахнувшиеся лезвия застревают в земле и ранят первого, кто на них наступит."
+msgstr "Three poisoned blades fan out. Any that miss stick in the ground and wound the first enemy to step on them."
+
+msgid "На земле лежат до трёх ножей до нового залпа. Попробуй переставить обе склянки в углы."
+msgstr "Up to three blades lie in wait until the next volley. Try moving both vials to the corners."
+
+msgid "У гадюки два клыка. Оба хранят один и тот же яд."
+msgstr "A viper has two fangs. Both hold the same venom."
+
+msgid "Клыки у прохода"
+msgstr "Fang trap"
+
+msgid "Баллиста вгоняет два кинжала в землю по краям прохода. Каждый клинок ждёт своего врага и отравляет его при первом шаге."
+msgstr "The Ballista plants a dagger on each side of the lane. Each blade waits for an enemy and poisons the first one to step on it."
+
+msgid "Два угла на одной стороне готовят засаду. Верни яд на противоположные стороны для стрельбы веером."
+msgstr "Use two corners on the same side for an ambush. Move the poison back to opposite sides to fire a fan of blades."
+
+msgid "Башня Теслы"
+msgstr "Tesla Tower"
+
+msgid "Грозовой круг"
+msgstr "Storm circle"
+
+msgid "Первый орк в круге заряжает медный шар. Когда входит второй, между ними проскакивает молния и бьёт всех на её пути."
+msgstr "The first orc in range charges a copper sphere. When a second arrives, lightning arcs between them and hits everyone in its path."
+
+msgid "Ставь между двумя подходами. Если второй враг не придёт, шар разрядится в первого."
+msgstr "Place it between two lanes. If no second enemy arrives, the sphere discharges into the first."
+
+msgid "Две молнии тянут тетиву в разные стороны. Что останется от лука, когда они встретятся?"
+msgstr "Two bolts of lightning pull the string in opposite directions. What will become of the bow when they meet?"
+
+msgid "Вороны Одина"
+msgstr "Odin's Ravens"
+
+msgid "Перехват снаряда"
+msgstr "Interception"
+
+msgid "Хугин ловит камень в полёте. Мунин роняет его на метателя. Пока вороны заняты, сама баллиста продолжает стрелять."
+msgstr "Huginn catches a rock in flight. Muninn drops it on the thrower. The Ballista keeps firing while the ravens are away."
+
+msgid "Пустые насесты означают, что второй камень пройдёт. Третья руна сменит перехват на превращение врагов."
+msgstr "Empty perches mean the next rock will get through. A third rune trades interception for transformation."
+
+msgid "По краям лука зажги две одинаковые руны. На каждую сядет по птице."
+msgstr "Light a matching rune at each end of the bow. A bird will perch on each one."
+
+msgid "Скальный исполин"
+msgstr "Stone Giant"
+
+msgid "Остановка натиска"
+msgstr "Charge breaker"
+
+msgid "Тяжёлый валун прерывает разбег орка в центре удара и раздвигает врагов по краям."
+msgstr "A heavy boulder stops the charge of the orc at the center of the impact and pushes enemies at the edges apart."
+
+msgid "Пока противовес медленно опускается, прикрой проход быстрой баллистой."
+msgstr "Cover the lane with a fast Ballista while the counterweight drops back into place."
+
+msgid "Для одной скалы собери три одинаковых рычага."
+msgstr "Fit three matching levers to lift a single boulder."
+
+msgid "Метеорит"
+msgstr "Meteor"
+
+msgid "Один метеорит"
+msgstr "Meteor strike"
+
+msgid "Раскалённый камень падает отвесно и оставляет горящую воронку. Катапульта берёт на прицел даже одиночного вожака."
+msgstr "A blazing rock plunges straight down and leaves a burning crater. The Catapult will even target a lone leader."
+
+msgid "Растущая тень выдаёт место падения. Третий огонь даст больше воронок, но каждая ударит слабее."
+msgstr "Watch the growing shadow to see where it will hit. A third Fire card creates more craters, each with a weaker impact."
+
+msgid "Камню предстоит накалиться с двух сторон."
+msgstr "Heat the rock from both sides."
+
+msgid "Огненные клещи"
+msgstr "Fiery pincers"
+
+msgid "Расколотый метеорит падает двумя половинами по краям отряда. В центре остаётся свободный проход."
+msgstr "The meteor splits in two. One half strikes each flank of the squad, leaving a clear path down the middle."
+
+msgid "Два угла на одной стороне прикрывают фланги. Против одиночного вожака верни огонь по бокам ковша."
+msgstr "Two corners on the same side cover both flanks. For a lone leader, move the flames back to opposite sides of the sling."
+
+msgid "Болотный улей"
+msgstr "Swamp Hive"
+
+msgid "Метка роя"
+msgstr "Swarm mark"
+
+msgid "Кокон лопается. Три жука вцепляются в орка с самым большим запасом здоровья. Соседние баллисты сосредотачивают огонь на их жертве."
+msgstr "A cocoon bursts open. Three beetles latch onto the orc with the most health. Nearby ballistas focus their fire on the marked target."
+
+msgid "После гибели цели рой ищет следующую. Ставь рядом со скорострелом. Ещё одна порция яда заменит рой лужей."
+msgstr "The swarm moves on when its target dies. Pair it with a Repeater. More poison turns the swarm into a puddle."
+
+msgid "Из двух капель яда вылупится целый выводок."
+msgstr "Two drops of poison will hatch a whole brood."
+
+msgid "Смерч"
+msgstr "Tornado"
+
+msgid "Отброс с пути"
+msgstr "Knockback"
+
+msgid "Смерч летит от костра навстречу выбранному отряду. Он разбрасывает пехоту в стороны и замедляет вожака."
+msgstr "A tornado sweeps out from the Campfire toward the chosen squad, scattering foot soldiers and slowing the leader."
+
+msgid "Нацелься на передний ряд. Вихрь пройдёт по всей колонне, даже если орки уже свернули к пролому."
+msgstr "Aim at the front rank. The tornado sweeps the whole column even if the orcs have turned toward a breach."
+
+msgid "Что будет, если колдовской ветер встретит молнию?"
+msgstr "What happens when a magic wind meets lightning?"
+
+msgid "Пороховая праща"
+msgstr "Powder Sling"
+
+msgid "Взрыв с задержкой"
+msgstr "Delayed blast"
+
+msgid "Катапульта перебрасывает через щиты чугунную бомбу. Та один раз отскакивает от земли, закатывается в тыл и взрывается."
+msgstr "The Catapult lobs an iron bomb over enemy shields. It bounces once, rolls into the rear ranks and explodes."
+
+msgid "Пока горит фитиль, можно успеть стянуть к бомбе ещё несколько врагов."
+msgstr "You have time to pull more enemies toward the bomb while its fuse burns."
+
+msgid "Камень научится взрываться, если к жару прибавить порох."
+msgstr "Add gunpowder to the heat to make a rock explode."
+
+msgid "Пулемёт"
+msgstr "Machine Gun"
+
+msgid "Разгон очереди"
+msgstr "Spin-up"
+
+msgid "Пять стволов набирают скорость, пока враги остаются в секторе. Один заряд уходит на всю очередь. Раскалённые ободы предупреждают о перегреве."
+msgstr "Five barrels spin faster while enemies stay in the firing arc. A whole burst costs one charge. Glowing rims warn of overheating."
+
+msgid "При резком повороте пулемёт теряет разгон. Ставь вдоль длинного подхода."
+msgstr "A sharp turn costs the gun its momentum. Place it along a long, straight lane."
+
+msgid "Поставь рядом три одинаковых ствола."
+msgstr "Line up three matching barrels."
+
+msgid "Смоляная струя"
+msgstr "Tar Jet"
+
+msgid "Огонь на земле"
+msgstr "Ground fire"
+
+msgid "Плоское сопло льёт горящую смолу под ноги оркам. После поворота орудия на земле остаётся узкая чёрная полоса с огненным краем."
+msgstr "A flat nozzle sprays burning tar at the orcs' feet. As it turns, it leaves a narrow black trail edged with fire."
+
+msgid "Третий огонь даст управляемую струю. Она бьёт сильнее, но полоса на земле исчезнет."
+msgstr "A third Fire card gives you a steerable jet. It hits harder but leaves no trail."
+
+msgid "Два факела расплавят даже самую густую смолу."
+msgstr "Two torches will melt even the thickest tar."
+
+msgid "Ядовитая мортира"
+msgstr "Poison Mortar"
+
+msgid "Разрыв в тылу"
+msgstr "Rear airburst"
+
+msgid "Круто поднятый ствол перебрасывает капсулу через передний ряд. Она раскрывается в воздухе и отравляет метателей и их соседей."
+msgstr "The steep barrel fires a capsule over the front rank. It bursts in midair, poisoning throwers and nearby enemies."
+
+msgid "Земля остаётся чистой. Если переставить склянки в два угла, получится ловушка."
+msgstr "The ground stays clear. Move the vials to two corners to make a trap."
+
+msgid "Две склянки по бокам ствола взлетят вверх. Что изменится, если сдвинуть обе к углам?"
+msgstr "Two vials beside the barrel shoot skyward. What happens if you move them to the corners?"
+
+msgid "Ядовитая растяжка"
+msgstr "Poison tripwire"
+
+msgid "Две капсулы падают по краям пролома. Первый орк разрывает нить и выпускает облако яда поперёк прохода."
+msgstr "Two capsules land on opposite sides of the breach. The first orc snaps the wire, releasing a cloud of poison across the lane."
+
+msgid "Растяжка срабатывает один раз. Чтобы снова достать тыл, верни яд на противоположные стороны ствола."
+msgstr "The trap triggers once. Move the poison back to opposite sides of the barrel to reach the rear ranks again."
+
+msgid "Сигнальные ракеты"
+msgstr "Signal Rockets"
+
+msgid "Сигнал баллисте"
+msgstr "Target flare"
+
+msgid "Первая ракета отмечает метателя. Ближайшая баллиста переводит на него прицел на один залп. Вторая ракета осыпает место попадания искрами."
+msgstr "The first rocket marks a thrower. The nearest Ballista aims its next volley at that target. The second rocket showers the impact site with sparks."
+
+msgid "Улей собирает огонь на самом живучем орке, а сигнальная ракета помогает снять конкретного стрелка."
+msgstr "The Swamp Hive marks the toughest orc. Signal Rockets let you single out a particular shooter."
+
+msgid "Тетива и огонь торчат над стволом, как два уха."
+msgstr "A bowstring and a flame stick up like ears above the barrel."
+
+msgid "Пушка разлома"
+msgstr "Rift Cannon"
+
+msgid "Обход преграды"
+msgstr "Behind cover"
+
+msgid "Снаряд уходит в рунное кольцо и появляется за спиной выбранного врага. Обратный удар прошивает строй с тыла."
+msgstr "The shot enters a ring of runes and emerges behind the target. It tears through the ranks from the rear."
+
+msgid "Портал помогает достать метателей в тылу. Третья руна стянет врагов в одну точку вместо обратного прострела."
+msgstr "Reach throwers in the back row. Add a third rune to pull enemies together in place of the reverse shot."
+
+msgid "Чтобы разорвать пространство, нужны два мага."
+msgstr "It takes two mages to tear a hole in space."
+
+msgid "Громовая стрела"
+msgstr "Thunderbolt"
+
+msgid "Сквозной разряд"
+msgstr "Piercing bolt"
+
+msgid "Три направляющие выпускают один тяжёлый болт. От каждой третьей пробитой цели уходит молния вбок."
+msgstr "Three rails launch a single heavy bolt. Lightning leaps sideways from every third target it pierces."
+
+msgid "Стреляй вдоль колонны. Прежняя очередь по трём разным целям исчезнет."
+msgstr "Fire down the length of a column. This bolt replaces the burst that split across three targets."
+
+msgid "Скорострелу не хватает грозы."
+msgstr "The Repeater needs a storm."
+
+msgid "Колесо Сурта"
+msgstr "Surtr's Wheel"
+
+msgid "Огненный рикошет"
+msgstr "Fiery ricochet"
+
+msgid "Мельница сбрасывает пылающий обод. Колесо катится по земле и один раз отскакивает от стены или крупного врага."
+msgstr "The mill sheds a blazing rim. The wheel rolls across the ground and bounces once off a wall or a large enemy."
+
+msgid "После броска видна пустая ступица. К следующему обороту колесо соберётся вновь."
+msgstr "Look for the empty hub after each launch. The wheel reforms in time for the next turn."
+
+msgid "Третья искра замкнёт лопасти мельницы в огненный круг."
+msgstr "A third spark joins the mill blades into a ring of fire."
+
+msgid "Змеиное гнездо"
+msgstr "Snake Pit"
+
+msgid "Охота за бегунами"
+msgstr "Runner hunt"
+
+msgid "Три змеи уносят кинжалы за поворот. Если орк уже пал, змея поворачивает за новой добычей."
+msgstr "Three snakes carry daggers around corners. If a target falls, its snake turns to hunt fresh prey."
+
+msgid "Враги могут разбежаться, но клинки их догонят. Ловушек на земле больше не остаётся."
+msgstr "The blades chase down scattered enemies. They leave no traps on the ground."
+
+msgid "Двух ядовитых клыков мало целому гнезду."
+msgstr "Two venomous fangs can hardly fill a whole pit."
+
+msgid "Башня вёльвы"
+msgstr "Seer's Tower"
+
+msgid "Превращение в овец"
+msgstr "Sheep spell"
+
+msgid "Вёльва обращает передних орков в овец. Те бегут назад и мешают своим. У вожака вырастают рога, и он замедляется."
+msgstr "The seer turns the front ranks into sheep. They run back and block their allies. The leader grows horns and slows down."
+
+msgid "Если на стене нужны вороны, оставь вторую пару. Четвёртая руна откроет око и заменит превращение на луч."
+msgstr "Keep two runes if you want ravens on the wall. A fourth rune opens the eye and replaces the spell with a beam."
+
+msgid "Кто позвал воронов Одина? Третья руна выдаст её убежище."
+msgstr "Who called Odin's Ravens? A third rune will reveal her hiding place."
+
+msgid "Метеоритный дождь"
+msgstr "Meteor Shower"
+
+msgid "Три камня падают по очереди в голову, середину и хвост отряда. Воронки растягиваются вдоль его движения."
+msgstr "Three rocks strike the front, middle and rear of a squad in turn, leaving a row of craters along its path."
+
+msgid "Против вожака оставь один метеорит. Вторая катапульта превратит дождь в извержение у самой башни."
+msgstr "Keep a single Meteor for a leader. A second Catapult turns the shower into an eruption at the tower's base."
+
+msgid "Ещё один факел превратит одинокий метеорит в целый дождь."
+msgstr "One more torch turns a lone Meteor into a shower."
+
+msgid "Моровой котёл"
+msgstr "Plague Cauldron"
+
+msgid "Растущая лужа"
+msgstr "Growing pool"
+
+msgid "Открытый котёл опрокидывается у стены. Каждый погибший в луже орк расширяет её на один шаг, до трёх раз за бросок."
+msgstr "An open cauldron tips over by the wall. Each orc that dies in the pool expands it by one step, up to three times per throw."
+
+msgid "Ставь у ворот, где враги задерживаются. Котёл не выпускает жуков. Для поддержки баллист оставь улей."
+msgstr "Place it by a gate where enemies linger. The cauldron has no beetles. Keep the Swamp Hive to support ballistas."
+
+msgid "Третья порция яда заставит котёл закипеть."
+msgstr "A third dose of poison will bring the cauldron to a boil."
+
+msgid "Бомба ярла"
+msgstr "Jarl's Bomb"
+
+msgid "Двойной удар"
+msgstr "Double impact"
+
+msgid "Плоский боёк вминает землю и оглушает передний ряд. Через миг оболочка раскрывается по швам и разлетается осколками."
+msgstr "A flat striker dents the ground and stuns the front rank. A moment later, the casing splits at the seams and sprays shrapnel."
+
+msgid "Бомба теперь останавливается при первом касании. Для удара с отскоком в тыл оставь пороховую пращу."
+msgstr "The bomb stops on first contact. Keep the Powder Sling to bounce bombs into the rear ranks."
+
+msgid "Для взрывного камня удвой запас пороха."
+msgstr "Double the gunpowder in your explosive rock."
+
+msgid "Межевой камень"
+msgstr "Boundary Stone"
+
+msgid "Временная преграда"
+msgstr "Temporary barrier"
+
+msgid "Руны ставят запущенный монолит вертикально. Несколько секунд орки обходят его или бьют по нему. Когда камень падает, он давит тех, кто остался рядом."
+msgstr "Runes set the launched monolith upright. Orcs spend a few seconds going around it or attacking it. When it falls, it crushes nearby enemies."
+
+msgid "Новый монолит опрокидывает предыдущий. Навсегда запереть проход нельзя."
+msgstr "Each new monolith topples the last. You can only block a lane for so long."
+
+msgid "Исполина можно связать чарами."
+msgstr "Bind the Stone Giant with a spell."
+
+msgid "Грозовой пулемёт"
+msgstr "Storm Gun"
+
+msgid "Цепная молния"
+msgstr "Chain lightning"
+
+msgid "Каждая пуля зажигает одну из пяти насечек. Пятая выпускает дугу ещё по двум врагам и гасит все насечки."
+msgstr "Each bullet lights one of five notches. The fifth sends an arc through two more enemies and clears all five notches."
+
+msgid "Поворот сбрасывает скорость вращения. Накопленные искры сохраняются до разряда."
+msgstr "Turning resets the spin speed. Stored sparks last until the next discharge."
+
+msgid "Во время грозы три ствола стреляют громче."
+msgstr "Three barrels roar louder in a storm."
+
+msgid "Ядовитый пулемёт"
+msgstr "Venom Gun"
+
+msgid "Тяжёлые капсулы"
+msgstr "Heavy capsules"
+
+msgid "Первые две капсулы вбиваются в одного врага и накапливают яд. Третья разрывается и задевает свиту."
+msgstr "The first two capsules hit one target and build up poison. The third bursts, hitting the escort as well."
+
+msgid "Медленнее обычного пулемёта. Поставь на пути вожака и дай ему дойти до третьего попадания."
+msgstr "Slower than a Machine Gun. Place it in the leader's path and give it time to land that third hit."
+
+msgid "Окуни три ствола в один чан с ядом."
+msgstr "Dip three barrels in a vat of poison."
+
+msgid "Пасть дракона"
+msgstr "Dragon's Maw"
+
+msgid "Тяжёлый огнемёт"
+msgstr "Heavy flamethrower"
+
+msgid "Резная пасть выдыхает непрерывную струю и медленно ведёт её по дуге. Когда в ноздрях гаснет свет, дракону пора вдохнуть."
+msgstr "A carved dragon head breathes a steady jet of fire, sweeping it slowly in an arc. When its nostrils go dark, it's time to breathe in."
+
+msgid "Пламя движется вместе с пастью. После поворота на земле огня не останется."
+msgstr "The flames follow the head as it turns, leaving the ground clear."
+
+msgid "Три огня раскалят горло зверя."
+msgstr "Three flames will heat the beast's throat."
+
+msgid "Царь-отрава"
+msgstr "King Venom"
+
+msgid "Ядовитый вал"
+msgstr "Poison surge"
+
+msgid "Бак заполняется до верхней метки. Заслонка распахивается, и один широкий вал уходит от костра навстречу толпе. За ним земля сразу чистая."
+msgstr "Once the tank fills to the top mark, the gate opens. A wide wave sweeps out from the Campfire toward the crowd. The ground clears at once."
+
+msgid "Ставь напротив пролома. Между выбросами орудие ждёт заполнения бака."
+msgstr "Place it across from a breach. The tank must refill between waves."
+
+msgid "Третий алхимик поднимет уровень яда до края бака."
+msgstr "A third alchemist can fill the tank to the brim."
+
+msgid "Змей Мидгарда"
+msgstr "Midgard Serpent"
+
+msgid "Змеиная петля"
+msgstr "Serpent's coil"
+
+msgid "Один огромный змей связывает двух орков. Чем сильнее они расходятся, тем туже петля. Когда светлое брюхо вытянется в струну, змей укусит обоих."
+msgstr "A giant serpent binds two orcs. The farther they move apart, the tighter the coil gets. When its pale belly stretches taut, the serpent bites both."
+
+msgid "Лови бегуна рядом с медленным громилой. Двое, идущие в ногу, ещё долго не натянут петлю."
+msgstr "Catch a runner beside a slow brute. Two orcs marching in step take a long time to pull the coil tight."
+
+msgid "Чем запустить целое змеиное гнездо через стену?"
+msgstr "How would you launch a whole Snake Pit over the wall?"
+
+msgid "Врата Биврёста"
+msgstr "Bifrost Gates"
+
+msgid "Возврат к разлому"
+msgstr "Return to the rift"
+
+msgid "Врата переносят до трёх прорвавшихся орков назад по пути их отряда. Каждый может пройти через них лишь раз."
+msgstr "The gates send up to three orcs that broke through back along their squad's path. Each orc can pass through only once."
+
+msgid "Вожака и последнего орка волны врата только задержат. Ждать, пока они вернутся через всю карту, не придётся."
+msgstr "The gates briefly delay the leader and the last orc of a wave. You won't have to wait for them to cross the map again."
+
+msgid "Три мага ждут удара молнии."
+msgstr "Three mages await a lightning strike."
+
+msgid "Бумнарёк"
+msgstr "Boomnarok"
+
+msgid "Магическая супербомба"
+msgstr "Magic superbomb"
+
+msgid "За секунду бомба в рогатом шлеме стягивает орков к себе. Тихий «пых». Глаза на лоб. Над полем встаёт фиолетовый ядерный гриб. Шлем со звоном падает обратно в ковш."
+msgstr "For one second, a bomb in a horned helmet draws orcs in. A soft pop. Eyes bulge. A purple mushroom cloud blooms. The helmet clanks back into the sling."
+
+msgid "Целься в вожака. Его с места не сдвинешь, зато всю свиту притянет прямо к нему."
+msgstr "Aim at the leader. The blast won't budge the leader, but the whole escort will be pulled right in."
+
+msgid "Бомба ярла уже умеет взрываться. Какие чары заставят её моргать?"
+msgstr "The Jarl's Bomb already knows how to explode. What spell could make it blink?"
+
+msgid "Око бури"
+msgstr "Eye of the Storm"
+
+msgid "Двойной смерч"
+msgstr "Twin tornadoes"
+
+msgid "Вихри заходят с двух краёв отряда. Молния бьёт по всем между ними. При встрече смерчи отбрасывают выживших."
+msgstr "Two tornadoes close in from opposite sides. Lightning hits everyone between them. The tornadoes knock back survivors when they meet."
+
+msgid "Даже одиночный враг окажется между вихрями. Чем шире строй, тем длиннее дуга."
+msgstr "Even a lone enemy gets caught between the tornadoes. The wider the ranks, the longer the arc."
+
+msgid "Два мага встанут плечом к плечу у ковша. Напротив каждого сверкнёт молния."
+msgstr "Stand two mages side by side at the sling. Put a lightning bolt opposite each one."
+
+msgid "Три пасти"
+msgstr "Triple Maw"
+
+msgid "Огненный заслон"
+msgstr "Wall of fire"
+
+msgid "Второй ствол делит напор между тремя головами дракона. Обычно они заливают пламенем широкий сектор. При виде вожака все три сводятся на нём."
+msgstr "A second barrel splits the flow between three dragon heads. They sweep a wide arc with fire until a leader appears, then all three focus on that target."
+
+msgid "Пока головы заняты вожаком, боковые проходы открыты."
+msgstr "While the heads focus on the leader, the side lanes are open."
+
+msgid "Дай огненной пасти второй ствол."
+msgstr "Give the Dragon's Maw a second barrel."
+
+msgid "Зелёный гром"
+msgstr "Green Thunder"
+
+msgid "Разряд по яду"
+msgstr "Poison discharge"
+
+msgid "Электроды вспыхивают. Дуга сразу наносит весь оставшийся урон от яда, даже если его наложила другая башня. Зелёные метки гаснут."
+msgstr "The electrodes flash. An arc instantly deals all remaining poison damage, including poison from other towers. The green marks fade."
+
+msgid "Поставь рядом с моровым котлом. После разряда дай луже снова отравить врагов."
+msgstr "Pair it with a Plague Cauldron. Give the pool time to poison enemies again after each discharge."
+
+msgid "Шипение яда и раскаты грома должны звучать по разные стороны пулемёта."
+msgstr "Put the hiss of poison on one side of the Machine Gun and the roll of thunder on the other."
+
+msgid "Дозорная ель"
+msgstr "Sentry Fir"
+
+msgid "Корни и смола"
+msgstr "Roots and resin"
+
+msgid "У самой ели корни хватают врагов за ноги. Дальше шишки разбиваются о землю и замедляют задний ряд смолой."
+msgstr "Roots catch nearby enemies by the feet. Farther away, cones burst on the ground and slow the back row with sticky resin."
+
+msgid "Ель выдаёт дрогнувшая перед броском верхушка. При выборе подсвечиваются корни."
+msgstr "The treetop quivers just before each shot. Select the fir to highlight its roots."
+
+msgid "Зелёные иглы тянутся в разные стороны. Дерево держат рычаг и чары."
+msgstr "Green needles point in different directions. A lever and a spell hold the tree in place."
+
+msgid "Огни Асгарда"
+msgstr "Lights of Asgard"
+
+msgid "Фейерверк"
+msgstr "Fireworks"
+
+msgid "Пять направляющих запускают салют над разными тропами. Первая ракета подхватывает переднего орка, остальные разрываются по очереди и рассыпают горящие искры."
+msgstr "Five rails launch fireworks over different paths. The first rocket lifts the lead orc into the sky. The rest burst in sequence, scattering fiery sparks."
+
+msgid "Вожак остаётся на земле. В небо вместо него улетает шлем."
+msgstr "The leader stays on the ground. Only the helmet takes flight."
+
+msgid "Все углы должны загореться. Два разных орудия поддержат огонь и молнию."
+msgstr "Light up all four corners. Two different weapons support fire and lightning."
+
+msgid "Баллиста с заморозкой"
+msgstr "Ice Ballista"
+
+msgid "Ледяной болт"
+msgstr "Frost bolt"
+
+msgid "Болт покрывает цель инеем и вдвое замедляет её без урона и оглушения. Баллиста ищет следующего врага без замедления."
+msgstr "A bolt coats its target in frost and halves its speed without damage or stun. The Ballista then seeks an enemy still moving at full speed."
+
+msgid "Ставь на длинном простреле, чтобы другие башни успели дать ещё один залп."
+msgstr "Give it a long line of fire so nearby towers have time for another volley."
+
+msgid "Что покроет наконечник болта инеем?"
+msgstr "What could frost the tip of a bolt?"
+
+msgid "Катапульта с заморозкой"
+msgstr "Ice Catapult"
+
+msgid "Каток у ворот"
+msgstr "Ice slick"
+
+msgid "Ледяная глыба оставляет каток. Враги замедляются без потери здоровья. Пехота скользит и пропускает первый замах."
+msgstr "A block of ice leaves a slippery patch. Enemies slow down without losing health. Foot soldiers slip and miss their first swing."
+
+msgid "Бросай к стене, когда враги занесли оружие. Вожак удержится на ногах."
+msgstr "Aim near the wall as enemies raise their weapons. The leader stays upright."
+
+msgid "Чем застелить землю, чтобы орки поехали, как на коньках?"
+msgstr "What could turn the ground into a skating rink for orcs?"
+
+msgid "Пушка с заморозкой"
+msgstr "Ice Cannon"
+
+msgid "Ледяное ядро"
+msgstr "Ice shot"
+
+msgid "Ядро замедляет основную цель на 2,6 с, а соседей на 1,85 с. Ледяная корка не наносит урона и не усиливает следующий удар."
+msgstr "Slows the main target for 2.6 s and nearby enemies for 1.85 s. The icy shell deals no damage and leaves the next hit unchanged."
+
+msgid "Целься в голову колонны, чтобы задние ряды догнали замедлившегося вожака."
+msgstr "Aim at the head of the column so the back ranks catch up with the slowed leader."
+
+msgid "В каком холоде ядро покроется ледяной коркой?"
+msgstr "How cold must it get to coat a cannonball in ice?"
+
+msgid "Клыки зимы"
+msgstr "Winter's Fangs"
+
+msgid "Осколки за спиной"
+msgstr "Frost shards"
+
+msgid "Сосулька замедляет первого врага и раскалывается за его спиной. Три осколка разлетаются веером и замедляют задний ряд без урона."
+msgstr "An icicle slows the first enemy and shatters behind it. Three shards fan out, slowing the back row without dealing damage."
+
+msgid "Стреляй через громилу, чтобы задержать его свиту."
+msgstr "Fire through a brute to slow the escort behind it."
+
+msgid "Пусть на обоих концах лука вырастет по сосульке."
+msgstr "Grow an icicle at each end of the bow."
+
+msgid "Ледяной хребет"
+msgstr "Ice Ridge"
+
+msgid "Три ледяных пика"
+msgstr "Three ice spikes"
+
+msgid "Три пика вырастают один за другим вдоль колонны. Лёд замедляет врагов и подбрасывает пехоту без урона."
+msgstr "Three spikes rise in sequence along the column. They slow enemies and toss foot soldiers into the air without dealing damage."
+
+msgid "Ставь вдоль подхода. Пики появляются от ближнего к дальнему и сразу рассыпаются."
+msgstr "Place it along a lane. The spikes rise from nearest to farthest and shatter at once."
+
+msgid "Зажми ковш между двумя льдинами на одной оси."
+msgstr "Line up two blocks of ice with the sling between them."
+
+msgid "Снежный ком"
+msgstr "Snowball"
+
+msgid "Покатушки с орком"
+msgstr "Orc on a roll"
+
+msgid "Снежный ком замедляет врагов без урона и катит первого орка обратно в строй. При столкновении с громилой орк взлетает в воздух."
+msgstr "A snowball slows enemies without dealing damage and rolls the first orc back into the ranks. A collision with a brute sends the orc flying."
+
+msgid "Запускай навстречу бегунам. Вожака ком собьёт с шага, но унести не сможет."
+msgstr "Roll it toward runners. The leader stumbles but stays on the ground."
+
+msgid "Две порции снега по бокам ствола. Как думаешь, кто окажется внутри?"
+msgstr "Pack snow on both sides of the barrel. Who do you think will end up inside?"
+
+msgid "Вулкан"
+msgstr "Volcano"
+
+msgid "Извержение"
+msgstr "Eruption"
+
+msgid "Два рычага поднимают кратер прямо под башней. Он трижды извергает лаву вокруг себя. Каждая следующая волна достаёт всё дальше."
+msgstr "Two levers raise a crater under the tower. It erupts three times, sending out waves of lava that reach farther with each blast."
+
+msgid "Поставь там, где сходятся враги. Метеориты бьют вдаль, а вулкан защищает землю у самого основания."
+msgstr "Place it where enemies converge. Meteors strike at a distance, while the Volcano protects its own base."
+
+msgid "Кто поднимет целую гору? У метеоритного дождя осталось место для второго рычага."
+msgstr "Who could raise a mountain? The Meteor Shower has room for a second lever."
+
+msgid "Башня Одина"
+msgstr "Odin's Tower"
+
+msgid "Всевидящее око"
+msgstr "All-seeing eye"
+
+msgid "Гримуар раскрывается. Око находит самого живучего врага и ведёт за ним луч с неба. Каждая следующая руна усиливает луч."
+msgstr "A spellbook opens. The eye opens in the sky. Its beam tracks the enemy with the most health. Each rune makes the beam stronger."
+
+msgid "Против вожака дай книге дочитать заклинание. При смене цели страницы перелистываются к началу. Превращение в овец исчезает."
+msgstr "Let the book finish its spell against a leader. Switching targets resets the pages. The beam replaces the sheep spell."
+
+msgid "На башне вёльвы уже три руны. Заполни четвёртую сторону, и откроется око."
+msgstr "The Seer's Tower has three runes. Fill the fourth side to open the eye."
+
+msgid "Чёрная дыра"
+msgstr "Black Hole"
+
+msgid "Гравитационная пушка"
+msgstr "Gravity cannon"
+
+msgid "Ядро раскрывается в чёрную дыру. Она тянет орков с двух сторон, раскручивает их по спирали и схлопывается. Отставший шлем падает последним."
+msgstr "A cannonball opens into a black hole. It draws in orcs from both sides, spins them in a spiral and collapses. One stray helmet drops last."
+
+msgid "Поставь рядом с катапультой. Пока орки сбиты в кучу, накрой их камнем. Вожака воронка лишь притормаживает."
+msgstr "Put it by a Catapult and drop a rock on the packed orcs. The vortex only slows the leader."
+
+msgid "У пушки разлома два портала. Третья руна свернёт их в одну воронку."
+msgstr "The Rift Cannon has two portals. A third rune joins them into a single vortex."
+
+msgid "Похититель времени"
+msgstr "Time Thief"
+
+msgid "Пушка замедления"
+msgstr "Time field"
+
+msgid "Песочные часы переворачиваются. В золотом круге орки медленнее бегут и замахиваются, а брошенные ими камни зависают в воздухе."
+msgstr "An hourglass flips. Inside the golden circle, orcs run and swing more slowly. Rocks they throw hang in midair."
+
+msgid "Ставь у метателей. Свои стрелы летят как обычно. Когда песок закончится, камни продолжат полёт."
+msgstr "Place it near throwers. Your arrows fly as usual. When the sand runs out, the rocks resume their flight."
+
+msgid "Песок течёт из одного угла в противоположный. Заморозь один конец диагонали, а на другом зажги руну магии."
+msgstr "Sand flows between opposite corners. Freeze one end of the diagonal and light a magic rune at the other."
+
+msgid "Мьёльнир"
+msgstr "Mjolnir"
+
+msgid "Возвратный удар"
+msgstr "Return strike"
+
+msgid "Молот обрушивает на строй грозу и бьёт дважды. На обратном пути он притягивает топоры орков. У башни звякает груда железа."
+msgstr "The hammer unleashes a storm and strikes twice. On its way back it pulls axes from the orcs, dropping a heap of clanging iron at the tower."
+
+msgid "Ставь в конце длинного прохода. Молот бьёт по всему строю на пути туда и обратно, а молнии достают орков по бокам."
+msgstr "Place it at the end of a long lane. The hammer hits every rank on both passes, while lightning catches orcs on the flanks."
+
+msgid "Собери Межевой камень. На другой конец рукояти позови грозу."
+msgstr "Build a Boundary Stone. Call a storm to the far end of the handle."
+
+msgid "Ледяной драккар"
+msgstr "Ice Longship"
+
+msgid "Бортовой залп"
+msgstr "Broadside"
+
+msgid "Ледяной след замедляет врагов без урона. Драккар разворачивается бортом и наносит урон отдельным огненным залпом."
+msgstr "An icy wake slows enemies without dealing damage. The longship turns broadside and deals damage with a separate volley of fire."
+
+msgid "Выбирай прямой подход. Нос корабля разводит толпу, а три ядра накрывают дальний ряд. После залпа лёд трескается."
+msgstr "Choose a straight lane. The bow parts the crowd and three cannonballs hit the back row. The ice cracks after the volley."
+
+msgid "Положи Ледяной хребет набок. Над концами полозьев поставь пушку и огонь."
+msgstr "Turn the Ice Ridge on its side. Place a cannon and a flame above the ends of the runners."
+
+msgid "Рог Хеймдалля"
+msgstr "Heimdall's Horn"
+
+msgid "Разлом земли"
+msgstr "Earthsplitter"
+
+msgid "Рог трубит. Звуковая волна разрывает землю от башни до края поля. Весь разлом вспыхивает, подбрасывая орков в воздух."
+msgstr "The horn sounds. A shock wave cracks the ground from the tower to the edge of the field. The whole fissure flares up and launches orcs into the air."
+
+msgid "Веди трещину через центр колонны. Первая волна задевает ближних врагов, а второй удар взрывает землю сразу по всей длине."
+msgstr "Aim through the center of the column. The first wave hits nearby enemies. The second blast erupts along the whole crack at once."
+
+msgid "К Чёрной дыре добавь катапульту в углу со стороны, где у портала нет руны."
+msgstr "Add a Catapult to a corner of the Black Hole on the side where the portal has no rune."
+
+msgid "Кракен"
+msgstr "Kraken"
+
+msgid "Удар из глубины"
+msgstr "Strike from below"
+
+msgid "Одно гигантское щупальце вырастает из лужи и обрушивается на колонну. Орков подбрасывает, а по бокам расходятся волны яда."
+msgstr "A giant tentacle rises from a pool and slams down on the column. Orcs fly into the air as waves of poison spread to either side."
+
+msgid "Положи лужу поперёк подхода. Удар достанет до заднего ряда, а ядовитые брызги накроют соседние тропы."
+msgstr "Lay the pool across a lane. The strike reaches the rear ranks and poison splashes onto nearby paths."
+
+msgid "Поверни Моровой котёл так, чтобы сверху было пусто. Брось заклинание в один из верхних углов."
+msgstr "Turn the Plague Cauldron so the space above it is clear. Cast a spell in either top corner."
+
+msgid "Фенрир"
+msgstr "Fenrir"
+
+msgid "Солнечное затмение"
+msgstr "Solar eclipse"
+
+msgid "Фенрир глотает солнце. Среди бела дня наступает ночь. Из пасти вырывается широкий солнечный луч и прожигает весь строй."
+msgstr "Fenrir swallows the sun, turning day to night. A broad beam of sunlight erupts from his jaws and burns through the entire formation."
+
+msgid "Чем длиннее колонна, тем сильнее залп. Луч проходит сквозь всех врагов. Через миг выжженная полоса вспыхивает второй раз."
+msgstr "The longer the column, the stronger the blast. The beam pierces every enemy. A moment later, the scorched strip flares up again."
+
+msgid "У Воронов Одина и Огненной мельницы одна основа. Совмести обе схемы крестом."
+msgstr "Odin's Ravens and the Fire Mill share a base. Overlap the two patterns to form a cross."

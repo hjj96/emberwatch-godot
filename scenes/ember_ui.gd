@@ -1,5 +1,6 @@
 extends RefCounted
 ## Shared palette and typography for the menus, in-world hints and HUD.
+const LANG = preload("res://scenes/language.gd")
 const INK := Color("#28160f")
 const PANEL := Color("#422415")
 const RAISED := Color("#65391e")
@@ -106,14 +107,15 @@ static func slider(control: HSlider) -> void:
 
 static func form(count: int, one: String, few: String, many: String) -> String:
 	var n := absi(count)
+	if LANG.current == "en": return one if n == 1 else many
 	if n%100 in [11,12,13,14]: return many
 	if n%10 == 1: return one
 	return few if n%10 in [2,3,4] else many
 
 static func coins(amount: float) -> String:
-	var value := ("%.1f" % amount).trim_suffix(".0").replace(".", ",")
-	var unit := "монеты" if amount != floorf(amount) else form(int(amount), "монета", "монеты", "монет")
+	var value := LANG.decimal(("%.1f" % amount).trim_suffix(".0"))
+	var unit := LANG.t("монеты") if amount != floorf(amount) else form(int(amount), LANG.t("монета"), LANG.t("монеты"), LANG.t("монет"))
 	return value + " " + unit
 
 static func seconds(count: int) -> String:
-	return "%d %s" % [count, form(count, "секунда", "секунды", "секунд")]
+	return "%d %s" % [count, form(count, LANG.t("секунда"), LANG.t("секунды"), LANG.t("секунд"))]

@@ -1,5 +1,6 @@
 extends Node3D
 ## Orthogonal 2m grid; elevation is the top of a storey, not a local terrain offset.
+const LANG = preload("res://scenes/language.gd")
 const HEIGHT := 1.89
 const STAIR_MODEL_HEIGHT := 1.84
 const KITS := {"frame":[220,2,1,"Опора"],"edge_wall":[220,2,2,"Стена этажа"],"deck":[166,2,1,"Помост"],"stairs":[112,1,0,"Лестница"]}
@@ -93,48 +94,48 @@ func reason(row: Dictionary, needs_resources := true, ignore_reach := false) -> 
 	var at := point(row)
 	var level: int=row.story
 	if at.length_squared()>14.0*14.0 and (not is_instance_valid(game.raid_forest) or not game.raid_forest.extension_allowed(at)):
-		return "Здесь заканчивается участок для расширения форта"
-	if not ignore_reach and at.distance_to(game.position_xz)>8.5: return "Подойди ближе к месту стройки"
-	if game.siege.phase!="prep": return "Форт строится между волнами"
-	if game.progress.camp_level<level+1: return "Сначала улучши костёр до уровня %d (P)"%(level+1)
+		return LANG.t("Здесь заканчивается участок для расширения форта")
+	if not ignore_reach and at.distance_to(game.position_xz)>8.5: return LANG.t("Подойди ближе к месту стройки")
+	if game.siege.phase!="prep": return LANG.t("Форт строится между волнами")
+	if game.progress.camp_level<level+1: return LANG.t("Сначала улучши костёр до уровня %d (P)")%(level+1)
 	var bill: Array=KITS[kind]
-	if needs_resources and not builder._affords({"wood":bill[1],"stone":bill[2]}): return "Мало материалов в сундуке"
-	if _has(kind,at,level,row.turn) or (kind=="deck" and _has("stairs",at,level)): return "Место занято"
+	if needs_resources and not builder._affords({"wood":bill[1],"stone":bill[2]}): return LANG.t("Мало материалов в сундуке")
+	if _has(kind,at,level,row.turn) or (kind=="deck" and _has("stairs",at,level)): return LANG.t("Место занято")
 	var geometry := layout(row)
-	if kind=="stairs" and not geometry.is_empty() and (builder.mounts.has_rig(geometry.landing) or builder.mounts.has_rig(geometry.lower)): return "Перенеси орудие: тут выход с лестницы"
-	if geometry.is_empty(): return "Нужны две площадки для лестницы" if kind=="stairs" and level==2 else "Нужна опора или площадка"
+	if kind=="stairs" and not geometry.is_empty() and (builder.mounts.has_rig(geometry.landing) or builder.mounts.has_rig(geometry.lower)): return LANG.t("Перенеси орудие: тут выход с лестницы")
+	if geometry.is_empty(): return LANG.t("Нужны две площадки для лестницы") if kind=="stairs" and level==2 else LANG.t("Нужна опора или площадка")
 	if geometry.bottom<=datum+.08:
 		var rad := .25 if kind=="edge_wall" else .87
 		var tangent := (Vector2.RIGHT if row.turn%2==0 else Vector2.DOWN) if kind=="edge_wall" else Vector2.ZERO
 		var a := at-tangent
 		var b := at+tangent
 		var camp: Dictionary=game.data.meta.camp
-		if builder._point_gap(Vector2(camp.x,camp.z),a,b)<3+rad: return "Оставь место вокруг костра"
+		if builder._point_gap(Vector2(camp.x,camp.z),a,b)<3+rad: return LANG.t("Оставь место вокруг костра")
 		var obstruction: String=builder.harvest_obstruction(a,b,rad)
 		if obstruction!="": return obstruction
 		for prop in game.data.solids:
 			if prop[6]!=null: continue
 			if at.distance_squared_to(Vector2(prop[0],prop[1]))>144 and at.distance_squared_to(Vector2(prop[2],prop[3]))>144: continue
-			if builder._gap_line(a,b,Vector2(prop[0],prop[1]),Vector2(prop[2],prop[3]))<rad+float(prop[4])+.10: return "Здесь уже стоит объект карты"
+			if builder._gap_line(a,b,Vector2(prop[0],prop[1]),Vector2(prop[2],prop[3]))<rad+float(prop[4])+.10: return LANG.t("Здесь уже стоит объект карты")
 		for other in builder.records.values():
 			if other.hp<=0 or KITS.has(other.type): continue
 			var shape: Array=builder.shape(other)
-			if builder._gap_line(a,b,Vector2(shape[0],shape[1]),Vector2(shape[2],shape[3]))<rad+float(shape[4])+.10: return "Мешает нижняя постройка"
+			if builder._gap_line(a,b,Vector2(shape[0],shape[1]),Vector2(shape[2],shape[3]))<rad+float(shape[4])+.10: return LANG.t("Мешает нижняя постройка")
 		var feet := [at,a,b]
 		if kind=="frame":
 			for dx in [-.77,.77]:
 				for dz in [-.77,.77]: feet.append(at+Vector2(dx,dz))
 		for q in feet:
-			if absf(game.ground(q)-datum)>.31 or game._surface(q,game.data.wet)>.20: return "Нужен ровный сухой фундамент"
+			if absf(game.ground(q)-datum)>.31 or game._surface(q,game.data.wet)>.20: return LANG.t("Нужен ровный сухой фундамент")
 	var merged:=row.merged(geometry)
-	if _body(merged,game.position_xz,game.position_xz,game.ground(game.position_xz)+game.air,.35): return "Отойди от детали"
+	if _body(merged,game.position_xz,game.position_xz,game.ground(game.position_xz)+game.air,.35): return LANG.t("Отойди от детали")
 	if game.crew.local_player:
 		var buddy: Vector2=game.crew.at
-		if _body(merged,buddy,buddy,game.ground(buddy),.35): return "Второй игрок стоит на месте стройки"
+		if _body(merged,buddy,buddy,game.ground(buddy),.35): return LANG.t("Второй игрок стоит на месте стройки")
 	if kind in ["deck","stairs"] and at.distance_to(game.position_xz)<1.02:
 		var y: float=game.ground(game.position_xz)+game.air
 		var plank: float=geometry.top if kind=="deck" else geometry.bottom+.3
-		if y<plank+.16 and y+1.39>plank-.17: return "Отойди от детали"
+		if y<plank+.16 and y+1.39>plank-.17: return LANG.t("Отойди от детали")
 	return ""
 
 func place(row: Dictionary) -> String:
@@ -160,7 +161,7 @@ func complete(row: Dictionary, spend_stock: bool) -> String:
 	slots[key(row.type,point(row),row.story,row.turn)]=row
 	if spend_stock: builder._apply_cost({"wood":spec[1],"stone":spec[2]})
 	game.events.append({"kind":"fortPlace","target":id,"type":row.type,"story":row.story,"top":row.top})
-	game._say("%s, этаж %d"%[spec[3],row.story])
+	game._say(LANG.t("%s, этаж %d")%[LANG.t(spec[3]),row.story])
 	return id
 
 func pose(model: Node3D,row: Dictionary) -> void:

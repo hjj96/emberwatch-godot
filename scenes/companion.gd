@@ -1,6 +1,7 @@
 extends Node3D
 ## Only an explicitly connected local player owns a body. The second seat
 ## keeps HP and cooldowns across disconnects but never takes actions alone.
+const LANG = preload("res://scenes/language.gd")
 const COVER_RANGE := 2.28
 const WINDUP := .16
 const FINISH := .42
@@ -150,7 +151,7 @@ func hurt(amount: int, source: String) -> bool:
 		wound_at=-5.0
 		pace=Vector2.ZERO
 		g.events.append({"kind":"crewDown","source":source,"at":at})
-		g._say("Игрок 2 упал! Подойди, чтобы поднять его")
+		g._say(LANG.t("Игрок 2 упал! Подойди, чтобы поднять его"))
 	return true
 
 func _update_down() -> void:
@@ -168,7 +169,7 @@ func _update_down() -> void:
 	rescue_since=-1.0
 	recover_at=g.now+1.25
 	g.events.append({"kind":"crewRevived","method":"hero" if rescued else "camp","hp":hp})
-	g._say("Игрок 2 снова в строю")
+	g._say(LANG.t("Игрок 2 снова в строю"))
 
 func local_input(raw: Vector2, attack: bool) -> void:
 	if not local_player or hp<=0: return
@@ -191,7 +192,7 @@ func set_local_focus(focused: bool) -> void:
 func _local_device_changed(device: int, connected: bool) -> void:
 	if connected or not local_player or device!=local_pad_id: return
 	set_local(false)
-	g._say("Геймпад отключён · F2 — подключить второго игрока")
+	g._say(LANG.t("Геймпад отключён · F2 — подключить второго игрока"))
 
 func local_key(attack: bool) -> void:
 	if not local_player or not local_focus or not local_keys_armed or hp<=0: return

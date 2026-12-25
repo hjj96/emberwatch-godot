@@ -1,5 +1,6 @@
 extends Control
 ## Entered from gameplay only. Other modals own their own Escape handling.
+const LANG = preload("res://scenes/language.gd")
 const UI = preload("res://scenes/ember_ui.gd")
 const GUIDES := [
 	["WASD   /   Shift", "Движение и бег"],
@@ -56,7 +57,7 @@ func _stack(stack: VBoxContainer) -> void:
 func _action(stack: VBoxContainer, title: String, callback: Callable, primary := false) -> Button:
 	var button := Button.new()
 	button.text = title
-	UI.button(button, primary, 22 if primary else 18, true, title == "Начать заново")
+	UI.button(button, primary, 22 if primary else 18, true, title == LANG.t("Начать заново"))
 	button.custom_minimum_size.y = 42 if primary else 34
 	stack.add_child(button)
 	button.pressed.connect(callback)
@@ -101,14 +102,13 @@ func setup(live: Node3D) -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	hide()
 	set_process_input(false)
-	# Compact side panel leaves the hero, fire and approaches visible.
 	panel.add_theme_stylebox_override("panel", UI.oak_box())
 	add_child(panel)
-	panel.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	panel.offset_left = 48
-	panel.offset_right = 362
-	panel.offset_top = -193
-	panel.offset_bottom = 209
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.offset_left = -157
+	panel.offset_right = 157
+	panel.offset_top = -201
+	panel.offset_bottom = 201
 	var crest := TextureRect.new()
 	crest.texture = UI.HELM
 	crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -116,7 +116,7 @@ func setup(live: Node3D) -> void:
 	crest.size = Vector2(80,48)
 	crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(crest)
-	var title := _label("ПАУЗА",Vector2(12,21),35,UI.TEXT,true)
+	var title := _label(LANG.t("ПАУЗА"),Vector2(12,21),35,UI.TEXT,true)
 	title.size.x = 290
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_color_override("font_shadow_color",UI.INK)
@@ -126,13 +126,13 @@ func setup(live: Node3D) -> void:
 	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_stack(actions)
 	actions.add_theme_constant_override("separation",7)
-	resume_button = _action(actions,"Продолжить",close_menu,true)
+	resume_button = _action(actions,LANG.t("Продолжить"),close_menu,true)
 	sound_button = _action(actions,"",_toggle_sound)
-	_volume("effects","Эффекты")
-	_volume("nature","Окружение")
-	_volume("music","Музыка")
-	restart_button = _action(actions,"Начать заново",_ask.bind(true))
-	menu_button = _action(actions,"Главное меню",_ask.bind(false))
+	_volume("effects",LANG.t("Эффекты"))
+	_volume("nature",LANG.t("Окружение"))
+	_volume("music",LANG.t("Музыка"))
+	restart_button = _action(actions,LANG.t("Начать заново"),_ask.bind(true))
+	menu_button = _action(actions,LANG.t("Главное меню"),_ask.bind(false))
 	_stack(question)
 	prompt.add_theme_font_override("font",UI.body())
 	prompt.add_theme_font_size_override("font_size",18)
@@ -140,11 +140,11 @@ func setup(live: Node3D) -> void:
 	prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	prompt.custom_minimum_size.y = 92
 	question.add_child(prompt)
-	cancel_button = _action(question,"Отмена",_cancel,true)
+	cancel_button = _action(question,LANG.t("Отмена"),_cancel,true)
 	confirm_button = _action(question,"",_confirm)
-	_label("Esc   Назад",Vector2(27,362),14,UI.MUTED)
+	_label(LANG.t("Esc   Назад"),Vector2(27,362),14,UI.MUTED)
 	help_button = Button.new()
-	help_button.text = "F1   Управление"
+	help_button.text = LANG.t("F1   Управление")
 	UI.button(help_button, false, 14, true)
 	help_button.position = Vector2(146,354)
 	help_button.size = Vector2(142,32)
@@ -152,17 +152,17 @@ func setup(live: Node3D) -> void:
 	panel.add_child(help_button)
 	guide.add_theme_stylebox_override("panel", UI.oak_box())
 	add_child(guide)
-	guide.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	guide.offset_left = 378
-	guide.offset_right = 836
+	guide.set_anchors_preset(Control.PRESET_CENTER)
+	guide.offset_left = panel.offset_right + 16
+	guide.offset_right = guide.offset_left + 458
 	guide.offset_top = panel.offset_top
 	guide.offset_bottom = panel.offset_bottom
 	guide.hide()
-	_label("УПРАВЛЕНИЕ",Vector2(28,20),22,UI.GOLD,true,guide)
+	_label(LANG.t("УПРАВЛЕНИЕ"),Vector2(28,20),22,UI.GOLD,true,guide)
 	for i in GUIDES.size():
 		var y := 59 + i*25
-		_label(GUIDES[i][0],Vector2(28,y),15,UI.MINT,false,guide)
-		_label(GUIDES[i][1],Vector2(190,y),15,UI.TEXT,false,guide)
+		_label(LANG.t(GUIDES[i][0]),Vector2(28,y),15,UI.MINT,false,guide)
+		_label(LANG.t(GUIDES[i][1]),Vector2(190,y),15,UI.TEXT,false,guide)
 
 func _toggle_guide() -> void:
 	guide.visible = not guide.visible
@@ -182,7 +182,7 @@ func open_menu() -> void:
 	g.preview.hide()
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	stats.text = "Натиск %02d   ·   Побеждено %d" % [g.siege.wave,g.arcade_horde.total_kills]
+	stats.text = LANG.t("Натиск %02d   ·   Побеждено %d") % [g.siege.wave,g.arcade_horde.total_kills]
 	_update_sound()
 	move_to_front()
 	guide.hide()
@@ -205,8 +205,8 @@ func close_menu() -> void:
 
 func _ask(again: bool) -> void:
 	restart = again
-	prompt.text = ("Начать заново?" if restart else "Выйти в главное меню?") + "\nПрогресс текущего забега будет потерян."
-	confirm_button.text = "Начать заново" if restart else "Выйти в меню"
+	prompt.text = (LANG.t("Начать заново?") if restart else LANG.t("Выйти в главное меню?")) + LANG.t("\nПрогресс текущего забега будет потерян.")
+	confirm_button.text = LANG.t("Начать заново") if restart else LANG.t("Выйти в меню")
 	actions.hide()
 	question.show()
 	cancel_button.grab_focus()
@@ -227,7 +227,7 @@ func _toggle_sound() -> void:
 	_update_sound()
 
 func _update_sound() -> void:
-	sound_button.text = "Включить звук" if g.siege_audio.muted else "Выключить звук"
+	sound_button.text = LANG.t("Включить звук") if g.siege_audio.muted else LANG.t("Выключить звук")
 
 func _input(event: InputEvent) -> void:
 	if not event is InputEventKey: return

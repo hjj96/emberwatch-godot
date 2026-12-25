@@ -46,11 +46,7 @@ func _run() -> void:
 			var id := int(recipe.row.id)
 			if id <= 3: continue
 			var key := str(id)+("a" if recipe.alternate else "")
-			var layout: String = recipe.row.grid.replace("*","P")
-			for card in "BKPIMFYL": f.hand[card] = 20
-			f.original_rig = ""
-			f._submit(layout,id,recipe.alternate)
-			f.place(base,0)
+			_check(preload("res://tests/fusion_fixture.gd").deploy(f,id,base,recipe.alternate)!="", "fusion "+key)
 			_check(not g.build.records.is_empty(),"place "+key+" "+map)
 			if g.build.records.is_empty(): continue
 			var rig: Dictionary = g.build.records.values()[0]

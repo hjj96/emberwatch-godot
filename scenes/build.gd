@@ -535,25 +535,28 @@ func nearest_fence() -> String:
 			near=d
 	return id
 
-func aim_point(pixel := Vector2.INF) -> Vector2:
+func aim_point(pixel := Vector2.INF, ground_only := false) -> Vector2:
 	var cam: Camera3D = game.cam
 	var center: Vector2=game.aim_pixel() if not pixel.is_finite() else pixel
 	var from := cam.project_ray_origin(center)
 	var ray := cam.project_ray_normal(center)
-	var reach := 22.0
+	var reach := INF if ground_only else 22.0
+	var mount_mode: bool=mounts.enabled and mounts.RIGS.has(selected)
+	var use_storey: bool=not ground_only and (storeys.KITS.has(selected) or mount_mode)
+	var storey_plane: float=storeys.datum+(storeys.story-(0 if mount_mode else 1))*storeys.HEIGHT
 	for i in range(1,90):
 		var length := i*.25
 		var v := from+ray*length
 		var ground_y: float=game.ground(Vector2(v.x,v.z))
-		var mount_mode: bool=mounts.enabled and mounts.RIGS.has(selected)
-		var storey_plane: float=storeys.datum+(storeys.story-(0 if mount_mode else 1))*storeys.HEIGHT
-		if (storeys.KITS.has(selected) or mount_mode) and from.y>storey_plane+.2:
+		if use_storey and from.y>storey_plane+.2:
 			ground_y=maxf(ground_y,storey_plane)
 		if v.y<=ground_y:
 			reach=length
 			break
+	if not is_finite(reach): return Vector2.INF
 	var world := from+ray*reach
 	var p := Vector2(world.x,world.z)
+	if ground_only: return p
 	# Look across the clearing to aim farther; horizontal views still
 	# provide a reachable pointer rather than a ghost at the horizon.
 	if p.distance_to(game.position_xz)<1.8:
@@ -1000,6 +1003,23 @@ func _center_target() -> Dictionary:
 			best = distance
 			target = row
 	return target
+
+func obstructs_placement(point: Vector2) -> bool:
+	# A tower outside service reach is still a tower, even when the terrain
+	# ray intersects an otherwise empty construction site behind its model.
+	if records.is_empty(): return false
+	var pixel: Vector2 = game.aim_pixel()
+	var origin: Vector3 = game.cam.project_ray_origin(pixel)
+	var ray: Vector3 = game.cam.project_ray_normal(pixel)
+	var end := Vector3(point.x,game.ground(point),point.y)
+	for row in along(game.position_xz,point):
+		if row.hp <= 0 or not game.arcade_horde.PRICES.has(row.type): continue
+		var at := _at(row)
+		if at.distance_squared_to(game.position_xz) <= SERVICE_RANGE * SERVICE_RANGE: continue
+		if _point_gap(at,game.position_xz,point) > 2.0: continue
+		if not is_instance_valid(row.get("node")) or not row.node.is_visible_in_tree(): continue
+		if _focus_hit(row,origin,ray) < origin.distance_squared_to(end): return true
+	return false
 
 func update_focus() -> void:
 	var row := _center_target()

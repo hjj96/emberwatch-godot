@@ -1628,7 +1628,6 @@ func tick(dt: float) -> void:
 	g.arcade_horde.targets.artillery()
 	if g.battle_forge:
 		g.battle_forge.combat.tick()
-		g.battle_forge.tick_wave()
 	enemies=enemies.filter(func(e): return e.hp>0)
 	rifts.tick()
 	if spawn_index==opening.queue.size() and enemies.is_empty() and throwers.shots.is_empty() and hexes.shots.is_empty() and archers.shots.is_empty():

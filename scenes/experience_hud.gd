@@ -103,7 +103,9 @@ func after_choice(item: Dictionary) -> void:
 	game.prompt.show()
 	var title: String = CARD.NAMES[item.kind]
 	if item.stat == "base":
-		game._say("%s   ·   %s — поставить по карте   ·   Tab — верстак" % [title, CARD.BUILD_KEYS[item.kind]])
+		var id: int = item.get("tower", game.battle_forge.CHASSIS[item.kind])
+		title = game.battle_forge.combat.rules.catalog[id].name
+		game._say("%s   ·   F — установить или слить   ·   Tab — книга рецептов" % title)
 	else:
 		game._say("%s  ·  %s +%d%%" % [title, CARD.TRAIT[item.stat], track.BONUS_PERCENT[item.stat]])
 	Input.mouse_mode = _old_mouse

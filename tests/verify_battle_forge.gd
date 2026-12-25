@@ -25,47 +25,47 @@ func _run() -> void:
 	check(forge.hand.is_empty(), "starting hand must be empty")
 	var xp: Node = g.experience
 	xp._rng.seed = 430
-	for i in 600:
+	for i in 200:
+		xp.xp = xp.required() - xp.XP_PER_KILL
 		xp.award_kill()
-		if xp.pending:
-			var choice: int = xp.choices.find_custom(func(card): return card.kind=="turret" and card.stat=="base")
-			if choice < 0: choice = xp.choices.find_custom(func(card): return card.stat=="base")
-			xp.choose(choice)
-		if forge.base_count("turret") == 1: break
-	check(forge.base_count("turret") == 1,"earn ballista from a level-up")
+		var choice: int = xp.choices.find_custom(func(card): return card.stat=="base")
+		var tower: int = xp.choices[choice].tower
+		var count: int = forge.card_count(tower)
+		xp.choose(choice)
+		check(forge.card_count(tower)==count+1,"earned the selected tower")
+		if forge.card_count(1)>0 and forge.card_count(11)>0: break
+	check(forge.card_count(1)>0 and forge.card_count(11)>0,"earn ballista and fire catapult from level-ups")
 	check(siege.begin(),"start wave")
 	siege.elapsed = 2.01
-	forge.tick_wave()
-	forge.tick_wave()
-	check(forge.offers.size()==1 and forge.offers[0].size()==3,"first card choice appears once")
-	var seen := {}
-	for rune in forge.offers[0]:
-		check(rune in ["F","M","Y","I","L"] and not seen.has(rune),"wave draft must offer three distinct runes")
-		seen[rune] = true
+	var hand: Dictionary = forge.hand.duplicate()
 	forge.open()
-	var workbench: Control = forge.workbench
-	check(paused and workbench._draft.visible,"open draft during combat")
-	workbench._offer_cards[forge.offers[0].find("F")].pressed.emit()
-	check(forge.hand.F==1 and forge.offers.is_empty() and not workbench._draft.visible,"take exactly one card")
-	workbench._cards.F.pressed.emit()
-	workbench._cells[1].pressed.emit()
-	check(workbench.active==7 and not workbench._build_button.disabled,"craft flaming ballista")
-	workbench._build_button.pressed.emit()
-	check(not paused and forge.hand.B==1 and not forge.pending.is_empty(),"enter deployment with cards reserved")
+	var book: Control = forge.workbench
+	book.select_tower(7)
+	check(paused and book.active==7,"inspect fire ballista during combat")
+	forge.close()
+	check(not paused and forge.hand==hand and forge.pending.is_empty(),"recipe book is read-only")
+	forge.select_arcade_rig("turret")
 	forge.place(Vector2.ZERO,0)
-	check(forge.hand.B==1 and forge.hand.F==1 and not forge.pending.is_empty(),"failed placement preserves cards")
+	check(forge.hand==hand and not forge.pending.is_empty(),"failed placement preserves cards")
 	g.build.hide_selection()
-	check(forge.hand.B==1 and forge.hand.F==1 and forge.pending.is_empty(),"cancel placement")
-	forge._submit(".F..B....",7,false)
+	check(forge.hand==hand and forge.pending.is_empty(),"cancel placement")
+	forge.select_arcade_rig("turret")
 	for p in [Vector2(4,4),Vector2(-4,4),Vector2(4,-4),Vector2(-4,-4),Vector2(6,4)]:
 		forge.place(p,0)
 		if forge.pending.is_empty(): break
-	check(forge.pending.is_empty() and forge.hand.B==0 and forge.hand.F==0 and coins==g.progress.coins,"successful placement spends two cards")
+	hand.B -= 1
+	check(forge.pending.is_empty() and forge.hand==hand and coins==g.progress.coins,"successful placement spends one card")
 	if g.build.records.is_empty():
 		quit(1)
 		return
 	var rig: Dictionary = g.build.records.values()[0]
 	var origin := Vector2(rig.x,rig.z)
+	g.position_xz = origin + Vector2.DOWN*2
+	var old_model: Node3D = rig.node
+	check(forge.fuse(rig.id,11),"combine ballista and fire catapult")
+	hand["11"] -= 1
+	check(forge.hand==hand and coins==g.progress.coins and rig.forge_id==7 and rig.node!=old_model,
+		"fusion replaces the model and consumes exactly one tower card")
 	var heading := Vector2.RIGHT
 	for i in 12:
 		var step := Vector2.RIGHT.rotated(TAU*i/12.0)
@@ -73,10 +73,6 @@ func _run() -> void:
 		if not g._blocked(aim,aim,0,.4) and siege.projectile_clear(siege._muzzle(rig,1.5),siege._world(aim,.8),rig.id):
 			heading = step
 			break
-	forge.original_rig = rig.id
-	forge._submit("....B....",1,false)
-	check(forge.hand.F==1 and forge.hand.B==0 and rig.forge_id==1,"refit refunds removed card, retains original base")
-	forge.original_rig = ""
 	var checks := 0
 	for recipe in combat.rules.patterns:
 		var row: Dictionary = recipe.row
@@ -130,5 +126,5 @@ func _run() -> void:
 		await process_frame
 	fort._leave_live()
 	await process_frame
-	print("BATTLE FORGE ",checks," attack patterns, live damage, draft, placement, refunds, models ok=",errors.is_empty())
+	print("BATTLE FORGE ",checks," attack patterns, live damage, rewards, placement, fusion, models ok=",errors.is_empty())
 	quit(0 if errors.is_empty() else 1)

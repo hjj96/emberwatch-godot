@@ -243,7 +243,10 @@ func _run() -> void:
 	await process_frame
 	var forge := root.get_node("Workshop")
 	_check(not menu.visible and forge.visible, "Menu focus")
-	forge._back()
+	_check(forge._tiles.size()==65,"all recipes visible from the title")
+	forge.select_tower(65)
+	_check(forge.active==65, "last recipe selectable from the title")
+	forge.closed.emit()
 	await process_frame
 	_check(menu.visible and menu.mode_buttons.keys() == ["arcade_horde"] and root.gui_get_focus_owner() == button, "Return to menu")
 	menu.queue_free()

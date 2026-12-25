@@ -79,10 +79,10 @@ func setup() -> void:
 	stack.add_child(start)
 	mode_buttons[MAIN.ID]=start
 
-	var forge:=_button("Кузница   ·   65 башен",false,19)
+	var forge:=_button("Книга рецептов   ·   65 башен",false,19)
 	forge.name="TowerForge"
 	forge.custom_minimum_size.y=52
-	forge.tooltip_text="Книга башен и испытание рецептов"
+	forge.tooltip_text="Все башни и последовательности слияния"
 	forge.pressed.connect(_open_forge.bind(forge))
 	stack.add_child(forge)
 	_setup_graphics()
@@ -167,7 +167,7 @@ func _set_msaa(mode: Viewport.MSAA) -> void:
 		push_warning("Не удалось сохранить сглаживание 3D (%s)" % error_string(error))
 
 func _open_forge(button: Button) -> void:
-	var forge := preload("res://scenes/tower_forge.gd").new()
+	var forge := preload("res://scenes/recipe_book.gd").new()
 	forge.name = "Workshop"
 	get_parent().add_child(forge)
 	hide()

@@ -117,7 +117,7 @@ func _ribbon(at: Vector2) -> void:
 func _shortcuts() -> void:
 	var y := size.y-UI.GAUGE_BOTTOM-UI.GAUGE_SIZE.y
 	draw_style_box(plate,Rect2(UI.EDGE,y,165,UI.GAUGE_SIZE.y))
-	_text(Vector2(UI.EDGE+13,y+22),"F",15,UI.GOLD)
+	_text(Vector2(UI.EDGE+13,y+22),"C",15,UI.GOLD)
 	_text(Vector2(UI.EDGE+34,y+22),"Строительство",14,UI.TEXT)
 	var x := size.x-UI.EDGE-UI.SHORTCUT_WIDTH
 	draw_style_box(plate,Rect2(x,y,UI.SHORTCUT_WIDTH,UI.GAUGE_SIZE.y))
@@ -130,5 +130,6 @@ func _shortcuts() -> void:
 func _draw() -> void:
 	if snapshot.is_empty(): return
 	_header()
-	_ribbon(Vector2((size.x-UI.RIBBON_WIDTH)*.5,size.y-RIBBON_TOP))
+	if not g.fusion.opened:
+		_ribbon(Vector2((size.x-UI.RIBBON_WIDTH)*.5,size.y-RIBBON_TOP))
 	_shortcuts()

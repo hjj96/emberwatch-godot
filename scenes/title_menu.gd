@@ -106,7 +106,7 @@ func setup(graphics_path: String = GRAPHICS_PATH) -> void:
 	stack.add_child(start)
 	mode_buttons[MAIN.ID]=start
 
-	var forge:=_button("Книга рецептов   ·   65 башен",false,19)
+	var forge:=_button("Журнал рецептов   ·   65 башен",false,19)
 	forge.name="TowerForge"
 	forge.custom_minimum_size.y=42
 	forge.tooltip_text="Все башни и последовательности слияния"

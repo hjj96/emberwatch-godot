@@ -445,6 +445,8 @@ func _spawn(entry: Dictionary) -> void:
 	if entry.has("raid_pack"):
 		foe.raid=entry.duplicate()
 		foe.raid_base_pace=entry.raid_pace
+		if entry.has("opening_rush"):
+			foe.hearth_ready=g.arcade_horde.PRESSURE.FIRST_HEARTH_HIT
 		foe.raid_link=family!="flyer"
 		foe.raid_axis=to_center
 		if not forest.is_empty() and family!="flyer":
@@ -1182,7 +1184,9 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 			if not _skip_melee(foe): _structure_hit(rig,foe)
 	elif not foe.has("siege_target") and at.distance_to(Vector2.ZERO)<2.13:
 		forward=at.direction_to(Vector2.ZERO)
-		if elapsed>=foe.next:
+		# A clear approach can finish a few frames early. Only the opening
+		# scouts wait for this beat, and only when swinging at the hearth.
+		if elapsed>=foe.next and g.now+.000001>=foe.get("hearth_ready",0.0):
 			foe.strike=elapsed
 			foe.next=elapsed+float(foe.stats.interval)
 			_swing_cue(foe,elapsed-.11,elapsed,elapsed+.25)
@@ -1825,7 +1829,10 @@ func tick(dt: float) -> void:
 			# Keep the approach brisk across Frontier, easing back to combat
 			# speed before the formation reaches the player's defenses.
 			var distance: float=foe.at.length()
-			foe.raid.raid_pace=foe.raid_base_pace*(1.0+.65*smoothstep(23.0,70.0,distance))
+			var approach:=1.0+.65*smoothstep(23.0,70.0,distance)
+			if foe.raid.has("opening_rush"):
+				approach+=foe.raid.opening_rush*smoothstep(14.0,33.0,distance)
+			foe.raid.raid_pace=foe.raid_base_pace*approach
 		_guide(foe)
 		if horde_kernel and not foe.has("forge_ice") and (foe.has("native_gait") or foe.has("native_march")) and not foe.has("siege_target") and not foe.has("arcade_detour") and not _special_attack_near(foe) and (not has_rocks or g.battle_forge.combat.blocking_stone(foe.at,1.8).is_empty()):
 			var target: Vector2=foe.goal

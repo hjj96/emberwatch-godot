@@ -26,7 +26,8 @@ func _run() -> void:
 	var mode: Node = g.arcade_horde
 	var radar: Control = mode.minimap
 	check(radar.is_visible_in_tree() and radar.mouse_filter==Control.MOUSE_FILTER_IGNORE,"passive and always on")
-	check(radar.contacts.is_empty() and radar.fronts.is_empty(),"quiet start")
+	check(radar.contacts.is_empty() and radar.fronts.size()==2 and
+		radar.fronts.values().all(func(f): return f.level==2),"two incoming fronts before the first spawn")
 	for p in [Vector2(5,-9), Vector2(-85,20), Vector2(102,-103), Vector2(-8,-16)]:
 		var offset: Vector2 = radar.to_map(p)-radar.MID
 		check(offset.length()<=radar.RADIUS+.01 and absf(p.angle_to(offset))<.001,"bearing and rim")

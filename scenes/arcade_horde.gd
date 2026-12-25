@@ -8,7 +8,7 @@ const PICKUP_RADIUS:=.95
 const SPEED := 1.28
 const CAMP_MAX := 420
 const UPGRADE := {"turret": 14, "catapult": 18, "cannon": 22}
-const INTRO := 5.0
+const INTRO := 1.0
 const EVENT_LIMIT := 8192
 var warlord := preload("res://scenes/arcade_warlord.gd").new()
 var g: Node3D
@@ -75,14 +75,13 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 		"На земле   Выбери карту башни для установки",
 		"На башне   Нажми цифру сияющей карты для улучшения",
 		"Колесо   Страницы карт     Shift + колесо   Камера",
-		"C   Колесо строительства",
 		"1   Забор     2   Стена",
 		"Колесо   Поворот   ·   Shift + колесо   Точно   ·   R   90°",
 		"Левая кнопка   Поставить     Правая   Отмена",
 		"У (E)   Починить      Й (Q)   Разобрать",
 		"Для разборки удерживай 0,5 секунды",
 		"Z   Мощь      X   Контроль",
-		"Tab   Книга рецептов      F3   Инженерное меню",
+		"Tab   Журнал рецептов      F3   Инженерное меню",
 		"F2   Второй игрок      F5   Звук",
 		"Backspace   Начать заново     Esc   Пауза",
 		"Enter   Начать волну досрочно и получить монеты",

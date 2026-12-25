@@ -42,7 +42,7 @@ func _ready() -> void:
 	_place(self,_window,Rect2(0,0,1360,750))
 	resized.connect(_fit)
 	_fit()
-	_label(_window, Rect2(34,12,312,52), "КНИГА РЕЦЕПТОВ", 34, UI.GOLD, false, true)
+	_label(_window, Rect2(34,12,312,52), "ЖУРНАЛ РЕЦЕПТОВ", 31, UI.GOLD, false, true)
 	_label(_window, Rect2(362,14,158,50), "%d башен" % _catalog.size(), 19, UI.MUTED)
 	_preview = _button(_window, Rect2(908,16,222,42), "Посмотреть атаку", _play)
 	UI.button(_preview,true,17,true)

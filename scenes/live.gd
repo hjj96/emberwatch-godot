@@ -86,7 +86,6 @@ var preview := Label.new()
 var shortcuts_open := false
 const UI = preload("res://scenes/ember_ui.gd")
 const BUILD_SLOTS := ["fence", "wall", "turret", "catapult", "cannon"]
-var build_wheel: Control
 var pause_menu: Control
 var field_hud: Control
 var random := RandomNumberGenerator.new()
@@ -199,9 +198,6 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 	add_child(experience)
 	experience.setup(self, ui)
 	if ui:
-		build_wheel = preload("res://scenes/build_wheel.gd").new()
-		canvas.add_child(build_wheel)
-		build_wheel.setup(self)
 		pause_menu = preload("res://scenes/pause_menu.gd").new()
 		canvas.add_child(pause_menu)
 		pause_menu.setup(self)
@@ -1004,7 +1000,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			_:
 				if hp<=0 or siege.phase=="lose": return
 				match event.physical_keycode:
-					KEY_C: build_wheel.open_wheel()
 					KEY_ENTER, KEY_KP_ENTER: arcade_horde.start_early()
 					KEY_1, KEY_2: select_build_slot(event.physical_keycode - KEY_1)
 					KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0:

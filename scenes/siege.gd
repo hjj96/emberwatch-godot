@@ -12,6 +12,7 @@ var ranged := preload("res://scenes/bestiary/ranged.gd").new()
 var boss_combat := preload("res://scenes/bestiary/boss_combat.gd").new()
 const RunicGuardian = preload("res://scenes/runic_guardian.gd")
 const OrcHitActing = preload("res://scenes/orc_hit_acting.gd")
+const LegacyGaze = preload("res://scenes/legacy_gaze.gd")
 const WoodlandMotion = preload("res://scenes/woodland_motion.gd")
 var tide_fx: Node3D
 var arcade_volley: Node3D
@@ -100,7 +101,9 @@ func setup(live: Node3D) -> void:
 	add_child(stash)
 	stash.hide()
 	for node in stash.find_children("Foe_*","Node3D",true,false):
-		cast[String(node.name).trim_prefix("Foe_")]=node
+		var key:=String(node.name).trim_prefix("Foe_")
+		LegacyGaze.mount_glow(node,key)
+		cast[key]=node
 	if not ClassDB.class_exists("EmberCrowd") and FileAccess.file_exists(HORDE_EXTENSION):
 		GDExtensionManager.load_extension(HORDE_EXTENSION)
 	if ClassDB.class_exists("EmberCrowd") and not OS.get_cmdline_user_args().has("--script-horde"):
@@ -291,6 +294,7 @@ func _motion_parts(model: Node3D) -> Dictionary:
 		if joint==model: continue
 		parts["Leg%d"%leg_index]=[joint,joint.position,joint.rotation]
 		leg_index+=1
+	LegacyGaze.bind(parts,model)
 	return parts
 
 func _spawn(entry: Dictionary) -> void:
@@ -387,6 +391,7 @@ func _spawn(entry: Dictionary) -> void:
 	model.position=_world(spawn,0)
 	model.rotation.y=_yaw(spawn.direction_to(forest.get("neck",goal)))
 	if skin.is_empty() and parts.is_empty() and not guardian: parts=_motion_parts(model)
+	if guardian: LegacyGaze.bind(parts,model,true)
 	var foe := {"id":"w%d-foe-%d"%[wave,spawn_index+1],"at":spawn,"goal":goal,
 		"hp":int(entry.get("hp",db.mage.hp if family=="mage" and skin.is_empty() else stats.hp)),
 		"type":family if not skin.is_empty() else entry.type,"threat":ThreatRoster.level(entry),
@@ -451,7 +456,7 @@ func _spawn(entry: Dictionary) -> void:
 		var gait: RefCounted=ClassDB.instantiate("EmberGait")
 		var tag:=OrcPerformance.role(foe)
 		var habit: Vector4=OrcPerformance.HABITS[posmod(int(foe.march_id)*29,OrcPerformance.HABITS.size())]
-		if gait.setup(foe,horde_terrain,int(g.data.meta.limit),OrcPerformance.PROFILES[tag],OrcPerformance.WEIGHT[tag],habit):
+		if gait.setup(LegacyGaze.gait_view(foe),horde_terrain,int(g.data.meta.limit),OrcPerformance.PROFILES[tag],OrcPerformance.WEIGHT[tag],habit):
 			foe.native_gait=gait
 	foe.max_hp = foe.hp
 	enemies.append(foe)
@@ -1248,6 +1253,7 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 		return
 	var hurt: OrcHitActing=foe.get("hurt_acting")
 	if hurt and hurt.active: hurt.unapply()
+	LegacyGaze.pose(foe,forward,elapsed,dt,g)
 	if foe.family=="guardian":
 		node.position=_world(foe.at,float(foe.lift))
 		if forward.length_squared()>.001:

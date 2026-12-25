@@ -1,7 +1,7 @@
 extends Node3D
 ## Each rigid detail keeps its imported mesh, material and shadow settings.
 ## Copy only the animated hierarchy per actor. A draw group is one skin.
-const MAX_PIVOTS := 8
+const NATIVE_PIVOTS := 8
 const Flash = preload("res://scenes/hit_flash.gd")
 var skins := {}
 var accelerated := false
@@ -80,7 +80,9 @@ func _draw_skins() -> void:
 		if not skin.white.actors.is_empty(): skin.white.draw(inverse)
 
 func prepare(source: Node3D, stash: Node3D, parts: Dictionary) -> void:
-	if parts.is_empty() or parts.size() > MAX_PIVOTS: return
+	# The spider has eight legs plus one eye-cluster pivot. Its transforms
+	# use the scripted MultiMesh uploader, keeping the native 8-pivot ABI.
+	if parts.is_empty() or parts.size() > NATIVE_PIVOTS + 1: return
 	var skin := DrawGroup.new()
 	skin.white = DrawGroup.new()
 	skin.white.capacity = 16
@@ -154,7 +156,7 @@ func prepare(source: Node3D, stash: Node3D, parts: Dictionary) -> void:
 		skin.white.meshes.append(instances)
 	skin.white.offsets = skin.offsets
 	skin.white.indices = skin.indices
-	if accelerated:
+	if accelerated and parts.size()<=NATIVE_PIVOTS:
 		for batch: DrawGroup in [skin,skin.white]:
 			batch.uploader = ClassDB.instantiate("EmberDraw")
 			for i in batch.meshes.size():

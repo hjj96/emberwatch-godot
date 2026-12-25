@@ -4,6 +4,7 @@ extends RefCounted
 const ORC_HP := 43
 # Indexed by threat - 1. Apply these after the wave's original rounding.
 const HP_PERCENT := [200, 220, 240, 260, 280, 300]
+const HEALTH_SCALE := 0.80
 const DAMAGE_PERCENT := [120, 125, 130, 135, 140, 145]
 const UNITS := {
 	"01-drummer":   {"type":"orc",      "threat":2, "hp":48,  "damage":8,  "speed":1.61, "interval":1.20, "radius":.44, "reach":1.06, "scale":1.00, "debut":1},
@@ -81,7 +82,9 @@ const UNITS := {
 const RANGED = preload("res://scenes/bestiary/ranged.gd")
 
 static func combat_hp(base: int, threat: int) -> int:
-	return roundi(base * HP_PERCENT[threat - 1] / 100.0)
+	# Scale the actual integer HP from the wave and threat before adding armor.
+	var health := roundi(base * HP_PERCENT[threat - 1] / 100.0)
+	return maxi(1, roundi(health * HEALTH_SCALE))
 
 static func scaled_hp(row: Dictionary, toughness: float) -> int:
 	var base := int(row.hp)

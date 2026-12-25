@@ -100,7 +100,7 @@ func _opening() -> void:
 	var hits := {1:[20,13], 2:[35,23], 3:[34,34]}
 	for id in hits:
 		_equip(id)
-		var opening_hp := {"orc":range(39,50)+[95],"runner":range(23,33)+[54],"archer":[40]}
+		var opening_hp := {"orc":range(39,50)+[76],"runner":range(23,33)+[43],"archer":[40]}
 		for family in opening_hp:
 			var damage: int = hits[id][1 if family=="runner" else 0]
 			for hp in opening_hp[family]:

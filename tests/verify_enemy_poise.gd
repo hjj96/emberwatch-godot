@@ -115,7 +115,19 @@ func _run() -> void:
 	for i in 120: g.tick(STEP,Vector2.ZERO)
 	hold(false)
 	print("DEFAULT HP ",initial," -> ",normal.hp," hero=",g.hp)
-	check(g.hp<100 and normal.hp==0,"normal-health drummer failed to retaliate before dying")
+	# Two 44-point hits now kill the opening drummer before his counter lands.
+	var hits: int=g.events.filter(func(e): return e.kind=="axeHit" and e.target==normal.id).size()
+	check(initial==85 and hits==2 and normal.hp==0,"opening drummer should fall in two hits")
+	# On wave four the same enemy survives two hits. Keep the retaliation
+	# check on a naturally occurring health pool without changing attack timing.
+	var later: Array=g.arcade_horde.plan(4).queue.filter(func(row): return row.get("bestiary","")=="01-drummer")
+	check(not later.is_empty(),"missing fourth-wave drummer")
+	if not later.is_empty():
+		var veteran:=spawn({"bestiary":"01-drummer","hp":later.front().hp})
+		hold(true)
+		for i in 120: g.tick(STEP,Vector2.ZERO)
+		hold(false)
+		check(g.hp<100 and veteran.hp==0,"fourth-wave drummer failed to retaliate before dying")
 	var foe:=spawn({"type":"champion","warlord":true,"arcade_elite":true})
 	foe.hp=44
 	check(raid._hero_attack(foe),"lethal windup")

@@ -32,7 +32,7 @@ func progression(mode: Node) -> void:
 		var leaders := 0
 		var toughness := 1.0 + mini(wave - 1, 9) * .022
 		var orc_hp := roundi(43 * toughness)
-		check(plan.queue[2].type == "orc" and plan.queue[2].hp == roundi(orc_hp * 2.2), "reference orc HP")
+		check(plan.queue[2].type == "orc" and plan.queue[2].hp == roundi(roundi(orc_hp * 2.2) * .8), "reference orc HP")
 		for row in plan.queue:
 			if not sides.has(row.portal): sides.append(row.portal)
 			check(row.gate % 4 == row.portal, "gate / front mismatch")
@@ -48,13 +48,13 @@ func progression(mode: Node) -> void:
 				var spec: Dictionary = ROSTER.UNITS[row.bestiary]
 				check(int(spec.get("debut", 1)) <= wave, "premature " + row.bestiary)
 				var previous_hp := orc_hp * (int(spec.hp) / 43) if int(spec.hp) % 43 == 0 else roundi(spec.hp * toughness)
-				var hp := roundi(previous_hp * (1.8 + .2 * spec.threat))
+				var hp := roundi(roundi(previous_hp * (1.8 + .2 * spec.threat)) * .8)
 				var plate := ceili(hp*.20) if wave==8 and spec.threat in [4,5] and not ROSTER.shoots(row) else 0
 				check(row.threat == spec.threat and row.get("plate",0)==plate and row.hp == hp+plate, "stats for " + row.bestiary)
 		var share: float = float(heavy) / plan.queue.size()
 		if wave == 1:
 			check(heavy == 0, "heavy enemies in scout wave")
-			check(reward == 5270, "first wave XP")
+			check(reward == 6864, "first wave XP")
 		elif wave <= mode.PRESSURE.PEAK_WAVE:
 			check(heavy > previous_count and share > previous_share, "heavy ramp %d" % wave)
 		previous_count = heavy
@@ -195,5 +195,5 @@ func _check_duplicate(raid: Node3D, skin: String) -> void:
 	check(raid.enemies.size() == size_before + 1 and row.bestiary == skin, "lost reinforcement")
 	var extra: Dictionary = raid.enemies.pop_back()
 	check(extra.threat in [4,5] and extra.bestiary != skin, "duplicate living boss " + skin)
-	check(extra.hp == (843 if skin == "B01-gorr" else 335), "reinforcement used boss multiplier")
+	check(extra.hp == (674 if skin == "B01-gorr" else 268), "reinforcement used boss multiplier")
 	extra.node.free()

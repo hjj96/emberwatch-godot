@@ -34,7 +34,9 @@ func test(fort: Node3D, model: String, factor: float, duration: float) -> void:
 	var aim := Vector2.INF
 	for index in 16:
 		var direction := Vector2.RIGHT.rotated(index * TAU / 16.0)
-		var point := origin + direction * 8.0
+		# Allow knockback from the first volleys without pushing stationary
+		# Gorr out of reach of his second hammer strike.
+		var point := origin + direction * (6.0 if model == "B01-gorr" else 8.0)
 		if point.length() < 5.0 or g._blocked(point, point, 0, 0.6):
 			continue
 		var source: Vector3 = battle.ForgeMotion.muzzle(tower, direction)

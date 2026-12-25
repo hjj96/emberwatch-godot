@@ -38,7 +38,7 @@ func test(fort: Node3D, map_id: String) -> void:
 	var b: Node3D=g.siege
 	var sign_node: Control=h.approaches
 	check(is_instance_valid(sign_node) and sign_node.mouse_filter==Control.MOUSE_FILTER_IGNORE,map_id+" interactive HUD path")
-	check(b.opening.queue.size()==58,map_id+" prep plan matches Arcade")
+	check(b.opening.queue.size()==34,map_id+" prep plan matches Arcade")
 	check(g.raid_forest.gates.size()==20,map_id+" five gates per side")
 	var edge: float=g.data.meta.limit-7.5
 	for gate in g.raid_forest.gates.size():
@@ -51,7 +51,9 @@ func test(fort: Node3D, map_id: String) -> void:
 	g.now=h.due-.8
 	var signs: Array=SIGNS.forecast(h)
 	var first: Dictionary=b.opening.queue[0]
-	check(signs.size()==4 and int(signs[0].gate)==int(first.gate) and signs[0].eta>.8 and signs[0].at==g.raid_forest.gates[first.gate].start,map_id+" early cues must use real forest gate & ETA")
+	check(signs.size()==2 and int(signs[0].gate)==int(first.gate) and signs[0].eta>.8 and signs[0].at==g.raid_forest.gates[first.gate].start,map_id+" early cues must use real forest gate & ETA")
+	for cue in signs:
+		check(cue.side in b.opening.routes, map_id+" warning on inactive side")
 	sign_node.sample()
 	check(sign_node.cues==signs,map_id+" actual HUD sample")
 	b.wave=8

@@ -2,6 +2,7 @@ extends SceneTree
 ## godot --headless --path . --script res://tests/verify_hero_experience.gd
 ## Use real dispatch, fatal hits, paused scene input and fresh sessions.
 const KEYS := [KEY_1, KEY_2, KEY_3]
+const PREVIOUS_XP := [80, 100, 130, 170, 230, 360]
 const MAP_ID := preload("res://scenes/main_mode.gd").MAP_ID
 const BASE := {"turret":"B", "catapult":"K", "cannon":"P"}
 const CARDS := {1:"turret",2:"catapult",3:"cannon",4:"turret",5:"turret",
@@ -25,36 +26,57 @@ func _press(key: Key) -> void:
 		event.pressed = down
 		root.push_input(event,true)
 
-func _dispatch(s: Node3D, count: int) -> bool:
-	for i in 300:
+func _capture(path: String) -> void:
+	var dir := OS.get_environment("EMBERWATCH_CAPTURE_DIR")
+	if dir.is_empty() or DisplayServer.get_name()=="headless": return
+	await RenderingServer.frame_post_draw
+	_check(root.get_texture().get_image().save_png(dir.path_join(path)) == OK, "reward screenshot")
+
+func _dispatch(s: Node3D) -> bool:
+	var group := mini(6, mini(s.opening.queue.size(), s.opening.cap))
+	for i in 1200:
 		s.tick(.05)
-		if s.enemies.size() >= count: return true
+		if group > 0 and s.enemies.size() >= group: return true
 	return _check(false,"missing combatants")
 
 # Track the actual dispatched threats, since consecutive kills need not have equal value.
 func _fatal(s: Node3D, foe: Dictionary) -> bool:
 	var xp: Node = s.g.experience
 	if not _check(foe.has("threat") and foe.threat in range(1,7), "missing threat tier"): return false
-	var gain: int = xp.reward_for(foe.threat)
+	var gain := roundi(PREVIOUS_XP[foe.threat-1] * 1.30)
 	var before: int = xp.level
+	var pending: int = xp.pending
 	var cost: int = xp.required()
 	var sum: int = xp.xp + gain
 	var previous: int = xp.overlay._last_gain if xp.overlay._flash > .65 else 0
 	s._damage(foe, foe.hp, foe.at, false)
 	if not _check(xp.overlay._last_gain == previous + gain, "wrong XP feedback on multi-kill"): return false
 	if not _check(xp.level == before + int(sum >= cost), "wrong level for threat %d" % foe.threat): return false
+	if not _check(xp.pending == pending + int(sum >= cost), "wrong number of queued rewards"): return false
 	return _check(xp.xp == sum % cost, "incorrect XP carry for threat %d" % foe.threat)
+
+# The third draft may fall in the next wave. Keep the queue closed until
+# the input test, while checking the actual transition for each roster.
+func _advance(s: Node3D) -> bool:
+	var xp: Node = s.g.experience
+	var wave: int = s.wave
+	var count: int = s.opening.queue.size()
+	var kills: int = s.kills
+	var progress := Vector3i(xp.level, xp.xp, xp.pending)
+	s.tick(.05)
+	if s.wave == wave: return true
+	print("HERO XP wave=",wave," kills=",kills," level=",xp.level," xp=",xp.xp," pending=",xp.pending)
+	return _check(kills == count and s.wave == wave+1 and s.kills == 0 and s.phase == "wave"
+		and progress == Vector3i(xp.level, xp.xp, xp.pending), "incomplete roster or XP lost at wave boundary")
 
 func _kill_to_level(s: Node3D, goal: int) -> bool:
 	var xp: Node = s.g.experience
-	var wave: int = s.wave
-	for i in 1800:
+	for i in 6000:
 		for foe in s.enemies:
 			if foe.hp <= 0: continue
 			if not _fatal(s, foe): return false
 			if xp.level >= goal: return _check(xp.level == goal, "skipped reward threshold")
-		if s.phase != "wave" or s.wave != wave: break
-		s.tick(.05)
+		if s.phase != "wave" or not _advance(s): break
 	return _check(false, "could not reach level %d" % goal)
 
 func _pick(g: Node3D, index: int) -> void:
@@ -125,13 +147,17 @@ func _combat(fort: Node3D) -> void:
 	s._damage(dummy,dummy.hp,dummy.at,false)
 	_check(dummy.hp==0 and s.kills==0 and xp.xp==0 and xp.pending==0,"lab death gave XP")
 	g.engineering.spawn_switch.button_pressed = true
-	if not _dispatch(s,6): return
+	if not _dispatch(s): return
+	# Let the lab actor's death animation finish before capturing the live HUD.
+	if not OS.get_environment("EMBERWATCH_CAPTURE_DIR").is_empty() and DisplayServer.get_name()!="headless":
+		await create_timer(.8).timeout
 	var first: Dictionary = s.enemies[0]
 	s._damage(first,1,first.at,false)
 	_check(xp.xp==0,"nonlethal hit gave XP")
 	if not _fatal(s, first): return
 	s._damage(first,100,first.at,false)
 	_check(xp.xp==xp.reward_for(first.threat) and xp.level==1 and s.kills==1 and not paused,"duplicate kill or early pause")
+	await _capture("experience-gain.png")
 	for i in 3:
 		var cost: int = xp.required()
 		if not _kill_to_level(s, i+2): return
@@ -154,11 +180,7 @@ func _combat(fort: Node3D) -> void:
 		var armed := Time.get_ticks_msec()+350
 		while Time.get_ticks_msec()<armed: await process_frame
 		_check(g.now==clock and s.elapsed==battle,"player or combat clock ran during selection")
-		var dir := OS.get_environment("EMBERWATCH_CAPTURE_DIR")
-		if not dir.is_empty() and DisplayServer.get_name() != "headless":
-			await RenderingServer.frame_post_draw
-			var path := "level-rewards.png" if i==0 else "level-rewards-%d.png" % (i+1)
-			_check(root.get_texture().get_image().save_png(dir.path_join(path)) == OK, "reward screenshot")
+		await _capture("level-rewards.png" if i==0 else "level-rewards-%d.png" % (i+1))
 		_pick(g,i)
 	await physics_frame
 	await physics_frame
@@ -166,21 +188,23 @@ func _combat(fort: Node3D) -> void:
 	_check(Input.mouse_mode==mouse and g.build.selected=="","mouse or construction state changed")
 
 func _next_wave(g: Node3D) -> void:
-	# Resolve the first roster, then keep the same session through the minute boundary.
+	# Finish the current roster after the first three choices, keeping any new drafts.
 	var s: Node3D = g.siege
 	var xp: Node = g.experience
-	var count: int = s.opening.queue.size()
+	var wave: int = s.wave
+	var level: int = xp.level
 	var earned: Array = xp.boosts.duplicate(true)
+	var hand: Dictionary = g.battle_forge.hand.duplicate()
 	for i in 1800:
 		for foe in s.enemies:
 			if foe.hp>0 and not _fatal(s, foe): return
-		s.tick(.05)
-		if s.wave==2 or s.phase!="wave": break
-	if not _check(s.kills==0 and s.wave==2 and s.phase=="wave","second stage did not start"): return
-	_check(count==58 and xp.level==4 and xp.pending==0,"expected three rewards in the opening wave")
-	_check(earned.size()==2 and xp.boosts==earned,"boost inventory reset with wave")
-	if not _kill_to_level(s, 5): return
-	_check(xp.level==5 and xp.pending==1,"fourth reward missing in the second wave")
+		if not _advance(s): return
+		if s.wave!=wave or s.phase!="wave": break
+	if not _check(s.wave==wave+1 and s.phase=="wave","next stage did not start"): return
+	_check(earned.size()==2 and xp.boosts==earned and g.battle_forge.hand==hand,"inventory reset with wave")
+	var next_level: int = xp.level + 1
+	if not _kill_to_level(s, next_level): return
+	_check(xp.level==next_level and xp.pending==next_level-level,"rewards lost across waves")
 
 	await physics_frame
 	await physics_frame
@@ -188,24 +212,24 @@ func _next_wave(g: Node3D) -> void:
 
 func _curve() -> void:
 	tag = "main level curve"
-	var milestones := {17:1, 18:2, 36:2, 37:3, 54:3, 55:4, 58:4, 72:4, 73:5, 300:17, 500:26, 700:36, 1000:50}
+	var milestones := {13:1, 14:2, 27:2, 28:3, 41:3, 42:4, 55:4, 56:5, 69:5, 70:6, 300:21, 500:34, 700:46, 1000:62}
 	var xp := preload("res://scenes/hero_experience.gd").new()
 	xp._rng.seed = 430
-	var previous := 0
+	_check(xp.XP_BY_THREAT.size()==PREVIOUS_XP.size(),"unexpected threat count")
 	for threat in range(1, 7):
 		var reward := xp.reward_for(threat)
 		xp.award_kill(threat)
-		_check(reward > previous and xp.xp == reward, "reward must increase at threat %d" % threat)
-		previous = reward
+		_check(reward*10 == PREVIOUS_XP[threat-1]*13 and xp.xp == reward, "expected +30%% at threat %d" % threat)
 		xp.xp = 0
-	_check(xp.reward_for(2) == 100, "ordinary enemy reward changed")
-	# Check the original progression pace using only ordinary kills.
+	_check(xp.reward_for(2) == 130 and xp.XP_PER_KILL == 130, "ordinary enemy reward")
+	# Check thresholds and carry independently of the mix of enemies in a wave.
 	var cost := xp.required()
+	_check(cost==1800,"initial level threshold")
 	var spent := 0
 	for kills in range(1,1001):
 		xp.award_kill()
 		if xp.pending:
-			_check(xp.required() > cost, "next level must cost more")
+			_check(xp.required()==cost+10, "level threshold increment")
 			spent += cost
 			cost = xp.required()
 			var upgrades := xp.choices.filter(func(card): return xp.valid_boost(card))
@@ -214,7 +238,7 @@ func _curve() -> void:
 			var slot := xp.choices.find_custom(func(card): return card.stat != "base")
 			_check(not xp.choose(-1) and not xp.choose(3), "invalid index accepted")
 			_check(xp.choose(slot) and not xp.choose(slot), "reward duplicated or lost")
-		_check(spent + xp.xp == kills*100 and xp.xp < cost, "incorrect XP carry")
+		_check(spent + xp.xp == kills*130 and xp.xp < cost, "incorrect XP carry")
 		if milestones.has(kills):
 			_check(xp.level == milestones[kills], "wrong level after %d kills" % kills)
 			print("HERO XP ",tag," kills=",kills," level=",xp.level," xp=",xp.xp,"/",cost)

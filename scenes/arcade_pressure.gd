@@ -9,9 +9,9 @@ const STYLES := ["crest", "rush", "hook", "column"]
 const STAGE_SECONDS := 60.0
 # Entries are scheduled enemies and the live cap, one pair per minute.
 const OPENING := [
-	Vector2i(58,42), Vector2i(70,50), Vector2i(84,59),
-	Vector2i(100,69), Vector2i(116,81), Vector2i(132,92),
-	Vector2i(148,104), Vector2i(166,116), Vector2i(184,130),
+	Vector2i(34,30), Vector2i(46,39), Vector2i(60,48),
+	Vector2i(76,57), Vector2i(94,69), Vector2i(114,82),
+	Vector2i(136,96), Vector2i(160,112), Vector2i(184,130),
 	Vector2i(210,150), Vector2i(136,135),
 ]
 const PEAK_WAVE := 10
@@ -99,8 +99,8 @@ static func plan(number: int, portals: Array, perimeter := true, endless_from :=
 		if a.startAt == b.startAt:
 			return int(a.raid_pack) * 5 + int(a.raid_slot) < int(b.raid_pack) * 5 + int(b.raid_slot)
 		return a.startAt < b.startAt)
-	ROSTER.arcade(queue,mini(wave,PEAK_WAVE))
-	THREATS.distribute(queue, wave, cap, ROSTER.OPENING_ROSTER.size(), endless_step)
+	var reserved := ROSTER.arcade(queue, wave, endless_step)
+	THREATS.distribute(queue, wave, cap, reserved, endless_step)
 	var first: float = queue.front().startAt
 	var span := maxf(.01,float(queue.back().startAt)-first)
 	# The main escalation is the composition and density. Keep per-target
@@ -111,7 +111,7 @@ static func plan(number: int, portals: Array, perimeter := true, endless_from :=
 	for row in queue:
 		var fraction := (float(row.startAt)-first)/span
 		row.startAt = snappedf(started_at+lerpf(.55,STAGE_SECONDS-.35,fraction),.001)
-		row.hp = roundi(int(row.hp)*toughness)
+		row.hp = THREATS.scaled_hp(row, toughness)
 		row.raid_pace *= pace
 	return result
 
@@ -125,6 +125,10 @@ static func _routes(portals: Array, wave: int) -> Array[int]:
 		var a_angle := atan2(float(left.get("z", 0.0)), float(left.get("x", 0.0)))
 		var b_angle := atan2(float(right.get("z", 0.0)), float(right.get("x", 0.0)))
 		return a < b if is_equal_approx(a_angle, b_angle) else a_angle < b_angle)
+	# Rotate dispatch priority only within the unlocked fronts. An established
+	# defence keeps covering its approaches when the next flank opens.
+	if sorted.size() == 4 and wave < 5:
+		sorted.resize(2 if wave < 3 else 3)
 	var routes: Array[int] = []
 	for i in sorted.size():
 		routes.append(sorted[posmod(i + wave - 1, sorted.size())])
@@ -135,11 +139,11 @@ static func _unit(chapter: int, beat: int, pack: int, slot: int, packet: int, rn
 		# Concentrate variation in recognizable silhouettes, not armor-sponged
 		# grunts. Don't let a whole flank become casts and expensive projectiles.
 		if chapter >= 2 and pack == 0 and beat % 4 == 2:
-			return {"type":"champion", "hp":126 + chapter * 8}
+			return ROSTER.CHAMPION.duplicate()
 		if chapter >= 3 and pack == 1 and beat % 4 == 3:
 			return {"type":"runner", "mage":true, "hp":48 + chapter * 3}
 		if chapter >= 1 and packet % 6 == 2:
 			return {"type":"runner", "thrower":true, "hp":44 + chapter * 3}
 	if rng.randf() < .18 + float(chapter) * .014:
-		return {"type":"orc", "hp":43 + chapter * 3 + rng.randi_range(-4, 6)}
+		return {"type":"orc", "hp":THREATS.ORC_HP}
 	return {"type":"runner", "hp":27 + chapter * 2 + rng.randi_range(-4, 5)}

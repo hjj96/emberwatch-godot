@@ -126,7 +126,7 @@ func _check_map(fort: Node3D) -> void:
 	if not _check(g.siege.phase == "wave" and g.siege.spawn_index > 0, label+"no automatic attack within 30 seconds"): return
 	var first_wave: int = g.siege.wave
 	var first_count: int = g.siege.opening.queue.size()
-	_check(first_count==58, label+"unexpected first wave size")
+	_check(first_count==34, label+"unexpected first wave size")
 	var phase_count: int = g.build.records.size()
 	var gold: float = g.progress.coins
 	var slot := _first_slot(g, "turret")

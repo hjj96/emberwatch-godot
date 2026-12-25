@@ -1,7 +1,7 @@
 extends Node
 ## One shared progression track for the current run. It survives wave changes.
-const XP_PER_KILL := 100 # Base reward for an ordinary orc (threat 2).
-const XP_BY_THREAT := [80, XP_PER_KILL, 130, 170, 230, 360]
+const XP_PER_KILL := 130 # Base reward for an ordinary orc (threat 2).
+const XP_BY_THREAT := [104, XP_PER_KILL, 169, 221, 299, 468]
 const BASE_KINDS := ["turret", "catapult", "cannon"]
 const RECIPES = preload("res://scenes/fusion_recipes.gd")
 # Inclusive percentage intervals on waves 1, 5 and 9.

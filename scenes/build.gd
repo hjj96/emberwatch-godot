@@ -86,7 +86,9 @@ func along(from: Vector2,to: Vector2) -> Array:
 var models := {}
 var sequence := 1
 var selected := ""
-var rotation_index := 0
+# Preserve existing placement calls where 1.0 is a quarter turn. Accumulate
+# input in whole degrees so reverse scrolling and a full revolution are exact.
+var rotation_index := 0.0
 var cursor := Vector2.ZERO
 var last_hint := ""
 var overlay := MeshInstance3D.new()
@@ -190,15 +192,27 @@ func choose(key: String) -> void:
 	game.cancel_melee_input()
 	selected=key if (SPECS.has(key) or storeys.KITS.has(key)) else ""
 	if selected=="": hide_selection()
+	elif not _free_rotation(selected): rotation_index = posmod(roundi(rotation_index),4)
 	last_grid=""
 
+func _free_rotation(kind: String) -> bool:
+	return kind=="wall" or mounts.RIGS.has(kind)
+
 func rotate_piece(step: int = 1) -> void:
-	rotation_index=posmod(rotation_index+step,4)
+	_rotate_degrees(step * 90)
+
+func rotate_wheel(step: int, fine: bool) -> void:
+	var degrees := (1 if fine else 15) if _free_rotation(selected) else 90
+	_rotate_degrees(degrees * step)
+
+func _rotate_degrees(delta: int) -> void:
+	rotation_index = posmod(roundi(rotation_index * 90.0) + delta, 360) / 90.0
 	last_grid=""
 
 func placement_hint(title: String, cost: String) -> String:
 	var action := last_hint if last_hint != "" else "Левая кнопка — поставить   ·   Правая — отменить"
-	return "%s  %d°   ·   Колесо мыши / R — поворот   ·   %s   ·   %s" % [title, rotation_index*90, cost, action]
+	var controls := "Колесо 15° · Shift + колесо 1° · R 90°" if _free_rotation(selected) else "Колесо мыши / R — поворот"
+	return "%s  %d°   ·   %s   ·   %s   ·   %s" % [title, roundi(rotation_index*90.0), controls, cost, action]
 
 func is_barrier(type: String) -> bool:
 	return type in ["wall","fence"]
@@ -212,18 +226,43 @@ func _at(row: Dictionary) -> Vector2:
 func _point(raw: Dictionary) -> Vector2:
 	return Vector2(raw.x,raw.z)
 
-func snap(type: String, p: Vector2, turns: int) -> Dictionary:
-	if storeys.KITS.has(type): return storeys.snap(type,p,turns)
+func snap(type: String, p: Vector2, turns: float) -> Dictionary:
+	if storeys.KITS.has(type): return storeys.snap(type,p,roundi(turns))
 	var panel := is_panel(type)
-	var quarter := posmod(turns,2 if panel and not is_barrier(type) else 4)
+	var quarter := posmod(roundi(turns),2 if panel and not is_barrier(type) else 4)
+	var degrees := posmod(roundi(turns*90.0),360) if _free_rotation(type) else quarter*90
+	var yaw := deg_to_rad(degrees - 360 if degrees > 180 else degrees)
 	# Opposite faces of a wall or fence occupy the same edge of the grid.
 	var shift := Vector2.ZERO
 	if panel: shift=Vector2(1,0) if quarter%2==0 else Vector2(0,1)
 	var raw := (p-shift)/2+Vector2(.5,.5)
 	var at := Vector2(floorf(raw.x),floorf(raw.y))*2+shift
-	var row:Dictionary={"type":type,"x":at.x,"z":at.y,"yaw":float(-1 if quarter==3 else quarter)*PI*.5}
+	if type=="wall":
+		at = _wall_center(p,at,yaw,degrees % 90 != 0)
+	var row:Dictionary={"type":type,"x":at.x,"z":at.y,"yaw":yaw}
 	if type==WATCHTOWER.TYPE: row.story=storeys.story
 	return row
+
+func _wall_center(aim: Vector2, grid: Vector2, yaw: float, angled: bool) -> Vector2:
+	# Keep the axis-aligned grid. Off grid the nearest matching endpoint
+	# takes priority, including when returning to a cardinal heading.
+	var center := aim.snapped(Vector2(.25,.25)) if angled else grid
+	var axis := Vector2.RIGHT.rotated(yaw)
+	var best := .80 * .80
+	for other: Dictionary in nearby(aim):
+		if other.hp<=0 or not is_barrier(other.type): continue
+		var anchor := _at(other)
+		if anchor.distance_squared_to(aim)>8.0: continue
+		if not angled and is_zero_approx(sin(other.yaw*2.0)) and anchor.is_equal_approx(anchor.round()): continue
+		var tangent := Vector2.RIGHT.rotated(other.yaw)
+		for end in [anchor-tangent,anchor+tangent]:
+			for candidate: Vector2 in [end-axis,end+axis]:
+				if candidate.distance_squared_to(anchor)<.54*.54: continue
+				var d := candidate.distance_squared_to(aim)
+				if d < best:
+					center = candidate
+					best = d
+	return center
 
 func is_passable(row: Dictionary) -> bool:
 	return (row.type=="rollstone" and game.siege and int(row.get("rolled_wave",-1))==int(game.siege.wave)) or traps.has(row.type) or row.type in ["snare","stoneBasket"] or (row.type=="gate" and row.get("open",false))
@@ -232,7 +271,7 @@ func shape(row: Dictionary) -> Array:
 	var p := _at(row)
 	var q: Vector2 = Vector2.ZERO
 	if is_panel(row.type):
-		q = Vector2.RIGHT if absf(cos(row.yaw))>=absf(sin(row.yaw)) else Vector2.DOWN
+		q = Vector2.RIGHT.rotated(row.yaw)
 	if storeys.KITS.has(row.type):
 		return [p.x-q.x,p.y-q.y,p.x+q.x,p.y+q.y,.21 if row.type=="edge_wall" else .92,2.0]
 	if row.type==WATCHTOWER.TYPE: return [p.x,p.y,p.x,p.y,1.23,WATCHTOWER.height(row)]
@@ -328,7 +367,15 @@ func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := fa
 	for other in (nearby(p) if barrier else records.values()):
 		if other.id==except or other.hp<=0 or other.has("mount") or (storeys.KITS.has(other.type) and other.bottom>storeys.datum+.1) or p.distance_to(_at(other))>3.5: continue
 		if is_panel(type) and is_panel(other.type):
-			if _at(other)==p: return "Эта грань уже занята"
+			if _at(other).is_equal_approx(p): return "Эта грань уже занята"
+			var o := shape(other)
+			var c := Vector2(o[0],o[1])
+			var d := Vector2(o[2],o[3])
+			var joined := minf(minf(a.distance_squared_to(c),a.distance_squared_to(d)),
+					minf(b.distance_squared_to(c),b.distance_squared_to(d))) < .0001
+			# Shared posts are legal. Crossing segments and near-duplicates are not.
+			if (_at(other).distance_to(p) if joined else _gap_line(a,b,c,d)) < radius+float(o[4]):
+				return "Мешает другая постройка"
 		else:
 			var o := shape(other)
 			if _gap_line(a,b,Vector2(o[0],o[1]),Vector2(o[2],o[3]))<radius+float(o[4])+.14: return "Мешает другая постройка"
@@ -425,7 +472,7 @@ func craft(type: String) -> bool:
 	last_grid=""
 	return true
 
-func place(type: String, p: Vector2, turns: int) -> String:
+func place(type: String, p: Vector2, turns: float) -> String:
 	if game.arcade_horde and mounts.RIGS.has(type):
 		return game.battle_forge.place_base(type,p,turns)
 	var row := snap(type,p,turns)
@@ -630,13 +677,15 @@ func preview() -> void:
 	chalk.albedo_color=Color("#ecd5a2")
 	chalk.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	grid.surface_begin(Mesh.PRIMITIVE_LINES,chalk)
-	var cell := (p/2.0).floor()*2.0
-	for x in range(-span,span+1,2):
-		for z in range(-span,span,1):
-			_line(grid,cell+Vector2(x,z),cell+Vector2(x,z+1))
-	for z in range(-span,span+1,2):
-		for x in range(-span,span,1):
-			_line(grid,cell+Vector2(x,z),cell+Vector2(x+1,z))
+	var off_grid := selected=="wall" and (not is_equal_approx(rotation_index,roundf(rotation_index)) or not p.is_equal_approx(p.round()))
+	if not off_grid:
+		var cell := (p/2.0).floor()*2.0
+		for x in range(-span,span+1,2):
+			for z in range(-span,span,1):
+				_line(grid,cell+Vector2(x,z),cell+Vector2(x,z+1))
+		for z in range(-span,span+1,2):
+			for x in range(-span,span,1):
+				_line(grid,cell+Vector2(x,z),cell+Vector2(x+1,z))
 	if is_barrier(selected) or mounts.RIGS.has(selected):
 		# Keep the marker outside the footprint, including symmetric forge bases.
 		var front:=Vector2.UP.rotated(float(row.yaw))
@@ -645,6 +694,25 @@ func preview() -> void:
 		_line(grid,tip-front*.28-wing,tip)
 		_line(grid,tip-front*.28+wing,tip)
 	grid.surface_end()
+	if off_grid:
+		# A square grid gives false attachment points for an angled wall.
+		# Draw the continuation from both ends of this exact section instead.
+		var along_wall := Vector2.RIGHT.rotated(row.yaw)
+		var tick := along_wall.orthogonal()*.32
+		for direction: Vector2 in [along_wall,-along_wall]:
+			var start := p + direction
+			var next := p + direction*2.0
+			var possible := _preview_reason({"type":"wall","x":next.x,"z":next.y,"yaw":row.yaw},true)==""
+			grid.surface_begin(Mesh.PRIMITIVE_LINES,valid_paint if possible else invalid_paint)
+			for i in 6:
+				var dash := start + direction*(i+.1)/3.0
+				_line(grid,dash,dash+direction*.22)
+			_line(grid,start-tick,start+tick)
+			_line(grid,next+direction-tick,next+direction+tick)
+			grid.surface_end()
+		overlay.mesh=grid
+		overlay.show()
+		return
 	for allowed in [true,false]:
 		var begun := false
 		for x in range(-4,5,2):
@@ -657,7 +725,7 @@ func preview() -> void:
 					begun=true
 				var at := _at(slot)
 				if is_panel(selected):
-					var axis := Vector2.RIGHT if absf(cos(slot.yaw))>=absf(sin(slot.yaw)) else Vector2.DOWN
+					var axis := Vector2.RIGHT.rotated(slot.yaw)
 					_line(grid,at-axis*.38,at+axis*.38)
 				else:
 					for signs in [Vector2(1,1),Vector2(-1,1),Vector2(1,-1),Vector2(-1,-1)]:
@@ -749,7 +817,7 @@ func _blueprint_reason(row: Dictionary, own_id := "", finishing := false) -> Str
 					return "Здесь уже стоит объект карты"
 	return ""
 
-func stake_blueprint(type: String, p: Vector2, turns: int) -> String:
+func stake_blueprint(type: String, p: Vector2, turns: float) -> String:
 	var row := snap(type,p,turns)
 	row.planned_mount=mounts.enabled and mounts.RIGS.has(type)
 	if row.planned_mount: row.mount_story=storeys.story

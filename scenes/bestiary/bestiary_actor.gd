@@ -3,6 +3,8 @@ extends Node3D
 ## The siege clock drives living actors. Death continues after removal from enemies.
 const MELEE = preload("res://scenes/enemy_melee.gd")
 const BOSSES := {"B01-gorr":"B01", "B02-matriarch":"B02"}
+const MANTIS_SCALE := 1.30
+const BOSS_SCALE := .50
 # Main contact frame in each authored one-second attack.
 const IMPACT := {
 	"01-drummer":.49, "02-horn":.56, "03-sapper":.43, "04-trapper":.57,
@@ -14,6 +16,7 @@ static var _sources := {}
 var actor: Node3D
 var skill: Node3D
 var player: AnimationPlayer
+var body_scale := 1.0
 var crown_height := 2.0
 var _impact := .5
 var _stride := 0.0
@@ -32,6 +35,12 @@ func _init(id: String, serial: int) -> void:
 	if boss:
 		skill = actor
 		skill.manual = true
+		# Scale the foot-anchored rig, never the world-space skill field.
+		body_scale = BOSS_SCALE
+		actor.get_node("Body").scale *= body_scale
+	elif id == "08-reaver":
+		body_scale = MANTIS_SCALE
+		actor.scale *= body_scale
 	add_child(actor)
 	_impact = IMPACT[id]
 	_stride = fposmod(serial * .305573, .8)
@@ -40,7 +49,7 @@ func _ready() -> void:
 	player = actor.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	var mesh: MeshInstance3D = actor.find_children("*", "MeshInstance3D", true, false)[0]
-	crown_height = mesh.mesh.get_aabb().end.y
+	crown_height = mesh.mesh.get_aabb().end.y * body_scale
 	mesh.extra_cull_margin = 3.0 if skill else .6
 	_sample(&"Move", _stride)
 
@@ -126,7 +135,7 @@ func pose(foe: Dictionary, forward: Vector2, distance: float, dt: float, now: fl
 		_sample(&"Attack", strike)
 		return
 	# Advance by actual travel even when a distant actor skips animation samples.
-	var stride_length := 4.8 if skill else 1.85
+	var stride_length := (4.8 if skill else 1.85) * body_scale
 	_stride = fposmod(_stride + minf(distance * .8 / stride_length, dt * 1.8), .8)
 	if now < _next_sample and player.current_animation == &"Move": return
 	if now >= _next_lod:

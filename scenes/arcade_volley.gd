@@ -91,8 +91,8 @@ func _reserve_slot() -> int:
 	return slot
 
 # The sight line must match the path as the bolt descends past cover.
-func aim_point(foe: Dictionary) -> Vector3:
-	return battle._world(foe.at,.93+float(foe.lift))
+func aim_point(foe: Dictionary, height := .93) -> Vector3:
+	return battle._world(foe.at,float(foe.get("hit_height",height))+float(foe.get("lift",0)))
 
 func launch(row: Dictionary, foe: Dictionary, muzzle: Vector3, damage: int) -> void:
 	var from:=Vector2(row.x,row.z)

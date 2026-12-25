@@ -67,7 +67,7 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 		"C   Колесо строительства",
 		"1   Забор     2   Стена     3   Баллиста",
 		"4   Катапульта     5   Пушка",
-		"Колесо мыши или R   Повернуть постройку",
+		"Колесо   Поворот   ·   Shift + колесо   Точно   ·   R   90°",
 		"Левая кнопка   Поставить     Правая   Отмена",
 		"У (E)   Починить      Й (Q)   Разобрать",
 		"Для разборки удерживай 0,5 секунды",
@@ -213,7 +213,10 @@ func detour(foe: Dictionary) -> bool:
 		if route.is_empty(): return false
 		foe.route=route
 		foe.point=0
-		foe.arcade_detour=since+2.35
+		# Let a slower orc clear the exposed end before trying to attack it.
+		# Waypoint movement in Siege runs at 83% of walking speed.
+		var travel := at.distance_to(route[0])+route[0].distance_to(route[1])+route[1].distance_to(route[2])
+		foe.arcade_detour=since+maxf(2.35,travel/maxf(.5,float(foe.stats.speed)*.83)+.35)
 		g.events.append({"kind":"arcadeFenceDetour","foe":foe.id,"fence":row.id})
 		return true
 	return false
@@ -314,7 +317,7 @@ func reason(row: Dictionary) -> String:
 	if g.progress.coins<coin_cost(PRICES[kind]): return "Не хватает монет"
 	return g.build._placement(row,"",false)
 
-func place(kind: String, p: Vector2, turns := 0) -> String:
+func place(kind: String, p: Vector2, turns := 0.0) -> String:
 	if not PRICES.has(kind) or not p.is_finite(): return ""
 	var row: Dictionary=g.build.snap(kind,p,turns)
 	var why:=reason(row)

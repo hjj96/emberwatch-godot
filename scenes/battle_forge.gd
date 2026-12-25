@@ -24,6 +24,7 @@ const CHASSIS := {"turret":1,"catapult":2,"cannon":3}
 
 var game: Node3D
 var combat: Node3D
+var upgrade_fx: Node3D
 var hand := {}
 var starter_id := 0
 var pending := {}
@@ -35,6 +36,9 @@ func setup(live: Node3D, ui: bool) -> void:
 	combat = COMBAT.new()
 	game.siege.add_child(combat)
 	combat.setup(game.siege, game)
+	upgrade_fx = preload("res://scenes/forge_upgrade_fx.gd").new()
+	game.siege.add_child(upgrade_fx)
+	upgrade_fx.setup(game)
 	# Separate draw from level rewards and the deterministic wave generator.
 	var opening := RandomNumberGenerator.new()
 	opening.randomize()
@@ -168,6 +172,7 @@ func apply_boost(target: String, card: Dictionary) -> bool:
 	var label: String = preload("res://scenes/experience_card.gd").TRAIT[card.stat]
 	game._say("%s   ·   %s +%d%%   ·   Всего +%d%%" % [_rig_name(rig),label,gained,total])
 	game.events.append({"kind":"towerBoost","source":target,"stat":card.stat,"percent":gained,"nominal":card.percent,"total":total})
+	upgrade_fx.play(rig,card.stat)
 	return true
 
 func fuse(target: String, card: int) -> bool:
@@ -186,6 +191,7 @@ func fuse(target: String, card: int) -> bool:
 		return false
 	_install(rig, _kit(id))
 	hand[card_key(card)] -= 1
+	upgrade_fx.play(rig,"fusion")
 	return true
 
 func swing_clear(row: Dictionary, id: int) -> bool:
@@ -224,21 +230,21 @@ func placement_hint() -> String:
 	var name: String = combat.rules.catalog[int(pending.id)].name
 	return game.build.placement_hint(name, "По карте")
 
-func place_base(kind: String, at: Vector2, turns := 0) -> String:
+func place_base(kind: String, at: Vector2, turns := 0.0) -> String:
 	return place_card(CHASSIS.get(kind, 0), at, turns)
 
-func place_card(id: int, at: Vector2, turns := 0) -> String:
+func place_card(id: int, at: Vector2, turns := 0.0) -> String:
 	if id not in RECIPES.BASES or get_tree().paused: return ""
 	return _deploy(_kit(id), at, turns)
 
-func place(at: Vector2, turns: int) -> bool:
+func place(at: Vector2, turns: float) -> bool:
 	if pending.is_empty():
 		return false
 	if not _deploy(pending, at, turns).is_empty():
 		game.build.hide_selection()
 	return true
 
-func _deploy(kit: Dictionary, at: Vector2, turns: int) -> String:
+func _deploy(kit: Dictionary, at: Vector2, turns: float) -> String:
 	if not at.is_finite(): return ""
 	var row: Dictionary = game.build.snap(kit.type, at, turns)
 	var reason := deployment_reason(row, kit)

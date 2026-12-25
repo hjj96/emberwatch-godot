@@ -49,8 +49,10 @@ func _capture(tag: String) -> void:
 
 func _place_reward() -> Dictionary:
 	var xp: Node = g.experience
-	for i in 18: xp.award_kill()
-	if not _check(xp.choices.size() == 3, "three level-up choices"): return {}
+	for i in 13: xp.award_kill()
+	if not _check(xp.xp == 1690 and xp.pending == 0, "early level reward"): return {}
+	xp.award_kill()
+	if not _check(xp.xp == 20 and xp.pending == 1 and xp.choices.size() == 3, "three level-up choices"): return {}
 	# Fix the offered tower so the input test is independent of draft RNG.
 	var slot: int = xp.choices.find_custom(func(card): return card.stat == "base")
 	if not _check(slot >= 0, "missing tower choice"): return {}

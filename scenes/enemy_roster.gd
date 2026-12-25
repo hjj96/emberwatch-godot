@@ -1,26 +1,21 @@
 extends RefCounted
 ## Add specialists to authored queues without changing gates, timing or size.
+const ORC_HP := preload("res://scenes/bestiary/threat_roster.gd").ORC_HP
 const ARCHER := {"type":"runner","archer":true,"palette":"Crest","hp":40}
 const THROWER := {"type":"runner","thrower":true,"palette":"Ash","hp":47}
 const MAGE := {"type":"runner","mage":true,"palette":"CreamCrest","hp":48}
 const SKELETON := {"type":"runner","bone":true,"hp":50}
 const FLYER := {"type":"flyer","hp":29}
 const SPIDER := {"type":"brute","hp":93}
-const GUARDIAN := {"type":"guardian","hp":116}
+const GUARDIAN := {"type":"guardian","hp":ORC_HP*4}
+const CHAMPION := {"type":"champion","hp":ORC_HP*4}
 const WARLORD := {"type":"champion","warlord":true,"hp":390}
 
-const OPENING_ROSTER := [
+const SCOUTS := [
 	{"type":"runner","palette":"Moss","hp":27},
 	SKELETON,
-	SPIDER,
-	{"type":"orc","palette":"Slate","hp":43},
-	GUARDIAN,
-	FLYER,
+	{"type":"orc","palette":"Slate","hp":ORC_HP},
 	ARCHER,
-	THROWER,
-	MAGE,
-	{"type":"champion","hp":126},
-	WARLORD,
 ]
 
 static func _ordinary(row: Dictionary) -> bool:
@@ -34,19 +29,24 @@ static func place(queue: Array, specialist: Dictionary, fraction: float) -> void
 		row.merge(specialist,true)
 		return
 
-static func arcade(queue: Array, wave: int) -> void:
-	# The queue is already sorted by departure. Reserve real slots for the
-	# full roster before the live cap can delay the minute's reinforcements.
-	var opening_count := mini(queue.size(),OPENING_ROSTER.size())
+static func arcade(queue: Array, wave: int, endless_step := 0) -> int:
+	var opening := SCOUTS.duplicate()
+	if wave >= 2: opening.append_array([SPIDER, FLYER, THROWER, MAGE, GUARDIAN])
+	if wave >= 3: opening.append(CHAMPION)
+	# Alternate the reinforcement leader with named bosses. Leave the respite
+	# and the timed Warlord encounter free of extra leaders.
+	if wave in [8, 10] or (endless_step > 0 and endless_step % 2 == 0):
+		opening.append(WARLORD)
+	var opening_count := mini(queue.size(),opening.size())
 	for i in opening_count:
 		var row: Dictionary=queue[i]
 		# The ordinary formation can already have chosen a caster or thrower.
 		row.erase("mage")
 		row.erase("thrower")
-		row.merge(OPENING_ROSTER[i],true)
+		row.merge(opening[i],true)
 
 	var reinforcements := queue.slice(opening_count)
-	if reinforcements.is_empty(): return
+	if reinforcements.is_empty(): return opening_count
 	place(reinforcements,ARCHER,.21)
 	if wave >= 2:
 		place(reinforcements,THROWER,.16)
@@ -65,5 +65,4 @@ static func arcade(queue: Array, wave: int) -> void:
 		place(reinforcements,GUARDIAN,.41)
 		place(reinforcements,SPIDER,.69)
 		place(reinforcements,ARCHER,.81)
-	if wave >= 9:
-		place(reinforcements,WARLORD,.56)
+	return opening_count

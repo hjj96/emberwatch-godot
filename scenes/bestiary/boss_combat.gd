@@ -44,7 +44,7 @@ func _try_cast(battle: Node3D, foe: Dictionary, skill: Node3D) -> void:
 		candidates.append(tower)
 		var distance := at.distance_to(Vector2(row.x, row.z))
 		# The hammer lands in front of Gorr, not at his feet.
-		var gap := distance if skill.web else absf(distance - skill.CONTACT.length())
+		var gap := distance if skill.web else absf(distance - skill.hammer_contact.length())
 		if gap > (15.0 if skill.web else skill.radius) or gap >= best:
 			continue
 		if absf(tower.global_position.y - skill.global_position.y) >= 2.5:

@@ -17,6 +17,9 @@ func check(ok: bool, message: String) -> void:
 func progression(mode: Node) -> void:
 	var previous_count := 0
 	var previous_share := 0.0
+	var previous_sides := []
+	var counts := [34,46,60,76,94,114,136,160,184,210,136,112]
+	var multiples := {"08-reaver":3, "14-toad":4, "07-ironmaw":5, "10-troll":7}
 	for wave in range(1, 13):
 		var plan: Dictionary = mode.plan(wave)
 		var heavy := 0
@@ -24,7 +27,18 @@ func progression(mode: Node) -> void:
 		var count := 0
 		var roster := {}
 		var total_hp := 0
+		var sides := []
+		var bosses := []
+		var leaders := 0
+		var orc_hp := int(plan.queue[2].hp)
+		check(plan.queue[2].type == "orc" and orc_hp >= 43, "missing reference orc")
 		for row in plan.queue:
+			if not sides.has(row.portal): sides.append(row.portal)
+			check(row.gate % 4 == row.portal, "gate / front mismatch")
+			if row.get("warlord",false): leaders += 1
+			if row.threat == 6: bosses.append(row.bestiary)
+			if multiples.has(row.get("bestiary","")):
+				check(row.hp == orc_hp * multiples[row.bestiary], "HP multiple " + row.bestiary)
 			if row.threat >= 4: heavy += 1
 			reward += XP.reward_for(row.threat)
 			total_hp += row.hp
@@ -34,15 +48,28 @@ func progression(mode: Node) -> void:
 				var spec: Dictionary = ROSTER.UNITS[row.bestiary]
 				check(row.threat == spec.threat and row.hp >= spec.hp, "stats for " + row.bestiary)
 		var share: float = float(heavy) / plan.queue.size()
-		if wave <= mode.PRESSURE.PEAK_WAVE:
+		if wave == 1:
+			check(heavy == 0, "heavy enemies in scout wave")
+		elif wave <= mode.PRESSURE.PEAK_WAVE:
 			check(heavy > previous_count and share > previous_share, "heavy ramp %d" % wave)
 		previous_count = heavy
 		previous_share = share
-		check(roster.size() == ROSTER.UNITS.size(), "incomplete roster wave %d" % wave)
+		check(plan.queue.size() == counts[wave-1], "population %d" % wave)
+		check(sides.size() == (2 if wave < 3 else 3 if wave < 5 else 4) and sides == plan.routes, "active fronts %d" % wave)
+		for side in previous_sides: check(side in sides, "closed an active front")
+		previous_sides = sides
+		check(bosses == {7:["B01-gorr"], 9:["B02-matriarch"]}.get(wave, []), "boss schedule %d" % wave)
+		check(leaders == int(wave in [8,10]), "reinforcement leader %d" % wave)
+		check(roster.size() == [4,7,11,14,15][mini(wave,5)-1] + bosses.size(), "roster %d" % wave)
 		check(plan.queue == mode.plan(wave).queue, "unstable queue %d" % wave)
 		print("Wave %d total=%d new=%d heavy=%d (%.1f%%) hp=%d xp=%d" % [
 				wave, plan.queue.size(), count, heavy, share * 100.0, total_hp, reward])
 	var portals: Array = mode.g.data.meta.portals
+	for wave in range(13, 18):
+		var stage: Dictionary = mode.PRESSURE.plan(wave, portals, true, 13)
+		var named: Array = stage.queue.filter(func(row): return row.threat == 6)
+		var expected: String = {14:"B01-gorr",16:"B02-matriarch"}.get(wave, "")
+		check(named.size() == int(not expected.is_empty()) and (named.is_empty() or named[0].bestiary == expected), "endless boss %d" % wave)
 	var endless: Dictionary = mode.PRESSURE.plan(29, portals, true, 13)
 	var late := 0
 	for row in endless.queue:
@@ -97,43 +124,54 @@ func run() -> void:
 	var raid: Node3D = g.siege
 	var seen := {}
 	var first := {}
-	var last_arrival := 0.0
-	var bosses := 0
-	for i in 2100:
-		g.tick(.025, Vector2.ZERO)
+	var bosses := {}
+	var kills := 0
+	var scheduled := 0
+	for wave in range(1,10): scheduled += g.arcade_horde.plan(wave).queue.size()
+	check(raid.begin(), "start live schedule")
+	# Resolve encounters at the actual gates. Drive the siege directly so the
+	# pending drafts do not pause this deterministic nine-minute replay.
+	for i in 10800:
+		g.now += .05
+		raid.tick(.05)
 		for foe: Dictionary in raid.enemies:
-			if not foe.has("bestiary") or seen.has(foe.bestiary): continue
-			var skin: String = foe.bestiary
-			var spec: Dictionary = ROSTER.UNITS[skin]
-			check(foe.node is ACTOR and foe.node.is_visible_in_tree(), "missing " + skin)
-			check(foe.node.player.current_animation == "Move", "movement " + skin)
-			check(foe.threat == spec.threat and foe.max_hp == spec.hp and foe.stats.damage == spec.damage, "spawn stats " + skin)
-			check(not foe.carries_bow and not foe.thrower, "legacy weapon " + skin)
-			seen[skin] = true
-			first[skin] = foe.at
-			last_arrival = raid.assault_time()
-			if skin.begins_with("B"): bosses += 1
-		if seen.size() == 17 and raid.enemies.size() == raid.opening.cap: break
-	check(raid.wave == 1 and seen.size() == 17 and bosses == 2, "first wave roster " + str(seen.keys()))
+			if foe.has("bestiary") and not seen.has(foe.bestiary):
+				var skin: String = foe.bestiary
+				if not first.has(skin):
+					var spec: Dictionary = ROSTER.UNITS[skin]
+					var row: Dictionary = raid.opening.queue[foe.march_id]
+					check(foe.node is ACTOR and foe.node.is_visible_in_tree(), "missing " + skin)
+					check(foe.node.player.current_animation == "Move", "movement " + skin)
+					check(foe.threat == spec.threat and foe.max_hp == row.hp and foe.stats.damage == spec.damage, "spawn stats " + skin)
+					check(not foe.carries_bow and not foe.thrower, "legacy weapon " + skin)
+					first[skin] = {"id":foe.id, "at":foe.at, "start":raid.elapsed}
+					if skin.begins_with("B"):
+						bosses[skin] = raid.wave
+						_check_duplicate(raid, skin)
+				var origin: Dictionary = first[skin]
+				if origin.id == foe.id:
+					if raid.elapsed - origin.start < .65: continue
+					check(foe.at.distance_to(origin.at) > .12, "stuck " + skin)
+					attack(g, foe)
+					g.position_xz = Vector2.ZERO
+					seen[skin] = true
+			settle(raid, g.experience, foe)
+			kills += 1
+	check(seen.size() == ROSTER.UNITS.size(), "incomplete live roster " + str(seen.keys()))
+	check(bosses == {"B01-gorr":7, "B02-matriarch":9}, "wrong arrival " + str(bosses))
 	check(g.arcade_horde.warlord.boss.is_empty(), "premature Warlord")
-	for i in 42: g.tick(.025, Vector2.ZERO)
-	for skin in ["B01-gorr", "B02-matriarch"]:
-		var size_before: int = raid.enemies.size()
-		var row := {"portal":0, "x":12, "z":12, "type":"champion", "bestiary":skin}
-		raid._spawn(row)
-		check(raid.enemies.size() == size_before + 1 and row.bestiary == skin, "lost reinforcement")
-		var extra: Dictionary = raid.enemies.pop_back()
-		check(extra.threat in [4,5] and extra.bestiary != skin, "duplicate living boss " + skin)
-		extra.node.free()
-	for foe: Dictionary in raid.enemies:
-		if foe.has("bestiary") and first.has(foe.bestiary):
-			check(foe.at.distance_to(first[foe.bestiary]) > .12, "stuck " + foe.bestiary)
-			first.erase(foe.bestiary)
-			attack(g, foe)
-		settle(raid, g.experience, foe)
-	check(first.is_empty() and raid.kills == raid.opening.cap, "missing kills")
-	print("BESTIARY Frontier spawned=", seen.size(), " bosses=", bosses, " by=", snappedf(last_arrival, .01),
-			"s kills=", raid.kills, " errors=", errors.size(), " ok=", errors.is_empty())
+	check(kills == scheduled, "missing kills %d / %d" % [kills,scheduled])
+	print("BESTIARY Frontier spawned=", seen.size(), " bosses=", bosses, " kills=", kills,
+			" level=", g.experience.level, " errors=", errors.size(), " ok=", errors.is_empty())
 	fort._leave_live()
 	await process_frame
 	quit(0 if errors.is_empty() else 1)
+
+func _check_duplicate(raid: Node3D, skin: String) -> void:
+	var size_before: int = raid.enemies.size()
+	var row := {"portal":0, "x":12, "z":12, "type":"champion", "bestiary":skin}
+	raid._spawn(row)
+	check(raid.enemies.size() == size_before + 1 and row.bestiary == skin, "lost reinforcement")
+	var extra: Dictionary = raid.enemies.pop_back()
+	check(extra.threat in [4,5] and extra.bestiary != skin, "duplicate living boss " + skin)
+	extra.node.free()

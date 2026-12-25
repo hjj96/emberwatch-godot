@@ -242,7 +242,7 @@ func destination(leg: Dictionary,s: Dictionary) -> Vector3:
 			return s.redirect_goal
 		if foe.is_empty() or foe.hp <= 0: return leg.b
 		leg.follow = foe
-	return _world(foe.at,.78+float(foe.get("lift",0)))
+	return battle.arcade_volley.aim_point(foe,.78)
 
 # A burst round can turn once. Keep the travelled segment for its tracer
 # and use only the remaining time to reach the new target.
@@ -264,7 +264,7 @@ func _intercepted(s: Dictionary,now: float) -> bool:
 			if not other.is_empty():
 				s.target = other
 				s.aim = other.at
-				s.redirect_goal = _world(other.at,.78+float(other.get("lift",0)))
+				s.redirect_goal = battle.arcade_volley.aim_point(other,.78)
 				if leg.has("progress"):
 					s.turn_at = leg.progress
 					s.turn_point = leg.last
@@ -343,7 +343,7 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 				var bite := _queue(s,"swarm",.38+i*.23,prey.at)
 				bite.target = prey
 				bite.rune = "Y"
-				projectile(bite,muzzle,_world(prey.at,.75+prey.lift),.38,i*.23,.16,.68)
+				projectile(bite,muzzle,battle.arcade_volley.aim_point(prey,.75),.38,i*.23,.16,.68)
 		35,37,46,50,57:
 			lanes.barrage(s,muzzle)
 		43:
@@ -384,7 +384,7 @@ func _burst(s: Dictionary,muzzle: Vector3) -> void:
 		hit.rune = "Y" if id == 40 and i < 2 else ""
 		hit.chain = id == 39 and i == count - 1
 		hit.round = i
-		projectile(hit,muzzle,_world(victim.at,.8+victim.lift),.13,i*interval,.1,0.0)
+		projectile(hit,muzzle,battle.arcade_volley.aim_point(victim,.8),.13,i*interval,.1,0.0)
 
 func _ballistic(s:Dictionary,muzzle:Vector3,weapon:String) -> void:
 	var id: int = s.id
@@ -402,7 +402,7 @@ func _ballistic(s:Dictionary,muzzle:Vector3,weapon:String) -> void:
 	elif id == 61:
 		projectile(strike,muzzle,_world(aim,.85),delay,0.0,.56,arc)
 	else:
-		var altitude := .7+float(s.target.lift)
+		var altitude := float(s.target.get("hit_height",.7))+float(s.target.lift)
 		projectile(strike,_world(aim,9.0) if id == 22 else muzzle,_world(aim,altitude),delay,0.0,.33 if arc > 0 else .18,0.0 if id == 22 else arc)
 	if id == 29:
 		var sparks := _queue(s,"sparks",delay+.4,aim)
@@ -645,7 +645,7 @@ func _chain(s: Dictionary, used: Array, count: int, origin: Vector2) -> void:
 				nearest = foe
 		if nearest.is_empty(): break
 		used.append(nearest)
-		var end := _world(nearest.at,.9+nearest.lift)
+		var end: Vector3 = battle.arcade_volley.aim_point(nearest,.9)
 		var source := _world(origin,.9)
 		if source.distance_squared_to(end) < .02: source += Vector3.UP*1.1
 		fx.beam(source,end,Color("#a1eeff"),.1,.29,s)

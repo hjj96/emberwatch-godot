@@ -103,6 +103,7 @@ func controls() -> void:
 	key(KEY_ENTER)
 	check(raid.wave==2 and mode.skipped_breaks==0 and g.progress.coins==18,"early outside respite")
 	advance_to_rest()
+	check(mode.scout.report.heading.contains("мышей") and mode.scout.report.bats>0,"swarm forecast")
 	var pending: Dictionary=mode.next_plan
 	var before: float=g.progress.coins
 	await capture("wave-scout")
@@ -133,7 +134,6 @@ func controls() -> void:
 	check(g.progress.coins==before+5 and not mode.scout.visible and mode.break_left==0,"one bonus")
 	g.tick(STEP,Vector2.ZERO)
 	check(raid.spawn_index>0 and raid.assault_time()<raid.opening.started_at,"immediate dispatch")
-	check(mode.emblem.text.contains("мышей"),"event banner")
 	advance_to_rest(10.0)
 	check(mode.scout.bonus==2,"reward boundary")
 	before=g.progress.coins

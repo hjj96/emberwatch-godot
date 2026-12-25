@@ -88,59 +88,14 @@ msgstr "Requires "
 msgid "∞ монет"
 msgstr "∞ coins"
 
-msgid "ОРДА ПРИБЛИЖАЕТСЯ   ·   %d"
-msgstr "HORDE INCOMING   ·   %d"
-
-msgid "УКРЕПИ КОСТЁР"
-msgstr "DEFEND THE CAMPFIRE"
-
-msgid "НАТИСК %02d"
-msgstr "WAVE %02d"
-
-msgid "БЕСКОНЕЧНАЯ ОРДА"
-msgstr "ENDLESS HORDE"
-
-msgid "БИТВА С ВОЖДЁМ"
-msgstr "CHIEFTAIN BATTLE"
-
-msgid "ОБЩИЙ ШТУРМ"
-msgstr "ALL-OUT ASSAULT"
-
-msgid "ПЕРЕДЫШКА   ·   "
-msgstr "BREATHER   ·   "
-
-msgid "ДО ВОЛНЫ %d"
-msgstr "NEXT WAVE   ·   %d"
-
 msgid "КОСТЁР ПОГАС   ·   %s"
 msgstr "CAMPFIRE OUT   ·   %s"
 
 msgid "ПОВЕРЖЕНО  %d"
 msgstr "DEFEATED  %d"
 
-msgid "ПОДГОТОВКА"
-msgstr "PREPARE"
-
-msgid "Автоматические волны выключены  ·  F3"
-msgstr "Automatic waves off  ·  F3"
-
 msgid "Backspace — новый забег   ·   Esc — пауза"
 msgstr "Backspace — new run   ·   Esc — pause"
-
-msgid "ПРОДЕРЖИСЬ КАК МОЖНО ДОЛЬШЕ"
-msgstr "SURVIVE AS LONG AS YOU CAN"
-
-msgid "ЯРОСТЬ ВОЖДЯ"
-msgstr "CHIEFTAIN’S RAGE"
-
-msgid "ВОЖДЬ ОРДЫ"
-msgstr "HORDE CHIEFTAIN"
-
-msgid "ВОЖДЬ С СЕВЕРА   ·   %02d С"
-msgstr "CHIEFTAIN FROM THE NORTH   ·   %02d S"
-
-msgid "ВОЖДЬ ЧЕРЕЗ %02d:%02d"
-msgstr "CHIEFTAIN IN %02d:%02d"
 
 msgid "Вождь Орды наступает с севера"
 msgstr "The Horde Chieftain approaches from the north"

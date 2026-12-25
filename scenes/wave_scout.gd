@@ -57,15 +57,18 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_CENTER_TOP)
 	offset_left=-190
 	offset_right=190
-	offset_top=76
-	offset_bottom=140
+	offset_top=14
+	offset_bottom=14
 	hide()
 
 func show_wave(data: Dictionary, gold: int) -> void:
-	visible=not data.is_empty()
 	if is_same(data,report) and bonus==gold: return
+	visible=not data.is_empty()
 	report=data
 	bonus=gold
+	if visible:
+		var height := 38 if report.tags.is_empty() else 60
+		offset_bottom=offset_top+height+(30 if bonus>0 else 0)
 	queue_redraw()
 
 static func fronts_on_map(map: Control, data: Dictionary) -> void:
@@ -115,17 +118,21 @@ func _row_width(px: int) -> float:
 func _draw() -> void:
 	if report.is_empty(): return
 	UI.plank(self,Rect2(Vector2.ZERO,size),9.0)
-	var px:=15
+	var px:=17
+	while px>12 and UI.heading().get_string_size(report.heading,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>size.x-28: px-=1
+	draw_string(UI.heading(),Vector2(14,24),report.heading,HORIZONTAL_ALIGNMENT_CENTER,size.x-28,px,UI.MINT)
+	px=15
 	while px>11 and _row_width(px)>size.x-26: px-=1
 	var x:=roundf((size.x-_row_width(px))*.5)
 	for tag: Array in report.tags:
-		_icon(Vector2(x+10,18),tag[0],tag[2])
-		draw_string(UI.body(),Vector2(x+23,23),tag[1],HORIZONTAL_ALIGNMENT_LEFT,-1,px,tag[2])
+		_icon(Vector2(x+10,42),tag[0],tag[2])
+		draw_string(UI.body(),Vector2(x+23,47),tag[1],HORIZONTAL_ALIGNMENT_LEFT,-1,px,tag[2])
 		x+=UI.body().get_string_size(tag[1],HORIZONTAL_ALIGNMENT_LEFT,-1,px).x+35
-	draw_line(Vector2(24,31),Vector2(size.x-24,31),Color(UI.LINE,.7),1)
 	if bonus<=0: return
+	var y:=size.y-33
+	draw_line(Vector2(24,y-5),Vector2(size.x-24,y-5),Color(UI.LINE,.7),1)
 	var label:=LANG.t("Начать сейчас    +")+UI.coins(bonus)
 	x=roundf((size.x-65-UI.body().get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x)*.5)
-	draw_style_box(UI.box(UI.RAISED,UI.GOLD,4),Rect2(x,36,54,21))
-	draw_string(UI.body(),Vector2(x,52),"Enter",HORIZONTAL_ALIGNMENT_CENTER,54,15,UI.TEXT)
-	draw_string(UI.body(),Vector2(x+65,52),label,HORIZONTAL_ALIGNMENT_LEFT,-1,16,UI.MINT)
+	draw_style_box(UI.box(UI.RAISED,UI.GOLD,4),Rect2(x,y,54,21))
+	draw_string(UI.body(),Vector2(x,y+16),"Enter",HORIZONTAL_ALIGNMENT_CENTER,54,15,UI.TEXT)
+	draw_string(UI.body(),Vector2(x+65,y+16),label,HORIZONTAL_ALIGNMENT_LEFT,-1,16,UI.MINT)

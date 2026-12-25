@@ -76,8 +76,6 @@ func begin() -> void:
 	panel.set_physics_process(true)
 	origin_time=g.now
 	arcade.due=INF
-	if is_instance_valid(arcade.banner): arcade.banner.hide()
-	if is_instance_valid(arcade.emblem): arcade.emblem.hide()
 	g.progress.coins=20 # 1 centre + 2 shoulders + 1 replacement; no mining or hidden refill.
 	for z in [-6,6,-8,8,10,-10]:
 		var p:=Vector2(1,z)

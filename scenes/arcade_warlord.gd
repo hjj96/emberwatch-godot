@@ -11,16 +11,7 @@ var boss := {}
 var furious := false
 var endless_from := 0
 
-func hint(assault_time: float) -> String:
-	if endless_from>0: return LANG.t("ПРОДЕРЖИСЬ КАК МОЖНО ДОЛЬШЕ")
-	if not boss.is_empty():
-		var title := LANG.t("ЯРОСТЬ ВОЖДЯ") if furious else LANG.t("ВОЖДЬ ОРДЫ")
-		return "%s   ·   %d / %d" % [title,boss.hp,boss.max_hp]
-	var seconds := ceili(maxf(0.0,PRESSURE.BOSS_AT-assault_time))
-	if seconds<=60: return LANG.t("ВОЖДЬ С СЕВЕРА   ·   %02d С") % seconds
-	return LANG.t("ВОЖДЬ ЧЕРЕЗ %02d:%02d") % [floori(seconds/60.0),seconds%60]
-
-func tick(game: Node3D, arcade: Node) -> void:
+func tick(game: Node3D) -> void:
 	var raid: Node3D=game.siege
 	# The scheduler has already crossed the boundary, even if accumulated
 	# floating-point time is a fraction of a microsecond below BOSS_AT.
@@ -39,7 +30,6 @@ func tick(game: Node3D, arcade: Node) -> void:
 	boss=raid.enemies.back()
 	game.events.append({"kind":"arcadeBoss","id":boss.id,"wave":raid.wave})
 	game._say(LANG.t("Вождь Орды наступает с севера"))
-	arcade.updated=-10.0
 
 func check_fury(game: Node3D) -> void:
 	if boss.is_empty() or furious or boss.hp<=0 or boss.hp>FURY_HEALTH: return

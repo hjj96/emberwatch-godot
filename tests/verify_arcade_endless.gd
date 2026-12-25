@@ -142,7 +142,7 @@ func run() -> void:
 	var mode:Node=g.arcade_horde
 	var raid:Node3D=g.siege
 	var cycle: float=mode.PRESSURE.STAGE_SECONDS
-	check(g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE and mode.warlord.hint(raid.assault_time()).contains("15:35"),"initial state")
+	check(g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE and is_zero_approx(raid.assault_time()) and is_equal_approx(mode.PRESSURE.BOSS_AT,935.0),"initial state")
 	check(not graphical or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED,"cursor at game start")
 	check(mode.auto_spawn and g.engineering.spawn_switch.button_pressed,"initial spawn setting")
 	for i in 310: g.tick(.025,Vector2.ZERO)
@@ -192,7 +192,7 @@ func run() -> void:
 		var birth:Vector2=g.events.filter(func(e): return e.kind=="spawn" and e.id==boss.id).back().at
 		check(maxf(absf(birth.x),absf(birth.y))>=96.0 and boss.hp==5400 and mode.warlord.FURY_HEALTH==2700,"perimeter boss and HP")
 		check(raid.incoming_damage(boss.id,"host",boss.stats.damage)==17,"boss damage before fury")
-		check(mode.banner.text.contains("БИТВА С ВОЖДЁМ"),"boss HUD")
+		check(raid.enemies.has(boss) and not mode.scout.visible,"active boss encounter")
 		raid._damage(boss,mode.warlord.FURY_HEALTH-1,Vector2.ZERO,false)
 		check(not mode.warlord.furious,"early fury")
 		raid._damage(boss,1,Vector2.ZERO,false)
@@ -211,7 +211,7 @@ func run() -> void:
 		check(raid.phase=="wave" and raid.fire==284 and mode.warlord.endless_from==raid.wave+1,"boss defeat did not unlock endless waves and repair")
 		check(mode.drops.any(func(drop): return drop.value==30),"missing boss loot")
 		g._update_hud()
-		check(mode.banner.text.contains("БЕСКОНЕЧНАЯ ОРДА"),"endless HUD")
+		check(mode.warlord.boss.is_empty() and mode.plan(raid.wave+1).endless,"endless schedule")
 
 	for completed in [14,20,30]:
 		raid.elapsed=completed*cycle-.01+raid.held_spawns
@@ -221,7 +221,7 @@ func run() -> void:
 			"ordinary endless dispatch did not continue")
 	check(g.events.filter(func(e): return e.kind=="arcadeBoss").size()==1,"extra boss spawned")
 	g._update_hud()
-	check(mode.banner.text.begins_with("42:30"),"timer restarted")
+	check(floori(raid.assault_time())==2550,"timer restarted")
 	raid.fire=0
 	g.tick(.025,Vector2.ZERO)
 	check(raid.phase=="lose","hearth loss did not end run")

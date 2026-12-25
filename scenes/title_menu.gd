@@ -99,6 +99,10 @@ func setup(graphics_path: String = SETTINGS.GRAPHICS_PATH) -> void:
 	start.tooltip_text="Защити костёр и повергни вождя"
 	start.custom_minimum_size.y=52
 	start.pressed.connect(func(): launch_requested.emit(MAIN.MAP_ID,MAIN.ID))
+	var sheen := ShaderMaterial.new()
+	sheen.shader = preload("res://scenes/start_sheen.gdshader")
+	start.material = sheen
+	start.resized.connect(func(): sheen.set_shader_parameter("face_size",start.size))
 	stack.add_child(start)
 	mode_buttons[MAIN.ID]=start
 

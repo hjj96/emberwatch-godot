@@ -143,9 +143,9 @@ func _specialists() -> void:
 		raid._guide(foe)
 		_check(_target(foe)=="" and targets.owners.is_empty(),"special attack replaced by ordinary siege AI: "+str(role))
 
-func _forge() -> void:
+func _forge(id: int) -> void:
 	var forge: Node = g.battle_forge
-	var key := preload("res://tests/fusion_fixture.gd").deploy(forge,7,NEAR)
+	var key := preload("res://tests/fusion_fixture.gd").deploy(forge,id,NEAR)
 	if not _check(key!="" and g.build.records.size()==1,"fusion placement"): return
 	var rig: Dictionary = g.build.records.values()[0]
 	var foe := _spawn(Vector2(4,9))
@@ -153,9 +153,13 @@ func _forge() -> void:
 	for i in 80:
 		g.tick(STEP,Vector2.ZERO)
 		if _target(foe)==rig.id: reacted = true
-		if reacted and foe.hp<1000: break
+		if reacted and (foe.hp<1000 or foe.has("forge_burn")): break
 	var shot: bool = g.events.any(func(e): return e.kind=="forgeLaunch" and e.source==rig.id and e.target==foe.id)
-	_check(shot and reacted and foe.hp<1000,"forged shot must deal damage and provoke its victim")
+	_check(shot and reacted,"forged shot must provoke its victim")
+	if id==7:
+		_check(foe.hp==1000 and foe.get("forge_burn",0.0)>raid.elapsed,"fire must mark without direct damage")
+	else:
+		_check(foe.hp<1000,"lightning must deal damage")
 
 func _wall(at: Vector2, turns := 0) -> String:
 	var row: Dictionary = g.build.snap("wall",at,turns)
@@ -212,7 +216,7 @@ func _run() -> void:
 	await process_frame
 	for map_id in [preload("res://scenes/main_mode.gd").MAP_ID]:
 		var prior := errors
-		for test in [_under_fire,_reservations,_specialists,_forge,_artillery.bind("cannon"),_artillery.bind("catapult"),
+		for test in [_under_fire,_reservations,_specialists,_forge.bind(7),_forge.bind(6),_artillery.bind("cannon"),_artillery.bind("catapult"),
 				_enclosed,_wall_lane.bind(false),_wall_lane.bind(true)]:
 			_open(map_id)
 			test.call()

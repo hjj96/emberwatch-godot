@@ -44,6 +44,9 @@ func _capture(tag: String) -> void:
 	var file := dir.path_join("field-" + tag + ".png")
 	_check(root.get_texture().get_image().save_png(file) == OK, "save " + tag)
 	g.set_process_unhandled_input(listening)
+	# The window can lose OS focus during capture. Restore simulated player
+	# input only for the test so the following keypress reaches the live scene.
+	g._set_play_focus(true)
 
 func _currency() -> void:
 	var heading := UI.heading()
@@ -60,7 +63,12 @@ func _hud_layout() -> void:
 	var radar: Rect2 = g.arcade_horde.minimap.get_global_rect()
 	_check(g.crosshair.global_position.distance_to(bounds.get_center()) < .6, "centred reticle")
 	_check(bounds.encloses(radar) and radar.position.y==14 and radar.end.x==bounds.end.x-UI.EDGE, "upper right minimap")
-	_check(hud.find_children("*","Button",true,false).is_empty(), "retired toolbar buttons")
+	var journal: Button = hud.journal
+	var frame := journal.get_global_rect()
+	_check(hud.find_children("*","Button",true,false)==[journal] and journal.is_visible_in_tree() and
+		journal.text=="Журнал рецептов", "journal is the only field button")
+	_check(bounds.encloses(frame) and frame.position.y>bounds.end.y-hud.RIBBON_TOP and
+		frame.end.x<bounds.get_center().x-UI.GAUGE_SIZE.x*.5, "journal clear of bottom ribbon")
 	_check(hud.RIBBON_TOP < bounds.size.y * .14, "compact inventory ribbon")
 	var full: int = g.battle_forge.HOTKEYS.size()+2
 	_check((hud.SLOT.x+hud.GAP)*full-hud.GAP+66 <= UI.GAUGE_SIZE.x,"a full page fits over the gauge")
@@ -107,17 +115,14 @@ func _tower_rotation(kind: String) -> void:
 func _slots() -> void:
 	_check(g.battle_forge.hand.size()==1 and g.battle_forge.card_count(g.battle_forge.starter_id)==1, "starting tower card")
 	g.battle_forge.clear_hand()
-	for i in 3:
-		g.select_build_slot(i+2)
-		_check(g.build.selected=="" and g.battle_forge.pending.is_empty() and g.build_slot_price(i+2)=="Нет карты"
-			and g.prompt.text.contains("повышении уровня"),"missing card "+SLOTS[i+2])
+	g.field_hud.refresh()
+	for key in g.battle_forge.HOTKEYS:
+		_key(key)
+		_check(g.build.selected=="" and g.battle_forge.pending.is_empty() and g.field_hud.inventory.is_empty(),
+			"empty inventory hotkey "+str(key))
 	await _capture("no-card")
 	_key(KEY_C)
-	_key(KEY_5)
-	_check(paused and g.build_wheel.opened,"tower shortcut still active inside C")
-	_mouse(MOUSE_BUTTON_WHEEL_UP)
-	_mouse(MOUSE_BUTTON_LEFT)
-	_check(not paused and g.build.selected=="" and g.battle_forge.pending.is_empty(),"wheel bypassed empty hand")
+	_check(not paused and g.build.selected=="" and g.battle_forge.pending.is_empty(),"retired C shortcut")
 	g.experience._rng.seed = 430
 	for i in 200:
 		g.experience.xp = g.experience.required() - g.experience.XP_PER_KILL
@@ -131,9 +136,14 @@ func _slots() -> void:
 	for i in 5:
 		if i<2: _key([KEY_1,KEY_2][i])
 		else:
-			_key(KEY_C)
-			for step in posmod(i-g.build_wheel.index,5): _mouse(MOUSE_BUTTON_WHEEL_DOWN)
-			_mouse(MOUSE_BUTTON_LEFT)
+			var forge: Node = g.battle_forge
+			var index: int = forge.cards.find(i-1)
+			if not _check(index>=0,"missing earned card "+SLOTS[i]): return
+			var size: int = forge.HOTKEYS.size()
+			var page := floori(float(index)/size)
+			for step in posmod(page-forge.page,forge.page_count()): _mouse(MOUSE_BUTTON_WHEEL_DOWN)
+			_key(forge.HOTKEYS[index%size])
+			_check(forge.pending.get("slot")==index, "preview the exact inventory card")
 		_check(g.build.selected == SLOTS[i], "slot " + str(i+1))
 		if i >= 2: _check(g.battle_forge.pending.get("type") == SLOTS[i] and not g.prompt.text.contains("монет"), "card-only preview")
 		if i >= 2: await _tower_rotation(SLOTS[i])
@@ -141,56 +151,50 @@ func _slots() -> void:
 		_check(g.build.selected == "" and g.battle_forge.pending.is_empty(), "cancel " + SLOTS[i])
 	_check(g.progress.coins == 18 and g.battle_forge.hand == hand and g.build.records.is_empty(), "slot preview cost")
 
-func _wheel() -> void:
-	var wheel: Control = g.build_wheel
-	var distance: float = g.distance
-	_key(KEY_C)
-	if not _check(paused and wheel.opened and wheel.is_visible_in_tree() and not g.field_hud.visible and not g.experience.overlay.visible, "tap C"): return
-	_key(KEY_F3)
-	_key(KEY_TAB)
-	_check(wheel.opened and not g.engineering.opened and not is_instance_valid(g.battle_forge.workbench), "wheel input isolation")
-	var center: Vector2 = wheel.size * 0.5
-	for i in 5:
-		var motion := InputEventMouseMotion.new()
-		var ray := Vector2.UP.rotated(i * TAU / 5.0)
-		motion.position = wheel.get_global_transform_with_canvas() * (center + ray * minf(center.x, center.y) * 0.5)
-		root.push_input(motion, true)
-		_check(wheel.index == i, "pointer sector " + str(i+1))
-	_mouse(MOUSE_BUTTON_WHEEL_DOWN)
-	_check(wheel.index == 0, "wrap clockwise")
-	_mouse(MOUSE_BUTTON_WHEEL_UP)
-	_check(wheel.index == 4, "wrap counterclockwise")
-	_mouse(MOUSE_BUTTON_WHEEL_DOWN)
-	_mouse(MOUSE_BUTTON_WHEEL_DOWN)
-	_check(wheel.index == 1 and g.distance == distance and g.build.selected == "", "scroll to wall without zoom")
-	await _capture("wheel")
-	_mouse(MOUSE_BUTTON_LEFT)
-	_check(not paused and not wheel.opened and g.field_hud.visible and g.experience.overlay.visible and g.build.selected == "wall", "confirm wall")
-	_check(g.build.records.is_empty() and g.progress.coins == 18 and not g.melee_held and g.contact_at < 0, "confirm leaked into world")
+func _journal() -> void:
+	var button: Button = g.field_hud.journal
+	var forge: Node = g.battle_forge
+	var cards: Array = forge.cards.duplicate()
+	var zoom: float = g.distance
+	var cursor := InputEventKey.new()
+	cursor.physical_keycode = KEY_ALT
+	cursor.pressed = true
+	root.push_input(cursor,true)
+	# Deliver a real click through the scaled field HUD.
+	var point := button.get_global_transform_with_canvas() * (button.size*.5)
+	var motion := InputEventMouseMotion.new()
+	motion.position = point
+	root.push_input(motion,true)
+	for down in [true,false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = point
+		event.pressed = down
+		root.push_input(event,true)
+	cursor.pressed = false
+	root.push_input(cursor,true)
+	var book: Control = forge.workbench
+	if not _check(paused and is_instance_valid(book) and book.is_visible_in_tree(), "journal button opens book"): return
+	_check(not g.field_hud.visible and not g.experience.overlay.visible and book._visible_ids.size()==65, "journal catalogue")
+	for key in [KEY_F3,KEY_C,KEY_1,KEY_3,KEY_R]:
+		_key(key)
+		_check(paused and forge.workbench==book and not g.engineering.opened and g.build.selected=="", "journal modal isolation")
+	_key(KEY_END)
+	_check(book.active==65, "navigate to final recipe")
+	await _capture("journal")
+	_key(KEY_ESCAPE)
+	_check(not paused and not is_instance_valid(forge.workbench) and not g.pause_menu.opened and
+		g.field_hud.visible and g.experience.overlay.visible, "journal escape")
+	_check(g.distance==zoom and forge.cards==cards and g.build.records.is_empty() and g.progress.coins==18 and
+		not g.melee_held and g.contact_at<0, "journal click leaked into world")
+	_key(KEY_2)
 	g.build.preview()
 	g._update_hud()
 	_check(g.build.ghost.visible and g.build.last_hint == "", "valid wall preview")
 	await _capture("build")
 	_check(g.prompt.get_global_rect().end.y < g.field_hud.size.y - g.field_hud.RIBBON_TOP, "hint above ribbon")
 	_key(KEY_C)
-	_mouse(MOUSE_BUTTON_WHEEL_DOWN)
-	_mouse(MOUSE_BUTTON_RIGHT)
-	_check(not paused and not wheel.opened and g.build.selected == "wall", "wheel cancel must keep preview")
-	_key(KEY_C)
-	_key(KEY_C)
-	_check(not paused and not wheel.opened and g.build.selected == "wall", "second C closes wheel")
-	_key(KEY_C)
-	_key(KEY_5)
-	_check(paused and g.build.selected=="wall","digit changed selection inside C")
-	for step in 3: _mouse(MOUSE_BUTTON_WHEEL_DOWN)
-	_mouse(MOUSE_BUTTON_LEFT)
-	_check(not paused and g.build.selected == "cannon" and g.build.records.is_empty(), "wheel cannon preview")
-	_key(KEY_C)
-	_key(KEY_ESCAPE)
-	_check(not paused and g.build.selected == "cannon" and not g.pause_menu.opened, "wheel escape")
-	_key(KEY_2)
-	g.build.preview()
-	g._update_hud()
+	_check(not paused and g.build.selected=="wall" and not is_instance_valid(forge.workbench), "C changed wall preview")
 
 func _pause() -> void:
 	var menu: Control = g.pause_menu
@@ -239,7 +243,7 @@ func _pause() -> void:
 	menu.volume_changed = false # Never write test values to the user's settings.
 	for key in [KEY_F3, KEY_TAB, KEY_C, KEY_F, KEY_1, KEY_R, KEY_BACKSPACE]:
 		_key(key)
-		_check(paused and menu.opened and not g.build_wheel.opened and not g.engineering.opened and
+		_check(paused and menu.opened and not g.engineering.opened and
 			not is_instance_valid(g.battle_forge.workbench), "pause input isolation " + str(key))
 	_mouse(MOUSE_BUTTON_WHEEL_UP)
 	_mouse(MOUSE_BUTTON_WHEEL_UP,true)
@@ -309,7 +313,7 @@ func _run() -> void:
 	_hud_layout()
 	await _capture("hud")
 	_key(KEY_F1)
-	_check(g.preview.visible and g.preview.text.contains("Колесо строительства") and
+	_check(g.preview.visible and g.preview.text.contains("Журнал рецептов") and not g.preview.text.contains("Колесо строительства") and
 		g.preview.text.contains("0,5 секунды") and g.preview.text.contains("Пауза"), "F1 help")
 	await _capture("help")
 	_key(KEY_ESCAPE)
@@ -324,7 +328,7 @@ func _run() -> void:
 	_key(KEY_TAB)
 	_check(not paused and not is_instance_valid(g.battle_forge.workbench), "close recipe book")
 	await _slots()
-	await _wheel()
+	await _journal()
 	if failures.is_empty(): await _pause()
 	if failures.is_empty(): await _restart_and_leave()
 	await process_frame

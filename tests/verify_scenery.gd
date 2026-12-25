@@ -93,7 +93,10 @@ func tower(id: String, kind: String, forge := false) -> void:
 			siege.heavy.tick(STEP)
 			combat.tick()
 		check(int(cover.hp)==maxi(0,hp-i-1),kind+" cover damage")
-		check((foe.hp==1000)==(i<hp),kind+" shot passed cover or missed clear lane")
+		# The fire ballista marks its target, while ordinary shots take HP.
+		var contact: bool=foe.get("forge_burn",0.0)>siege.elapsed if forge else foe.hp<1000
+		check(contact==(i==hp),kind+" shot passed cover or missed clear lane")
+		if forge: check(foe.hp==1000,"fire mark caused direct damage")
 	check(not g._blocked(at,at,0.0,.2,"",false),id+" retained collision after shot")
 	check(siege.arcade_volley.promised.is_empty(),"stale reservation")
 	cover.hp = hp
@@ -120,8 +123,12 @@ func _run() -> void:
 	var gold: float = g.progress.coins
 	var stock: Dictionary = g.stock.duplicate()
 	var bag: Dictionary = g.bag.duplicate()
+	# Keep the real opening scouts out of the axe/cover fixtures. The shorter
+	# countdown now finishes during the first sequence of tree swings.
+	g.arcade_horde.auto_spawn=false
 	hero("tree-0")
 	hero("rock-0")
+	g.arcade_horde.auto_spawn=true
 	check(siege.begin(),"start wave")
 	tower("tree-0","turret")
 	tower("rock-0","cannon")

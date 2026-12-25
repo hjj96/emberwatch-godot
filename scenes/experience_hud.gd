@@ -53,7 +53,6 @@ func _pulse(value: float) -> void:
 
 func present() -> void:
 	if opened or get_tree().paused or track.pending <= 0: return
-	if is_instance_valid(game.build_wheel): game.build_wheel.close_wheel(false, false)
 	game.cancel_melee_input()
 	_old_mouse = Input.mouse_mode
 	if game.engineering and game.engineering.alt_cursor:

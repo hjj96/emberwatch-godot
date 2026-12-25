@@ -12,6 +12,15 @@ func _step() -> void:
 	raid.heavy.tick(STEP)
 	c.tick()
 
+# Pure fire and ice must make contact without inflicting direct damage.
+# The drakkar's first pass is its ice path, before the independent volley.
+func _contact(foe: Dictionary, id: int) -> bool:
+	if id in c.ICE_TOWERS or id==62:
+		return foe.hp==HP and foe.get("forge_ice",0.0)>raid.elapsed
+	if id in c.FIRE_TOWERS:
+		return foe.hp==HP and foe.get("forge_burn",0.0)>raid.elapsed
+	return foe.hp<HP
+
 func _catalogue(id: int, alt := false) -> void:
 	reset(id,alt)
 	if rig.is_empty():
@@ -21,8 +30,11 @@ func _catalogue(id: int, alt := false) -> void:
 	if id == 43 or (alt and id in [18,22]):
 		enemy(5.5,1.62,"flyer")
 	_fire_once()
-	for i in 84: _step()
-	check(raid.enemies.any(func(foe): return foe.hp < HP),"no damage to airborne target, alternate=%s" % alt)
+	var contact:=false
+	for i in 84:
+		_step()
+		if not contact: contact=raid.enemies.any(func(foe): return _contact(foe,id))
+	check(contact,"missing expected airborne impact, alternate=%s" % alt)
 
 func _moving(id: int, branch := "") -> void:
 	reset(id)
@@ -35,7 +47,7 @@ func _moving(id: int, branch := "") -> void:
 		bat.at = point(9,STEP*i*5)
 		bat.lift = maxf(.45,2.5-STEP*i*3)
 		_step()
-	check(bat.hp < HP,"missed crossing flyer during dive")
+	check(_contact(bat,id),"missed crossing flyer during dive")
 	check(raid.arcade_volley.bolts.is_empty() and raid.heavy.in_flight.is_empty(),"projectile never expired")
 
 func _live_flight(id: int) -> void:
@@ -51,9 +63,9 @@ func _live_flight(id: int) -> void:
 		if not fired and rig.last_shot >= 0.0:
 			fired = true
 			rig.last_shot = 9000.0 # Only count the first volley against this moving bat.
-		if travel>1.0 and bat.hp<HP: break
+		if travel>1.0 and _contact(bat,id): break
 	check(travel>1.0,"live bat didn't move")
-	check(fired and bat.hp<HP,"auto-fire missed a live bat approaching the hearth")
+	check(fired and _contact(bat,id),"auto-fire missed a live bat approaching the hearth")
 
 func _minimum_range(id: int) -> void:
 	reset(id)
@@ -79,7 +91,7 @@ func _cover_and_range(id: int) -> void:
 	cover.top = 10.0
 	g.build.invalidate_index()
 	for i in 40: _step()
-	check(bat.hp == HP,"fired through cover placed during flight")
+	check(bat.hp == HP and not bat.has("forge_ice") and not bat.has("forge_burn"),"fired through cover placed during flight")
 	check(raid.arcade_volley.assigned.is_empty() and raid.arcade_volley.promised.is_empty(),"blocked shot kept a damage reservation")
 
 func _axe() -> void:

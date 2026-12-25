@@ -10,6 +10,9 @@ const STYLES := ["crest", "rush", "hook", "column"]
 const ACTIVE_SECONDS := 60.0
 const BREAK_SECONDS := 25.0
 const STAGE_SECONDS := ACTIVE_SECONDS + BREAK_SECONDS
+# Added to march pace for the leading ranks on each opening front.
+const OPENING_RUSH := [4.2,1.35,.8]
+const FIRST_HEARTH_HIT := 20.0 # From entering the run, including preparation.
 # Entries are scheduled enemies and the live cap, one pair per wave.
 const OPENING := [
 	Vector2i(34,30), Vector2i(46,39), Vector2i(60,48),
@@ -87,6 +90,11 @@ static func plan(number: int, portals: Array, perimeter := true, endless_from :=
 					"palette":PALETTES[posmod(palette_shift + slot + (2 if style == "hook" else 0), PALETTES.size())]})
 				if rift_mouths:
 					row.gate = route + 4 * mouth
+					if wave==1 and row.rank<OPENING_RUSH.size():
+						row.opening_rush=OPENING_RUSH[row.rank]
+						# Send the first two pairs down the direct north and west
+						# approaches. Keep both rifts and warnings at the actual gate.
+						if row.rank<2: row.gate=route
 				if row.get("thrower", false):
 					row.palette = "Ash" if packet % 2 == 0 else "CreamCrest"
 				queue.append(row)

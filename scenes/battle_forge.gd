@@ -75,8 +75,6 @@ func _input(event: InputEvent) -> void:
 func open() -> void:
 	if is_instance_valid(workbench) or get_tree().paused or game.hp <= 0 or game.siege.phase not in ["prep","wave"]:
 		return
-	if is_instance_valid(game.build_wheel) and game.build_wheel.opened:
-		game.build_wheel.close_wheel(false, false)
 	var rig: Dictionary = game.build._selected_target()
 	game.build.hide_selection()
 	game.cancel_melee_input()

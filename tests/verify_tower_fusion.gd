@@ -108,7 +108,7 @@ func _cancel(row: Dictionary) -> void:
 	var forge: Node = g.battle_forge
 	var hand: Array = forge.cards.duplicate()
 	_key(KEY_F)
-	_check(g.build.focused_id==row.id and forge.cards==hand and not g.build_wheel.opened and not paused,"F opened a menu")
+	_check(g.build.focused_id==row.id and forge.cards==hand and not is_instance_valid(forge.workbench) and not paused,"F opened a menu")
 	_key(KEY_F3)
 	_key(KEY_3)
 	_check(paused and g.engineering.opened and forge.cards==hand,"engineering modal leaked into hotbar")
@@ -165,6 +165,10 @@ func _target_lock(row: Dictionary, other: Dictionary) -> void:
 	var forge: Node = g.battle_forge
 	_view(AIM)
 	_check(g.build.focused_id==row.id and not g.field_hud.matches.has(true),"unavailable pair highlighted")
+	_key(KEY_TAB)
+	_check(paused and is_instance_valid(forge.workbench) and forge.workbench.active==row.forge_id, "journal must focus the fused tower")
+	_key(KEY_TAB)
+	_check(not paused and not is_instance_valid(forge.workbench) and forge.cards==[2,3,1],"journal spent a card")
 	# Move between a rendered frame and a key event.
 	g.position_xz = OTHER + Vector2.DOWN*2
 	g._update_view(.016,true)
@@ -186,8 +190,7 @@ func _run() -> void:
 	g._set_play_focus(true)
 	g.distance = 5.2
 	_key(KEY_C)
-	_check(paused and g.build_wheel.opened, "normal construction wheel")
-	_key(KEY_C)
+	_check(not paused and g.build.selected=="" and not is_instance_valid(g.battle_forge.workbench), "retired C shortcut")
 	var row := _place_reward()
 	if not row.is_empty() and _check(g.siege.begin(), "start wave"):
 		var other := await _ground()

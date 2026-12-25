@@ -265,9 +265,9 @@ func _barrier_chain(map_id: String, kind: String, key: Key, price: int) -> void:
 	_check(fort.session==g and not paused and b.selected=="" and is_equal_approx(g.distance,distance),"right click cancels and restores zoom")
 
 func _forge() -> void:
-	# The first XP reward supplied the ballista. A fire catapult is its donor.
+	# Fuse the XP ballista with lightning for a lethal hit. Fire only marks.
 	var forge: Node = g.battle_forge
-	forge.grant_card(11)
+	forge.grant_card(14)
 	g.position_xz = SITE + Vector2.DOWN*5.3
 	g.yaw = 0.0
 	g.pitch = .43
@@ -282,15 +282,15 @@ func _forge() -> void:
 	var facing: float = g.build.ghost.rotation.y
 	_mouse(MOUSE_BUTTON_LEFT)
 	if not _check(forge.pending.is_empty() and g.build.records.size()==2 and g.progress.coins==7
-		and forge.base_count("turret")==0 and forge.card_count(11)==1,"placement spends only the XP card"): return
+		and forge.base_count("turret")==0 and forge.card_count(14)==1,"placement spends only the XP card"): return
 	var row: Dictionary = g.build.records.values().back()
 	g.position_xz = Vector2(row.x,row.z) + Vector2.DOWN*2
 	g.yaw = 0.0
 	g.pitch = .68
 	g._update_view(STEP,true)
 	g._update_hud()
-	if not _check(forge.fuse(row.id,11) and row.forge_id==7 and forge.card_count(11)==0
-		and g.progress.coins==7 and row.fusion_depth==1,"fusion spends only the fire catapult"): return
+	if not _check(forge.fuse(row.id,14) and row.forge_id==6 and forge.card_count(14)==0
+		and g.progress.coins==7 and row.fusion_depth==1,"fusion spends only the lightning cannon"): return
 	_check(is_zero_approx(angle_difference(facing, PI*.5)) and is_zero_approx(angle_difference(row.node.rotation.y, facing)), "fusion kept preview yaw")
 	# Seed funds only after testing the ordinary kill / wall / repair balance.
 	g.progress.coins = 100
@@ -302,7 +302,7 @@ func _forge() -> void:
 	var hand: Dictionary = forge.hand.duplicate()
 	var boosts: Array = g.experience.boosts.duplicate(true)
 	await _repair(row,"forge")
-	_check(row.forge_id==7 and row.fusion_depth==1 and row.branch=="power" and
+	_check(row.forge_id==6 and row.fusion_depth==1 and row.branch=="power" and
 		not row.forge_alternate and hand==forge.hand and boosts==g.experience.boosts,"forge loadout changed")
 	var balance: float = g.progress.coins
 	g.experience._rng.seed = 7 # Two tower upgrades followed by a tower.

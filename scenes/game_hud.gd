@@ -4,7 +4,7 @@ extends Control
 const UI = preload("res://scenes/ember_ui.gd")
 const RECIPES = preload("res://scenes/fusion_recipes.gd")
 const CARD = preload("res://scenes/experience_card.gd")
-const WHEEL = preload("res://scenes/build_wheel.gd")
+const PLATFORM = preload("res://scenes/forge_platform.gd")
 const SLOT := Vector2(48, 44)
 const STARTER_SLOT := Vector2(66, 62)
 const GAP := 4
@@ -15,6 +15,7 @@ const RUBY := Color("#ef3e31")
 const BRASS := Color("#b47129")
 const SHADE := Color("#1b0c08")
 var g: Node3D
+var journal := Button.new()
 var snapshot := []
 var inventory := []
 var matches: Array[bool] = []
@@ -59,6 +60,26 @@ func setup(game: Node3D) -> void:
 	g.preview.add_theme_stylebox_override("normal", UI.oak_box(20,18))
 	g.preview.add_theme_constant_override("line_spacing", 4)
 	g.preview.hide()
+	_setup_journal()
+
+func _setup_journal() -> void:
+	add_child(journal)
+	journal.name="RecipeJournal"
+	journal.text="Журнал рецептов"
+	journal.focus_mode=Control.FOCUS_NONE
+	journal.alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	UI.button(journal,false,14,true)
+	for state in ["normal","hover","pressed"]:
+		journal.get_theme_stylebox(state).set_content_margin(SIDE_RIGHT,18)
+	journal.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	journal.offset_left=UI.EDGE
+	journal.offset_right=UI.EDGE+190
+	journal.offset_top=-UI.GAUGE_BOTTOM-UI.GAUGE_SIZE.y
+	journal.offset_bottom=-UI.GAUGE_BOTTOM
+	journal.draw.connect(func():
+		journal.draw_style_box(keycap,Rect2(9,6,36,22))
+		journal.draw_string(UI.body(),Vector2(9,22),"Tab",HORIZONTAL_ALIGNMENT_CENTER,36,14,SHADE))
+	journal.pressed.connect(func(): g.battle_forge.open())
 
 # Keep the compact HUD behind pause, but clear it for full-screen modals.
 func _notification(what: int) -> void:
@@ -197,7 +218,7 @@ func _ribbon() -> void:
 		draw_style_box(match_frame if ready else chosen if active else plate,rect.grow(-3))
 		var center := rect.get_center()
 		if slot<2:
-			WHEEL.draw_icon(self,slot,center+Vector2(3,-4),34+extra)
+			_barrier_icon(slot,center+Vector2(3,-4),34+extra)
 			var cost: int = g.arcade_horde.coin_cost(g.arcade_horde.PRICES[g.BUILD_SLOTS[slot]])
 			var price := "∞" if g.arcade_horde.infinite_gold else str(cost)
 			_badge(pos+Vector2(16+extra*.5,tile.y-18),price,UI.GOLD if g.progress.coins>=cost else UI.DANGER,17)
@@ -218,15 +239,48 @@ func _ribbon() -> void:
 		_text(pos+Vector2(0,19),"%d/%d"%[_page+1,_pages],14,UI.GOLD,PAGE_WIDTH,HORIZONTAL_ALIGNMENT_CENTER)
 		_text(pos+Vector2(0,35),"Колесо",13,UI.MUTED,PAGE_WIDTH,HORIZONTAL_ALIGNMENT_CENTER)
 
+func _barrier_icon(slot: int, center: Vector2, width: float) -> void:
+	var unit := width * .01
+	var iron := Color("#554943")
+	var oak := Color("#ae5926")
+	if slot == 0:
+		for y in [-18,14]:
+			_block(center, unit, Vector3(0,y,-4), Vector3(98,13,9), oak)
+		for x in [-35,35]:
+			_block(center, unit, Vector3(x,0,6), Vector3(13,71,13), Color("#d98236"))
+			for y in [-29,26]:
+				_block(center, unit, Vector3(x,y,6), Vector3(16,6,16), iron)
+			for y in [-18,14]:
+				_block(center, unit, Vector3(x,y,14), Vector3(5,5,3), UI.MINT)
+		return
+	_block(center, unit, Vector3(0,-29,0), Vector3(88,10,31), Color("#393f4a"))
+	for course in 3:
+		var seams := [-42,-16,13,42] if course != 1 else [-42,-29,0,29,42]
+		for i in seams.size()-1:
+			var start: float = seams[i]
+			var end: float = seams[i+1]
+			var stone := Color(PLATFORM.SLATE[(i+course*2)%PLATFORM.SLATE.size()]).lightened(.20)
+			_block(center, unit, Vector3((start+end)*.5,course*15-16,0), Vector3(end-start-1.6,13.4,23), stone)
+	_block(center, unit, Vector3(0,27,0), Vector3(92,10,29), oak)
+	for x in [-34,34]:
+		_block(center, unit, Vector3(x,27,0), Vector3(6,12,31), iron)
+
+func _block(center: Vector2, unit: float, p: Vector3, dims: Vector3, pigment: Color) -> void:
+	var at := center + Vector2(p.x*.89 - p.z*.52, p.x*.23 + p.z*.36 - p.y*.9)*unit
+	var right := Vector2(.89,.23) * dims.x * unit * .5
+	var front := Vector2(-.52,.36) * dims.z * unit * .5
+	var down := Vector2.DOWN * dims.y * unit * .45
+	var tip := at + right + front - down
+	draw_colored_polygon(PackedVector2Array([tip,tip-right*2,tip-right*2+down*2,tip+down*2]),pigment)
+	draw_colored_polygon(PackedVector2Array([tip,tip+down*2,tip-front*2+down*2,tip-front*2]),pigment.darkened(.42))
+	draw_colored_polygon(PackedVector2Array([tip,tip-front*2,tip-(front+right)*2,tip-right*2]),pigment.lightened(.32))
+
 func _key(at: Vector2, width: float, legend: String) -> void:
 	draw_style_box(keycap,Rect2(at,Vector2(width,22)))
 	draw_string(UI.body(),at+Vector2(0,16),legend,HORIZONTAL_ALIGNMENT_CENTER,width,14,SHADE)
 
 func _shortcuts() -> void:
 	var y := size.y-UI.GAUGE_BOTTOM-UI.GAUGE_SIZE.y
-	UI.plank(self,Rect2(UI.EDGE,y,165,UI.GAUGE_SIZE.y),9.0,false)
-	_key(Vector2(UI.EDGE+9,y+6),22,"C")
-	_text(Vector2(UI.EDGE+37,y+22),"Строительство",14,UI.TEXT)
 	var x := size.x-UI.EDGE-UI.SHORTCUT_WIDTH
 	UI.plank(self,Rect2(x,y,UI.SHORTCUT_WIDTH,UI.GAUGE_SIZE.y),9.0,false)
 	_key(Vector2(x+8,y+6),26,"F1")

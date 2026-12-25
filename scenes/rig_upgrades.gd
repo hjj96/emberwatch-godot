@@ -13,9 +13,19 @@ func setup(builder: Node3D,game: Node3D) -> void:
 func profile(kind: String,path := "") -> Dictionary:
 	return config[kind].get(path,config[kind].base)
 
+const BOOST_CAP := {"damage":500,"rate":300,"range":200}
+
+# Full value on the first card. Each later card scales with the remaining
+# headroom, with a quarter-value floor so the last few points are reachable.
+static func boost_gain(current: int, card: Dictionary) -> int:
+	var cap: int = BOOST_CAP[card.stat]
+	var room := maxi(0,cap-current)
+	return mini(room,roundi(int(card.percent)*maxf(.25,float(room)/cap)))
+
 # Percentages belong to one installed weapon, never to its shared profile.
 func run_multiplier(row: Dictionary, stat: String) -> float:
-	return 1.0 + int(row.boosts.get(stat,0)) * .01 if row.has("boosts") else 1.0
+	if not row.has("boosts"): return 1.0
+	return 1.0 + clampi(int(row.boosts.get(stat,0)),0,BOOST_CAP[stat]) * .01
 
 func bolt_range(row: Dictionary, cycle: Dictionary) -> float:
 	return float(cycle.range)*run_multiplier(row,"range")

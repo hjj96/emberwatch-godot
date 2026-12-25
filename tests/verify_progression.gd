@@ -1,0 +1,96 @@
+extends SceneTree
+## Exercise starter ownership, diminishing returns, and the real axe contact frame.
+const SITE := Vector2(-4,4)
+const SECOND := Vector2(0,6)
+const VALUES := {"damage":50,"rate":100,"range":100}
+const LIMITS := {"damage":500,"rate":300,"range":200}
+var errors := 0
+var checks := 0
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func _check(ok: bool, why: String) -> bool:
+	checks += 1
+	if not ok:
+		errors += 1
+		push_error("Progression / " + why)
+	return ok
+
+func _boosts(g: Node3D) -> void:
+	var forge: Node = g.battle_forge
+	var stock: Array = g.experience.boosts
+	forge.grant_card(1,3)
+	var key: String = forge.place_card(1,SITE)
+	var other: String = forge.place_card(1,SECOND)
+	if not _check(key!="" and other!="","two sites"): return
+	var rig: Dictionary = g.build.records[key]
+	var neighbor: Dictionary = g.build.records[other]
+	g.position_xz = SITE.lerp(SECOND,.5) # Both within service range.
+	var upgrades: Node = g.build.upgrades
+	for stat in VALUES:
+		var limit: int = LIMITS[stat]
+		var total := 0
+		var previous: int = VALUES[stat]
+		for index in 40:
+			if total == limit: break
+			var card := {"stat":stat,"percent":VALUES[stat]}
+			stock.append(card)
+			if not _check(forge.apply_boost(key,card) and stock.is_empty(),"apply "+stat): return
+			var gain: int = rig.boosts[stat]-total
+			_check(gain > 0 and gain <= previous and rig.boosts[stat] <= limit,"monotone "+stat)
+			if index == 0: _check(gain==VALUES[stat],"full first "+stat)
+			if index == 1: _check(gain<previous,"diminishing "+stat)
+			previous = gain
+			total = rig.boosts[stat]
+		_check(total==limit and is_equal_approx(upgrades.run_multiplier(rig,stat),1.0+limit*.01),"reach cap "+stat)
+		var extra := {"stat":stat,"percent":VALUES[stat]}
+		stock.append(extra)
+		_check(not forge.apply_boost(key,extra) and stock.size()==1 and is_same(extra,stock.front()) and
+			rig.boosts[stat]==limit,"keep card at cap "+stat)
+		_check(forge.apply_boost(other,extra) and stock.is_empty() and neighbor.boosts[stat]==VALUES[stat],"redirect "+stat)
+	_check(forge.fuse(key,1) and rig.forge_id==16 and rig.boosts==LIMITS,"keep capped boosts through fusion")
+
+func _axe(fort: Node3D, g: Node3D) -> void:
+	g.siege.phase = "wave"
+	g.siege.spawn_index = g.siege.opening.queue.size()
+	g.position_xz = Vector2(0,8)
+	g.yaw = 0.0
+	g.experience.hero_bonuses.hero_damage = 200
+	g.experience.hero_bonuses.hero_rate = 100
+	var foe: Dictionary = fort._rune_fixture(g,g.position_xz+Vector2.UP*1.72,"runner")
+	foe.hp = 470
+	var start: float = g.now
+	if not _check(g.attack(""),"accept swing"): return
+	_check(absf(g.contact_at-start-.0425)<.0001 and absf(g.attack_at-start-.19)<.0001 and
+		absf(g.hero_motion.strike_end-g.attack_at)<.0001,"contact and animation scale together")
+	for tick in 24:
+		g.tick(1.0/120.0,Vector2.ZERO)
+		_check(foe.hp==(470 if tick<5 else 383),"single triple-damage axe hit on frame six")
+
+func _run() -> void:
+	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
+	root.add_child(fort)
+	await process_frame
+	for i in 3:
+		fort._open_live()
+		var g: Node3D = fort.session
+		g.set_physics_process(false)
+		g._set_play_focus(true)
+		var f: Node = g.battle_forge
+		var id: int = f.starter_id
+		g.position_xz = SITE + Vector2.DOWN*2
+		_check(f.hand.size()==1 and id in [1,2,3] and f.card_count(id)==1,"one starting card per run")
+		_check(g.experience.boosts.is_empty() and g.experience.hero_multiplier("damage")==1.0 and
+			g.experience.hero_multiplier("rate")==1.0,"clean restart")
+		g.progress.coins = 0
+		if i==0:
+			_boosts(g)
+		elif i==1:
+			_axe(fort,g)
+		else:
+			_check(f.place_card(id,SITE)!="" and f.card_count(id)==0 and g.progress.coins==0,"free deployment")
+		fort._leave_live()
+		await process_frame
+	print("PROGRESSION checks=",checks," errors=",errors)
+	quit(1 if errors else 0)

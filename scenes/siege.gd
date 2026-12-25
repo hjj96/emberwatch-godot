@@ -233,6 +233,28 @@ func _route(from: Vector2, goal: Vector2) -> PackedVector2Array:
 	if not paths.region.has_point(a) or not paths.region.has_point(b): return PackedVector2Array()
 	return paths.get_point_path(a,b)
 
+# The shared grid is sized for ordinary orcs. Widen only the local probe
+# area for a heavy actor, including the first waypoint where it can be
+# touching a tree. Restore the exact previous grid before any actor moves.
+func _march_route(foe: Dictionary) -> PackedVector2Array:
+	var radius := float(foe.stats.radius)
+	if radius<=.48: return _route(foe.at,foe.goal)
+	_make_navigation()
+	var start: Vector2=foe.at
+	var center := Vector2i((start/paths.cell_size).round())
+	var changed: Array[Vector2i]=[]
+	for y in range(-4,5):
+		for x in range(-4,5):
+			var cell := center+Vector2i(x,y)
+			if not paths.region.has_point(cell) or paths.is_point_solid(cell): continue
+			var point := Vector2(cell)*paths.cell_size
+			if _static_at(point,radius+.10):
+				paths.set_point_solid(cell,true)
+				changed.append(cell)
+	var route := _route(start,foe.goal)
+	for cell in changed: paths.set_point_solid(cell,false)
+	return route
+
 func _motion_parts(model: Node3D) -> Dictionary:
 	var parts := {}
 	for name in MOTION_PARTS:
@@ -894,6 +916,33 @@ func _clear_span(start: Vector2, dest: Vector2, radius: float) -> bool:
 		if _static_at(start.lerp(dest,float(i)/steps),radius): return false
 	return true
 
+# An attack is a last resort after probing and detouring. A formation
+# slowdown alone, a wall or a nearby tree off the path cannot trigger it.
+func _clear_blocker(foe: Dictionary, forward: Vector2) -> bool:
+	var radius := float(foe.stats.radius)
+	if radius<=.48 or foe.stuck<2.0 or elapsed<foe.next or forward.is_zero_approx(): return false
+	var at: Vector2=foe.at
+	var next := at+forward*.12
+	if g.build.blocking(at,next,0.0,radius,true): return false
+	for shape: Array in g.buckets.get(Vector2i((next/5.0).floor()),[]):
+		if shape[6]==null: continue
+		var row: Dictionary=g.resources.get(shape[6],{})
+		if row.get("hp",0)<=0 or not row.has("hit_height") or row.type not in ["tree","rock"]: continue
+		var gap: float=g._gap(next,shape)
+		if gap>=float(shape[4])+radius or gap>=g._gap(at,shape): continue
+		foe.strike=elapsed
+		foe.next=elapsed+float(foe.stats.interval)
+		_swing_cue(foe,elapsed-.10,elapsed,elapsed+.25)
+		if not _skip_melee(foe): g.scenery.hit(row,foe.id)
+		if row.hp<=0:
+			foe.route=PackedVector2Array()
+			foe.point=0
+			foe.stuck=0.0
+			foe.probe_at=0.0
+			foe.replan=elapsed
+		return true
+	return false
+
 func _guide(foe: Dictionary) -> void:
 	if foe.family=="flyer" or foe.has("forest_edge") or foe.stun>0: return
 	if foe.has("attackers") and g.arcade_horde.targets.guide(foe): return
@@ -909,13 +958,16 @@ func _guide(foe: Dictionary) -> void:
 	var target:=_lane_target(foe,goal,true)
 	var end:=at.move_toward(target,4.2)
 	if _clear_span(at,end,radius):
-		if on_path and _clear_span(at,at.move_toward(goal,4.2),radius):
+		# A wide actor may first need to move away from the camp. Do not
+		# cancel that detour as soon as the near side of a grove clears.
+		var shortcut := 12.0 if float(foe.stats.radius)>.48 else 4.2
+		if on_path and _clear_span(at,at.move_toward(goal,shortcut),radius):
 			foe.route=PackedVector2Array()
 			foe.point=0
 		return
 	if not on_path and elapsed>=foe.replan and raid_path_budget>0:
 		raid_path_budget-=1
-		path=_route(at,goal)
+		path=_march_route(foe)
 		foe.route=path
 		foe.point=0
 		foe.replan=elapsed+.7
@@ -1071,9 +1123,11 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 			if moved.length_squared()>.00001: forward=moved.normalized()
 			if at.distance_squared_to(foe.at)<pow(float(foe.stats.speed)*dt*.42,2):
 				foe.stuck+=dt
-				if foe.stuck>.20 and elapsed>=foe.replan and (not foe.has("raid") or raid_path_budget>0):
+				if foe.stuck>=2.0 and _clear_blocker(foe,step):
+					locomoting=false
+				elif foe.stuck>.20 and elapsed>=foe.replan and (not foe.has("raid") or raid_path_budget>0):
 					if foe.has("raid"): raid_path_budget-=1
-					foe.route=_route(at,foe.goal)
+					foe.route=_march_route(foe)
 					foe.point=0
 					foe.replan=elapsed+1.4
 					if foe.has("raid") and foe.stuck>.45:
@@ -1551,7 +1605,7 @@ func axe(heading: float, style:=&"") -> int:
 	hits.sort_custom(func(a,b): return from.distance_squared_to(a.at)<from.distance_squared_to(b.at))
 	for i in mini(3,hits.size()):
 		var before := int(hits[i].hp)
-		var amount: int=[29,13,9][i]
+		var amount := roundi([29,13,9][i]*g.experience.hero_multiplier("damage"))
 		var foe: Dictionary=hits[i]
 		var at: Vector2=foe.at
 		var height: float=float(foe.node.position.y)-g.ground(at)+.83

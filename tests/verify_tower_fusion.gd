@@ -180,6 +180,7 @@ func _run() -> void:
 	await process_frame
 	fort._open_live()
 	g = fort.session
+	g.battle_forge.hand.clear() # Only the card earned by the scripted draft.
 	g.set_physics_process(false)
 	g._set_play_focus(true)
 	g.distance = 5.2

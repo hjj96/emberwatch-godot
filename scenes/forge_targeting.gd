@@ -5,6 +5,22 @@ const MOTION = preload("res://scenes/forge_motion.gd")
 const FIELDS = preload("res://scenes/forge_fields.gd")
 var c: Node3D
 var marks := {}
+const FOCUSED := [4,5,6,7,16,19,20,23,26,33,39,40,51,54,58]
+
+func clear_shot(s: Dictionary,from: Vector3,foe: Dictionary) -> bool:
+	var mount: String = c.g.build.records.get(s.source,{}).get("mount","")
+	return c.battle.projectile_clear(from,c._world(foe.at,.78+float(foe.lift)),s.source,mount)
+
+func redirect(s: Dictionary,leg: Dictionary) -> Dictionary:
+	var next := {}
+	var best := INF
+	for foe in c._circle(s,s.aim,4.2):
+		var gap: float = s.aim.distance_squared_to(foe.at)
+		if gap>=best or foe.at.distance_squared_to(s.origin)>s.range*s.range: continue
+		if c.battle.arcade_volley.covered(foe) or not clear_shot(s,leg.last,foe): continue
+		next = foe
+		best = gap
+	return next
 
 func _visible(row: Dictionary, foe: Dictionary, id: int) -> bool:
 	if id in c.INDIRECT: return true
@@ -37,14 +53,19 @@ func choose(row: Dictionary,id: int) -> Dictionary:
 			cells[cell].append(p)
 	var best := {}
 	var best_score := -INF
+	var focused := id in FOCUSED
 	for foe in c.battle.enemies:
 		if foe.hp <= 0 or (not air and foe.family == "flyer"): continue
 		var gap := origin.distance_to(foe.at)
 		if gap > distance or gap < .35: continue
+		if focused and c.battle.arcade_volley.covered(foe): continue
 		var score := -gap
 		match id:
 			4:
 				if c.dots.has(str(foe.id)+"Y"): score -= 30
+			19:
+				# Prefer a healthy conductor over wasting a charge on a straggler.
+				score += minf(c.battle.arcade_volley.remaining(foe),c.ATTACKS[id][1]*c.g.build.upgrades.run_multiplier(row,"damage"))
 			23,58:
 				score += float(foe.hp)*32.0
 			28,29,30:
@@ -106,6 +127,7 @@ func marked_target(row: Dictionary,distance: float,air: bool) -> Dictionary:
 	for order in marks.values():
 		var foe: Dictionary = order.foe
 		if order.expires <= c.battle.elapsed or foe.hp <= 0: continue
+		if c.battle.arcade_volley.covered(foe): continue
 		if order.single and order.recipient != row.id: continue
 		if row.get("forge_id",0)==43 and not _partner(foe,float(c.ATTACKS[43][4])): continue
 		if not air and foe.family == "flyer": continue

@@ -49,11 +49,32 @@ func _run() -> void:
 		# Midgard's serpent requires two live targets for its tether.
 		if id != 43:
 			check(reports[id][0] > reports[source][0],"solo DPS decreased %d -> %d" % [source,id])
+	if not reports.is_empty(): _tiers(reports)
 	_reset()
 	fort._leave_live()
 	await process_frame
 	print("TOWER BALANCE 65 towers, 57 fusions, base/power/control, opening hits, projectile pool, DPS profiles=",reports.size()," errors=",failures.size())
 	quit(0 if failures.is_empty() else 1)
+
+# Compare against each recipe's own starting tower. The median prevents
+# a handful of unusually strong area attacks from masking a weak tier.
+func _tiers(reports: Dictionary) -> void:
+	var targets := [1.8,3.0,5.0]
+	for depth in range(1,RECIPES.MAX_STEPS+1):
+		var ratios: Array[float] = []
+		for id in RECIPES.PAIRS:
+			var path := RECIPES.chain(id)
+			if path.size()!=depth+1: continue
+			var opening: float = reports[path.front()][1]
+			if opening>0: ratios.append(reports[id][1]/opening)
+		if ratios.is_empty():
+			check(false,"no measurements for tier %d" % depth)
+			continue
+		ratios.sort()
+		var mid := floori(ratios.size()*.5)
+		var median := ratios[mid] if ratios.size()%2 else (ratios[mid-1]+ratios[mid])*.5
+		print("PACK TIER ",depth," recipes=",ratios.size()," median=",snappedf(median,.01))
+		check(median >= targets[depth-1],"weak damage for fusion tier %d" % depth)
 
 func _equip(id: int) -> void:
 	_reset()

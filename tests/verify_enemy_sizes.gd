@@ -86,10 +86,49 @@ func cast(foe: Dictionary) -> void:
 	skill.cancel()
 	tower.free()
 
+func check_catalogue() -> void:
+	var heights := {}
+	for id: String in ROSTER.UNITS:
+		var foe := spawn(0, {"bestiary":id})
+		var actor: Node3D = foe.node
+		var mesh: MeshInstance3D = actor.find_children("*","MeshInstance3D",true,false)[0]
+		var bounds: AABB = mesh.global_transform * mesh.mesh.get_aabb()
+		var floor_y: float = g.ground(foe.at)
+		var height: float = mesh.mesh.get_aabb().size.y * ROSTER.UNITS[id].scale
+		heights[id] = height
+		check(is_equal_approx(bounds.size.y,height) and bounds.position.y >= floor_y-.01, "scale/floor " + id)
+		check(is_equal_approx(bounds.end.y-floor_y,DAMAGE.crown(foe)), "crown " + id)
+		var aim: Vector3 = siege.arcade_volley.aim_point(foe)
+		check(aim.y > bounds.position.y and aim.y < bounds.end.y, "aim " + id)
+		check(foe.body_radius >= foe.stats.radius and foe.body_radius <= .90, "lane " + id)
+		var start: Vector2 = foe.at
+		foe.goal = start + Vector2.UP * 3.0
+		foe.route = PackedVector2Array([foe.goal])
+		for i in 12:
+			siege.elapsed += .025
+			siege._enemy(foe, .025)
+		check(foe.at.distance_to(start) > .12, "movement " + id)
+		siege.enemies.erase(foe)
+		actor.free()
+	check(heights["49-hydra"] > heights["01-drummer"] * 1.8, "hydra size")
+	for id: String in heights:
+		if id.begins_with("B"): check(heights[id] > heights["49-hydra"], "boss height " + id)
+	print("CATALOGUE models=", heights.size(), " hydra=", heights["49-hydra"], " dragon=", heights["B10-dragon"])
+
+func comparison(fort: Node3D) -> void:
+	setup(fort, 13.0, 2.45)
+	check_catalogue()
+	for pair in [["53-imp",-6.6],["01-drummer",-4.4],["08-reaver",-1.7],["49-hydra",1.7],["B10-dragon",6.45]]:
+		spawn(pair[1], {"bestiary":pair[0]})
+	await capture("lineup")
+	fort._leave_live()
+	await process_frame
+
 func run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
 	await process_frame
+	await comparison(fort)
 	setup(fort,9.5,2.1)
 	var gorr := species("B01-gorr",-5,.5)
 	var mantis := species("08-reaver",0,1.3)

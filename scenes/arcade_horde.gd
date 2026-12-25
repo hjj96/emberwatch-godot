@@ -149,9 +149,10 @@ func _prune_sources() -> void:
 	var active := {}
 	for foe in raid.enemies:
 		active[foe.id]=true
-	for shots: Array in [raid.archers.shots,raid.throwers.shots,raid.hexes.shots]:
+	for shots: Array in [raid.archers.shots,raid.throwers.shots,raid.hexes.shots,raid.ranged.shots]:
 		for shot: Dictionary in shots:
 			active[shot.source]=true
+	if not raid.ranged.poison.is_empty(): active[raid.ranged.poison.source]=true
 	for id in raid.perimeter_sources.keys():
 		if not active.has(id): raid.perimeter_sources.erase(id)
 	for key: String in raid.damage_remainders.keys():

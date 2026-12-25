@@ -7,7 +7,10 @@ const MID := Vector2(94,94)
 const RADIUS := 79.0
 const FALL_OFF := 36.0
 const SECTORS := 16
-const ALERT := Color("#ff6254")
+const ALERT := Color("#ff4932")
+const IRON := Color("#302a26")
+const BRASS := Color("#d88b31")
+const NEEDLE := Color("#b5f2ff")
 const HOT := Color("#ffac53")
 var g: Node3D
 var sketch: ImageTexture
@@ -27,6 +30,9 @@ func setup(live: Node3D) -> void:
 	offset_left = offset_right - MID.x*2
 	offset_top = 14
 	offset_bottom = offset_top + MID.y*2
+	# Scale the complete dial together with its already projected markers.
+	pivot_offset = Vector2(MID.x*2,0)
+	scale = Vector2.ONE*(162.0/(MID.x*2))
 	domain = float(g.data.meta.limit)
 	if DisplayServer.get_name() != "headless":
 		_bake_map()
@@ -50,9 +56,9 @@ func _bake_map() -> void:
 			var world := uv*FALL_OFF/(1.0+FALL_OFF/domain-uv.length())
 			var coord := Vector2i((world/(domain*2.0)+Vector2.ONE*.5)*Vector2(mask.get_size()))
 			var land := mask.get_pixelv(coord)
-			var color := Color("#2a4640").lerp(Color("#526949"),land.r*.75)
-			color = color.lerp(Color("#9e8058"),.86*(1.0-smoothstep(.15,.31,land.g)))
-			color = color.lerp(Color("#438295"),smoothstep(.05,.46,land.b))
+			var color := Color("#32472d").lerp(Color("#6d863c"),land.r*.82)
+			color = color.lerp(Color("#e4ac59"),.89*(1.0-smoothstep(.15,.31,land.g)))
+			color = color.lerp(Color("#447e8f"),smoothstep(.05,.46,land.b))
 			image.set_pixel(x,y,color)
 	sketch = ImageTexture.create_from_image(image)
 	# All enemies use the same outlined disc. Upload one batch and keep
@@ -110,31 +116,63 @@ func sample(cues: Array) -> void:
 		markers.visible_instance_count=contacts.size()
 	queue_redraw()
 
-func _draw() -> void:
-	if not is_instance_valid(g): return
-	var pulse := .5+.5*sin(g.now*6.0)
-	var rim := UI.GOLD.lerp(ALERT,pulse) if urgent else UI.LINE
-	draw_circle(MID,93.0,Color("#0c171ff2"),true,-1.0,true)
-	draw_circle(MID,92.0,rim,false,1.8,true)
-	if sketch: draw_texture_rect(sketch,Rect2(MID-Vector2.ONE*RADIUS,Vector2.ONE*RADIUS*2.0),false)
-	draw_circle(MID,RADIUS,Color("#a6c1a577"),false,1.2,true)
-	draw_circle(MID,to_map(Vector2(18,0)).distance_to(MID),Color("#fff0b635"),false,1.0,true)
+# A steel dial inside the oak rim. Compass studs stay on the rim so they
+# never displace a contact or change the bearing of an incoming front.
+func _dial() -> void:
+	draw_circle(MID+Vector2.DOWN*2,93,Color("#1a0c09d8"),true,-1,true)
+	draw_circle(MID,92,UI.INK,true,-1,true)
+	draw_circle(MID,90,UI.RAISED,true,-1,true)
+	draw_circle(MID,87,IRON,true,-1,true)
+	draw_circle(MID,90,BRASS,false,2.0,true)
+	draw_arc(MID,91,PI,TAU-.35,64,UI.MINT,1.3,true)
+	draw_circle(MID,87,UI.LINE,false,1.2,true)
+	if sketch:
+		draw_texture_rect(sketch,Rect2(MID-Vector2.ONE*RADIUS,Vector2.ONE*RADIUS*2.0),false)
+	draw_circle(MID,RADIUS,Color("#e5b46d"),false,1.4,true)
+	draw_circle(MID,to_map(Vector2(18,0)).distance_to(MID),Color("#fff0b64a"),false,1.0,true)
 	for i in 32:
 		var ray := Vector2.from_angle(TAU*i/32)
-		draw_line(MID + ray*82,MID + ray*(88 if i%8==0 else 85),UI.MUTED if i%8==0 else UI.LINE,1.4,true)
+		if i%8 == 0:
+			if i != 24: _stud(ray)
+		else:
+			draw_line(MID+ray*82,MID+ray*(86 if i%4==0 else 84),UI.MUTED if i%4==0 else UI.LINE,1.35,true)
+	# Keep north legible above the marker for a northern attack.
+	var cap := MID+Vector2.UP*95
+	draw_circle(cap,10,UI.INK,true,-1,true)
+	draw_circle(cap,8.5,BRASS,false,1.5,true)
+	draw_string(UI.heading(),cap+Vector2(-9,5),"N",HORIZONTAL_ALIGNMENT_CENTER,18,14,UI.MINT)
+
+func _stud(ray: Vector2) -> void:
+	var p := MID+ray*88
+	var side := ray.orthogonal()*5
+	var front := p-ray*6
+	var end_point := p+ray*6
+	var facet := PackedVector2Array([front,p+side,end_point,p-side])
+	draw_polyline(PackedVector2Array([front,p+side,end_point,p-side,front]),UI.INK,3.0,true)
+	draw_colored_polygon(facet,BRASS)
+	draw_colored_polygon(PackedVector2Array([front,p+side,end_point]),UI.GOLD)
+	draw_line(front,p,UI.MINT,1.5,true)
+
+func _draw() -> void:
+	if not is_instance_valid(g): return
+	_dial()
+	var pulse := .5+.5*sin(g.now*6.0)
+	if urgent:
+		draw_arc(MID,91.0,-PI*.5+.11,PI*1.5-.11,128,UI.GOLD.lerp(ALERT,pulse),2.3,true)
 	for front: Dictionary in fronts.values():
 		var ray: Vector2 = front.dir
 		var axis := ray.orthogonal()
 		var tint := UI.GOLD if front.level==2 else ALERT
-		var tip := MID + ray*(80.0-pulse*3.0)
+		var tip := MID + ray*(77.5-pulse*3.0)
 		var arc := ray.angle()
-		draw_arc(MID,90.5,arc-.15,arc+.15,10,tint,3.0,true)
+		draw_arc(MID,84.0,arc-.15,arc+.15,10,UI.INK,5.0,true)
+		draw_arc(MID,84.0,arc-.15,arc+.15,10,tint,3.0,true)
 		var v := PackedVector2Array([tip+ray*7-axis*5,tip,tip+ray*7+axis*5])
 		draw_polyline(v,UI.INK,5.5,true)
 		draw_polyline(v,tint,3.0,true)
 	var hero := to_map(g.position_xz)
 	var forward := Vector2.UP.rotated(-g.yaw)
-	draw_colored_polygon(PackedVector2Array([hero,hero+forward.rotated(.47)*16,hero+forward.rotated(-.47)*16]),Color("#83fff44a"))
+	draw_colored_polygon(PackedVector2Array([hero,hero+forward.rotated(.47)*16,hero+forward.rotated(-.47)*16]),Color(NEEDLE,.31))
 	draw_circle(MID,6.0,UI.INK,true,-1.0,true)
 	draw_colored_polygon(PackedVector2Array([MID+Vector2(-4,1),MID+Vector2(-3,-3),MID+Vector2(-1,-1),MID+Vector2(1,-6),MID+Vector2(4,1),MID+Vector2(2,4),MID+Vector2(-2,4)]),HOT)
 	if markers and not contacts.is_empty(): draw_multimesh(markers,null)
@@ -143,6 +181,6 @@ func _draw() -> void:
 		draw_colored_polygon(PackedVector2Array([p+Vector2.UP*6,p+Vector2.RIGHT*5,p+Vector2.DOWN*6,p+Vector2.LEFT*5]),UI.GOLD)
 		draw_circle(p,2.7,ALERT)
 	var pin := PackedVector2Array([hero+forward*6.5,hero-forward*4.0+forward.orthogonal()*4.6,hero-forward*2,hero-forward*4.0-forward.orthogonal()*4.6])
-	draw_colored_polygon(pin,UI.MINT)
+	draw_colored_polygon(pin,NEEDLE)
 	pin.append(pin[0])
 	draw_polyline(pin,UI.INK,1.4,true)

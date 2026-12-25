@@ -20,10 +20,17 @@ func start(row: Dictionary) -> void:
 	size = Vector2(1440,810)
 	position = Vector2.ZERO
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ui._rule(self, Rect2(48,87,1344,63), UI.PANEL)
-	ui._label(self, Rect2(68,90,52,54), "%02d" % row.id, 23, UI.MINT)
+	# One continuous oak frame around the live demonstration and controls.
+	var surround := Panel.new()
+	surround.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	surround.position = Vector2(36,78)
+	surround.size = Vector2(1368,722)
+	surround.add_theme_stylebox_override("panel",UI.oak_box())
+	add_child(surround)
+	ui._label(self, Rect2(74,90,46,54), "%02d" % row.id, 23, UI.MINT)
 	ui._rule(self, Rect2(120,103,1,31), UI.LINE)
-	ui._label(self, Rect2(141,90,800,54), row.name.to_upper(), 28, UI.TEXT, true)
+	var heading: Label = ui._label(self, Rect2(141,90,800,54), row.name.to_upper(), 28, UI.TEXT, true)
+	heading.add_theme_font_override("font", UI.heading())
 	ui._label(self, Rect2(958,90,410,54), row.role, 20, UI.GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var frame := SubViewportContainer.new()
 	frame.position = Vector2(48,150)
@@ -38,14 +45,13 @@ func start(row: Dictionary) -> void:
 	field = LEGENDS.new() if row.id >= ui.RULES.FIRST_LEGEND else FIELD.new()
 	view.add_child(field)
 	field.setup(row.id)
-	ui._rule(self, Rect2(48,654,1344,6), UI.LINE)
-	ui._rule(self, Rect2(48,660,1344,130), UI.PANEL)
+	ui._rule(self, Rect2(48,654,1344,6), UI.INK)
 	_progress = ColorRect.new()
 	_progress.color = UI.GOLD
 	_progress.position = Vector2(48,654)
 	_progress.size = Vector2(1,6)
 	add_child(_progress)
-	ui._label(self, Rect2(72,670,748,109), row.effect, 19, UI.TEXT)
+	ui._label(self, Rect2(76,670,738,109), row.effect, 19, UI.TEXT)
 	_pause = ui._button(self, Rect2(836,699,165,52), "Пауза", _toggle)
 	ui._button(self, Rect2(1012,699,153,52), "Сначала", _restart)
 	var done: Button = ui._button(self, Rect2(1176,699,192,52), "К книге", closed.emit)

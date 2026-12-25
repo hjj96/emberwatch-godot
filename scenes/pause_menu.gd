@@ -19,6 +19,8 @@ var g: Node3D
 var opened := false
 var old_mouse: Input.MouseMode
 var panel := Panel.new()
+var guide := Panel.new()
+var help_button: Button
 var actions := VBoxContainer.new()
 var question := VBoxContainer.new()
 var prompt := Label.new()
@@ -33,27 +35,28 @@ var confirm_button: Button
 var cancel_button: Button
 var restart := false
 
-func _label(caption: String, at: Vector2, px: int, tint: Color, display := false) -> Label:
+func _label(caption: String, at: Vector2, px: int, tint: Color, display := false, parent: Control = panel) -> Label:
 	var label := Label.new()
 	label.text = caption
 	label.position = at
 	label.add_theme_font_size_override("font_size", px)
 	label.add_theme_color_override("font_color", tint)
-	if display: label.add_theme_font_override("font", UI.DISPLAY)
-	panel.add_child(label)
+	label.add_theme_font_override("font", UI.heading() if display else UI.body())
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(label)
 	return label
 
 func _stack(stack: VBoxContainer) -> void:
 	panel.add_child(stack)
-	stack.position = Vector2(42,180)
-	stack.size.x = 280
+	stack.position = Vector2(24,92)
+	stack.size.x = 266
 	stack.add_theme_constant_override("separation", 13)
 
 func _action(stack: VBoxContainer, title: String, callback: Callable, primary := false) -> Button:
 	var button := Button.new()
 	button.text = title
-	UI.button(button,primary,18)
-	button.custom_minimum_size.y = 42 if stack==actions else 52
+	UI.button(button, primary, 22 if primary else 18, true, title == "Начать заново")
+	button.custom_minimum_size.y = 42 if primary else 34
 	stack.add_child(button)
 	button.pressed.connect(callback)
 	return button
@@ -64,7 +67,8 @@ func _volume(group: String, caption: String) -> void:
 	row.custom_minimum_size.y = 24
 	var label := Label.new()
 	label.text = caption
-	label.custom_minimum_size.x = 100
+	label.custom_minimum_size.x = 86
+	label.add_theme_font_override("font", UI.body())
 	label.add_theme_font_size_override("font_size",16)
 	label.add_theme_color_override("font_color",UI.TEXT)
 	row.add_child(label)
@@ -73,12 +77,11 @@ func _volume(group: String, caption: String) -> void:
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slider.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	slider.value = g.siege_audio.levels[group]
-	slider.add_theme_stylebox_override("slider",UI.box(UI.LINE,UI.LINE,3,0,3,0))
-	for key in ["grabber_area","grabber_area_highlight"]:
-		slider.add_theme_stylebox_override(key,UI.box(UI.GOLD,UI.GOLD,3,0,3,0))
+	UI.slider(slider)
 	row.add_child(slider)
 	var amount := Label.new()
-	amount.custom_minimum_size.x = 49
+	amount.custom_minimum_size.x = 45
+	amount.add_theme_font_override("font", UI.body())
 	amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	amount.add_theme_color_override("font_color",UI.MINT)
 	amount.add_theme_font_size_override("font_size",16)
@@ -97,18 +100,31 @@ func setup(live: Node3D) -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	hide()
 	set_process_input(false)
-	panel.add_theme_stylebox_override("panel",UI.box(Color(UI.INK,.99),UI.GOLD.darkened(.32),16))
+	# Compact side panel leaves the hero, fire and approaches visible.
+	panel.add_theme_stylebox_override("panel", UI.oak_box())
 	add_child(panel)
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.offset_left = -465
-	panel.offset_right = 465
-	panel.offset_top = -266
-	panel.offset_bottom = 266
-	_label("EMBERWATCH",Vector2(42,38),20,UI.GOLD,true)
-	_label("ПАУЗА",Vector2(40,66),48,UI.TEXT,true)
-	stats = _label("",Vector2(42,132),16,UI.MINT)
+	panel.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	panel.offset_left = 48
+	panel.offset_right = 362
+	panel.offset_top = -193
+	panel.offset_bottom = 209
+	var crest := TextureRect.new()
+	crest.texture = UI.HELM
+	crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	crest.position = Vector2(117, -27)
+	crest.size = Vector2(80,48)
+	crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(crest)
+	var title := _label("ПАУЗА",Vector2(12,21),35,UI.TEXT,true)
+	title.size.x = 290
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_color_override("font_shadow_color",UI.INK)
+	title.add_theme_constant_override("shadow_offset_y",2)
+	stats = _label("",Vector2(12,63),15,UI.MUTED)
+	stats.size.x = 290
+	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_stack(actions)
-	actions.add_theme_constant_override("separation",6)
+	actions.add_theme_constant_override("separation",7)
 	resume_button = _action(actions,"Продолжить",close_menu,true)
 	sound_button = _action(actions,"",_toggle_sound)
 	_volume("effects","Эффекты")
@@ -117,6 +133,7 @@ func setup(live: Node3D) -> void:
 	restart_button = _action(actions,"Начать заново",_ask.bind(true))
 	menu_button = _action(actions,"Главное меню",_ask.bind(false))
 	_stack(question)
+	prompt.add_theme_font_override("font",UI.body())
 	prompt.add_theme_font_size_override("font_size",18)
 	prompt.add_theme_color_override("font_color",UI.TEXT)
 	prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -124,20 +141,33 @@ func setup(live: Node3D) -> void:
 	question.add_child(prompt)
 	cancel_button = _action(question,"Отмена",_cancel,true)
 	confirm_button = _action(question,"",_confirm)
-	_label("Esc   ·   Назад",Vector2(42,466),16,UI.MUTED)
-	var divider := ColorRect.new()
-	divider.color = UI.LINE
-	divider.position = Vector2(362,39)
-	divider.size = Vector2(1,454)
-	panel.add_child(divider)
-	_label("УПРАВЛЕНИЕ",Vector2(402,38),24,UI.GOLD,true)
+	_label("Esc   Назад",Vector2(27,362),14,UI.MUTED)
+	help_button = Button.new()
+	help_button.text = "F1   Управление"
+	UI.button(help_button, false, 14, true)
+	help_button.position = Vector2(146,354)
+	help_button.size = Vector2(142,32)
+	help_button.pressed.connect(_toggle_guide)
+	panel.add_child(help_button)
+	guide.add_theme_stylebox_override("panel", UI.oak_box())
+	add_child(guide)
+	guide.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	guide.offset_left = 378
+	guide.offset_right = 836
+	guide.offset_top = panel.offset_top
+	guide.offset_bottom = panel.offset_bottom
+	guide.hide()
+	_label("УПРАВЛЕНИЕ",Vector2(28,20),22,UI.GOLD,true,guide)
 	for i in GUIDES.size():
-		var y := 90 + i*36
-		_label(GUIDES[i][0],Vector2(402,y),17,UI.MINT)
-		_label(GUIDES[i][1],Vector2(589,y),17,UI.TEXT)
+		var y := 61 + i*26
+		_label(GUIDES[i][0],Vector2(28,y),15,UI.MINT,false,guide)
+		_label(GUIDES[i][1],Vector2(190,y),15,UI.TEXT,false,guide)
+
+func _toggle_guide() -> void:
+	guide.visible = not guide.visible
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO,size),Color("#061017b5"))
+	draw_rect(Rect2(Vector2.ZERO,size),Color("#1c0d082e"))
 
 func open_menu() -> void:
 	if opened or get_tree().paused or not g.play_focused: return
@@ -148,10 +178,13 @@ func open_menu() -> void:
 	g.cancel_melee_input()
 	g.build.cancel_dismantle()
 	opened = true
+	g.preview.hide()
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	stats.text = "Натиск %02d   ·   Побеждено %d" % [g.siege.wave,g.arcade_horde.total_kills]
 	_update_sound()
+	move_to_front()
+	guide.hide()
 	show()
 	_cancel()
 	set_process_input(true)
@@ -166,6 +199,7 @@ func close_menu() -> void:
 	get_viewport().gui_release_focus()
 	hide()
 	get_tree().paused = false
+	g.preview.visible = g.shortcuts_open
 	Input.mouse_mode = old_mouse
 
 func _ask(again: bool) -> void:
@@ -196,10 +230,15 @@ func _update_sound() -> void:
 
 func _input(event: InputEvent) -> void:
 	if not event is InputEventKey: return
+	if event.physical_keycode == KEY_F1 or event.keycode == KEY_F1:
+		get_viewport().set_input_as_handled()
+		if event.pressed and not event.echo: _toggle_guide()
+		return
 	if event.physical_keycode != KEY_ESCAPE and event.keycode != KEY_ESCAPE: return
 	get_viewport().set_input_as_handled()
 	if not event.pressed or event.echo: return
 	if question.visible: _cancel()
+	elif guide.visible: guide.hide()
 	else: close_menu()
 
 func _exit_tree() -> void:

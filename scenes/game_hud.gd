@@ -5,12 +5,15 @@ const UI = preload("res://scenes/ember_ui.gd")
 const RECIPES = preload("res://scenes/fusion_recipes.gd")
 const CARD = preload("res://scenes/experience_card.gd")
 const WHEEL = preload("res://scenes/build_wheel.gd")
-const SLOT := Vector2(62, 50)
-const GAP := 6
-const RIBBON_TOP := UI.GAUGE_BOTTOM + UI.GAUGE_SIZE.y + GAP + SLOT.y
+const SLOT := Vector2(48, 44)
+const STARTER_SLOT := Vector2(66, 62)
+const GAP := 4
+const PAGE_WIDTH := 60
+const RIBBON_TOP := UI.GAUGE_BOTTOM + UI.GAUGE_SIZE.y + GAP + STARTER_SLOT.y
 const TITLE_SIZE := Vector2(380, 60)
-const RUBY := Color("#f27c67")
-const BRASS := Color("#b37e48")
+const RUBY := Color("#ef3e31")
+const BRASS := Color("#b47129")
+const SHADE := Color("#1b0c08")
 var g: Node3D
 var snapshot := []
 var inventory := []
@@ -19,10 +22,11 @@ var _page := 0
 var _pages := 1
 var _icons := {}
 var _active_slot := -1
-var plate := UI.box(Color(UI.INK, .94), UI.LINE, 7)
-var chosen := UI.box(UI.RAISED, UI.GOLD, 7, 0, 0, 2)
-var number := UI.box(Color(UI.INK,.95),UI.LINE,4)
-var match_frame := UI.box(Color("#174a47"), UI.MINT, 7, 0, 0, 2)
+var plate := UI.box(Color("#29150f"), UI.LINE, 5)
+var chosen := UI.box(UI.RAISED, UI.GOLD, 5, 0, 0, 2)
+var number := UI.box(SHADE,BRASS,4)
+var keycap := UI.box(UI.GOLD,BRASS,5)
+var match_frame := UI.box(Color("#573017"), UI.MINT, 5, 0, 0, 2)
 
 func setup(game: Node3D) -> void:
 	g = game
@@ -34,9 +38,13 @@ func setup(game: Node3D) -> void:
 	for label: Label in [g.readout, g.prompt, g.preview]:
 		label.reparent(self, false)
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.add_theme_font_override("font", UI.body())
 		label.add_theme_font_size_override("font_size", 15)
+		label.add_theme_color_override("font_shadow_color", SHADE)
+		label.add_theme_constant_override("shadow_offset_y", 1)
 		label.add_theme_color_override("font_color", UI.TEXT)
-	g.readout.position = Vector2(50, 72)
+	g.readout.position = Vector2(57, 72)
+	g.readout.add_theme_font_override("font", UI.heading())
 	g.readout.add_theme_color_override("font_color", UI.GOLD)
 	g.readout.add_theme_font_size_override("font_size", 16)
 	g.prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -48,15 +56,14 @@ func setup(game: Node3D) -> void:
 	g.prompt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	g.prompt.add_theme_stylebox_override("normal", UI.box(Color(UI.INK, .96), UI.LINE, 7, 15, 5))
 	g.preview.position = Vector2(UI.EDGE, 111)
-	g.preview.add_theme_stylebox_override("normal", UI.box(Color(UI.INK, .98), BRASS, 8, 15, 11))
+	g.preview.add_theme_stylebox_override("normal", UI.oak_box(20,18))
 	g.preview.add_theme_constant_override("line_spacing", 4)
 	g.preview.hide()
 
-# A modal owns the entire viewport. The experience overlay is also the
-# level-up picker, so keep it visible only when it is the active modal.
+# Keep the compact HUD behind pause, but clear it for full-screen modals.
 func _notification(what: int) -> void:
 	if what != NOTIFICATION_PAUSED and what != NOTIFICATION_UNPAUSED: return
-	visible = what == NOTIFICATION_UNPAUSED
+	visible = what == NOTIFICATION_UNPAUSED or (is_instance_valid(g) and is_instance_valid(g.pause_menu) and g.pause_menu.opened)
 	if is_instance_valid(g) and is_instance_valid(g.experience) and is_instance_valid(g.experience.overlay):
 		var overlay: Control = g.experience.overlay
 		overlay.visible = visible or overlay.opened
@@ -90,99 +97,142 @@ func refresh() -> void:
 	_pages = forge.page_count()
 	queue_redraw()
 
+func _slot_size() -> Vector2:
+	# Keep every page the same size once paging starts, including the last one.
+	var count := inventory.size()+2
+	if _pages == 1 and count * (STARTER_SLOT.x+GAP)-GAP <= UI.RIBBON_WIDTH:
+		return STARTER_SLOT
+	return SLOT
+
 func _text(at: Vector2, value: String, px: int, color: Color, width := -1.0, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
-	draw_string(ThemeDB.fallback_font, at, value, align, width, px, color)
+	draw_string(UI.body(), at+Vector2.DOWN, value, align, width, px, SHADE)
+	draw_string(UI.body(), at, value, align, width, px, color)
 
 func _diamond(p: Vector2, radius: float, color: Color) -> void:
 	draw_colored_polygon(PackedVector2Array([p+Vector2.UP*radius,p+Vector2.RIGHT*radius,p+Vector2.DOWN*radius,p+Vector2.LEFT*radius]), color)
 
-func _status(top: int, label: String, current: int, limit: int, tint: Color) -> void:
-	var p := Vector2(33,top+13)
-	if label == "Герой":
-		for side in [-1,1]:
-			draw_circle(p+Vector2(4*side,-3), 5.6, tint, true, -1.0, true)
-		draw_colored_polygon(PackedVector2Array([p+Vector2(-9,-1),p+Vector2(9,-1),p+Vector2(0,9)]), tint)
+func _coin(center: Vector2, radius: float) -> void:
+	draw_circle(center+Vector2.DOWN,radius+1,SHADE,true,-1,true)
+	draw_circle(center,radius,BRASS,true,-1,true)
+	draw_circle(center+Vector2.UP,radius-1,UI.GOLD,true,-1,true)
+	draw_circle(center,radius*.64,BRASS,true,-1,true)
+	_diamond(center,radius*.47,UI.MINT)
+
+func _crest(center: Vector2, hero: bool) -> void:
+	draw_set_transform(center)
+	var shape: PackedVector2Array
+	if hero:
+		shape = PackedVector2Array([Vector2(0,-5),Vector2(3,-8),Vector2(7,-8),Vector2(10,-5),
+			Vector2(10,-1),Vector2(8,2),Vector2(0,10),Vector2(-8,2),Vector2(-10,-1),
+			Vector2(-10,-5),Vector2(-7,-8),Vector2(-3,-8)])
 	else:
-		draw_set_transform(p)
-		draw_colored_polygon(PackedVector2Array([Vector2(-8,3),Vector2(-7,-5),Vector2(-4,-2),Vector2(0,-12),Vector2(5,-3),Vector2(7,-6),Vector2(9,3),Vector2(5,9),Vector2(-4,9)]),tint)
-		draw_colored_polygon(PackedVector2Array([Vector2(-4,6),Vector2(1,-2),Vector2(4,6),Vector2(0,10)]),BRASS)
-		draw_set_transform(Vector2.ZERO)
-	_text(Vector2(50,top+14), label, 14, UI.TEXT)
-	_text(Vector2(140,top+14), "%d / %d" % [maxi(0,current),limit], 14, UI.TEXT, 102, HORIZONTAL_ALIGNMENT_RIGHT)
-	draw_rect(Rect2(50,top+18,192,5), UI.RAISED)
-	draw_rect(Rect2(50,top+18,192*clampf(float(current)/limit,0,1),5), tint)
+		shape = PackedVector2Array([Vector2(-8,3),Vector2(-7,-5),Vector2(-4,-2),Vector2(0,-12),
+			Vector2(5,-3),Vector2(7,-6),Vector2(9,3),Vector2(5,9),Vector2(-4,9)])
+	var border := shape.duplicate()
+	border.append(shape[0])
+	draw_polyline(border,SHADE,3.8,true)
+	draw_colored_polygon(shape,RUBY if hero else Color("#ff781d"))
+	if hero:
+		draw_polyline(PackedVector2Array([Vector2(-8,-3),Vector2(-6,-6),Vector2(-4,-6)]),Color("#ffbc91"),1.7,true)
+	else:
+		draw_colored_polygon(PackedVector2Array([Vector2(-4,5),Vector2(1,-2),Vector2(4,5),Vector2(1,9),Vector2(-2,8)]),UI.MINT)
+	draw_set_transform(Vector2.ZERO)
+
+func _status(top: int, label: String, current: int, limit: int, tint: Color) -> void:
+	_crest(Vector2(39,top+13),label == "Герой")
+	_text(Vector2(57,top+14), label, 15, UI.TEXT)
+	_text(Vector2(128,top+14), "%d / %d" % [maxi(0,current),limit], 15, UI.TEXT, 105, HORIZONTAL_ALIGNMENT_RIGHT)
+	var start := Vector2(60,top+22)
+	var finish := start + Vector2(170,0)
+	# A dark recessed track remains visible when the gauge is empty.
+	draw_line(start,finish,SHADE,10,true)
+	for point in [start,finish]:
+		draw_circle(point,5,SHADE,true,-1,true)
+	var filled := 170.0*clampf(float(current)/limit,0,1)
+	if filled <= 0.0: return
+	var tip := start + Vector2(filled,0)
+	draw_line(start,tip,tint,6,true)
+	for point in [start,tip]:
+		draw_circle(point,3,tint,true,-1,true)
+	draw_line(start+Vector2.UP*1.5,tip+Vector2.UP*1.5,tint.lightened(.42),1.2,true)
 
 func _header() -> void:
-	draw_style_box(plate,Rect2(UI.EDGE,14,238,86))
-	_status(18, "Герой", g.hp, g.HERO_MAX_HP, RUBY)
+	UI.plank(self,Rect2(UI.EDGE,14,238,86),9.0)
+	_status(19, "Герой", g.hp, g.HERO_MAX_HP, RUBY)
 	_status(46, "Костёр", g.siege.fire, g.arcade_horde.CAMP_MAX, UI.GOLD)
-	var coin := Vector2(33,84)
-	draw_circle(coin,9,UI.GOLD,true,-1,true)
-	draw_circle(coin,6,BRASS,true,-1,true)
-	_diamond(coin,3,UI.GOLD)
+	_coin(Vector2(39,83),9)
 	if g.arcade_horde.banner.visible:
 		var cx := size.x*.5
-		draw_style_box(plate, Rect2(Vector2(cx-TITLE_SIZE.x*.5,14), TITLE_SIZE))
+		UI.plank(self,Rect2(Vector2(cx-TITLE_SIZE.x*.5,14),TITLE_SIZE),9.0)
 		for side in [-1,1]:
-			var edge := Vector2(cx+side*172,31)
-			_diamond(edge,4,UI.GOLD)
-			draw_line(edge-Vector2(8*side,0),edge-Vector2(23*side,0),BRASS,1.5,true)
-		draw_line(Vector2(cx-40,74),Vector2(cx+40,74),BRASS,1.5,true)
-		_diamond(Vector2(cx,74),3,UI.GOLD)
+			var edge := Vector2(cx+side*166,44)
+			var wing := Vector2(9*side,0)
+			var carving := PackedVector2Array([edge-wing+Vector2.UP*10,edge,edge-wing+Vector2.DOWN*10])
+			draw_polyline(carving,SHADE,5.0,true)
+			draw_polyline(carving,UI.GOLD,2.4,true)
+			_diamond(edge+wing,3.5,BRASS)
 
 func _badge(p: Vector2, text: String, tint: Color, width: float) -> void:
-	draw_style_box(number, Rect2(p,Vector2(width,18)))
-	_text(p+Vector2(0,14),text,13,tint,width,HORIZONTAL_ALIGNMENT_CENTER)
+	draw_style_box(number, Rect2(p,Vector2(width,16)))
+	var px := 13 if UI.body().get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x <= width-2 else 11
+	_text(p+Vector2(0,13),text,px,tint,width,HORIZONTAL_ALIGNMENT_CENTER)
 
 func _ribbon() -> void:
 	# Two permanent barrier keys plus at most eight separate rewards.
 	var count := inventory.size()+2
-	# Anchor the full row to the gauge so removing a card never shifts keys
-	# to the left of it, including the two permanent barriers.
-	var pos := Vector2(roundf((size.x-UI.RIBBON_WIDTH)*.5)+2,size.y-RIBBON_TOP)
+	# Centre the visible slots and include the page indicator in their width.
+	var tile := _slot_size()
+	var extra := tile.x-SLOT.x
+	var row_width := count*(tile.x+GAP)-GAP
+	if _pages > 1: row_width += GAP+PAGE_WIDTH
+	var pos := Vector2(roundf((size.x-row_width)*.5),size.y-UI.GAUGE_BOTTOM-UI.GAUGE_SIZE.y-GAP-tile.y)
 	for slot in count:
 		var active := slot==_active_slot
 		var ready := slot>=2 and matches[slot-2]
-		var rect := Rect2(pos,SLOT)
+		var rect := Rect2(pos,tile)
 		if ready:
-			for ring in [7,4,2]:
+			for ring in [4,2]:
 				draw_style_box(UI.box(Color(UI.MINT,.08),Color(UI.MINT,.18),8),rect.grow(ring))
-		draw_style_box(match_frame if ready else chosen if active else plate,rect)
+		UI.plank(self,rect,7.0,false)
+		draw_style_box(match_frame if ready else chosen if active else plate,rect.grow(-3))
 		var center := rect.get_center()
 		if slot<2:
-			WHEEL.draw_icon(self,slot,center+Vector2(2,-4),42)
+			WHEEL.draw_icon(self,slot,center+Vector2(3,-4),34+extra)
 			var cost: int = g.arcade_horde.coin_cost(g.arcade_horde.PRICES[g.BUILD_SLOTS[slot]])
 			var price := "∞" if g.arcade_horde.infinite_gold else str(cost)
-			_badge(pos+Vector2(26,30),price,UI.GOLD if g.progress.coins>=cost else UI.DANGER,19)
-			draw_circle(pos+Vector2(52,39),6,BRASS,true,-1,true)
-			draw_circle(pos+Vector2(52,38),5,UI.GOLD,true,-1,true)
+			_badge(pos+Vector2(16+extra*.5,tile.y-18),price,UI.GOLD if g.progress.coins>=cost else UI.DANGER,17)
+			_coin(pos+Vector2(39+extra*.5,tile.y-10),4.5)
 		else:
 			var card = inventory[slot-2]
 			if card is int:
-				draw_texture_rect(_icons[card],Rect2(center-Vector2(21,24),Vector2(48,48)),false)
+				var icon := Vector2.ONE * (tile.y-6)
+				draw_texture_rect(_icons[card],Rect2(center+Vector2(2,0)-icon*.5,icon),false)
 			else:
-				CARD.draw_boost(self,card.stat,center+Vector2(5,-7),32)
-				_badge(pos+Vector2(4,30),"+%d%%"%card.percent,CARD.TONES[card.stat],54)
-		_badge(pos+Vector2(2,2),str((slot+1)%10),UI.GOLD if active else UI.TEXT,18)
-		if ready: _diamond(pos+Vector2(53,9),5,UI.MINT)
-		pos.x += SLOT.x + GAP
+				CARD.draw_boost(self,card.stat,center+Vector2(4,-7),25+extra)
+				_badge(pos+Vector2(2+extra*.5,tile.y-18),"+%d%%"%card.percent,CARD.TONES[card.stat],44)
+		_badge(pos+Vector2(2,2),str((slot+1)%10),UI.GOLD if active else UI.TEXT,16)
+		if ready: _diamond(pos+Vector2(tile.x-8,8),4,UI.MINT)
+		pos.x += tile.x + GAP
 	if _pages>1:
-		draw_style_box(plate,Rect2(pos,Vector2(60,SLOT.y)))
-		_text(pos+Vector2(0,19),"%d/%d"%[_page+1,_pages],14,UI.GOLD,60,HORIZONTAL_ALIGNMENT_CENTER)
-		_text(pos+Vector2(0,39),"Колесо",13,UI.MUTED,60,HORIZONTAL_ALIGNMENT_CENTER)
+		UI.plank(self,Rect2(pos,Vector2(PAGE_WIDTH,SLOT.y)),7.0,false)
+		_text(pos+Vector2(0,19),"%d/%d"%[_page+1,_pages],14,UI.GOLD,PAGE_WIDTH,HORIZONTAL_ALIGNMENT_CENTER)
+		_text(pos+Vector2(0,35),"Колесо",13,UI.MUTED,PAGE_WIDTH,HORIZONTAL_ALIGNMENT_CENTER)
+
+func _key(at: Vector2, width: float, legend: String) -> void:
+	draw_style_box(keycap,Rect2(at,Vector2(width,22)))
+	draw_string(UI.body(),at+Vector2(0,16),legend,HORIZONTAL_ALIGNMENT_CENTER,width,14,SHADE)
 
 func _shortcuts() -> void:
 	var y := size.y-UI.GAUGE_BOTTOM-UI.GAUGE_SIZE.y
-	draw_style_box(plate,Rect2(UI.EDGE,y,165,UI.GAUGE_SIZE.y))
-	_text(Vector2(UI.EDGE+13,y+22),"C",15,UI.GOLD)
-	_text(Vector2(UI.EDGE+34,y+22),"Строительство",14,UI.TEXT)
+	UI.plank(self,Rect2(UI.EDGE,y,165,UI.GAUGE_SIZE.y),9.0,false)
+	_key(Vector2(UI.EDGE+9,y+6),22,"C")
+	_text(Vector2(UI.EDGE+37,y+22),"Строительство",14,UI.TEXT)
 	var x := size.x-UI.EDGE-UI.SHORTCUT_WIDTH
-	draw_style_box(plate,Rect2(x,y,UI.SHORTCUT_WIDTH,UI.GAUGE_SIZE.y))
-	_text(Vector2(x+12,y+22),"F1",14,UI.GOLD)
-	_text(Vector2(x+37,y+22),"Справка",14,UI.TEXT)
-	_diamond(Vector2(x+106,y+17),2.5,UI.LINE)
-	_text(Vector2(x+119,y+22),"Esc",14,UI.GOLD)
-	_text(Vector2(x+149,y+22),"Пауза",14,UI.TEXT)
+	UI.plank(self,Rect2(x,y,UI.SHORTCUT_WIDTH,UI.GAUGE_SIZE.y),9.0,false)
+	_key(Vector2(x+8,y+6),26,"F1")
+	_text(Vector2(x+39,y+22),"Справка",14,UI.TEXT)
+	_key(Vector2(x+108,y+6),33,"Esc")
+	_text(Vector2(x+146,y+22),"Пауза",14,UI.TEXT)
 
 func _draw() -> void:
 	if snapshot.is_empty(): return

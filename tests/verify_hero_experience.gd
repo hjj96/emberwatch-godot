@@ -150,7 +150,11 @@ func _combat(fort: Node3D) -> void:
 	if not _dispatch(s): return
 	# Let the lab actor's death animation finish before capturing the live HUD.
 	if not OS.get_environment("EMBERWATCH_CAPTURE_DIR").is_empty() and DisplayServer.get_name()!="headless":
+		# Ignore live construction hotkeys while the capture waits for the death animation.
+		g.set_process_unhandled_input(false)
 		await create_timer(.8).timeout
+		g.set_process_unhandled_input(true)
+		g._set_play_focus(true)
 	var first: Dictionary = s.enemies[0]
 	s._damage(first,1,first.at,false)
 	_check(xp.xp==0,"nonlethal hit gave XP")
@@ -158,6 +162,7 @@ func _combat(fort: Node3D) -> void:
 	s._damage(first,100,first.at,false)
 	_check(xp.xp==xp.reward_for(first.threat) and xp.level==1 and s.kills==1 and not paused,"duplicate kill or early pause")
 	await _capture("experience-gain.png")
+	g._set_play_focus(true)
 	for i in 3:
 		var cost: int = xp.required()
 		if not _kill_to_level(s, i+2): return
@@ -332,6 +337,9 @@ func _run() -> void:
 	_earn_every_base(g)
 	fort._leave_live()
 	print("HERO XP ",tag," ok=",failures.is_empty())
+	await process_frame
+	await fort.menu.stop_music_for_exit()
 	fort.queue_free()
 	await process_frame
+	if DisplayServer.get_name() != "headless": await create_timer(.25,true,false,true).timeout
 	quit(0 if failures.is_empty() else 1)

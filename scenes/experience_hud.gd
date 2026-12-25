@@ -143,7 +143,9 @@ func _input(event: InputEvent) -> void:
 	if step: _select(posmod(_selected+step,3) if _selected >= 0 else (0 if step>0 else 2))
 
 func _text(label: String, center: Vector2, width: float, px: int, ink: Color, font: Font = null) -> void:
-	if not font: font = ThemeDB.fallback_font
+	if not font: font = UI.body()
+	while px > 13 and font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > width:
+		px -= 1
 	var start := (center + Vector2(-width*.5, (font.get_ascent(px) - font.get_descent(px))*.5)).round()
 	draw_string_outline(font, start, label, HORIZONTAL_ALIGNMENT_CENTER, width, px, 4, Color(UI.INK, ink.a * .82))
 	draw_string(font, start, label, HORIZONTAL_ALIGNMENT_CENTER, width, px, ink)
@@ -156,33 +158,29 @@ func _draw() -> void:
 func _draw_gauge() -> void:
 	var corner := Vector2((size.x-GAUGE_SIZE.x)*.5, size.y-UI.GAUGE_BOTTOM-GAUGE_SIZE.y)
 	var frame := Rect2(corner, GAUGE_SIZE)
-	draw_style_box(UI.box(Color(UI.INK,.97), UI.LINE.lerp(UI.GOLD,.35), 8), frame)
-	draw_style_box(UI.box(UI.PANEL, UI.LINE, 5), Rect2(corner+Vector2(4,4), Vector2(136,26)))
-	_text("УРОВЕНЬ", corner+Vector2(48,17), 86, 15, UI.GOLD, UI.DISPLAY)
-	_text(str(track.level), corner+Vector2(113,17), 52, 21, UI.TEXT, UI.DISPLAY)
-	var bar := Rect2(corner+Vector2(146,4), Vector2(GAUGE_SIZE.x-151,26))
-	draw_style_box(UI.box(UI.PANEL.darkened(.42), UI.LINE.lerp(UI.MINT, _flash*.8), 6), bar)
-	var fill := bar.grow(-3)
+	UI.plank(self, frame, 9.0)
+	var middle := frame.get_center().y
+	_text("УРОВЕНЬ  %d" % track.level, Vector2(corner.x+86, middle), 132, 18, UI.TEXT, UI.heading())
+	# A recessed amber gauge with a bright lip on the advancing edge.
+	var bar := Rect2(corner+Vector2(158,5), GAUGE_SIZE-Vector2(176,10))
+	draw_style_box(UI.box(Color("#190f0b"), UI.LINE.lerp(UI.GOLD, _flash), 7), bar)
 	var required: int = track.required()
+	var fill := bar.grow(-2)
 	fill.size.x *= clampf(float(track.xp)/required, 0, 1)
 	if fill.size.x > 0:
-		draw_style_box(UI.box(UI.MINT.darkened(.39-_flash*.18), Color.TRANSPARENT, 4), fill)
-		draw_line(fill.position+Vector2(0,2), fill.position+Vector2(fill.size.x,2), UI.MINT, 2)
-		draw_line(Vector2(fill.end.x,fill.position.y),fill.end,UI.MINT,2)
-	for segment in range(1,10):
-		var x := roundf(bar.position.x+3+(bar.size.x-6)*segment/10.0)
-		draw_line(Vector2(x,bar.position.y+3),Vector2(x,bar.end.y-3), Color(UI.MUTED,.19), 1)
-	_text("ОПЫТ    %d / %d" % [track.xp,required],bar.get_center(),330,17,UI.TEXT,UI.DISPLAY)
+		var amber := Color("#d37216").lerp(UI.GOLD, _flash*.8)
+		draw_style_box(UI.box(amber, Color.TRANSPARENT, 5, 0, 0, 0), fill)
+		if fill.size.x > 8:
+			draw_line(fill.position+Vector2(4,2), Vector2(fill.end.x-3,fill.position.y+2), UI.MINT, 1.5, true)
+			draw_line(Vector2(fill.end.x-1,fill.position.y+4), fill.end-Vector2(1,4), UI.MINT, 2, true)
+	_text("ОПЫТ    %d / %d" % [track.xp,required], bar.get_center(), bar.size.x-192, 17, UI.TEXT, UI.heading())
 	if _flash > 0:
-		_text("+%d" % _last_gain, bar.end-Vector2(52,13),96,16,Color(UI.MINT,minf(1,_flash*3)),UI.DISPLAY)
+		_text("+%d" % _last_gain, Vector2(bar.end.x-50,middle), 88, 16, Color(UI.MINT,minf(1,_flash*3)), UI.heading())
 
 func _draw_draft() -> void:
 	var mid := size * .5
 	var earning: int = track.level - track.pending + 1
-	draw_rect(Rect2(Vector2.ZERO, size),Color("#050d16d9"))
-	var heading := mid + Vector2(0,CARD_OFFSET-CARD_SIZE.y*.5-56)
-	_text("УРОВЕНЬ  %d" % earning, heading, 384, 44, UI.GOLD, UI.DISPLAY)
-	for side in [-1,1]:
-		var origin := heading + Vector2(side*193,0)
-		draw_line(origin,origin+Vector2(side*163,0),Color(UI.GOLD,.62),1.6,true)
-		draw_colored_polygon(PackedVector2Array([origin+Vector2.UP*6, origin+Vector2.RIGHT*6, origin+Vector2.DOWN*6, origin+Vector2.LEFT*6]),UI.GOLD)
+	draw_rect(Rect2(Vector2.ZERO, size), Color("#1b0e08cc"))
+	var heading := mid + Vector2(0,CARD_OFFSET-CARD_SIZE.y*.5-63)
+	UI.plank(self, Rect2(heading-Vector2(204,36), Vector2(408,72)), 12.0)
+	_text("УРОВЕНЬ  %d" % earning, heading, 344, 39, UI.TEXT, UI.heading())

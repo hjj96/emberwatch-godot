@@ -85,5 +85,6 @@ func run() -> void:
 	check(forge.page==0 and forge.page_count()==1 and hud.inventory.size()==8,"last page removed without a gap")
 	fort._leave_live()
 	await process_frame
+	await fort.menu.stop_music_for_exit()
 	print("INVENTORY RIBBON errors=",errors)
 	quit(1 if errors else 0)

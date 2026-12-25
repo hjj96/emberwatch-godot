@@ -79,9 +79,9 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 		"Backspace   Начать заново     Esc   Пауза",
 		"Монеты лежат на земле " + UI.seconds(int(coin_lifetime)),
 	])
-	banner = _top_label(17, 21, UI.GOLD)
+	banner = _top_label(18, 21, UI.MINT)
 	banner.add_theme_font_override("font", UI.heading())
-	emblem = _top_label(46, 14, UI.TEXT)
+	emblem = _top_label(45, 15, UI.TEXT)
 
 func _top_label(top: int, px: int, tint: Color) -> Label:
 	var line := Label.new()
@@ -90,12 +90,26 @@ func _top_label(top: int, px: int, tint: Color) -> Label:
 	line.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	line.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	line.offset_top = top
-	line.offset_left = -183
-	line.offset_right = 183
+	line.offset_bottom = top + (26 if px > 15 else 21)
+	line.offset_left = -148
+	line.offset_right = 148
+	line.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	line.add_theme_font_override("font", UI.body())
+	line.add_theme_color_override("font_shadow_color", Color("#160b08"))
+	line.add_theme_constant_override("shadow_offset_y", 2)
 	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	line.add_theme_font_size_override("font_size", px)
 	line.add_theme_color_override("font_color", tint)
 	return line
+
+# Keep long phase names clear of the two carvings, including the 5% entry pulse.
+func _fit_title(line: Label, normal: int) -> void:
+	var face := line.get_theme_font("font")
+	var px := normal
+	while px > 11 and face.get_string_size(line.text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x > 286:
+		px -= 1
+	if line.get_theme_font_size("font_size") != px:
+		line.add_theme_font_size_override("font_size",px)
 
 func restore_light() -> void:
 	if light_backup.is_empty(): return
@@ -371,9 +385,11 @@ func hud() -> void:
 		if is_instance_valid(g.field_hud): g.field_hud.refresh()
 		if is_instance_valid(banner):
 			var cue:="%s/%d"%[battle.phase,battle.wave]
+			var prior_title := banner.text
+			var prior_hint := emblem.text
 			if cue!=prior_cue:
 				prior_cue=cue
-				banner.add_theme_color_override("font_color", UI.DANGER if battle.phase == "lose" else UI.GOLD)
+				banner.add_theme_color_override("font_color", UI.DANGER if battle.phase == "lose" else UI.MINT)
 				if cue_animation: cue_animation.kill()
 				banner.pivot_offset=banner.size*.5
 				banner.scale=Vector2.ONE*1.05
@@ -396,6 +412,8 @@ func hud() -> void:
 			if battle.phase in ["prep","wave"] and not auto_spawn:
 				if battle.phase=="prep": banner.text="ПОДГОТОВКА"
 				emblem.text="Автоматические волны выключены  ·  F3"
+			if prior_title != banner.text: _fit_title(banner,21)
+			if prior_hint != emblem.text: _fit_title(emblem,15)
 	if battle.phase=="lose":
 		g.prompt.text="Backspace — новый забег   ·   Esc — пауза"
 		return

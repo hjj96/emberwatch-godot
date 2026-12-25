@@ -36,7 +36,10 @@ const MINT := UI.MINT
 const LINE := UI.LINE
 const PAPER := UI.PANEL
 const RAISED := UI.RAISED
-const BRASS := Color("#523b26")
+const BRASS := Color("#733b16")
+# The crafting hint explicitly calls out green cells.
+const GUIDE_FILL := Color("#304321")
+const GUIDE_EDGE := Color("#c4e57b")
 const DARK := UI.INK
 
 var rules := RULES.new()
@@ -89,7 +92,9 @@ func _ready() -> void:
 	bg.color = DARK
 	add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_root = _place(self, Control.new(), Rect2(0,0,1440,810))
+	var frame := Panel.new()
+	frame.add_theme_stylebox_override("panel",UI.oak_box())
+	_root = _place(self, frame, Rect2(0,0,1440,810))
 	resized.connect(_fit)
 	_fit()
 	var cfg := ConfigFile.new()
@@ -120,6 +125,7 @@ func _ready() -> void:
 	_progress = _label(_root, Rect2(304,24,550,50), "", 20, MUTED)
 	_switch = _button(_root, Rect2(929,24,259,50), "Книга башен", _toggle_book)
 	_button(_root, Rect2(1203,24,188,50), "Назад   ·   Esc", _back)
+	_rule(_root, Rect2(48,86,1343,1), LINE)
 	_bench = _place(_root, Control.new(), Rect2(0,90,1440,710))
 	_book = _place(_root, Control.new(), Rect2(0,90,1440,710))
 	_book.hide()
@@ -155,8 +161,8 @@ func _rule(parent: Control, rect: Rect2, tint: Color) -> void:
 
 func _draw_compass(dial: Control) -> void:
 	var center := dial.size * 0.5
-	var color := Color(MINT, 0.23)
-	dial.draw_circle(center, 95, Color(DARK, 0.32))
+	var color := Color(GOLD, 0.34)
+	dial.draw_circle(center, 95, Color(DARK, 0.60))
 	for radius in [83, 95]:
 		dial.draw_arc(center, radius, 0, TAU, 96, color, 1.0, true)
 	for i in 24:
@@ -172,7 +178,7 @@ func _draw_compass(dial: Control) -> void:
 
 func _panel(rect: Rect2) -> void:
 	var p := Panel.new()
-	p.add_theme_stylebox_override("panel", _style(PAPER, LINE))
+	p.add_theme_stylebox_override("panel", _style(Color(PAPER,.92), LINE))
 	_place(_bench, p, rect)
 
 func _label(parent: Control, rect: Rect2, value: String, px: int, ink: Color, display := false) -> Label:
@@ -182,8 +188,8 @@ func _label(parent: Control, rect: Rect2, value: String, px: int, ink: Color, di
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.add_theme_font_size_override("font_size", px)
 	l.add_theme_color_override("font_color", ink)
-	if display:
-		l.add_theme_font_override("font", UI.heading())
+	l.add_theme_font_override("font", UI.heading() if display else UI.body())
+	l.add_theme_constant_override("line_spacing", 0)
 	_place(parent, l, rect)
 	l.text = value
 	return l
@@ -194,15 +200,23 @@ func _fit_line(label: Label, px: int) -> void:
 		px -= 1
 	label.add_theme_font_size_override("font_size", px)
 
+func _fit_copy(label: Label, px: int, height: int) -> void:
+	var font := label.get_theme_font("font")
+	while px > 15 and font.get_multiline_string_size(label.text,HORIZONTAL_ALIGNMENT_LEFT,label.size.x,px).y > height:
+		px -= 1
+	label.add_theme_font_size_override("font_size",px)
+
 func _button(parent: Control, rect: Rect2, value: String, action: Callable) -> Button:
 	var b := Button.new()
 	UI.button(b, false, 19)
 	b.text = value
-	b.add_theme_stylebox_override("normal", _style(RAISED, LINE))
+	# Art cards need a dark surface for their labels and illustration in every state.
+	if value.is_empty():
+		b.add_theme_stylebox_override("normal", _style(PAPER, LINE))
+		b.add_theme_stylebox_override("hover", _style(RAISED, GOLD, 2))
+		b.add_theme_stylebox_override("pressed", _style(DARK, GOLD))
 	b.add_theme_color_override("font_disabled_color", MUTED)
-	b.add_theme_stylebox_override("hover", _style(RAISED.lightened(0.1), GOLD))
 	b.add_theme_stylebox_override("disabled", _style(DARK, LINE))
-	b.add_theme_stylebox_override("pressed", _style(BRASS, GOLD))
 	b.pressed.connect(action)
 	_place(parent, b, rect)
 	return b
@@ -308,7 +322,7 @@ func _build_book() -> void:
 		b.mouse_entered.connect(_describe.bind(i+1))
 		b.focus_entered.connect(_describe.bind(i+1))
 		_tiles.append(b)
-	_rule(_book, Rect2(48,644,1341,52), PAPER)
+	_rule(_book, Rect2(48,644,1341,52), Color(DARK,.80))
 	_rule(_book, Rect2(48,644,3,52), GOLD)
 	_clue = _label(_book, Rect2(66,644,1308,52), "", 19, INK)
 
@@ -335,8 +349,8 @@ func _draw_book() -> void:
 				unlocked += 1
 			b.get_child(2).text = rules.catalog[id].name if known else "Пять карт"
 		b.add_theme_color_override("font_color", GOLD if legendary else LINE.lightened(0.35))
-		var bg := BRASS if legendary else RAISED if known else PAPER
-		var edge := GOLD if active == id else Color("#92633b") if legendary else LINE
+		var bg := BRASS if legendary else PAPER if known else DARK
+		var edge := GOLD if active == id else Color("#d28a3e") if legendary else LINE
 		b.add_theme_stylebox_override("normal", _style(bg, edge, 2 if active == id else 1))
 	_legends.text = "Легенды   %d / %d" % [unlocked, rules.catalog.size()-RULES.FIRST_LEGEND+1]
 	_spoilers.text = "Скрыть неоткрытые" if reveal else "Показать все рецепты"
@@ -480,7 +494,7 @@ func _refresh() -> void:
 	var hints := rules.suggestions(board, held, target)
 	for key in _cards:
 		var pick: bool = key == held
-		_cards[key].add_theme_stylebox_override("normal", _style(BRASS if pick else RAISED, Color(HUES[key]) if pick else LINE, 2 if pick else 1))
+		_cards[key].add_theme_stylebox_override("normal", _style(BRASS if pick else DARK, Color(HUES[key]) if pick else LINE, 2 if pick else 1))
 	var spare := PackedStringArray()
 	for i in 9:
 		var k := board[i]
@@ -505,8 +519,8 @@ func _refresh() -> void:
 		if extra:
 			edge = LINE
 		if i in hints:
-			edge = MINT
-		var bg := BRASS if i == 4 else Color("#1b403e") if i in hints else DARK
+			edge = GUIDE_EDGE
+		var bg := BRASS if i == 4 else GUIDE_FILL if i in hints else DARK
 		b.add_theme_stylebox_override("normal", _style(bg, edge, 2 if i in hints or i == 4 else 1))
 	_guide.text = "Выбери карту слева и укажи клетку. Чтобы снять карту, нажми на неё ещё раз."
 	if target > 0:
@@ -524,10 +538,13 @@ func _refresh() -> void:
 	_heading.text = row.name.to_upper()
 	_fit_line(_heading, 30)
 	_role.text = row.role
+	_fit_line(_role, 19)
 	_targets.text = _range_text(active)
 	_fit_line(_targets, 17)
 	_effect.text = row.effect
 	_tip.text = row.detail
+	_fit_copy(_effect,18,104)
+	_fit_copy(_tip,17,82)
 	_extras.text = "Дополнительное усиление   ·   " + ", ".join(spare) if spare else ""
 	_extras.add_theme_font_size_override("font_size", 16 if spare.size() >= 3 else 17)
 	if spare.size() >= 3:
@@ -558,6 +575,8 @@ func _refresh() -> void:
 
 	if battle_mode:
 		_update_battle_controls()
+	_fit_copy(_guide,18,76)
+	_fit_line(_status,18)
 
 func _range_text(id: int) -> String:
 	var targets := "Земля и воздух"

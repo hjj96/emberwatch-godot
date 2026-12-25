@@ -8,9 +8,10 @@ const ART := {
 }
 const NAMES := {"turret":"Баллиста", "catapult":"Катапульта", "cannon":"Пушка"}
 const TRAIT := {"damage":"Урон", "rate":"Скорострельность", "range":"Дальность выстрела"}
-const TONES := {"base":UI.GOLD, "damage":UI.DANGER, "rate":UI.MINT, "range":Color("#99d3ff")}
+const TONES := {"base":UI.GOLD, "damage":UI.DANGER, "rate":UI.MINT, "range":Color("#aedfc6")}
 
 var highlight := false
+var slot_number := 0
 var kind: String
 var stat: String
 var reward: String
@@ -24,6 +25,7 @@ func _ready() -> void:
 		add_theme_stylebox_override(state, StyleBoxEmpty.new())
 
 func configure(slot: int, track: Node) -> void:
+	slot_number = slot + 1
 	var item: Dictionary = track.choices[slot]
 	kind = item.get("kind", "")
 	stat = item.stat
@@ -46,13 +48,15 @@ func select(active: bool) -> void:
 	highlight = active
 	queue_redraw()
 
-func _line(value: String, y: float, px: int, ink: Color, font: Font = null) -> void:
-	if not font: font = ThemeDB.fallback_font
-	var width := size.x - 32
+func _line(value: String, y: float, px: int, ink: Color, font: Font = null, margin := 16.0) -> void:
+	if not font: font = UI.body()
+	var width := size.x - margin * 2
 	while px > 14 and font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > width:
 		px -= 1
 	var baseline := roundf(y + (font.get_ascent(px) - font.get_descent(px)) * .5)
-	draw_string(font, Vector2(16, baseline), value, HORIZONTAL_ALIGNMENT_CENTER, width, px, ink)
+	var start := Vector2(margin, baseline)
+	draw_string_outline(font, start, value, HORIZONTAL_ALIGNMENT_CENTER, width, px, 3, UI.INK)
+	draw_string(font, start, value, HORIZONTAL_ALIGNMENT_CENTER, width, px, ink)
 
 # One set of engraved symbols for the draft and the small field menu.
 static func draw_boost(canvas: CanvasItem, stat: String, center: Vector2, width: float) -> void:
@@ -113,31 +117,30 @@ func _draw() -> void:
 	var tone: Color = TONES[stat]
 	var center := Vector2(size.x * .5, 135)
 	var card := Rect2(Vector2.ZERO, size)
-	var edge := tone if highlight else UI.LINE.lerp(tone, .4)
-	var metal := UI.RAISED if highlight else UI.PANEL
-	draw_style_box(UI.box(Color("#050c1280"), Color(tone, .3 if highlight else .05), 15, 0, 0, 4), card.grow(5))
-	draw_style_box(UI.box(metal, edge, 11, 0, 0, 3 if highlight else 2), card)
-	draw_style_box(UI.box(UI.INK.lerp(metal, .4), Color(tone,.19), 7), Rect2(8, 226, size.x-16, size.y-234))
-	# Etched compass on the steel backing. The transparent model extends past it.
-	for ring in range(10, 0, -1):
-		draw_circle(center, ring * 9.0, Color(tone,.035), true, -1, true)
-	for radius in [83, 89]:
-		draw_arc(center, radius, 0, TAU, 96, Color(tone,.34), 1.0, true)
-	for i in 32:
-		var d := Vector2.UP.rotated(i * TAU / 32.0)
-		draw_line(center+d*86, center+d*(95 if i%4==0 else 89), Color(tone,.7), 1.6, true)
+	var active := highlight or is_pressed()
+	if active:
+		draw_style_box(UI.box(Color(UI.GOLD,.18), UI.GOLD, 14, 0, 0, 3), card.grow(5))
+	UI.plank(self, card, 11.0, false)
+	# Recess the illustration into the board; leave the outside silhouette clear.
+	draw_circle(center+Vector2.DOWN*2, 87, Color(UI.LINE,.8), true, -1, true)
+	draw_circle(center, 87, UI.INK, true, -1, true)
+	draw_circle(center, 83, UI.PANEL.lerp(tone,.15 if active else .06), true, -1, true)
+	draw_circle(center, 83, tone if active else UI.LINE, false, 1.5, true)
 	if art:
-		var bounds := Rect2(center-Vector2(101,101), Vector2(202,202))
+		var bounds := Rect2(center-Vector2(98,98), Vector2(196,196))
 		draw_texture_rect(art, Rect2(bounds.position+Vector2(0,6), bounds.size), false, Color(0,0,0,.4))
 		draw_texture_rect(art, bounds, false)
 	else:
 		draw_boost(self, stat, center, 144)
 
+	var key := Rect2(14, 11, 32, 29)
+	draw_style_box(UI.box(UI.GOLD if active else UI.INK, UI.MINT if active else UI.LINE, 6, 0, 0, 2), key)
+	var face := UI.heading()
+	var baseline := roundf(key.get_center().y + (face.get_ascent(18)-face.get_descent(18))*.5)
+	draw_string(face, Vector2(key.position.x,baseline), str(slot_number), HORIZONTAL_ALIGNMENT_CENTER, key.size.x, 18, UI.INK if active else UI.TEXT)
 	var category := "ОСНОВА БАШНИ" if stat=="base" else "УСИЛЕНИЕ"
-	_line(category, 25, 16, tone, UI.DISPLAY)
-	for side in [-1,1]:
-		var origin := Vector2(center.x+side*119,25)
-		draw_line(origin,origin+Vector2(-side*24,0),Color(tone,.6),1.0)
-		draw_colored_polygon(PackedVector2Array([origin+Vector2.UP*4,origin+Vector2.RIGHT*4,origin+Vector2.DOWN*4,origin+Vector2.LEFT*4]),tone)
-	_line(title.to_upper(), 254, 27, UI.TEXT, UI.DISPLAY)
-	_line(reward, 292, 20 if stat=="base" else 32, tone, UI.heading() if stat!="base" else null)
+	_line(category, 26, 16, tone, UI.heading(), 50.0)
+	var label := Rect2(10, 230, size.x-20, size.y-240)
+	draw_style_box(UI.box(Color(UI.INK,.87), UI.GOLD if active else UI.LINE, 7), label)
+	_line(title.to_upper(), 255, 25, UI.TEXT, UI.heading(), 19.0)
+	_line(reward, 294, 20 if stat=="base" else 31, tone, UI.body() if stat=="base" else UI.heading())

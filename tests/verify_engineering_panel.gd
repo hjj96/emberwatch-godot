@@ -234,4 +234,6 @@ func run()->void:
 	await tower_cards(fort)
 	await switches(fort)
 	print("engineering map=%s ok=%s checks=%d"%[id,errors==0,checks])
+	await process_frame
+	await fort.menu.stop_music_for_exit()
 	fort.queue_free();await process_frame;await process_frame;quit(1 if errors else 0)

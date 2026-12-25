@@ -545,17 +545,17 @@ func _infinite_gold(map_id: String) -> void:
 func _magnet(map_id: String) -> void:
 	_open(map_id)
 	var gold: float = g.progress.coins
-	g.position_xz = SITE + Vector2.DOWN*3.1
+	g.position_xz = SITE + Vector2.DOWN*5.01
 	mode.award({"id":"magnet","type":"champion","family":"champion","at":SITE})
 	g.tick(STEP,Vector2.ZERO)
 	if not _check(mode.drops.size()==1 and mode.drops[0].at==SITE,"outside magnet range"): return
-	g.position_xz = SITE + Vector2.DOWN*2.8
+	g.position_xz = SITE + Vector2.DOWN*5.0
 	var drop: Dictionary = mode.drops[0]
 	g.air = 1.0
 	mode.collect(STEP)
 	g.air = 0.0
 	_check(drop.at==SITE and g.progress.coins==gold,"coin pulled while airborne")
-	var distance := 2.8
+	var distance := 5.0
 	for i in 6:
 		g.tick(STEP,Vector2.ZERO)
 		var gap: float = g.position_xz.distance_to(drop.at)
@@ -593,7 +593,7 @@ func _magnet(map_id: String) -> void:
 	for fps in [30,60,120]:
 		var before: float = g.progress.coins
 		var at: Vector2 = g.position_xz + Vector2.RIGHT*3.0
-		mode.award({"id":"edge","type":"orc","family":"orc","at":at})
+		mode.award({"id":"three-metres","type":"orc","family":"orc","at":at})
 		var elapsed := 0.0
 		while not mode.drops.is_empty() and elapsed<.5:
 			mode.collect(1.0/fps)

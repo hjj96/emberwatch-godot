@@ -1215,7 +1215,8 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 			foe.push=Vector2.ZERO
 			foe.erase("axe_recoil")
 			foe.erase("walk")
-			g.events.append({"kind":"enemyRecoilLand","id":foe.id,"style":impulse.style,"at":foe.at,"family":foe.family})
+			g.events.append({"kind":"enemyRecoilLand","id":foe.id,"style":impulse.style,
+				"at":foe.at,"family":foe.family,"bestiary":foe.get("bestiary","")})
 	elif foe.has("wall_order"):
 		forward=_wall_resolve(foe)
 	elif elapsed<float(foe.get("wall_recover",-1.0)):
@@ -1702,6 +1703,11 @@ func _axe_impulse(foe: Dictionary) -> float:
 		return 0.0
 	return force
 
+# The actor outlives its combat record. Read the actual landing point after the flight.
+func _body_landed(node: Node3D, family: String, species: String) -> void:
+	g.siege_audio.actors.enemy("land",{"at":Vector2(node.position.x,node.position.z),
+		"family":family,"bestiary":species})
+
 func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_style := &"", axe_part := 0, number_kind := DamageType.SUPPORT, direct := true, poison_tick := false, hero_axe := false) -> void:
 	if foe.hp<=0 or amount<=0: return
 	if direct and foe.has("forge_shell"):
@@ -1784,14 +1790,17 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 			g.arcade_horde.award(foe)
 		g.events.append({"kind":"foeDown","id":foe.id,"threat":foe.threat,"at":foe.at,"family":foe.family,"bestiary":foe.get("bestiary","")})
 		if foe.has("bestiary"):
-			foe.node.die()
+			foe.node.die(_body_landed.bind(foe.node,foe.family,foe.bestiary))
 			return
 		if DisplayServer.get_name()!="headless":
 			var node: Node3D=foe.node
+			var landed := _body_landed.bind(node,foe.family,"")
 			node.set_meta("trial_effect",true)
 			if foe.family=="guardian":
 				var collapse := node.create_tween()
 				collapse.tween_interval(node.player.current_animation_length+.10)
+				# BodyPivot reaches the ground on frame 27 of Collapse, before it settles.
+				collapse.parallel().tween_callback(landed).set_delay(27.0/30.0)
 				collapse.tween_callback(node.queue_free)
 				return
 			var away := from.direction_to(foe.at)
@@ -1826,7 +1835,8 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 				tween.tween_method(func(t:float): node.position=start.lerp(end,t)+Vector3.UP*sin(t*PI)*.78*hard,0.0,1.0,.44)
 				tween.tween_property(node,"rotation:x",node.rotation.x+(2.2+hard)*(-1 if foe.march_id%2==0 else 1),.43)
 				tween.tween_property(node,"rotation:z",node.rotation.z+.72*cos(float(foe.march_id)),.41)
-			tween.chain().tween_callback(node.queue_free)
+			tween.chain().tween_callback(landed)
+			tween.tween_callback(node.queue_free)
 		else: foe.node.queue_free()
 	else:
 		if not axe_recoil.is_empty():

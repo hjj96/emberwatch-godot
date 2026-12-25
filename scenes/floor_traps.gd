@@ -115,7 +115,8 @@ func flight(e: Dictionary,dt: float) -> bool:
 		e.route=PackedVector2Array()
 		e.point=0
 		g._chips(e.at,"stone")
-		g.events.append({"kind":"gustLanding","target":e.id,"source":order.source})
+		g.events.append({"kind":"gustLanding","target":e.id,"source":order.source,
+			"at":e.at,"family":e.family,"bestiary":e.get("bestiary","")})
 	return true
 
 func tick() -> void:

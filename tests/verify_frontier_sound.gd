@@ -1,6 +1,11 @@
 extends SceneTree
 ## Add --audio-driver Dummy --max-fps 60 before --script and -- --mix-audio
 ## after it to record the actual Frontier bus (no microphone / OS mixer).
+const CREATURES := {"17-serpent":"snake","19-hornet":"insect","33-draugr":"bone",
+	"01-drummer":"orc","14-toad":"beast","20-gargoyle":"stone","55-grinder":"metal",
+	"56-ballista":"wood","25-wraith":"ghost","52-slime":"slime","23-ray":"wing",
+	"B10-dragon":"dragon","43-pyro":"mage"}
+const REACTIONS := ["hurt","land","death"]
 var g: Node3D
 var sound: Node3D
 var failures := 0
@@ -49,33 +54,95 @@ func _bank() -> void:
 			_check(clip!=null and clip.get_length()>.04,key+" duration")
 	print("BANK types=",sound.samples.size()," takes=",count)
 
+func _creature_bank() -> void:
+	var recordings := {}
+	for family in CREATURES.values():
+		for kind in REACTIONS:
+			var key: String="mob_"+family+"_"+kind
+			var clips: Array=sound.samples.get(key,[])
+			_check(clips.size()==4,key+" needs four takes")
+			for clip in clips:
+				_check(clip is AudioStreamWAV and not clip.stereo,key+" spatial mono")
+				if clip is AudioStreamWAV: recordings[clip.data]=true
+			var previous := -1
+			for batch in 4:
+				var used := {}
+				for i in clips.size():
+					var take: int=sound._take(key,clips.size())
+					_check(take>=0 and take<clips.size() and take!=previous and not used.has(take),key+" repeated take")
+					used[take]=true
+					previous=take
+	_check(recordings.size()==156,"duplicate or missing creature recordings")
+	print("CREATURE BANK families=",CREATURES.size()," reactions=",REACTIONS.size()," takes=",recordings.size())
+
 func _burst(at: Vector2,step: int) -> void:
+	var families:=CREATURES.values()
 	for i in 300:
 		var p := at+Vector2.RIGHT.rotated(i*.27)*float(3+i%15)
 		g.events.append({"kind":"forgeLaunch" if i%2==0 else "forgeImpact",
 			"at":p,"hits":1,"tower":1+(i+step)%65})
-		sound.actor_cue("hurt",p,"orc")
+		sound.actor_cue(REACTIONS[i%3],p,families[(i+step)%families.size()])
 
 func _total() -> int:
 	var result := 0
 	for n in sound.counts.values(): result+=n
 	return result
 
-func _limits(at: Vector2) -> void:
-	sound.dispatch()
+func _creature_routes(at: Vector2) -> void:
+	for id in CREATURES:
+		g.now+=2.0
+		var foe := {"family":"orc","bestiary":id,"at":at}
+		sound.actors.enemy("hurt",foe)
+		sound.actors.event(foe.merged({"kind":"enemyRecoilLand"}))
+		sound.actors.event(foe.merged({"kind":"foeDown"}))
+		for kind in REACTIONS:
+			var key: String="mob_"+CREATURES[id]+"_"+kind
+			var cue: Array=sound._pending.get("mob_"+kind,{}).get("cue",[])
+			_check(not cue.is_empty() and cue[0]==key and cue[1]==at,id+" "+kind)
+		sound.dispatch()
+	# Hero, falling rocks and the matriarch's slam keep their original sounds.
+	for kind in ["hero","orcBoulderImpact","crewStoneImpact","boss"]:
+		g.now+=2.0
+		match kind:
+			"hero": sound.actor_cue("land",at,"hero")
+			"boss": sound.actors.boss_landed(Vector3(at.x,0,at.y),true)
+			_: sound.actors.event({"kind":kind,"at":at})
+		_check(sound._pending.size()==1 and sound._pending.has("land"),kind+" landing")
+		sound.dispatch()
+
+func _crowd(at: Vector2) -> void:
+	var families:=CREATURES.values()
 	g.now+=2.0
 	for i in 300:
-		sound.actor_cue("hurt",at+Vector2.RIGHT*(3+(299-i)%14),"orc")
-	_check(sound._pending.size()==1,"coalesce hurt")
-	_check(sound._pending.foe_hurt.cue[1].distance_to(at)<3.1,"nearest sound")
+		var family: String="snake" if i==299 else families[i%families.size()]
+		sound.actor_cue("hurt",at+Vector2.RIGHT*(3+(299-i)*.05),family)
+	var nearest: Array=sound._pending.get("mob_hurt",{}).get("cue",[])
+	_check(sound._pending.size()==1 and not nearest.is_empty() and nearest[0]=="mob_snake_hurt" and
+		nearest[1].distance_to(at)<3.01,"nearest of 300 hurts")
 	sound.dispatch()
 	var hits := _total()
-	sound.actor_cue("hurt",at,"orc")
+	sound.actor_cue("hurt",at,"insect")
 	sound.actor_cue("attack",at+Vector2(80,0),"orc")
 	sound.dispatch()
 	_check(hits==_total(),"cooldown or distant source")
+	sound.actor_cue("death",at,"snake")
+	sound.dispatch()
+	_check(_total()==hits+1,"hurt suppressed death")
+	g.now+=.15
+	sound.actor_cue("hurt",at,"snake")
+	_check(sound._pending.is_empty(),"same family repeated before cooldown")
+	sound.actor_cue("hurt",at,"insect")
+	sound.dispatch()
+	_check(_total()==hits+2,"another family blocked after shared cooldown")
+
+func _limits(at: Vector2) -> void:
+	sound.dispatch()
+	_creature_routes(at)
+	_crowd(at)
+	var hits := _total()
 	g.now+=2.0
 	_burst(at,0)
+	_check(sound._pending.size()==3 and sound._pending.has_all(["mob_hurt","mob_land","mob_death"]),"crowd reaction cap")
 	g.events.append({"kind":"levelUp"})
 	sound.dispatch()
 	_check(_total()-hits==sound.BURST and sound.counts.has("level"),"launch cap and level priority")
@@ -110,13 +177,6 @@ func _limits(at: Vector2) -> void:
 	for impact in ["orcArrowImpact","hexImpact"]:
 		var placed: Array=sound._cue({"kind":impact,"hit":true,"at":at},false)
 		_check(placed[1]==at and sound.samples.has(placed[0]),impact)
-	var timbres: Dictionary={"19-hornet":"carapace","55-grinder":"collapse_stone",
-		"56-ballista":"collapse_wood","25-wraith":"swarm","52-slime":"acid_hit"}
-	for species in timbres:
-		g.now+=2.0
-		sound.actors.event({"kind":"foeDown","bestiary":species,"family":"orc","at":at})
-		_check(sound._pending.has(timbres[species]),species+" death")
-		sound.dispatch()
 	g.siege.phase="lose"
 	sound.tick(.02)
 	_check(sound.ambience.silent,"sound after loss")
@@ -130,9 +190,9 @@ func _mix(at: Vector2) -> void:
 	var bus := AudioServer.get_bus_index(sound._bus)
 	_check(bus>0 and AudioServer.get_bus_effect_count(bus)==2,"dynamics chain")
 	AudioServer.add_bus_effect(bus,capture)
-	var sounds := ["hero_step","hero_step","hero_attack","foe_hurt","ballista","bolt_hit",
+	var sounds := ["hero_step","hero_step","hero_attack","mob_orc_hurt","ballista","bolt_hit",
 		"catapult","stone_hit","cannon","shell_hit","frost","storm","venom","arcane",
-		"build_stone","boost_damage","tree_fall","foe_death"]
+		"build_stone","boost_damage","tree_fall","mob_metal_land","mob_snake_death"]
 	var peak_active:=0
 	var cue: int=-1
 	var check_wave := false
@@ -211,6 +271,7 @@ func _run() -> void:
 	var saved: Dictionary=sound.levels.duplicate()
 	for group in saved: sound.set_level(group,80 if group=="music" else 100)
 	_bank()
+	_creature_bank()
 	if OS.get_cmdline_user_args().has("--mix-audio"): await _mix(g.position_xz)
 	_limits(g.position_xz)
 	for group in saved: sound.set_level(group,saved[group])

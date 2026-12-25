@@ -6,6 +6,7 @@ static func load_samples() -> Dictionary:
 	for key in ["waveOpen","waveWind","siegeBreath","siegeHeld","socketLatch","runeSeat","thunderOn"]:
 		bank[key] = [load("res://assets/siege_audio/%s.wav"%key)]
 	var table: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/frontier-sound.json"))
+	table.merge(JSON.parse_string(FileAccess.get_file_as_string("res://data/creature-sound.json")))
 	for pack in table:
 		var reel := load("res://assets/frontier_audio/%s.wav"%pack) as AudioStreamWAV
 		if not reel or reel.stereo or reel.format!=AudioStreamWAV.FORMAT_16_BITS:

@@ -10,6 +10,10 @@ const VOLUME_FILE := "user://frontier_audio.cfg"
 const OUTDOORS := ["brush","ember_pop","finch"]
 const UI_VOICES := 3
 const BURST := 5
+# Individual voices still have their own recovery. Within a mixed horde keep
+# distinct windows for pain, falling and dying, independent of hero sounds.
+const MOB_GAP := {"hurt":.11,"land":.14,"death":.16}
+const MOB_REPEAT := {"hurt":.24,"land":.23,"death":.36}
 const GAP := {"waveOpen":.90,"waveWind":1.1,"axeContact":.09,"heroContact":.13,
 	"hero_step":.13,"foe_step":.17,"foe_attack":.32,"foe_hurt":.29,"foe_death":.42,
 	"chitter":.35,"carapace":.28,"brush":1.5,"finch":9.0,"ember_pop":.41,
@@ -47,6 +51,7 @@ var music := preload("res://scenes/frontier_music.gd").new()
 var actors := preload("res://scenes/actor_foley.gd").new()
 var _rng := RandomNumberGenerator.new()
 var _last_take := {}
+var _bags := {}
 var _pending := {}
 var _bus := &""
 var _audible := false
@@ -198,7 +203,12 @@ func actor_cue(kind: String, at: Vector2, family: String, heavy := false) -> voi
 	var spec: Array = ACTORS[key]
 	var pitch := .81 if heavy else 1.22 if family in ["flyer","runner"] else 1.0
 	var gain := float(spec[1])+(1.5 if heavy else 0.0)
-	if family in ["brute","flyer","insect"] and kind in ["attack","hurt","death"]:
+	var reaction := "mob_"+family+"_"+kind if MOB_GAP.has(kind) else ""
+	if samples.has(reaction):
+		key = reaction
+		pitch = .88 if heavy else 1.0
+		if kind=="land": gain-=1.5
+	elif family in ["brute","flyer","insect"] and kind in ["attack","hurt","death"]:
 		key = "chitter" if kind=="attack" else "carapace"
 		if kind=="death": pitch *= .68
 	elif MATERIALS.has(family) and MATERIALS[family].has(kind):
@@ -244,6 +254,14 @@ func _cue(ev: Dictionary, wave_open: bool) -> Array:
 			return WEAPON.cue(ev,g)
 	return WORLD.cue(ev,g)
 
+func _ready_to_play(key: String, now: float) -> bool:
+	var gap: float = GAP.get(key,.11)
+	if key.begins_with("mob_"):
+		var kind := key.get_slice("_",2)
+		if now-float(last_at.get("mob_"+kind,-50.0))<float(MOB_GAP[kind]): return false
+		gap = MOB_REPEAT[kind]
+	return now-float(last_at.get(key,-50.0))>=gap
+
 func _offer(cue: Array) -> void:
 	if cue.is_empty(): return
 	var key: String = cue[0]
@@ -251,7 +269,7 @@ func _offer(cue: Array) -> void:
 	if not samples.has(key): return
 	var pos: Variant = cue[1]
 	var now: float = Time.get_ticks_msec()*.001 if pos==null else g.now
-	if now-float(last_at.get(key,-50.0)) < float(GAP.get(key,.11)): return
+	if not _ready_to_play(key,now): return
 	var distance := 0.0
 	if pos!=null:
 		distance = Vector2(pos).distance_squared_to(g.position_xz)
@@ -261,8 +279,9 @@ func _offer(cue: Array) -> void:
 	# Keep only the nearest representative per sample in a frame. A hundred
 	# deaths still need just one voice, one sort entry and one pitch draw.
 	var score := float(cue[2])-distance/1450.0
-	if not _pending.has(key) or score>_pending[key].score:
-		_pending[key] = {"cue":cue,"score":score}
+	var group := "mob_"+key.get_slice("_",2) if key.begins_with("mob_") else key
+	if not _pending.has(group) or score>_pending[group].score:
+		_pending[group] = {"cue":cue,"score":score}
 
 func dispatch() -> void:
 	if g.events.size()<cursor: cursor = 0
@@ -293,12 +312,32 @@ func dispatch() -> void:
 			if _play([cue[5],cue[1],1,cue[3],-8.5]): played += 1
 			if played>=BURST: return
 
+func _take(key: String, size: int) -> int:
+	if size<=1: return 0
+	var last: int = _last_take.get(key,-1)
+	var pick: int
+	if key.begins_with("mob_"):
+		# Draw all takes once, including across loud and quiet passages.
+		# Keep the first draw of each new bag different from the last one.
+		var bag: Array = _bags.get(key,[])
+		if bag.is_empty():
+			bag = range(size)
+			_bags[key] = bag
+		var index := _rng.randi_range(0,bag.size()-1)
+		if bag.size()==size and bag[index]==last:
+			index = (index+_rng.randi_range(1,size-1))%size
+		pick = bag.pop_at(index)
+	else:
+		pick = (last+_rng.randi_range(1,size-1))%size
+	_last_take[key] = pick
+	return pick
+
 func _play(cue: Array) -> bool:
 	var key: String = cue[0]
 	var place: Variant = cue[1]
 	var priority: int = cue[2]
 	var now: float = Time.get_ticks_msec()*.001 if place==null else g.now
-	if not samples.has(key) or now-float(last_at.get(key,-50.0))<float(GAP.get(key,.11)): return false
+	if not samples.has(key) or not _ready_to_play(key,now): return false
 	var choice: Dictionary = {}
 	var active := 0
 	for slot in voices:
@@ -311,10 +350,7 @@ func _play(cue: Array) -> bool:
 				choice = slot
 	if choice.is_empty(): return false
 	var pool: Array = samples[key]
-	var pick := 0
-	if pool.size()>1:
-		pick = (int(_last_take.get(key,-1))+_rng.randi_range(1,pool.size()-1))%pool.size()
-		_last_take[key] = pick
+	var pick := _take(key,pool.size())
 	var node: Node = choice.node
 	var stream: AudioStream = pool[pick]
 	var pitch: float = float(cue[3]) if cue.size()>3 else 1.0
@@ -336,5 +372,6 @@ func _play(cue: Array) -> bool:
 	choice.until = now+stream.get_length()/pitch
 	choice.priority = priority
 	last_at[key] = now
+	if key.begins_with("mob_"): last_at["mob_"+key.get_slice("_",2)] = now
 	counts[key] = int(counts.get(key,0))+1
 	return true

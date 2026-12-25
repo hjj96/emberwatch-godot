@@ -10,6 +10,7 @@ var combat: Node3D
 var rig: Dictionary
 var failures := PackedStringArray()
 var tested := 0
+var status_duration := 0.0
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -51,6 +52,11 @@ func _run() -> void:
 	print("XP TOWERS patterns=",tested," failures=",failures.size())
 	quit(0 if failures.is_empty() and tested == 68 else 1)
 
+func _status_key(id: int) -> String:
+	if id in combat.ICE_TOWERS: return "forge_ice"
+	if id in combat.FIRE_TOWERS: return "forge_burn"
+	return ""
+
 func _compare() -> void:
 	rig.erase("boosts")
 	var cycle := _cycle()
@@ -58,19 +64,28 @@ func _compare() -> void:
 		g.experience.boosts.append({"stat":stat,"percent":BONUS[stat]})
 	check(is_equal_approx(_cycle(),cycle),"unspent cards changed reload")
 	var damage := _fire()
+	var base_duration := status_duration
 	# Measure the damage card alone: increasing range can bring more
 	# targets into the initial eruptions of the volcano.
 	check(g.battle_forge.apply_boost(rig.id,g.experience.boosts.front()),"damage rejected")
 	var improved := _fire()
+	if not _status_key(rig.forge_id).is_empty():
+		check(damage==0 and improved==0,"support shot dealt damage")
+		check(base_duration>0 and is_equal_approx(status_duration,base_duration*1.50),"damage card extends status")
+		rig.branch = "power"
+		var powered := _fire()
+		rig.erase("branch")
+		check(powered==0 and is_equal_approx(status_duration,base_duration*1.50+.35),"power extends status by 0.35 s")
+	else:
+		# Splash hits, poison and chain hops round independently.
+		check(damage > 0 and improved >= damage*1.35 and improved <= damage*1.65,
+			"damage %d -> %d" % [damage,improved])
 	for i in 2:
 		check(g.battle_forge.apply_boost(rig.id,g.experience.boosts.front()),"boost rejected")
 	_reset()
 	check(is_equal_approx(_cycle(),cycle/2.0),"rate")
 	if rig.forge_id > 3:
 		check(is_equal_approx(combat.reach(rig,rig.forge_id),combat.ATTACKS[rig.forge_id][3]*3.0),"range")
-	# Individual splash hits, damage-over-time and chain hops round independently.
-	check(damage > 0 and improved >= damage*1.35 and improved <= damage*1.65,
-		"damage %d -> %d" % [damage,improved])
 	if rig.forge_id in [1,2,3,4,8,12]:
 		_check_reach()
 	if rig.forge_id == 57:
@@ -80,7 +95,8 @@ func _compare() -> void:
 		for i in 16:
 			siege.elapsed += .1
 			combat.tick()
-		check(siege.enemies[0].hp < 10000,"volcano increased targeting without increasing the eruption")
+		check(siege.enemies[0].hp==10000 and siege.enemies[0].get("forge_burn",0.0)>siege.elapsed,
+			"distant target must burn without direct volcano damage")
 	if rig.forge_id == 1: _check_kill()
 	_reset()
 
@@ -121,7 +137,10 @@ func _spawn(at: Vector2) -> void:
 
 func _fire() -> int:
 	_reset()
-	for offset in [Vector2(6,0),Vector2(5.2,0),Vector2(6,1.62),Vector2(6.7,.3)]:
+	status_duration = 0.0
+	var status := _status_key(rig.forge_id)
+	var rear := Vector2(9,0) if rig.forge_id==62 else Vector2(6.7,.3)
+	for offset in [Vector2(6,0),Vector2(5.2,0),Vector2(6,1.62),rear]:
 		_spawn(AT+offset)
 	if rig.forge_id <= 3:
 		check(AIM.wait_for_shot(siege,rig,.016),"missing base tower shot")
@@ -136,6 +155,9 @@ func _fire() -> int:
 		if siege.arcade_volley: siege.arcade_volley.tick(.1)
 		siege.heavy.tick(.1)
 		combat.tick()
+		if not status.is_empty():
+			for foe in siege.enemies:
+				status_duration = maxf(status_duration,float(foe.get(status,0.0))-siege.elapsed)
 	var total := 0
 	for foe in siege.enemies: total += 10000-int(foe.hp)
 	return total

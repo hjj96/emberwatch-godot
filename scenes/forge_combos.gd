@@ -37,7 +37,7 @@ static func impact(c: Node3D, s: Dictionary, foe: Dictionary, rune: String, dama
 	var source: String = s.get("source","")
 	if source.is_empty() or s.mode == "echo_minor": return damage
 	# Only actual cannon rounds benefit, never a blast's poison, echo or arc.
-	if s.id in [12,13,14,15,26,30,39,40,53] and s.mode != "venom_splash":
+	if s.id in [12,13,14,26,30,39,40] and s.mode != "venom_splash":
 		damage = shatter(c,foe,source,damage)
 	elif rune == "F" and s.mode != "field" and _frozen(foe,source,now):
 		_soak(foe,source,now,foe.combo_frost_source)

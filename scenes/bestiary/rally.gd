@@ -79,6 +79,8 @@ func _grant(battle: Node3D, target: Dictionary, power: Array) -> void:
 			target.ice_hp = ceili(target.max_hp * .20)
 		"tide":
 			target.erase("slow_until")
+			target.erase("forge_ice")
+			target.erase("forge_shell")
 			target.erase("forge_time")
 	if is_instance_valid(battle.tide_fx):
 		var tower := key == "eclipse"
@@ -93,6 +95,8 @@ static func maintain(foe: Dictionary, now: float) -> void:
 		if foe.sap_left == 0: foe.erase("sap_tick")
 	if now < float(foe.get("tide_until", 0.0)):
 		foe.erase("slow_until")
+		foe.erase("forge_ice")
+		foe.erase("forge_shell")
 		foe.erase("forge_time")
 
 static func absorb(foe: Dictionary, amount: int, now: float) -> int:

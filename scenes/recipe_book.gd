@@ -252,6 +252,13 @@ func _draw_stats(id: int) -> void:
 	var strip := _panel(_page,Rect2(20,200,742,68),UI.INK,UI.LINE)
 	var titles := ["Базовый урон","Интервал","Дальность","Цели"]
 	if id in [1,2]: titles[0] = "Урон  ·  орк / бегун"
+	if id in COMBAT.ICE_TOWERS:
+		titles[0] = "Замедление"
+		var duration := COMBAT.SHELL_SECONDS if id == 53 else COMBAT.ICE_SECONDS
+		damage = "50% · " + _number(duration) + " с"
+	elif id in COMBAT.FIRE_TOWERS:
+		titles[0] = "Уязвимость"
+		damage = "+50% · " + _number(COMBAT.BURN_SECONDS) + " с"
 	var stats := [damage,_number(interval)+" с",_number(reach)+" м","Земля и воздух"]
 	for i in stats.size():
 		if i > 0: _rule(strip,Rect2(i*185,13,1,42),UI.LINE)

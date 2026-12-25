@@ -33,7 +33,7 @@ func ice() -> void:
 	var foe := enemy(5)
 	fire(foe)
 	advance(.25)
-	check(foe.get("combo_frost_source","") == rig.id and foe.slow_until > raid.elapsed,"cold mark follows ice")
+	check(foe.get("combo_frost_source","") == rig.id and foe.forge_ice > raid.elapsed,"cold mark follows ice")
 	rig = tower(point(0,3),3)
 	var base: int = g.build.upgrades.profile("cannon","").damage
 	var before: int = foe.hp
@@ -74,13 +74,13 @@ func ice() -> void:
 	before = foe.hp
 	fire(foe)
 	advance(.3)
-	check(before-foe.hp == 41+19 and reactions(&"shatter") == 0,"ice shell keeps its own native bonus only")
+	check(before == HP and foe.hp == HP and reactions(&"shatter") == 0,"repeated ice shells deal zero damage")
 	foe.frost_until = raid.elapsed+1.0
 	foe.ice_hp = 25
 	before = foe.hp
 	rig = tower(point(0,3),3)
 	cannon(foe)
-	check(foe.ice_hp == 0 and before-foe.hp == roundi(base*1.5)+19-25,"enemy ice armor is independent")
+	check(foe.ice_hp == 0 and before-foe.hp == roundi(base*1.5)-25,"enemy ice armor is independent")
 
 func steam() -> void:
 	reset(51)
@@ -90,7 +90,7 @@ func steam() -> void:
 	rig = tower(point(0,3),7)
 	fire(foe)
 	advance(.30)
-	check(reactions(&"steam") == 1 and not foe.has("combo_frost_until"),"fire consumes frost")
+	check(foe.hp==HP and reactions(&"steam") == 1 and not foe.has("combo_frost_until"),"fire consumes frost")
 	check(foe.get("combo_wet_source","") == rig.id and foe.forge_burn > raid.elapsed,"steam coexists with burning")
 	c.fx._process(0.0)
 	check(c.fx.count[c.fx.Shape.MIST] > 0,"visible steam")
@@ -226,4 +226,7 @@ func run() -> void:
 	print("ELEMENT COMBOS ",g.map_id," checks=",checks," errors=",failures)
 	fort._leave_live()
 	await process_frame
+	await fort.menu.stop_music_for_exit()
+	fort.queue_free()
+	for i in 12: await process_frame
 	quit(0 if failures == 0 else 1)

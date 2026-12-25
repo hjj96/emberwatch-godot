@@ -120,18 +120,14 @@ func ground(s:Dictionary) -> Array[Dictionary]:
 		if s.id == 60:
 			foe.forge_time = float(c.battle.elapsed)+.17
 			c._slow(foe,.17)
-		if s.id == 52:
-			if foe.family == "champion":
-				# The falling block still hits. Only the slip is resisted.
-				if s.mode == "field": victims.remove_at(i)
-				continue
-			if first:
-				foe.forge_skip = float(c.battle.elapsed)+3.0
-				c._move(foe,Vector2(foe.at).direction_to(foe.goal)*.75,.12)
+		# Champions keep their footing but still slow on the ice.
+		if s.id == 52 and first and foe.family != "champion":
+			foe.forge_skip = float(c.battle.elapsed)+3.0
+			c._move(foe,Vector2(foe.at).direction_to(foe.goal)*.75,0.0)
 		if not first and (not pulse or s.id == 35): victims.remove_at(i)
 	if c.battle.elapsed+.10 < s.expires:
 		var next: Dictionary = c._queue(s,"field",.12,s.aim)
-		if s.mode != "field": next.damage = maxi(4,roundi(float(s.damage)*.24))
+		if s.mode != "field" and s.id != 52: next.damage = maxi(4,roundi(float(s.damage)*.24))
 	return victims
 
 func gravity(s:Dictionary) -> void:

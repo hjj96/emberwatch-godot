@@ -7,6 +7,12 @@ var skins := {}
 var accelerated := false
 
 class DrawGroup:
+	const COAT = preload("res://scenes/forge_coat.gdshader")
+	var coat: ShaderMaterial
+	var mask_texture: ImageTexture
+	var masks := PackedByteArray()
+	var coated := false
+	var surfaces: Array[MultiMeshInstance3D] = []
 	var rig: Node3D
 	var names: Array[String] = []
 	var paths: Array[NodePath] = []
@@ -44,6 +50,42 @@ class DrawGroup:
 			for instance in white.instances: instance.visible=on
 		after.actors.append(points)
 
+	# One R8 texel per visible body, shared by every piece in this skin.
+	# Keep the original 12-float native transform buffer and flash group.
+	func set_coat(body: Node3D, status: int) -> void:
+		if status == 0:
+			body.remove_meta(&"forge_coat")
+		else:
+			body.set_meta(&"forge_coat",status)
+			if not coat:
+				coat = ShaderMaterial.new()
+				coat.shader = COAT
+
+	func _sync_coat() -> void:
+		var changed := masks.size() != capacity
+		if changed: masks.resize(capacity)
+		var count := 0
+		var active := false
+		for points in actors:
+			var body := points[0] as Node3D
+			if not body.is_visible_in_tree(): continue
+			var bits := int(body.get_meta(&"forge_coat",0))
+			if bits: active = true
+			if masks[count] != bits:
+				masks[count] = bits
+				changed = true
+			count += 1
+		if active and (changed or not coated):
+			var row := Image.create_from_data(capacity,1,false,Image.FORMAT_R8,masks)
+			if not mask_texture or mask_texture.get_width()!=capacity:
+				mask_texture = ImageTexture.create_from_image(row)
+				coat.set_shader_parameter(&"crowd",mask_texture)
+			else:
+				mask_texture.update(row)
+		if active != coated:
+			for part in surfaces: part.material_overlay = coat if active else null
+			coated = active
+
 	func draw(to_local_space: Transform3D) -> void:
 		if actors.is_empty(): return
 		var count := 0
@@ -52,6 +94,7 @@ class DrawGroup:
 		if actors.size() > capacity:
 			capacity = actors.size() * 2
 			for mesh in meshes: mesh.instance_count = capacity
+		if coat: _sync_coat()
 		if uploader:
 			uploader.draw(actors, to_local_space)
 			return
@@ -144,7 +187,9 @@ func prepare(source: Node3D, stash: Node3D, parts: Dictionary) -> void:
 		instances.instance_count = skin.white.capacity
 		instances.visible_instance_count = 0
 		lit.multimesh = instances
-		lit.material_override = Flash.WHITE if Flash.tintable(detail) else group.material_override
+		var tintable := Flash.tintable(detail)
+		if tintable and not group.material_overlay: skin.surfaces.append(group)
+		lit.material_override = Flash.WHITE if tintable else group.material_override
 		lit.cast_shadow = group.cast_shadow
 		lit.layers = group.layers
 		lit.lod_bias = group.lod_bias

@@ -1,5 +1,6 @@
 extends SceneTree
 ## Main mode on Frontier. Stable evidence for warning accuracy and two-bolt discipline.
+const AIM = preload("res://tests/aim_fixture.gd")
 const SIGNS = preload("res://scenes/arcade_approaches.gd")
 var failures: PackedStringArray=[]
 func _initialize() -> void: _run.call_deferred()
@@ -96,6 +97,8 @@ func test(fort: Node3D, map_id: String) -> void:
 			b.spawn_index+=1
 			foes.append(b.enemies.back())
 		for rig in rigs: check(b._target(rig).get("id","")==foes[0].id,map_id+" same initially preferred grunt")
+		# Both releases must fit in one tick so reservations can be checked before either impact.
+		for i in rigs.size(): check(AIM.face(rigs[i],foes[i]),map_id+" aim for simultaneous split")
 		b._turrets(.016)
 		var shots: Array=b.arcade_volley.bolts
 		check(shots.size()==2 and shots[0].foe.id!=shots[1].foe.id,map_id+" simultaneous lethal bolts should split")
@@ -105,7 +108,9 @@ func test(fort: Node3D, map_id: String) -> void:
 		b._spawn({"portal":0,"type":"champion","x":locations[0].x,"z":locations[0].y,"hp":100})
 		b.spawn_index+=1
 		var champ: Dictionary=b.enemies.back()
-		for rig in rigs: rig.last_shot=-10.0
+		for rig in rigs:
+			rig.last_shot=-10.0
+			check(AIM.face(rig,champ),map_id+" aim for simultaneous focus")
 		b._turrets(.016)
 		check(shots.size()==2 and shots[0].foe.id==champ.id and shots[1].foe.id==champ.id,map_id+" stronger targets can attract multiple bolts")
 		b.arcade_volley.reset()

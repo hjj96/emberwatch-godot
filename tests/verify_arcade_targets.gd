@@ -1,6 +1,7 @@
 extends SceneTree
 ## Only the initial positions, health and shot timing are staged. Use the
 ## live combat, movement, collision and reservation code on Frontier.
+const AIM = preload("res://tests/aim_fixture.gd")
 const STEP := .025
 const NEAR := Vector2(4,4)
 const FAR := Vector2(-4,4)
@@ -58,6 +59,7 @@ func _under_fire() -> void:
 	if not _check(nearest!="" and distant!="","two live turrets"): return
 	var first: Dictionary = g.build.records[nearest]
 	var second: Dictionary = g.build.records[distant]
+	for rig in [first,second]: _check(AIM.face(rig,foe),"aim before overlapping threats")
 	raid._shot(second,foe,false)
 	raid._shot(first,foe,false)
 	_decision(.3)
@@ -115,14 +117,18 @@ func _reservations() -> void:
 func _artillery(kind: String) -> void:
 	var id: String = g.battle_forge.place_base(kind,NEAR)
 	if not _check(id!="","artillery fixture "+kind): return
-	# A catapult only fires at groups. Keep two real victims in its area.
-	var a := _spawn(Vector2(3.5,10))
-	var b := _spawn(Vector2(4.5,10))
-	for i in 80:
+	# Start the moving pair far enough out to stay beyond the catapult's
+	# minimum range until the 180-degree turn finishes.
+	var a := _spawn(Vector2(3.5,12))
+	var b := _spawn(Vector2(4.5,12))
+	# Include the turn toward the rear cluster, then allow the original
+	# two seconds for projectile travel and the attackers' reaction.
+	for i in ceili((AIM.MAX_TURN_SECONDS+2.0)/STEP):
 		g.tick(STEP,Vector2.ZERO)
 		if _target(a)==id or _target(b)==id: break
 	var fired: bool = g.events.any(func(e): return e.kind=="artilleryLaunch" and e.source==id)
-	_check(fired and (_target(a)==id or _target(b)==id),"no retaliation after "+kind+" shot")
+	_check(fired,"no launch from "+kind)
+	_check(_target(a)==id or _target(b)==id,"no retaliation after "+kind+" shot")
 
 func _specialists() -> void:
 	var id: String = g.battle_forge.place_base("turret",NEAR)

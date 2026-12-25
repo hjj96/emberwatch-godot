@@ -4,6 +4,7 @@ extends Node3D
 
 const UI = preload("res://scenes/ember_ui.gd")
 const BEVELS = preload("res://scenes/structure_bevels.gd")
+const JOINT = preload("res://scenes/barrier_joint.gd")
 const PLATFORM = preload("res://scenes/forge_platform.gd")
 const NAMES := {"fence":"Забор","wall":"Каменная стена","turret":"Баллиста","catapult":"Катапульта","cannon":"Тяжёлая пушка","spikes":"Шипы","gustplate":"Вихревая плита","gate":"Ворота","parapet":"Парапет","snare":"Колючий ковёр","stoneBasket":"Корзина","watchtower":"Дозорная башня","rollstone":"Валун"}
 const SPECS := {"fence":[100,.15,1.05,2],"wall":[220,.27,1.89,1],"turret":[140,.92,100.0,1],"catapult":[146,1.04,100.0,1],"cannon":[230,1.10,100.0,1],"spikes":[80,.82,0.0,1],"gustplate":[82,.83,0.0,1],"rollstone":[126,.79,1.55,1],"stoneBasket":[72,.63,.58,1],"watchtower":[185,1.23,4.1,1]}
@@ -243,24 +244,33 @@ func snap(type: String, p: Vector2, turns: float) -> Dictionary:
 	if panel: shift=Vector2(1,0) if quarter%2==0 else Vector2(0,1)
 	var raw := (p-shift)/2+Vector2(.5,.5)
 	var at := Vector2(floorf(raw.x),floorf(raw.y))*2+shift
-	if type=="wall":
-		at = _wall_center(p,at,yaw,degrees % 90 != 0)
+	if is_barrier(type):
+		at = _wall_center(p,at,yaw,degrees % 90 != 0,type=="wall")
 	var row:Dictionary={"type":type,"x":at.x,"z":at.y,"yaw":yaw}
 	if type==WATCHTOWER.TYPE: row.story=storeys.story
 	return row
 
-func _wall_center(aim: Vector2, grid: Vector2, yaw: float, angled: bool) -> Vector2:
+func _wall_center(aim: Vector2, grid: Vector2, yaw: float, angled: bool, wall: bool) -> Vector2:
 	# Keep the axis-aligned grid. Off grid the nearest matching endpoint
 	# takes priority, including when returning to a cardinal heading.
 	var center := aim.snapped(Vector2(.25,.25)) if angled else grid
 	var axis := Vector2.RIGHT.rotated(yaw)
-	var best := .80 * .80
+	var best := 1.10 * 1.10
 	for other: Dictionary in nearby(aim):
-		if other.hp<=0 or not is_barrier(other.type): continue
+		if other.hp<=0 or other.has("mount"): continue
 		var anchor := _at(other)
-		if anchor.distance_squared_to(aim)>8.0: continue
-		if not angled and is_zero_approx(sin(other.yaw*2.0)) and anchor.is_equal_approx(anchor.round()): continue
+		if mounts.RIGS.has(other.type):
+			var towards := axis if (aim-anchor).dot(axis)>=0 else -axis
+			var socket := anchor+towards*(1.0+JOINT.reach(yaw,other.yaw,wall))
+			var gap := socket.distance_squared_to(aim)
+			if gap<best:
+				center=socket
+				best=gap
+			continue
+		if not is_barrier(other.type) or anchor.distance_squared_to(aim)>10.0: continue
 		var tangent := Vector2.RIGHT.rotated(other.yaw)
+		var start := anchor-tangent
+		if not angled and is_zero_approx(sin(other.yaw*2.0)) and start.is_equal_approx(start.snapped(Vector2(2,2))): continue
 		for end in [anchor-tangent,anchor+tangent]:
 			for candidate: Vector2 in [end-axis,end+axis]:
 				if candidate.distance_squared_to(anchor)<.54*.54: continue
@@ -269,6 +279,12 @@ func _wall_center(aim: Vector2, grid: Vector2, yaw: float, angled: bool) -> Vect
 					center = candidate
 					best = d
 	return center
+
+func panel_height(row: Dictionary,at: Vector2) -> float:
+	var full: float = SPECS[row.type][2]
+	if not row.has("sockets"): return full
+	var local_x := (at-_at(row)).dot(Vector2.RIGHT.rotated(row.yaw))
+	return JOINT.height(row,local_x,full)
 
 func is_passable(row: Dictionary) -> bool:
 	return (row.type=="rollstone" and game.siege and int(row.get("rolled_wave",-1))==int(game.siege.wave)) or traps.has(row.type) or row.type in ["snare","stoneBasket"] or (row.type=="gate" and row.get("open",false))
@@ -372,6 +388,19 @@ func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := fa
 	# Checking a two-metre section only needs the neighbours of its midpoint.
 	for other in (nearby(p) if barrier else records.values()):
 		if other.id==except or other.hp<=0 or other.has("mount") or (storeys.KITS.has(other.type) and other.bottom>storeys.datum+.1) or p.distance_to(_at(other))>3.5: continue
+		if (barrier and mounts.RIGS.has(other.type)) or (mounts.RIGS.has(type) and is_barrier(other.type)):
+			var section: Dictionary = row if barrier else other
+			var tower: Dictionary = other if barrier else row
+			var end := JOINT.side(section,tower)
+			if end>=0:
+				var rise: float = game.ground(_at(tower))-game.ground(_at(section))
+				if absf(rise)>.56: return "Слишком крутой склон"
+				if barrier: JOINT.fit(section,end,rise)
+				continue
+			# Keep unrelated sections out of the platform and gun envelope.
+			var axis := Vector2.RIGHT.rotated(section.yaw)
+			if _point_gap(_at(tower),_at(section)-axis,_at(section)+axis)<(1.99 if section.type=="wall" else 1.59):
+				return "Мешает другая постройка"
 		if is_panel(type) and is_panel(other.type):
 			if _at(other).is_equal_approx(p): return "Эта грань уже занята"
 			var o := shape(other)
@@ -500,6 +529,15 @@ func _finish_ground(row: Dictionary, spend_kit: bool) -> String:
 		row.mount=seat.id
 		row.mount_y=seat.top
 	row.node=_create_model(row)
+	if mounts.RIGS.has(type) and not row.has("mount"):
+		# Rebuilding a tower between existing ends is a commit-time change.
+		# A red preview must never alter another building's mesh.
+		for section: Dictionary in nearby(_at(row)):
+			if section.hp<=0 or not is_barrier(section.type): continue
+			var end := JOINT.side(section,row)
+			if end<0: continue
+			JOINT.fit(section,end,game.ground(_at(row))-game.ground(_at(section)))
+			JOINT.apply(section.node,section)
 	if type=="stoneBasket":
 		row.ammo=int(field_data.basketBuildStock)
 		draw_basket(row)
@@ -548,6 +586,7 @@ func template_for(row:Dictionary) -> Node3D:
 
 func _create_model(row: Dictionary) -> Node3D:
 	var node: Node3D = template_for(row).duplicate(0)
+	JOINT.apply(node,row)
 	add_child(node)
 	node.position = Vector3(row.x,mounts.datum(row),row.z)
 	if mounts.RIGS.has(row.type):
@@ -643,6 +682,7 @@ func preview() -> void:
 	var row := snap(selected,cursor,rotation_index)
 	last_hint=_preview_reason(row)
 	var key:=selected+"/"+str(row.get("story",0)) if selected==WATCHTOWER.TYPE else selected
+	if row.has("sockets"): key += str(row.sockets)
 	var forged := 0
 	if game.battle_forge and not game.battle_forge.pending.is_empty():
 		forged = int(game.battle_forge.pending.id)
@@ -655,6 +695,7 @@ func preview() -> void:
 			ghost.scale = Vector3.ONE*.88
 		else:
 			ghost=template.duplicate(0)
+		JOINT.apply(ghost,row)
 		add_child(ghost)
 		if mounts.RIGS.has(selected): PLATFORM.attach(ghost)
 		ghost_key=key
@@ -683,7 +724,8 @@ func preview() -> void:
 	chalk.albedo_color=Color("#ecd5a2")
 	chalk.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	grid.surface_begin(Mesh.PRIMITIVE_LINES,chalk)
-	var off_grid := selected=="wall" and (not is_equal_approx(rotation_index,roundf(rotation_index)) or not p.is_equal_approx(p.round()))
+	var endpoint := p-Vector2.RIGHT.rotated(row.yaw)
+	var off_grid := is_barrier(selected) and (not is_equal_approx(rotation_index,roundf(rotation_index)) or not endpoint.is_equal_approx(endpoint.snapped(Vector2(2,2))))
 	if not off_grid:
 		var cell := (p/2.0).floor()*2.0
 		for x in range(-span,span+1,2):
@@ -708,7 +750,7 @@ func preview() -> void:
 		for direction: Vector2 in [along_wall,-along_wall]:
 			var start := p + direction
 			var next := p + direction*2.0
-			var possible := _preview_reason({"type":"wall","x":next.x,"z":next.y,"yaw":row.yaw},true)==""
+			var possible := _preview_reason({"type":selected,"x":next.x,"z":next.y,"yaw":row.yaw},true)==""
 			grid.surface_begin(Mesh.PRIMITIVE_LINES,valid_paint if possible else invalid_paint)
 			for i in 6:
 				var dash := start + direction*(i+.1)/3.0
@@ -1047,6 +1089,16 @@ func _focus_hit(row: Dictionary, origin: Vector3, ray: Vector3) -> float:
 		var radius: float = SPECS[row.type][1]
 		var height: float = SPECS[row.type][2]
 		var box := AABB(Vector3(-1, 0, -radius), Vector3(2, height, radius*2))
+		if row.has("sockets"):
+			var span := JOINT.crown(row.sockets)
+			var base := box
+			base.size.y=JOINT.cap_height(row.sockets)
+			var foot := _ray_distance(model,base,origin,ray)
+			if row.type=="fence" or row.sockets.x*row.sockets.y>0: return foot
+			box.position.x=span.x
+			box.size.x=span.y-span.x
+			box.size.y=JOINT.height(row,0.0,height)
+			return minf(foot,_ray_distance(model,box,origin,ray))
 		return _ray_distance(model, box, origin, ray)
 	# Gun collision height is deliberately unbounded for navigation. Pick the
 	# actual parts instead, including rotating heads and replacement forge models.

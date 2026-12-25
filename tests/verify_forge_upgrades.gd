@@ -1,5 +1,6 @@
 extends SceneTree
 ## Both branches across all catalogue models and field fusions.
+const AIM = preload("res://tests/aim_fixture.gd")
 var errors:=PackedStringArray()
 var contexts:=0
 var count:=0
@@ -161,6 +162,7 @@ func _base_cards() -> void:
 	g.siege.begin()
 	g.siege._spawn({"portal":0,"type":"orc","x":9.0,"z":4.0,"hp":1000})
 	var foe:Dictionary=g.siege.enemies.back()
+	_check(AIM.face(rig,foe),"aim before spare shot")
 	g.siege._shot(rig,foe,false)
 	if g.arcade_horde:
 		for i in 16:g.siege.arcade_volley.tick(.025)

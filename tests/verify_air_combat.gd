@@ -3,10 +3,7 @@ extends "res://tests/verify_forge_abilities.gd"
 
 func _fire_once() -> void:
 	rig.last_shot = -100.0
-	raid._turrets(STEP)
-	raid.heavy.tick(STEP)
-	c.tick()
-	check(rig.last_shot == raid.elapsed,"tower did not acquire the airborne target")
+	check(AIM.wait_for_shot(raid,rig,STEP),"tower did not acquire the airborne target")
 	rig.last_shot = 9000.0
 
 func _step() -> void:
@@ -46,12 +43,17 @@ func _live_flight(id: int) -> void:
 	var bat := enemy(10,0,"flyer")
 	rig.last_shot = -100.0
 	var travel := 0.0
-	for i in 40:
+	var fired := false
+	for i in ceili((AIM.MAX_TURN_SECONDS + 1.0)/STEP):
 		var before: Vector2 = bat.at
 		raid.tick(STEP)
 		travel += before.distance_to(bat.at)
+		if not fired and rig.last_shot >= 0.0:
+			fired = true
+			rig.last_shot = 9000.0 # Only count the first volley against this moving bat.
+		if travel>1.0 and bat.hp<HP: break
 	check(travel>1.0,"live bat didn't move")
-	check(bat.hp<HP,"auto-fire missed a live bat approaching the hearth")
+	check(fired and bat.hp<HP,"auto-fire missed a live bat approaching the hearth")
 
 func _minimum_range(id: int) -> void:
 	reset(id)
@@ -67,10 +69,7 @@ func _cover_and_range(id: int) -> void:
 	reset(id)
 	var bat := enemy(35,0,"flyer")
 	rig.last_shot = -100.0
-	raid._turrets(STEP)
-	raid.heavy.tick(STEP)
-	c.tick()
-	check(rig.last_shot < 0, "fired outside maximum range")
+	check(not AIM.wait_for_shot(raid,rig,STEP) and rig.last_shot < 0, "fired outside maximum range")
 	bat.at = point(7)
 	bat.lift = 1.65
 	rig.aim_again = 0.0

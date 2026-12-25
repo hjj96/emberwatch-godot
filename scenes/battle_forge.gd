@@ -347,6 +347,8 @@ func _install(rig: Dictionary, kit: Dictionary) -> void:
 	rig.erase("head")
 	rig.erase("aim_to")
 	rig.erase("aim_again")
+	rig.erase("heavy_tracking")
+	rig.erase("bolt_tracking")
 	rig.erase("forge_probe")
 	combat.fit_model(rig)
 	# ForgeParts must split the original vertex stream before changing the profile.

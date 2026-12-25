@@ -1,6 +1,7 @@
 extends SceneTree
 ## --script res://tests/verify_arcade_economy.gd
 ## In a graphical run set EMBERWATCH_CAPTURE_DIR to an existing folder for screenshots.
+const AIM = preload("res://tests/aim_fixture.gd")
 const UI = preload("res://scenes/ember_ui.gd")
 const SITE := Vector2(4,4)
 const STEP := .025
@@ -307,6 +308,7 @@ func _forge() -> void:
 	g.experience._rng.seed = 7 # Two tower upgrades followed by a tower.
 	var mage := _victim("mage",SITE+Vector2.RIGHT*3)
 	g.experience.xp = g.experience.required() - 169
+	_check(AIM.face(row,mage),"aim before forged tower kill")
 	forge.combat.launch(row,mage)
 	for i in 12:
 		raid.elapsed += STEP
@@ -367,6 +369,7 @@ func _ordinary_tower() -> void:
 	await _repair(row,"ballista")
 	var balance: float = g.progress.coins
 	var enemy := _victim("champion",pos+Vector2.DOWN*3)
+	_check(AIM.face(row,enemy),"aim before ballista kill")
 	raid._shot(row,enemy,false)
 	for i in 30: raid.arcade_volley.tick(STEP)
 	if not _check(enemy.hp==0,"ordinary ballista failed to land the killing blow"): return

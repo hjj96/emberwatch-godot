@@ -31,7 +31,12 @@ func _visible(row: Dictionary, foe: Dictionary, id: int) -> bool:
 	var round_in_flight := id not in [17,24,27,31,41,42,43,47]
 	return c.battle.projectile_clear(source,c.battle.arcade_volley.aim_point(foe,.8),row.id,row.get("mount",""),arc,round_in_flight)
 
-func choose(row: Dictionary,id: int) -> Dictionary:
+func in_range(row: Dictionary, foe: Dictionary, id: int) -> bool:
+	if foe.hp<=0 or not is_instance_valid(foe.node): return false
+	var gap: float=c._point(row).distance_to(foe.at)
+	return gap>=.35 and gap<=c.reach(row,id) and (id not in FOCUSED or not c.battle.arcade_volley.covered(foe))
+
+func choose(row: Dictionary,id: int, lock: Dictionary={}) -> Dictionary:
 	var origin: Vector2 = c._point(row)
 	var distance: float = c.reach(row,id)
 	if row.type == "turret" and not marks.is_empty():
@@ -50,6 +55,13 @@ func choose(row: Dictionary,id: int) -> Dictionary:
 			var cell := Vector2i((p / FIELDS.SPLIT_RADIUS).floor())
 			if not cells.has(cell): cells[cell] = []
 			cells[cell].append(p)
+	# Honour an existing order through the traverse, unless a higher
+	# priority mark supersedes it or the shot has become invalid.
+	if not lock.is_empty() and in_range(row,lock,id) and _visible(row,lock,id):
+		var valid: bool=not split or _covers_flank(origin,lock.at,cells)
+		if id==43: valid=_partner(lock,float(c.ATTACKS[id][4]))
+		if id==18 and row.forge_alternate: valid=not _already_armed(row,lock.at)
+		if valid: return lock
 	var best := {}
 	var best_score := -INF
 	var focused := id in FOCUSED

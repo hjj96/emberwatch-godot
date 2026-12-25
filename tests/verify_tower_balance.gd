@@ -102,11 +102,10 @@ func _opening() -> void:
 				if id == 2: _spawn(aim + Vector2(0,.35))
 				for n in count:
 					rig.ammo = 6
+					check(AIM.wait_for_shot(siege,rig,STEP),"opening shot %d did not launch" % (n+1))
 					if id == 1:
-						siege._turrets(STEP)
 						for i in 16: siege.arcade_volley.tick(STEP)
 					else:
-						siege.heavy.tick(STEP)
 						rig.ammo = 0
 						for i in 31:
 							siege.elapsed += STEP
@@ -121,6 +120,7 @@ func _pool() -> void:
 	_spawn(AT+Vector2(6,0))
 	var foe: Dictionary = siege.enemies[0]
 	var shots: int = siege.arcade_volley.COUNT + 8
+	check(AIM.face(rig,foe),"failed to aim before projectile pool test")
 	for i in shots: siege._shot(rig,foe,false)
 	check(siege.arcade_volley.bolts.size()==shots,"lost in-flight bolts when streaks fill")
 	for i in 24: siege.arcade_volley.tick(STEP)

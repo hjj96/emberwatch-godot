@@ -1,6 +1,7 @@
 extends SceneTree
 ## The v430 deck fixture with blueprint supports and a card-funded weapon.
 ## A separate session for each gun keeps every launch and collapse isolated.
+const AIM = preload("res://tests/aim_fixture.gd")
 const MOTION = preload("res://scenes/forge_motion.gd")
 const PLATFORM = preload("res://scenes/forge_platform.gd")
 const LIFT := {"turret":1.49,"catapult":1.51,"cannon":1.26}
@@ -111,7 +112,7 @@ func _verify(g: Node3D, fixture: Dictionary, kind: String) -> void:
 	var muzzle := MOTION.muzzle(rig,Vector2.UP)
 	_check(absf(muzzle.y-deck.top-PLATFORM.HEIGHT-LIFT[kind])<.003,"wrong muzzle height")
 	if kind=="turret":
-		s._turrets(.025)
+		_check(AIM.wait_for_shot(s,rig),"no mounted bolt launch")
 		_check(first.hp==100 and second.hp==100,"damage before bolt arrival")
 		var shots: Array = g.events.filter(func(e): return e.kind=="arcadeBoltLaunch" and e.source==id)
 		_check(shots.size()==1 and shots[0].at.is_equal_approx(origin),"wrong firing tower")
@@ -124,14 +125,14 @@ func _verify(g: Node3D, fixture: Dictionary, kind: String) -> void:
 			second.hp = 0
 			_check(h.closest_target(rig).is_empty(),"wasted stone on a solo foe")
 			second.hp = 100
-		h.tick(.025)
+		_check(AIM.wait_for_shot(s,rig),"no mounted artillery launch")
 		if not _check(h.in_flight.size()==1,"no heavy projectile"): return
 		var shot: Dictionary = h.in_flight[0]
 		_check(rig.ammo==AMMO[kind] and first.hp==100 and second.hp==100,"early damage or ammo")
 		_check(absf(shot.src.y-muzzle.y)<.003,"wrong heavy launch height")
 		if kind=="catapult": _check(is_equal_approx(shot.duration,.72),"wrong stone flight")
 		for i in range(1,21):
-			s.elapsed = float(shot.duration)*i/20.0+.0001
+			s.elapsed = float(shot.start)+float(shot.duration)*i/20.0+.0001
 			h.tick(.025)
 		_check(first.hp<100 and second.hp<100 and h.in_flight.is_empty(),"no splash on impact")
 		if kind=="cannon":
@@ -141,7 +142,7 @@ func _verify(g: Node3D, fixture: Dictionary, kind: String) -> void:
 	var pivot: Node3D = MOTION.fit(rig).head
 	var yaw := pivot.rotation.y
 	rig.aim_to = yaw+rig.node.rotation.y+PI
-	for i in 12:
+	for i in ceili(AIM.MAX_TURN_SECONDS/.025):
 		if kind=="turret": MOTION.track(rig,Vector2.DOWN,.025)
 		else: h._pose(rig,.025)
 	_check(absf(wrapf(pivot.rotation.y-yaw,-PI,PI))>2.8 and rig.node.transform==base,"traverse moved foundation")

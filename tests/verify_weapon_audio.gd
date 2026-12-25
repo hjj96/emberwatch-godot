@@ -35,6 +35,7 @@ func _exercise(id: int, alt := false) -> void:
 	enemy(6.0)
 	enemy(5.5,1.62)
 	enemy(5.5,-1.62)
+	if id<=3: check(AIM.face(rig,first),"failed to aim before audio sample")
 	if id==1: raid._shot(rig,first,false)
 	elif id<=3: raid.heavy.launch(rig,raid.heavy.plan(rig,first.at))
 	else: fire(first)

@@ -82,6 +82,7 @@ func fit_model(row: Dictionary) -> void:
 			MOTION.fit(row)
 			return
 	var before: Node3D = row.node
+	var previous: Dictionary = before.get_meta(MOTION.KEY,{})
 	var model: Node3D
 	if id <= 3:
 		model = g.build._create_model(row)
@@ -98,7 +99,10 @@ func fit_model(row: Dictionary) -> void:
 	before.hide()
 	before.queue_free()
 	row.node = model
-	MOTION.fit(row)
+	var next := MOTION.fit(row)
+	if not previous.is_empty() and not next.is_empty():
+		# A fusion may change the barrel's local axis, not its world bearing.
+		next.head.rotation.y = previous.head.rotation.y - previous.bias + next.bias
 
 func _clear_cycle(row: Dictionary) -> void:
 	for key in ["forge_tracking","forge_cycle","forge_heat","forge_axis","forge_crows","forge_probe","forge_ready"]:
@@ -169,17 +173,24 @@ func tick() -> void:
 		if id == 20 and now >= row.get("forge_crows",0.0) and not battle.throwers.shots.is_empty() and battle.boss_combat.rate(row) > 0.0:
 			_intercept_stone(row)
 		if row.ammo <= 0 and not g.arcade_horde: continue
-		if not battle.boss_combat.ready(row, now, _cooldown(row,id)):
-			var lock: Dictionary = row.get("forge_tracking",{})
-			if not lock.is_empty() and lock.hp > 0:
-				MOTION.track(row,_point(row).direction_to(lock.at),dt)
+		var ready: bool=battle.boss_combat.ready(row,now,_cooldown(row,id))
+		var lock: Dictionary=row.get("forge_tracking",{})
+		var scan: bool=now>=float(row.get("forge_probe",0.0))
+		if not lock.is_empty():
+			# Do not follow a corpse or fire at the last known point. A
+			# closing turn must pass the full targeting checks this step.
+			if not aim_rules.in_range(row,lock,id):
+				lock={}
+				scan=true
+			elif ready and MOTION.near_heading(row,lock.at-_point(row),dt): scan=true
+		if scan:
+			row.forge_probe=now+.15
+			lock=aim_rules.choose(row,id,lock)
+			row.forge_tracking=lock
+		if lock.is_empty():
+			MOTION.idle(row)
 			continue
-		if now < float(row.get("forge_probe",0.0)):
-			continue
-		row.forge_probe = now + .15
-		var target := _target(row, id)
-		if not target.is_empty():
-			launch(row, target)
+		if MOTION.track(row,lock.at-_point(row),dt) and ready and scan: launch(row,lock)
 
 func _cooldown(row: Dictionary,id: int) -> float:
 	var backup := 1.0 if row.get("branch","") != "control" else 0.89
@@ -289,6 +300,7 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 	var origin := _point(row)
 	var aim: Vector2 = target.at
 	var heading := origin.direction_to(aim)
+	if not MOTION.aligned(row,heading): return
 	var extra: String = row.forge_spares
 	var s := {"id":id,"source":row.id,"origin":origin,"aim":aim,"direction":heading,
 		"target":target,"range":reach(row,id),"radius":float(profile[4]) + extra.count("K")*.32,
@@ -307,7 +319,7 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 	if float(profile[4]) == 0.0 and extra.contains("K"): s.radius += .88
 	s.echo = int(row.forge_cycle)%2 == 0
 	var muzzle: Vector3 = MOTION.fire(row,heading,battle.elapsed,_cooldown(row,id))
-	row.forge_tracking = target
+	row.erase("forge_tracking")
 	row.last_shot = battle.elapsed
 	if row.type == "turret": consume_mark(row,target)
 	if not g.arcade_horde:

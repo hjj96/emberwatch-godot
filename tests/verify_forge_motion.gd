@@ -70,8 +70,20 @@ func _run() -> void:
 			var port := MOTION.muzzle(row,heading)
 			_check(port.is_finite() and port.y>model.position.y+.55,id,"invalid shot origin")
 			_check(rig.head.transform==previous,id,"line-of-sight query moved the rig")
-			MOTION.track(row,heading,.03)
+			if not MOTION.aligned(row,heading):
+				var before := _sample(rig)
+				_check(MOTION.fire(row,heading,2.0,2.5)==Vector3.INF,id,"shot before alignment")
+				_check(_sample(rig)==before,id,"rejected shot changed the pose")
+			for i in 50:
+				var yaw: float = rig.head.rotation.y
+				var ready := MOTION.track(row,heading,.03)
+				_check(absf(angle_difference(yaw,rig.head.rotation.y))<=PI*.03+.00001,id,"exceeded turn speed")
+				_check(base.global_transform.is_equal_approx(fixed) and model.transform == installed,id,"base rotated during aim")
+				if ready: break
+			_check(MOTION.aligned(row,heading),id,"did not finish aiming")
+			var aimed: float = rig.head.rotation.y
 			var shot := MOTION.fire(row,heading,2.0,2.5)
+			_check(is_equal_approx(aimed,rig.head.rotation.y),id,"head snapped on release")
 			_check(port.is_equal_approx(shot),id,"prediction and launch disagree")
 			var forward: Vector3 = rig.head.global_basis * Vector3.FORWARD.rotated(Vector3.UP,-rig.bias)
 			_check(Vector2(forward.x,forward.z).normalized().dot(heading)>.999,id,"wrong orientation")
@@ -81,6 +93,9 @@ func _run() -> void:
 			MOTION.tick(row,2.09)
 			var moving := _sample(rig)
 			_check(moving!=released,id,"no moving joints during release")
+			if id in [16,26,29,39,40,50,61,63,64,65]:
+				_check(not MOTION.track(row,-heading,.03) and is_equal_approx(aimed,rig.head.rotation.y),id,"turned during salvo")
+				_check(MOTION.fire(row,heading,2.09,2.5)==Vector3.INF,id,"restarted unfinished salvo")
 			MOTION.tick(row,2.09)
 			_check(moving==_sample(rig),id,"paused pose drift")
 			if id == 29:

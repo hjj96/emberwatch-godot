@@ -1,7 +1,6 @@
 extends "res://tests/verify_tower_fusion.gd"
-## Ground F menu, including paid sections after the last available tower.
+## Hotbar previews, elemental placement and fixed barrier keys.
 const TOWERS := [1,2,3,4,5,11,14,51]
-const DIGITS := [KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_9,KEY_0]
 const START := Vector2(4,9.3)
 
 func _start(fort: Node3D, full: bool) -> void:
@@ -11,20 +10,19 @@ func _start(fort: Node3D, full: bool) -> void:
 	g._set_play_focus(true)
 	var forge: Node = g.battle_forge
 	_check(forge.starter_id in [1,2,3] and forge.hand.size()==1 and forge.card_count(forge.starter_id)==1,"one starter")
-	forge.hand.clear()
+	forge.clear_hand()
 	if full:
-		for id in TOWERS: forge.grant_card(id,2)
+		for id in TOWERS: forge.grant_card(id)
 		# Boosts are for upgrading a rig, never ground shortcuts.
-		g.experience.boosts.append({"stat":"damage","percent":15})
+		forge.grant_boost({"stat":"damage","percent":15})
 	g.tick(.1,Vector2.ZERO)
 	g.message_until = g.now
 	_view(START,.43)
 
-func _menu(full: bool) -> bool:
-	_key(KEY_F)
-	return _check(not paused and g.fusion.opened and g.fusion.is_visible_in_tree() and
-		g.fusion.target_id=="" and g.fusion.page_count()==1 and g.fusion.boost_cards.is_empty() and
-		g.fusion.keys==(TOWERS if full else []),"F ground menu with %d tower types"%g.fusion.keys.size())
+func _pick(index: int) -> void:
+	var distance: float = g.distance
+	_key(g.battle_forge.HOTKEYS[index])
+	_check(g.distance==distance and not g.melee_held and g.contact_at<0,"selection leaked into attack or zoom")
 
 func _fine_turn(button: MouseButton) -> void:
 	for down in [true,false]:
@@ -42,10 +40,9 @@ func _preview_all() -> void:
 	var gold: float = g.progress.coins
 	for index in TOWERS.size():
 		var id: int = TOWERS[index]
-		if not _menu(true): return
 		if index==0: await _capture("build-full")
-		_key(DIGITS[index])
-		if not _check(not g.fusion.opened and not paused and forge.pending.get("id")==id and
+		_pick(index)
+		if not _check(not paused and forge.pending.get("id")==id and
 			b.ghost.visible and b.ghost_paint==1 and b.ghost_key.ends_with("/forge/%d"%id) and
 			b.records.is_empty() and forge.hand==stock and g.progress.coins==gold,"preview only %d"%id): return
 		if id>3: _check(b.ghost.scene_file_path=="res://assets/forge/preview/%d.glb"%id,"elemental model %d"%id)
@@ -58,8 +55,7 @@ func _elemental() -> void:
 	var b: Node3D = g.build
 	var stock: Dictionary = forge.hand.duplicate()
 	var gold: float = g.progress.coins
-	if not _menu(true): return
-	_key(KEY_8)
+	_pick(7)
 	var first: Vector3 = b.ghost.position
 	_view(Vector2(0,5.3),.43)
 	b.preview()
@@ -73,7 +69,7 @@ func _elemental() -> void:
 	g._update_hud()
 	var site: Vector3 = b.ghost.position
 	_check(first.distance_to(site)>1.9 and b.ghost_paint==1 and is_equal_approx(g.distance,zoom) and
-		is_zero_approx(angle_difference(b.ghost.rotation.y,-PI*.5)) and g.field_hud._active_id==51,"move and rotate ice ballista")
+		is_zero_approx(angle_difference(b.ghost.rotation.y,-PI*.5)) and g.field_hud._active_slot==9,"move and rotate ice ballista")
 	for i in 4: _mouse(MOUSE_BUTTON_WHEEL_UP)
 	for i in 7: _fine_turn(MOUSE_BUTTON_WHEEL_DOWN)
 	b.preview()
@@ -91,7 +87,7 @@ func _elemental() -> void:
 		is_zero_approx(angle_difference(rig.yaw,deg_to_rad(37))) and
 		is_zero_approx(angle_difference(rig.node.rotation.y,facing)),"placed model matches preview")
 
-func _paid(full: bool, kind: String, price: int, code: Key, x: int) -> void:
+func _paid(full: bool, kind: String, price: int, x: int) -> void:
 	var b: Node3D = g.build
 	var stock: Dictionary = g.battle_forge.hand.duplicate()
 	var count: int = b.records.size()
@@ -99,9 +95,8 @@ func _paid(full: bool, kind: String, price: int, code: Key, x: int) -> void:
 	g.arcade_horde.updated = -10.0
 	g.message_until = g.now
 	_view(Vector2(x,9.3),.43)
-	if not _menu(full): return
 	if not full and kind=="fence": await _capture("build-empty")
-	_key(code)
+	_key(KEY_1 if kind=="fence" else KEY_2)
 	_check(is_zero_approx(b.rotation_index),"horizontal section "+kind)
 	if kind=="fence":
 		# Shift must also keep wooden sections on the four grid headings.
@@ -110,7 +105,7 @@ func _paid(full: bool, kind: String, price: int, code: Key, x: int) -> void:
 		_fine_turn(MOUSE_BUTTON_WHEEL_UP)
 		_check(is_zero_approx(b.rotation_index),"fence did not return to horizontal")
 	b.preview()
-	if not _check(not g.fusion.opened and b.selected==kind and b.ghost.visible and
+	if not _check(b.selected==kind and b.ghost.visible and
 		g.battle_forge.pending.is_empty() and b.last_hint.contains("Не хватает"),"unfunded preview "+kind): return
 	_mouse(MOUSE_BUTTON_LEFT)
 	_check(b.records.size()==count and g.progress.coins==price-1 and b.selected==kind,"insufficient funds "+kind)
@@ -134,11 +129,11 @@ func _run() -> void:
 		if full:
 			await _preview_all()
 			await _elemental()
-		await _paid(full,"fence",5,KEY_9 if full else KEY_1,-5)
-		await _paid(full,"wall",9,KEY_0 if full else KEY_2,1)
+		await _paid(full,"fence",5,-5)
+		await _paid(full,"wall",9,1)
 		fort._leave_live()
 		await process_frame
 	fort.queue_free()
 	await process_frame
-	print("FIELD BUILD Frontier 8 previews, ice ballista, paid 1/2 and 9/0 errors=",errors)
+	print("FIELD BUILD Frontier 8 previews, ice ballista, paid fence and wall errors=",errors)
 	quit(1 if errors else 0)

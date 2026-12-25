@@ -14,6 +14,7 @@ using namespace godot;
 void prefer_game_cores();
 
 #include "gait.hpp"
+#include "contacts.hpp"
 
 // One snapshot for the entire simulation tick. Preserve the order of the nine
 // cells and insertion order inside a cell, including ties between neighbours.
@@ -39,6 +40,7 @@ class EmberCrowd : public RefCounted {
 	std::vector<Vector2> buildings;
 	Vector2 hero;
 	bool can_advance = false;
+	ContactSolver contacts;
 	const Variant at_key = "at", goal_key = "goal", stats_key = "stats", stun_key = "stun";
 	const Variant radius_key = "radius", speed_key = "speed", route_key = "route";
 	const Variant id_key = "march_id", stuck_key = "stuck";
@@ -81,6 +83,10 @@ class EmberCrowd : public RefCounted {
 	}
 
 public:
+	PackedVector2Array solve_contacts(const PackedVector2Array &points, const PackedFloat64Array &meta,
+			double limit, const Array &walls, const Dictionary &buckets, const Dictionary &resources) {
+		return contacts.solve(points, meta, limit, walls, buckets, resources);
+	}
 	void index_world(const Dictionary &buckets) {
 		solids.clear();
 		Array keys = buckets.keys();
@@ -248,6 +254,7 @@ protected:
 		ClassDB::bind_method(D_METHOD("ranked_aims", "points", "from", "minimum", "radius_squared", "area"), &EmberCrowd::ranked_aims);
 		ClassDB::bind_method(D_METHOD("ranked_enemies", "enemies", "at", "range", "air"), &EmberCrowd::ranked_enemies);
 		ClassDB::bind_method(D_METHOD("index_world", "buckets"), &EmberCrowd::index_world);
+		ClassDB::bind_method(D_METHOD("solve_contacts", "points", "meta", "limit", "walls", "buckets", "resources"), &EmberCrowd::solve_contacts);
 		ClassDB::bind_method(D_METHOD("nav_candidates", "half", "spacing", "padding"), &EmberCrowd::nav_candidates);
 		ClassDB::bind_method(D_METHOD("obstacles", "records", "host", "enabled"), &EmberCrowd::obstacles);
 		ClassDB::bind_method(D_METHOD("advance", "foe", "dt", "leads"), &EmberCrowd::advance);
@@ -317,7 +324,8 @@ class EmberDraw : public RefCounted {
 		Transform3D offset;
 		PackedFloat32Array buffer;
 	};
-	using Rig = std::array<Transform3D, 9>;
+	static constexpr int MAX_PIVOTS = 9; // eight legs plus gaze
+	using Rig = std::array<Transform3D, MAX_PIVOTS + 1>;
 	std::vector<Rig> poses;
 	std::vector<Detail> details;
 
@@ -325,18 +333,20 @@ protected:
 	static void _bind_methods() {
 		ClassDB::bind_method(D_METHOD("add_detail", "mesh", "pivot", "offset"), &EmberDraw::add_detail);
 		ClassDB::bind_method(D_METHOD("draw", "actors", "local"), &EmberDraw::draw);
+		ClassDB::bind_method(D_METHOD("max_pivots"), &EmberDraw::max_pivots);
 	}
 
 public:
+	int max_pivots() const { return MAX_PIVOTS; }
 	void add_detail(const Ref<MultiMesh> &mesh, int pivot, const Transform3D &offset) {
-		ERR_FAIL_COND(mesh.is_null() || pivot < 0 || pivot >= 9);
+		ERR_FAIL_COND(mesh.is_null() || pivot < 0 || pivot > MAX_PIVOTS);
 		details.push_back({mesh, pivot, offset, {}});
 	}
 	void draw(const Array &actors, const Transform3D &local) {
 		poses.clear();
 		for (int i = 0; i < actors.size(); ++i) {
 			const Array points = actors[i];
-			ERR_FAIL_COND(points.is_empty() || points.size() > 9);
+			ERR_FAIL_COND(points.is_empty() || points.size() > MAX_PIVOTS+1);
 			Rig pose;
 			bool visible = true;
 			for (int j = 0; j < points.size(); ++j) {

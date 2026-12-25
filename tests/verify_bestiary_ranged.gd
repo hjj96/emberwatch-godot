@@ -17,8 +17,10 @@ func check(ok: bool, message: String) -> void:
 		errors.append(message)
 		push_error(message)
 
-func spawn(id: String) -> Dictionary:
-	battle._spawn({"portal":0, "x":source.x, "z":source.y, "type":"runner", "bestiary":id})
+func spawn(id: String, perimeter := false) -> Dictionary:
+	var row := {"portal":0, "x":source.x, "z":source.y, "type":"runner", "bestiary":id}
+	if perimeter: row.gate = 0
+	battle._spawn(row)
 	battle.spawn_index += 1
 	var foe: Dictionary = battle.enemies.back()
 	foe.node.rotation.y = battle._yaw(source.direction_to(target))
@@ -41,6 +43,7 @@ func species(id: String) -> void:
 	var foe := spawn(id)
 	g.position_xz = target
 	g.hp = 100
+	battle.damage_remainders.erase("host")
 	var is_shooter := RANGED.PROFILES.has(id)
 	var draw: bool = battle.ranged.update(foe)
 	check(draw == is_shooter, "ranged eligibility " + id)
@@ -53,7 +56,8 @@ func species(id: String) -> void:
 		check(battle.ranged.shots.size() == 1, "no launch " + id)
 		check(not battle.ranged.update(foe), "cooldown " + id)
 		advance(foe, 1.0)
-		var total := roundi(foe.stats.damage * RANGED.PROFILES[id][3])
+		var raw := roundi(foe.stats.damage * RANGED.PROFILES[id][3])
+		var total := floori(raw * (115 + 5 * foe.threat) / 100.0)
 		if RANGED.PROFILES[id][0] in ["venom", "flask"]:
 			check(not battle.ranged.poison.is_empty(), "poison missing " + id)
 		advance(foe, 1.0)
@@ -68,7 +72,7 @@ func species(id: String) -> void:
 func evasions() -> void:
 	g.hp = 100
 	g.position_xz = target
-	var foe := spawn("08-reaver")
+	var foe := spawn("08-reaver", true)
 	battle._enemy(foe, .016)
 	check(foe.has("ranged_order"), "mantis did not aim")
 	g.position_xz += Vector2.RIGHT * 3.0
@@ -84,19 +88,18 @@ func evasions() -> void:
 	battle._enemy(foe, .016)
 	advance(foe, .87)
 	check(not battle.ranged.shots.is_empty(), "third launch")
-	battle.perimeter_sources[foe.id] = true
 	battle.damage_remainders.erase("host")
 	battle._damage(foe, foe.hp, target, false)
 	battle.enemies.erase(foe)
 	g.arcade_horde._prune_sources()
-	check(battle.perimeter_sources.has(foe.id), "lost scaling on projectile at wave boundary")
+	check(battle.damage_rates.has(foe.id), "lost scaling on projectile at wave boundary")
 	advance(foe, .62)
 	g.arcade_horde._prune_sources()
-	check(not battle.ranged.poison.is_empty() and battle.perimeter_sources.has(foe.id), "lost scaling on poison")
+	check(not battle.ranged.poison.is_empty() and battle.damage_rates.has(foe.id), "lost scaling on poison")
 	advance(foe, 1.5)
-	check(g.hp == 98 and battle.ranged.shots.is_empty(), "flight after shooter death")
+	check(g.hp == 97 and battle.ranged.shots.is_empty(), "flight after shooter death")
 	g.arcade_horde._prune_sources()
-	check(not battle.perimeter_sources.has(foe.id), "stale source")
+	check(not battle.damage_rates.has(foe.id), "stale source")
 	foe.node.free()
 
 func tower_shot() -> void:

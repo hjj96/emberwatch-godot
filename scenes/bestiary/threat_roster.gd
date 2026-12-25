@@ -2,6 +2,9 @@ extends RefCounted
 ## Base stats at wave 1, before the schedule's HP and march modifiers.
 ## Stats are private to each enemy. A combat effect must never edit the catalogue.
 const ORC_HP := 43
+# Indexed by threat - 1. Apply these after the wave's original rounding.
+const HP_PERCENT := [200, 220, 240, 260, 280, 300]
+const DAMAGE_PERCENT := [120, 125, 130, 135, 140, 145]
 const UNITS := {
 	"01-drummer":   {"type":"orc",      "threat":2, "hp":48,  "damage":8,  "speed":1.61, "interval":1.20, "radius":.44, "reach":1.06, "scale":1.00, "debut":1},
 	"02-horn":      {"type":"runner",   "threat":1, "hp":29,  "damage":6,  "speed":1.98, "interval":1.10, "radius":.38, "reach":1.00, "scale":0.89, "debut":1},
@@ -77,13 +80,13 @@ const UNITS := {
 
 const RANGED = preload("res://scenes/bestiary/ranged.gd")
 
+static func combat_hp(base: int, threat: int) -> int:
+	return roundi(base * HP_PERCENT[threat - 1] / 100.0)
+
 static func scaled_hp(row: Dictionary, toughness: float) -> int:
-	# Round once, before applying a multiple, so the reaver always has the
-	# health of exactly three normal orcs even when a wave has fractional scaling.
 	var base := int(row.hp)
-	if base % ORC_HP == 0:
-		return roundi(ORC_HP * toughness) * (base / ORC_HP)
-	return roundi(base * toughness)
+	var wave_hp := roundi(ORC_HP * toughness) * (base / ORC_HP) if base % ORC_HP == 0 else roundi(base * toughness)
+	return combat_hp(wave_hp, level(row))
 
 static func level(row: Dictionary) -> int:
 	if row.has("bestiary"): return UNITS[row.bestiary].threat
@@ -104,10 +107,10 @@ static func assign(row: Dictionary, skin: String) -> void:
 
 static func reinforcement(entry: Dictionary) -> Dictionary:
 	var other := entry.duplicate()
-	var scale_hp := float(entry.get("hp", UNITS[entry.bestiary].hp)) / float(UNITS[entry.bestiary].hp)
 	assign(other, "10-troll" if entry.bestiary == "B01-gorr" else "12-hexer")
-	other.hp = roundi(other.hp * scale_hp)
 	other.threat = level(other)
+	# Keep the wave bonus, but use the replacement's own threat.
+	other.hp = scaled_hp(other, entry.get("wave_toughness", 1.0))
 	return other
 
 static func shoots(row: Dictionary) -> bool:

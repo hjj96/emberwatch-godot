@@ -15,6 +15,7 @@ static func run(root: Node3D,capture: bool) -> void:
 	var acquired: Dictionary={}
 	for family in ["runner","champion"]:
 		s._spawn({"type":family,"portal":1,"rank":21 if family=="champion" else 4})
+		s.spawn_index+=1
 		acquired[family]=s.enemies[-1]
 	var measures: Dictionary={}
 	for family in acquired:
@@ -88,6 +89,8 @@ static func run(root: Node3D,capture: bool) -> void:
 		foe.erase("walk")
 		foe.erase("wall_recover")
 		var hp: int=panel.hp
+		var carry: int=s.damage_remainders.get("building:"+str(panel.id),0)
+		var damage := floori((carry+foe.stats.damage*400*(115+5*foe.threat))/40000.0)
 		var from: float=s.elapsed
 		s._wall_begin(foe,panel,facing)
 		var due: float=foe.wall_order.contact
@@ -101,7 +104,7 @@ static func run(root: Node3D,capture: bool) -> void:
 			if panel.hp!=hp: errors.append(family+": damaged the wall before contact")
 		s.elapsed=due+.003
 		s._wall_resolve(foe)
-		if panel.hp!=hp-int(foe.stats.damage) or visible_wind<.24: errors.append(family+": missing wall hit or readable charge (before %s after %s)"%[hp,panel.hp])
+		if panel.hp!=hp-damage or visible_wind<.24: errors.append(family+": missing wall hit or readable charge (before %s after %s)"%[hp,panel.hp])
 		# A second wind-up interrupted by actual damage leaves no delayed hit.
 		foe.stun=0.0
 		var unchanged: int=panel.hp

@@ -145,7 +145,7 @@ func setup(live:Node3D)->void:
 	var tools:=row(pages[1]);tools.add_child(button("Добавить",supply,true));tools.add_child(button("Восстановить здоровье героя и костра",heal))
 	label(pages[1],"Монеты идут в кошелёк. Склад и сумка учитываются отдельно.",16)
 	tower_cards=button("Открыть все базовые башни и выдать по %d карт"%BASE_CARD_GRANT,_grant_tower_cards)
-	tower_cards.tooltip_text="Восемь видов карт для установки и слияния по F. Повторное нажатие добавит ещё один комплект."
+	tower_cards.tooltip_text="Карты появятся над шкалой опыта. Колёсико мыши листает страницы. Повторное нажатие добавит ещё один комплект."
 	pages[1].add_child(tower_cards)
 	for info in [["hero_speed","Скорость героя",.25,3.],["orc_speed","Скорость орков",.25,3.],["monster_speed","Скорость прочих врагов",.25,3.],["hero_mass","Масса героя в толпе",.25,4.],["orc_mass","Масса орков в толпе",.25,4.],["knockback","Импульс от удара",0.,3.]]:
 		var h:=row(pages[2]);var t:=label(h,info[1],17);t.custom_minimum_size.x=246
@@ -208,9 +208,9 @@ func supply()->void:
 
 func _grant_tower_cards()->void:
 	var forge:Node=g.battle_forge
-	for id in forge.RECIPES.BASES:
-		forge.grant_card(id,BASE_CARD_GRANT)
-	status.text="Получено по %d карт каждой из %d башен   ·   F для установки и слияния" % [BASE_CARD_GRANT, forge.RECIPES.BASES.size()]
+	for _pack in BASE_CARD_GRANT:
+		for id in forge.RECIPES.BASES: forge.grant_card(id)
+	status.text="Получено по %d карт каждой из %d башен   ·   Страницы карт — колёсиком" % [BASE_CARD_GRANT, forge.RECIPES.BASES.size()]
 	g.build.preview()
 	_refresh_settings()
 

@@ -63,12 +63,12 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 		"УПРАВЛЕНИЕ     ·     F1",
 		"WASD   Движение      Shift   Бег",
 		"Пробел   Прыжок      Левая кнопка   Удар",
-		"F   Над землёй — строительство",
-		"F   На башне — улучшение",
-		"1–9, 0   Выбор в меню строительства",
+		"3–9, 0   Карты над шкалой опыта",
+		"На земле   Выбери карту башни для установки",
+		"На башне   Нажми цифру сияющей карты для улучшения",
+		"Колесо   Страницы карт     Shift + колесо   Камера",
 		"C   Колесо строительства",
-		"1   Забор     2   Стена     3   Баллиста",
-		"4   Катапульта     5   Пушка",
+		"1   Забор     2   Стена",
 		"Колесо   Поворот   ·   Shift + колесо   Точно   ·   R   90°",
 		"Левая кнопка   Поставить     Правая   Отмена",
 		"У (E)   Починить      Й (Q)   Разобрать",
@@ -156,8 +156,8 @@ func _prune_sources() -> void:
 		for shot: Dictionary in shots:
 			active[shot.source]=true
 	if not raid.ranged.poison.is_empty(): active[raid.ranged.poison.source]=true
-	for id in raid.perimeter_sources.keys():
-		if not active.has(id): raid.perimeter_sources.erase(id)
+	for id in raid.damage_rates.keys():
+		if not active.has(id): raid.damage_rates.erase(id)
 	for key: String in raid.damage_remainders.keys():
 		if key.begins_with("building:") and not g.build.records.has(key.trim_prefix("building:")):
 			raid.damage_remainders.erase(key)

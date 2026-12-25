@@ -30,7 +30,7 @@ func _open(map_id: String, empty_hand := false) -> void:
 	var forge: Node = g.battle_forge
 	if _check(forge.starter_id in [1,2,3] and forge.hand.size()==1 and
 		forge.card_count(forge.starter_id)==1,"one basic starter card") and empty_hand:
-		forge.hand.clear()
+		forge.clear_hand()
 	g.engineering.spawn_switch.button_pressed = true
 	_check(raid.begin(),"start assault")
 
@@ -41,6 +41,15 @@ func _key(code: Key) -> void:
 		key.physical_keycode = code
 		key.pressed = down
 		root.push_input(key,true)
+
+func _use_card(id: int) -> void:
+	var forge: Node = g.battle_forge
+	var index: int = forge.cards.find(id)
+	if not _check(index>=0,"missing card %d"%id): return
+	g._update_hud()
+	var page := floori(float(index)/8)
+	for step in posmod(page-forge.page,forge.page_count()): _mouse(MOUSE_BUTTON_WHEEL_DOWN)
+	_key(forge.HOTKEYS[index%8])
 
 func _show(tag: String) -> void:
 	g._update_view(STEP,true)
@@ -258,12 +267,12 @@ func _forge() -> void:
 	# The first XP reward supplied the ballista. A fire catapult is its donor.
 	var forge: Node = g.battle_forge
 	forge.grant_card(11)
-	_key(KEY_3)
-	if not _check(not paused and forge.pending.get("id",0)==1,"preview XP ballista"): return
 	g.position_xz = SITE + Vector2.DOWN*5.3
 	g.yaw = 0.0
 	g.pitch = .43
 	g._update_view(STEP,true)
+	_use_card(1)
+	if not _check(not paused and forge.pending.get("id",0)==1,"preview XP ballista"): return
 	var zoom: float = g.distance
 	_quarter_scroll("turret",MOUSE_BUTTON_WHEEL_UP)
 	g.build.preview()
@@ -337,12 +346,12 @@ func _ordinary_tower() -> void:
 	var before: float = g.progress.coins
 	var count: int = g.build.records.size()
 	var zoom: float = g.distance
-	_key(KEY_3)
+	g.select_build_slot(2)
 	_check(before>=mode.PRICES.turret and forge.pending.is_empty() and g.build.selected==""
 		and g.message==forge.NO_CARD and mode.place("turret",pos)=="" and g.progress.coins==before
 		and g.build.records.size()==count,"wallet cannot purchase a tower without a card")
 	forge.grant_base("turret")
-	_key(KEY_3)
+	_use_card(1)
 	_quarter_scroll("turret",MOUSE_BUTTON_WHEEL_UP)
 	g.build.preview()
 	await _show("card-turn")
@@ -385,28 +394,28 @@ func _reward_towers(map_id: String) -> void:
 	_open(map_id,true)
 	var forge: Node = g.battle_forge
 	var xp: Node = g.experience
-	var keys := {"turret":KEY_3, "catapult":KEY_4, "cannon":KEY_5}
+	var bases := ["turret","catapult","cannon"]
 	g.progress.coins = 0
 	g.tick(.1,Vector2.ZERO)
 	g._update_hud()
 	_check(g.readout.text.contains("0 монет"),"empty wallet on HUD")
-	for kind in keys:
-		_key(keys[kind])
+	for kind in bases:
+		g.select_build_slot(g.BUILD_SLOTS.find(kind))
 		_check(g.build.selected=="" and forge.pending.is_empty() and g.message==forge.NO_CARD
 			and g.build_slot_price(g.BUILD_SLOTS.find(kind))=="Нет карты","no preview without "+kind)
 	xp._rng.seed = 430
 	var placed := 0
 	for i in 200:
-		if keys.is_empty(): break
+		if bases.is_empty(): break
 		xp.xp = xp.required() - xp.XP_PER_KILL
 		xp.award_kill()
 		var slot: int = xp.choices.find_custom(func(card): return card.stat=="base")
 		var kind: String = xp.choices[slot].kind
-		if not keys.has(kind) or xp.choices[slot].tower!=forge.CHASSIS[kind]:
+		if not bases.has(kind) or xp.choices[slot].tower!=forge.CHASSIS[kind]:
 			xp.choose((slot+1)%3)
 			continue
 		var card: String = forge.BASES.find_key(kind)
-		var hotkey: Key = keys[kind]
+		var build_slot: int = g.BUILD_SLOTS.find(kind)
 		g._physics_process(STEP)
 		var until := Time.get_ticks_msec()+330
 		while Time.get_ticks_msec()<until: await process_frame
@@ -419,7 +428,7 @@ func _reward_towers(map_id: String) -> void:
 		g.yaw = 0.0
 		g.pitch = .43
 		g._update_view(STEP,true)
-		_key(hotkey)
+		_use_card(forge.CHASSIS[kind])
 		g.build.preview()
 		g._update_hud()
 		if not _check(forge.pending.get("type")==kind and g.build.last_hint=="" and g.prompt.text.contains("По карте") and not g.prompt.text.contains("монет"),
@@ -427,7 +436,7 @@ func _reward_towers(map_id: String) -> void:
 		if placed==0: await _show("free-preview")
 		_mouse(MOUSE_BUTTON_RIGHT)
 		_check(forge.pending.is_empty() and forge.hand[card]==1,"cancel used reward")
-		_key(hotkey)
+		_use_card(forge.CHASSIS[kind])
 		_key(KEY_R)
 		g.build.preview()
 		var facing: float = g.build.ghost.rotation.y
@@ -438,7 +447,7 @@ func _reward_towers(map_id: String) -> void:
 			"free placement of "+kind): return
 		_check(is_zero_approx(angle_difference(facing, -placed*PI*.5)) and
 			is_zero_approx(angle_difference(g.build.records.values().back().node.rotation.y,facing)),kind+" card kept preview yaw")
-		_key(hotkey)
+		g.select_build_slot(build_slot)
 		g.build.preview()
 		_check(forge.pending.is_empty() and g.build.selected=="" and g.message==forge.NO_CARD,"spent card reused")
 		# Looking at a recipe must not supply a card or change the next preview.
@@ -447,14 +456,14 @@ func _reward_towers(map_id: String) -> void:
 		_key(KEY_TAB)
 		_check(forge.base_count(kind)==0,"recipe book issued "+kind)
 		forge.grant_base(kind)
-		_key(hotkey)
+		g.select_build_slot(build_slot)
 		_mouse(MOUSE_BUTTON_LEFT)
 		_check(g.build.records.size()==placed and forge.hand[card]==1 and g.progress.coins==0
 			and not forge.pending.is_empty(),"occupied space spent "+kind)
 		_mouse(MOUSE_BUTTON_RIGHT)
 		_check(g.build.selected=="" and forge.pending.is_empty() and forge.hand[card]==1,"cancel occupied preview of "+kind)
-		keys.erase(kind)
-	_check(keys.is_empty(),"missing base card types")
+		bases.erase(kind)
+	_check(bases.is_empty(),"missing base card types")
 
 func _infinite_gold(map_id: String) -> void:
 	_open(map_id,true)

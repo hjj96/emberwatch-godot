@@ -182,8 +182,9 @@ func tesla(s:Dictionary) -> Array[Dictionary]:
 	segment.origin = charged.at
 	segment.aim = targets[1].at if targets.size()>1 else charged.at
 	segment.radius = 1.0
-	var start: Vector3 = c._world(segment.origin,1.0) if targets.size()>1 else s.muzzle
-	c.fx.beam(start,c._world(segment.aim,1.0),s.tone,.12,.36,s)
+	var start: Vector3 = c.battle.arcade_volley.aim_point(charged,1.0) if targets.size()>1 else s.muzzle
+	var end: Vector3 = c.battle.arcade_volley.aim_point(targets[1] if targets.size()>1 else charged,1.0)
+	c.fx.beam(start,end,s.tone,.12,.36,s)
 	return c._strip(segment) if targets.size()>1 else targets
 
 func link(s:Dictionary) -> Array[Dictionary]:
@@ -202,7 +203,7 @@ func link(s:Dictionary) -> Array[Dictionary]:
 	var a: Vector2 = s.target.at
 	var b: Vector2 = s.partner.at
 	var taut: bool = a.distance_to(b) >= s.length+1.15
-	c.fx.beam(c._world(a,.84),c._world(b,.84),s.tone,.13 if taut else .08,.18,s)
+	c.fx.beam(c.battle.arcade_volley.aim_point(s.target,.84),c.battle.arcade_volley.aim_point(s.partner,.84),s.tone,.13 if taut else .08,.18,s)
 	if taut:
 		s.rune = "Y"
 		pair.assign([s.target,s.partner])

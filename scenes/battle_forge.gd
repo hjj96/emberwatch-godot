@@ -22,11 +22,16 @@ const SWEEP_CM := [
 	119,163,168,108,114
 ]
 const CHASSIS := {"turret":1,"catapult":2,"cannon":3}
+const HOTKEYS := [KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_9,KEY_0]
 
 var game: Node3D
 var combat: Node3D
 var upgrade_fx: Node3D
 var hand := {}
+# One entry per reward, in acquisition order. Tower IDs are integers, boosts
+# are the actual dictionaries in experience.boosts (including equal copies).
+var cards := []
+var page := 0
 var starter_id := 0
 var pending := {}
 var workbench: Control
@@ -99,6 +104,74 @@ func card_count(id: int) -> int:
 func grant_card(id: int, count := 1) -> void:
 	if count <= 0 or id not in RECIPES.BASES: return
 	hand[card_key(id)] = card_count(id) + count
+	for _copy in count: cards.append(id)
+	game.arcade_horde.updated = -10.0
+
+func grant_boost(card: Dictionary) -> void:
+	game.experience.boosts.append(card)
+	cards.append(card)
+	game.arcade_horde.updated = -10.0
+
+func clear_hand() -> void:
+	game.build.hide_selection()
+	hand.clear()
+	game.experience.boosts.clear()
+	cards.clear()
+	page = 0
+	game.arcade_horde.updated = -10.0
+
+func page_count() -> int:
+	return maxi(1,ceili(float(cards.size())/HOTKEYS.size()))
+
+func turn_page(step: int) -> void:
+	page = posmod(page+step,page_count())
+	game.field_hud.refresh()
+
+func _remove_card(index: int) -> void:
+	if index < 0: return
+	cards.remove_at(index)
+	page = mini(page,page_count()-1)
+	game.arcade_horde.updated = -10.0
+
+func _spend_tower(id: int, index: int) -> void:
+	hand[card_key(id)] -= 1
+	_remove_card(index if index >= 0 else cards.find(id))
+
+func use_slot(slot: int) -> void:
+	if slot < 0 or slot >= HOTKEYS.size() or game.hp <= 0 or get_tree().paused: return
+	if game.siege.phase not in ["prep","wave"] or not game.play_focused: return
+	var index := page*HOTKEYS.size()+slot
+	if index >= cards.size(): return
+	# Don't let a late key event upgrade the neighbour after aim changed.
+	var rig: Dictionary = game.build._center_target()
+	if rig.get("id","") != game.build.focused_id:
+		game._update_hud()
+		return
+	var card = cards[index]
+	game.build.cancel_dismantle()
+	if rig.is_empty():
+		if card is int:
+			select_card(card,index)
+			game.build.preview()
+		else:
+			game._say("Наведи прицел на башню")
+	elif not CHASSIS.has(rig.type):
+		game._say("Для улучшения нужна башня")
+	elif (fuse(rig.id,card,index) if card is int else apply_boost(rig.id,card)):
+		game.build.hide_selection()
+	game._update_hud()
+	game.field_hud.refresh()
+
+func compatible(rig: Dictionary, card: Variant) -> bool:
+	if rig.is_empty() or rig.hp <= 0 or not CHASSIS.has(rig.type): return false
+	if card is Dictionary:
+		return UPGRADES.boost_gain(int(rig.get("boosts",{}).get(card.stat,0)),card)>0
+	var id := _fusion_result(rig,card)
+	return id != 0 and swing_clear(rig,id)
+
+func _fusion_result(rig: Dictionary, card: int) -> int:
+	if int(rig.get("fusion_depth",0)) >= RECIPES.MAX_STEPS: return 0
+	return RECIPES.result(rig.get("forge_id",CHASSIS[rig.type]),card)
 
 func base_count(kind: String) -> int:
 	return card_count(CHASSIS.get(kind, 0))
@@ -109,7 +182,7 @@ func grant_base(kind: String, count := 1) -> void:
 func select_arcade_rig(kind: String) -> void:
 	select_card(CHASSIS.get(kind, 0))
 
-func select_card(id: int) -> void:
+func select_card(id: int, index := -1) -> void:
 	game.build.last_hint = ""
 	if id not in RECIPES.BASES or card_count(id) <= 0:
 		game.build.hide_selection()
@@ -118,6 +191,8 @@ func select_card(id: int) -> void:
 	# choose() clears the previous kit. Keep the exact elemental card for
 	# both the preview model and the eventual debit in _deploy().
 	var kit := _kit(id)
+	kit.slot = index if index >= 0 else cards.find(id)
+	if kit.slot >= 0: page = floori(float(kit.slot)/HOTKEYS.size())
 	game.build.choose(kit.type)
 	pending = kit
 
@@ -170,28 +245,29 @@ func apply_boost(target: String, card: Dictionary) -> bool:
 	var total := current + gained
 	rig.boosts[card.stat] = total
 	stock.remove_at(slot)
+	_remove_card(cards.find_custom(func(item): return is_same(item,card)))
 	var label: String = preload("res://scenes/experience_card.gd").TRAIT[card.stat]
 	game._say("%s   ·   %s +%d%%   ·   Всего +%d%%" % [_rig_name(rig),label,gained,total])
 	game.events.append({"kind":"towerBoost","source":target,"stat":card.stat,"percent":gained,"nominal":card.percent,"total":total})
 	upgrade_fx.play(rig,card.stat)
 	return true
 
-func fuse(target: String, card: int) -> bool:
+func fuse(target: String, card: int, index := -1) -> bool:
 	var rig := _upgrade_target(target)
 	if rig.is_empty(): return false
 	if card_count(card) <= 0:
 		game._say(NO_CARD)
 		return false
-	var source := int(rig.get("forge_id", CHASSIS[rig.type]))
-	var id := RECIPES.result(source, card)
-	if not id or int(rig.get("fusion_depth", 0)) >= RECIPES.MAX_STEPS:
+	if index >= 0 and (index >= cards.size() or not is_same(cards[index],card)): return false
+	var id := _fusion_result(rig, card)
+	if not id:
 		game._say(NO_FUSION)
 		return false
 	if not swing_clear(rig, id):
 		game._say(NO_ROOM)
 		return false
 	_install(rig, _kit(id))
-	hand[card_key(card)] -= 1
+	_spend_tower(card,index)
 	upgrade_fx.play(rig,"fusion")
 	return true
 
@@ -213,16 +289,20 @@ func bolt_contact(extra: String, victim: Dictionary, from: Vector2, damage: int)
 	var center: Vector2 = victim.at
 	var radius := 1.15 + .32*(cards-1)
 	combat.fx.burst(center,radius,Color("#ffc575"),false)
-	var impact: Vector3 = game.siege._world(center,.75)
+	var impact: Vector3 = game.siege.arcade_volley.aim_point(victim,.75)
 	for other in game.siege.enemies:
-		if other == victim or other.hp<=0 or other.family=="flyer": continue
+		if other == victim or other.hp<=0: continue
 		var gap := center.distance_to(other.at)
-		if gap>radius or not game.siege.projectile_clear(impact,game.siege._world(other.at,.75),""): continue
+		if gap>radius: continue
+		var body: Vector3 = game.siege.arcade_volley.aim_point(other,.75)
+		if victim.family=="flyer" or other.family=="flyer": gap=impact.distance_to(body)
+		if gap>radius or not game.siege.projectile_clear(impact,body,""): continue
 		game.siege._damage(other,roundi(damage*(.65-.35*gap/radius)),center,false)
 
 func deployment_reason(row: Dictionary, kit: Dictionary = pending) -> String:
 	if game.hp <= 0 or game.siege.phase not in ["prep","wave"]: return "Забег окончен"
 	if kit.is_empty() or kit.id not in RECIPES.BASES or card_count(kit.id) <= 0: return NO_CARD
+	if kit.has("slot") and (kit.slot < 0 or kit.slot >= cards.size() or not is_same(cards[kit.slot],kit.id)): return NO_CARD
 	row.planned_mount = game.build.mounts.enabled
 	row.forge_id = kit.id
 	return game.build._placement(row, "", false, false, false, "", true)
@@ -255,7 +335,7 @@ func _deploy(kit: Dictionary, at: Vector2, turns: float) -> String:
 	var id: String = game.build._finish_ground(row, false)
 	if id != "":
 		_install(game.build.records[id], kit)
-		hand[card_key(kit.id)] -= 1
+		_spend_tower(kit.id,kit.get("slot",-1))
 	return id
 
 func _install(rig: Dictionary, kit: Dictionary) -> void:

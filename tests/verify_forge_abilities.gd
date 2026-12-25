@@ -232,7 +232,7 @@ func cooperation() -> void:
 			advance(.75)
 			check(raid._target(partner).get("id","")==back.id and impacts("sparks")==1,"signal and second rocket")
 			raid._shot(partner,back,false)
-			check(c.marked_target(partner,18,false).is_empty(),"signal consumed after one volley")
+			check(c.marked_target(partner,18).is_empty(),"signal consumed after one volley")
 	reset(27)
 	front = enemy(5)
 	fire(front)

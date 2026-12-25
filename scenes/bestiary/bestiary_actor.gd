@@ -15,6 +15,7 @@ const IMPACT := {
 	"13-stump":.45, "14-toad":.49, "15-cap":.48, "B01-gorr":.56, "B02-matriarch":.51,
 }
 static var _sources := {}
+static var _loading := {}
 var rig: Skeleton3D
 var eyes := preload("res://scenes/bestiary/eye_rig.gd").new()
 var _gaze := Vector2.ZERO
@@ -25,6 +26,7 @@ var cast_bone := -1
 var actor: Node3D
 var skill: Node3D
 var player: AnimationPlayer
+var _mesh: MeshInstance3D
 var body_scale := 1.0
 var crown_height := 2.0
 var hit_height := .93
@@ -36,11 +38,37 @@ var _next_lod := 0.0
 var _period := 0.0
 var _dead := false
 
+static func _model_path(id: String) -> String:
+	return "res://scenes/bestiary/%s.tscn" % BOSSES[id] if BOSSES.has(id) else "res://assets/bestiary/models/%s.glb" % id
+
+# Read the next models between spawns. Only the main thread instantiates
+# scenes or touches bones. Bound outstanding jobs even on a restart.
+static func _finish(id: String) -> void:
+	var scene:=ResourceLoader.load_threaded_get(_loading[id])
+	if scene: _sources[id]=scene
+	_loading.erase(id)
+
+static func finish_pending() -> void:
+	for id: String in _loading.keys(): _finish(id)
+
+static func prepare(queue: Array, start: int, horizon: float) -> int:
+	for id: String in _loading.keys():
+		if ResourceLoader.load_threaded_get_status(_loading[id])!=ResourceLoader.THREAD_LOAD_IN_PROGRESS: _finish(id)
+	while start<queue.size() and _loading.size()<2:
+		var entry: Dictionary=queue[start]
+		if float(entry.startAt)>horizon: break
+		start+=1
+		var id: String=entry.get("bestiary","")
+		if id.is_empty() or _sources.has(id) or _loading.has(id): continue
+		var path:=_model_path(id)
+		if ResourceLoader.load_threaded_request(path,"PackedScene")==OK: _loading[id]=path
+	return start
+
 func _init(id: String, serial: int) -> void:
 	var boss := id.begins_with("B")
+	if _loading.has(id): _finish(id)
 	if not _sources.has(id):
-		var path := "res://scenes/bestiary/%s.tscn" % BOSSES[id] if BOSSES.has(id) else "res://assets/bestiary/models/%s.glb" % id
-		_sources[id] = load(path)
+		_sources[id] = load(_model_path(id))
 	actor = (_sources[id] as PackedScene).instantiate()
 	if RALLY.POWERS.has(id):
 		var body := actor
@@ -60,16 +88,17 @@ func _init(id: String, serial: int) -> void:
 	rig = actor.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 	cast_bone = rig.find_bone("Mandible" if id == "08-reaver" else "CastPoint")
 	_serial = serial
-	eyes.bind(id,rig,actor.find_children("*","MeshInstance3D",true,false)[0])
+	_mesh=actor.find_children("*","MeshInstance3D",true,false)[0]
+	eyes.bind(id,rig,_mesh)
 	_stride = fposmod(serial * .305573, .8)
 
 func _ready() -> void:
 	player = actor.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-	var mesh: MeshInstance3D = actor.find_children("*", "MeshInstance3D", true, false)[0]
-	crown_height = mesh.mesh.get_aabb().end.y * body_scale
-	hit_height = (mesh.mesh.get_aabb().position.y + mesh.mesh.get_aabb().size.y * .52) * body_scale
-	mesh.extra_cull_margin = 3.0 if skill else .6 * maxf(1.0, body_scale)
+	var bounds:=_mesh.mesh.get_aabb()
+	crown_height = bounds.end.y * body_scale
+	hit_height = (bounds.position.y + bounds.size.y * .52) * body_scale
+	_mesh.extra_cull_margin = 3.0 if skill else .6 * maxf(1.0, body_scale)
 	_sample(&"Move", _stride)
 
 func _sample(clip: StringName, moment: float) -> void:
@@ -166,16 +195,18 @@ func pose(foe: Dictionary, forward: Vector2, distance: float, dt: float, now: fl
 		sync_skill()
 		return
 	if dt>0.0: _look(foe,forward,now)
+	var facing:=rotation
 	if forward.length_squared() > .001:
-		rotation.y = lerp_angle(rotation.y, -atan2(forward.x, -forward.y), 1.0 - exp(-14.0 * dt))
+		facing.y = lerp_angle(facing.y, -atan2(forward.x, -forward.y), 1.0 - exp(-14.0 * dt))
 	if foe.has("axe_recoil"):
 		var bounce: Vector4 = MELEE.recoil_pose(foe.axe_recoil, now)
 		position.y += bounce.x
-		rotation.x = bounce.y
-		rotation.z = bounce.z
+		facing.x = bounce.y
+		facing.z = bounce.z
 	elif not foe.has("gust"):
-		rotation.x = 0.0
-		rotation.z = 0.0
+		facing.x = 0.0
+		facing.z = 0.0
+	if rotation!=facing: rotation=facing
 	if now - _hurt_at < .42:
 		_sample(&"Hurt", now - _hurt_at)
 		return
@@ -194,4 +225,5 @@ func pose(foe: Dictionary, forward: Vector2, distance: float, dt: float, now: fl
 			_period = .1 if range_sq > 2304.0 else .05 if range_sq > 625.0 else 0.0
 		_next_lod = now + .25 + _stride * .1
 	_next_sample = now + _period
-	_sample(&"Move", _stride)
+	if player.current_animation!=&"Move" or player.current_animation_position!=_stride:
+		_sample(&"Move", _stride)

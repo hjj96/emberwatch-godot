@@ -34,9 +34,8 @@ func _visible(row: Dictionary, foe: Dictionary, id: int) -> bool:
 func choose(row: Dictionary,id: int) -> Dictionary:
 	var origin: Vector2 = c._point(row)
 	var distance: float = c.reach(row,id)
-	var air: bool = id in c.AIR_TARGETS
 	if row.type == "turret" and not marks.is_empty():
-		var order := marked_target(row,distance,air)
+		var order := marked_target(row,distance)
 		if not order.is_empty():
 			if id == 18 and row.forge_alternate and _already_armed(row,order.at): return {}
 			return order
@@ -46,7 +45,7 @@ func choose(row: Dictionary,id: int) -> Dictionary:
 	var cells := {}
 	if split:
 		for enemy in c.battle.enemies:
-			if enemy.hp <= 0 or enemy.family == "flyer": continue
+			if enemy.hp <= 0: continue
 			var p: Vector2 = enemy.at
 			var cell := Vector2i((p / FIELDS.SPLIT_RADIUS).floor())
 			if not cells.has(cell): cells[cell] = []
@@ -55,7 +54,7 @@ func choose(row: Dictionary,id: int) -> Dictionary:
 	var best_score := -INF
 	var focused := id in FOCUSED
 	for foe in c.battle.enemies:
-		if foe.hp <= 0 or (not air and foe.family == "flyer"): continue
+		if foe.hp <= 0: continue
 		var gap := origin.distance_to(foe.at)
 		if gap > distance or gap < .35: continue
 		if focused and c.battle.arcade_volley.covered(foe): continue
@@ -116,11 +115,11 @@ func _already_armed(row: Dictionary,center: Vector2) -> bool:
 
 func _partner(target:Dictionary,radius:float) -> bool:
 	for other in c.battle.enemies:
-		if other.hp <= 0 or other.family == "flyer" or other.id == target.id: continue
+		if other.hp <= 0 or other.id == target.id: continue
 		if target.at.distance_squared_to(other.at) <= radius*radius: return true
 	return false
 
-func marked_target(row: Dictionary,distance: float,air: bool) -> Dictionary:
+func marked_target(row: Dictionary,distance: float) -> Dictionary:
 	var best := {}
 	var gap := INF
 	var at: Vector2 = c._point(row)
@@ -130,7 +129,6 @@ func marked_target(row: Dictionary,distance: float,air: bool) -> Dictionary:
 		if c.battle.arcade_volley.covered(foe): continue
 		if order.single and order.recipient != row.id: continue
 		if row.get("forge_id",0)==43 and not _partner(foe,float(c.ATTACKS[43][4])): continue
-		if not air and foe.family == "flyer": continue
 		var span := at.distance_to(foe.at)
 		if span > distance or span < .35 or not _visible(row,foe,int(row.get("forge_id",1))): continue
 		if order.single: return foe
@@ -165,8 +163,8 @@ func mark(s: Dictionary, foe: Dictionary) -> void:
 			var span: float = c._point(row).distance_to(foe.at)
 			if id <= 3:
 				var profile: Dictionary = c.g.build.upgrades.profile("turret",row.get("branch",""))
-				if span > c.g.build.upgrades.bolt_range(row,profile) or (foe.family == "flyer" and not profile.flying): continue
-			elif span > c.reach(row,id) or (foe.family == "flyer" and id not in c.AIR_TARGETS):
+				if span > c.g.build.upgrades.bolt_range(row,profile): continue
+			elif span > c.reach(row,id):
 				continue
 			if span < gap and _visible(row,foe,id):
 				recipient = row.id
@@ -186,17 +184,17 @@ func tick(now: float) -> void:
 			marks.erase(key)
 			_refresh(order.foe)
 		elif order.foe.hp <= 0:
-			var next := {} if order.single else strongest(order.origin,order.range,false)
+			var next := {} if order.single else strongest(order.origin,order.range)
 			if next.is_empty():
 				marks.erase(key)
 			else:
 				order.foe = next
 				_refresh(next)
 
-func strongest(origin: Vector2, distance: float, air: bool) -> Dictionary:
+func strongest(origin: Vector2, distance: float) -> Dictionary:
 	var target := {}
 	for foe in c.battle.enemies:
-		if foe.hp <= 0 or (not air and foe.family == "flyer"): continue
+		if foe.hp <= 0: continue
 		if origin.distance_squared_to(foe.at) > distance*distance: continue
 		if target.is_empty() or foe.hp > target.hp: target = foe
 	return target

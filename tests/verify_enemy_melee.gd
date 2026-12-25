@@ -73,13 +73,15 @@ func test_poses(at: Vector2, family: String) -> void:
 		var planned: float=order.contact
 		var span: float=planned-siege.elapsed
 		var initial_hp: int=g.hp
+		var carry: int=siege.damage_remainders.get("host",0)
+		var hit := floori((carry+foe.stats.damage*400*(115+5*foe.threat))/40000.0)
 		tick(foe,floori(span*.65/STEP))
 		var prep:=wrist.position-rest
 		check(g.hp==initial_hp and n_hits==count_event("enemyMeleeContact",foe.id),family+" hit during telegraph")
 		while siege.elapsed+STEP<planned: tick(foe,1)
 		tick(foe,1)
 		var contact:=wrist.position-rest
-		check(g.hp==initial_hp-int(foe.stats.damage),family+" real strike damage didn't land on contact")
+		check(g.hp==initial_hp-hit,family+" real strike damage didn't land on contact")
 		var captured: Array=g.events.filter(func(e): return e.kind=="enemyMeleeContact" and e.source==foe.id)
 		check(captured.size()==n_hits+1 and captured[-1].hit and absf(float(captured[-1].at)-planned)<=STEP+.00001,family+" duplicate or late contact")
 		tick(foe,5)

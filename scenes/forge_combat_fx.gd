@@ -5,7 +5,7 @@ extends "res://scenes/forge_fx_strikes.gd"
 func cast(s: Dictionary,muzzle: Vector3) -> void:
 	if not visible_fx: return
 	var tone := _tint(s.id,s.tone)
-	_release(muzzle,_at(s.aim,.91+float(s.target.get("lift",0))),s.id,tone)
+	_release(muzzle,combat.battle.arcade_volley.aim_point(s.target,.91),s.id,tone)
 	if s.id in [19,26,39,40,58]:
 		var span := 1.15 if s.id == 19 else 1.45 if s.id == 58 else .83
 		_cue(Layer.AREA,_charge,span,{"p":muzzle,"tone":tone,"id":s.id,"shot":s})
@@ -53,11 +53,11 @@ func hit(s: Dictionary,aim: Vector2,victims: Array[Dictionary]) -> void:
 	if victims.is_empty(): return
 	if mode == "direct" or (mode == "line" and s.id in [18,31,54]):
 		var foe := victims[0]
-		var point := _at(foe.at,.87+float(foe.get("lift",0)))
+		var point: Vector3 = combat.battle.arcade_volley.aim_point(foe,.87)
 		_contact(point,s.id,_tint(s.id,s.tone),.57,false)
 	if s.id == 61 and mode == "hammer":
 		for i in mini(victims.size(),4):
-			var a := _at(victims[i].at,1.04)
+			var a: Vector3 = combat.battle.arcade_volley.aim_point(victims[i],1.04)
 			var b: Vector3 = s.get("muzzle",_at(s.origin,1.92))
 			_cue(Layer.AREA,_axe,.61,{"a":a,"b":b,"i":i})
 	if s.id == 48:
@@ -228,10 +228,11 @@ func burst(at: Vector2,radius: float,tone: Color,major: bool,s: Dictionary={}) -
 		var dst: Vector2 = s.target.at
 		_cue(Layer.AREA,_vortex,.79,{"p":_at(at,.1),"b":_at(dst,.1)})
 	var p := _at(at,.18)
-	if id == 50: p += UP*1.38
+	if s.has("air_contact"): p = s.air_contact
+	elif id == 50: p += UP*1.38
 	elif radius <= .82 or s.get("mode","") == "swarm":
 		var foe: Dictionary = s.get("target",{})
-		if foe.has("at"): p = _at(foe.at,.84+float(foe.get("lift",0.0)))
+		if foe.has("at"): p = combat.battle.arcade_volley.aim_point(foe,.84)
 		radius = .61
 	_contact(p,id,_tint(id,tone),maxf(.61,radius),major,s.has("stun"))
 

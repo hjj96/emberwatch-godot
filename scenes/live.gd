@@ -87,7 +87,6 @@ var shortcuts_open := false
 const UI = preload("res://scenes/ember_ui.gd")
 const BUILD_SLOTS := ["fence", "wall", "turret", "catapult", "cannon"]
 var build_wheel: Control
-var fusion: Control
 var pause_menu: Control
 var field_hud: Control
 var random := RandomNumberGenerator.new()
@@ -207,7 +206,7 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 		canvas.add_child(pause_menu)
 		pause_menu.setup(self)
 		var starter: int = battle_forge.starter_id
-		_say("Стартовая карта  ·  %s  ·  %d или F" % [battle_forge.combat.rules.catalog[starter].name,starter+2])
+		_say("Стартовая карта  ·  %s  ·  3" % battle_forge.combat.rules.catalog[starter].name)
 	_update_view(0.0,true)
 	if ui: _update_hud()
 
@@ -243,9 +242,6 @@ func _create_ui() -> void:
 	field_hud.setup(self)
 	crosshair = preload("res://scenes/building_focus.gd").new()
 	field_hud.add_child(crosshair)
-	fusion = preload("res://scenes/tower_fusion.gd").new()
-	field_hud.add_child(fusion)
-	fusion.setup(self)
 
 func build_slot_price(index: int) -> String:
 	var kind: String = BUILD_SLOTS[index]
@@ -337,7 +333,9 @@ func _gap(point: Vector2,s: Array) -> float:
 func _blocked(from: Vector2,to: Vector2,height: float, padding := .32, ignore := "", escape := true) -> bool:
 	if is_instance_valid(build) and build.blocking(from,to,height,padding,escape): return true
 	var key := Vector2i(floori(to.x/5.0),floori(to.y/5.0))
-	for s in buckets.get(key,[]):
+	for s: Array in buckets.get(key,[]):
+		if absf(to.x-float(s[0]))>float(s[4])+padding and s[0]==s[2]: continue
+		if absf(to.y-float(s[1]))>float(s[4])+padding and s[1]==s[3]: continue
 		var id: String = "" if s[6]==null else str(s[6])
 		if height>=float(s[5]) or id!="" and (id==ignore or int(resources[id].hp)<=0): continue
 		var gap := _gap(to,s)
@@ -364,7 +362,6 @@ func _set_play_focus(focused: bool) -> void:
 		pace=Vector2.ZERO
 		cancel_melee_input()
 		if is_instance_valid(build): build.cancel_dismantle()
-		if is_instance_valid(fusion): fusion.dismiss()
 	if is_instance_valid(crew): crew.set_local_focus(focused)
 	if is_instance_valid(siege_audio): siege_audio.set_focused(focused)
 
@@ -982,14 +979,15 @@ func _say(what: String) -> void:
 
 func _update_hud() -> void:
 	preview.visible=shortcuts_open
-	if is_instance_valid(crosshair): build.update_focus()
-	if is_instance_valid(fusion): fusion.refresh()
+	if is_instance_valid(crosshair):
+		var before: String = build.focused_id
+		build.update_focus()
+		if before != build.focused_id: field_hud.refresh()
 	arcade_horde.hud()
 	prompt.visible = not prompt.text.is_empty()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not updating or not play_focused or get_tree().paused: return
-	if fusion and fusion.handle(event): return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
 			KEY_BACKSPACE: restart_fort.emit(false)
@@ -1007,7 +1005,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				if hp<=0 or siege.phase=="lose": return
 				match event.physical_keycode:
 					KEY_C: build_wheel.open_wheel()
-					KEY_1, KEY_2, KEY_3, KEY_4, KEY_5: select_build_slot(event.physical_keycode - KEY_1)
+					KEY_1, KEY_2: select_build_slot(event.physical_keycode - KEY_1)
+					KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0:
+						battle_forge.use_slot(battle_forge.HOTKEYS.find(event.physical_keycode))
 					KEY_R: build.rotate_piece()
 					KEY_SPACE: jump()
 					KEY_E: build.repair_action()
@@ -1031,6 +1031,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				var step := 1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1
 				if build.selected in BUILD_SLOTS:
 					build.rotate_wheel(step,event.shift_pressed)
+				elif battle_forge.page_count() > 1 and not event.shift_pressed:
+					battle_forge.turn_page(step)
 				else:
 					distance=clampf(distance+step*.65,4.5,11.0)
 	if event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
@@ -1039,6 +1041,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func confirm_build_selection() -> bool:
 	if battle_forge and not battle_forge.pending.is_empty():
-		return battle_forge.place(build.aim_point(), build.rotation_index)
+		var consumed: bool = battle_forge.place(build.aim_point(), build.rotation_index)
+		if field_hud: field_hud.refresh()
+		return consumed
 	if build.selected=="": return false
 	return build.confirm()

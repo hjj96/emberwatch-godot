@@ -109,7 +109,7 @@ func _check_map(fort: Node3D) -> void:
 	_check(g.map_id == MAP_ID and g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE and g.arcade_horde.auto_spawn, label+"wrong map or starting camera")
 	_check(g.progress.coins == 18, label+"starting wallet is not 18")
 	if not _starter(g.battle_forge,label): return
-	g.battle_forge.hand.clear() # Exercise the no-card purchase rejection for every draw.
+	g.battle_forge.clear_hand() # Exercise the no-card purchase rejection for every draw.
 	var bag: Dictionary = g.bag.duplicate()
 	var stock: Dictionary = g.stock.duplicate()
 	var arcade_speed := _early_speed(g)
@@ -132,13 +132,13 @@ func _check_map(fort: Node3D) -> void:
 	var slot := _first_slot(g, "turret")
 	if not _check(slot.is_finite(), label+"no valid opening ballista slot"): return
 	# Money alone can never buy an unavailable base.
-	fort._live_key(g, KEY_3)
+	g.select_build_slot(2)
 	_check(g.build.selected=="" and g.battle_forge.pending.is_empty() and
 		g.arcade_horde.place("turret",slot)=="" and g.progress.coins==gold,label+"coin bypass without a card")
 	g.battle_forge.grant_base("turret")
+	_aim(g, slot)
 	fort._live_key(g, KEY_3)
 	if not _check(g.build.selected == "turret", label+"3 did not select a ballista"): return
-	_aim(g, slot)
 	_click(g)
 	if not _check(g.build.records.size() == phase_count+1 and g.build.blueprints.is_empty(), label+"LMB failed to finish a real ballista during attack"): return
 	var rig: Dictionary = {}

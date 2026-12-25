@@ -36,7 +36,7 @@ func tower_cards(fort:Node3D)->void:
 	var forge:Node=g.battle_forge
 	var p:Control=g.engineering
 	ok(starter(forge),"one basic starter card")
-	forge.hand.clear() # Isolate F3 grants and missing-card checks from the random draw.
+	forge.clear_hand() # Isolate F3 grants and missing-card checks from the random draw.
 	forge.grant_card(11,2)
 	press(KEY_F3)
 	await process_frame
@@ -55,6 +55,7 @@ func tower_cards(fort:Node3D)->void:
 	click(p.tower_cards)
 	ok(paused and p.opened and p.lab.edited and not g.arcade_horde.infinite_gold,"grant preserves pause and gold mode")
 	ok(forge.hand.size()==8,"all eight deployable towers")
+	ok(forge.cards.size()==82 and forge.cards.slice(2,10)==forge.RECIPES.BASES,"F3 delivers complete sets in order")
 	for id in [1,2,3,4,5,11,14,51]:
 		ok(forge.card_count(id)==(12 if id==11 else 10),"all bases +10, preserve prior cards")
 	ok(g.build_slot_price(4)=="Карта ×10","tower grant updates HUD")

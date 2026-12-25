@@ -183,12 +183,14 @@ func run() -> void:
 	check(not boss.is_empty() and raid.wave==mode.PRESSURE.BOSS_WAVE,"boss missing at 11:00")
 	if not boss.is_empty():
 		var birth:Vector2=g.events.filter(func(e): return e.kind=="spawn" and e.id==boss.id).back().at
-		check(maxf(absf(birth.x),absf(birth.y))>=96.0 and boss.hp==mode.warlord.HP,"perimeter boss and HP")
+		check(maxf(absf(birth.x),absf(birth.y))>=96.0 and boss.hp==5400 and mode.warlord.FURY_HEALTH==2700,"perimeter boss and HP")
+		check(raid.incoming_damage(boss.id,"host",boss.stats.damage)==17,"boss damage before fury")
 		check(mode.banner.text.contains("БИТВА С ВОЖДЁМ"),"boss HUD")
 		raid._damage(boss,mode.warlord.FURY_HEALTH-1,Vector2.ZERO,false)
 		check(not mode.warlord.furious,"early fury")
 		raid._damage(boss,1,Vector2.ZERO,false)
 		check(mode.warlord.furious and boss.stats.damage==56 and boss.stats.interval==1.35,"fury at half HP")
+		check(raid.incoming_damage(boss.id,"hearth",boss.stats.damage)==22,"boss damage in fury")
 		raid._damage(boss,37,Vector2.ZERO,false)
 		check(g.events.filter(func(e): return e.kind=="arcadeBossFury").size()==1,"fury repeated")
 		var hp:int=boss.hp

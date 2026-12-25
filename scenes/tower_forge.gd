@@ -560,8 +560,7 @@ func _refresh() -> void:
 		_update_battle_controls()
 
 func _range_text(id: int) -> String:
-	var flying: bool = id in COMBAT.AIR_TARGETS or (id == 1 and _bolt_profile.get("flying", false))
-	var targets := "Земля и воздух" if flying else "Земля"
+	var targets := "Земля и воздух"
 	var reach: float
 	if id == 1: reach = _bolt_profile.get("range", 18.0)
 	elif id <= 3: reach = HEAVY.CONFIG["catapult" if id==2 else "cannon"].range
@@ -572,7 +571,8 @@ func _range_text(id: int) -> String:
 	if id == 2 or id == 3:
 		minimum = str(HEAVY.CONFIG["catapult" if id==2 else "cannon"].min).replace(".",",")+"–"
 	var rule := "с усилением" if scale_range > 1.0 else "базовые параметры"
-	if id in [2,43]: rule = "от двух целей"
+	if id == 2: rule = "группа или летун"
+	if id == 43: rule = "от двух целей"
 	if alternate and id == 22: rule = "нужна цель на фланге"
 	if alternate and id == 18: rule = "засада по краям"
 	var unit := "метра"

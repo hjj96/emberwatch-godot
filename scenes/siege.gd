@@ -17,7 +17,7 @@ const WoodlandMotion = preload("res://scenes/woodland_motion.gd")
 var tide_fx: Node3D
 var arcade_volley: Node3D
 const REFERENCE := "res://data/normal-campaign.json"
-const DAMAGE_UNITS := 400
+const DAMAGE_UNITS := 400 * 100
 const PLATFORM = preload("res://scenes/forge_platform.gd")
 const BOLT_LIFT := 1.49 + PLATFORM.HEIGHT
 const MOTION_PARTS := ["FootL","FootR","HandL","HandR","BodyPivot","HeadPivot"]
@@ -29,13 +29,15 @@ var wave := 1
 var departure_delay := 0.0
 var held_spawns := 0.0
 var active_portals := {}
-var perimeter_sources := {}
+var damage_rates: Dictionary[String, Vector2i] = {}
 var damage_remainders := {}
 var last_clear := {}
 var latest_breach := {}
 var cast := {}
 var horde_render: Node3D
 var horde_kernel: RefCounted
+var _prepared_wave:=-1
+var _prepared_count:=0
 var horde_terrain: PackedFloat64Array
 const HORDE_EXTENSION := "res://native/bin/ember_horde.gdextension"
 var phase := "prep"
@@ -116,17 +118,22 @@ func setup(live: Node3D) -> void:
 		horde_render.accelerated=horde_kernel!=null
 		add_child(horde_render)
 		for key: String in cast:
-			if key.begins_with("_runner_orc__") or key in ["_champion_orc__","_brute_spider__","_flyer_bat__","forest_skeleton_orc___"]:
+			if key.begins_with("_runner_orc_") or key in ["_champion_orc__","_brute_spider__","_flyer_bat__","forest_skeleton_orc___"]:
 				horde_render.prepare(cast[key],stash,_motion_parts(cast[key]))
 
-# Integer units of 1/400 HP per target. An in-flight spell keeps its
-# original damage scale after its caster has left the enemy list.
+# Combine the perimeter ratio (/400) and threat percentage before rounding.
+# Keep rates until the last projectile or poison tick from a dead caster.
 func incoming_damage(source: String, victim: String, amount: int) -> int:
-	if not perimeter_sources.has(source) or amount<=0: return amount
-	var ratio := 245 if victim.begins_with("building:") else 112
+	if not damage_rates.has(source) or amount<=0: return amount
+	var rates := damage_rates[source]
+	var ratio := rates.y if victim.begins_with("building:") else rates.x
 	var units:=int(damage_remainders.get(victim,0))+amount*ratio
 	damage_remainders[victim]=units%DAMAGE_UNITS
 	return units/DAMAGE_UNITS
+
+func _exit_tree() -> void:
+	# Consume ResourceLoader tickets even if the player leaves mid-spawn.
+	if horde_render: BestiaryActor.finish_pending()
 
 func assault_time() -> float:
 	return elapsed-held_spawns
@@ -149,7 +156,7 @@ func begin() -> bool:
 	spawn_index=0
 	kills=0
 	active_portals.clear()
-	perimeter_sources.clear()
+	damage_rates.clear()
 	damage_remainders.clear()
 	rifts.reset()
 	latest_breach.clear()
@@ -204,7 +211,9 @@ func _world(at: Vector2, height: float) -> Vector3:
 
 func _static_at(at: Vector2, pad: float) -> bool:
 	var key := Vector2i(floori(at.x/5.0),floori(at.y/5.0))
-	for shape in g.buckets.get(key,[]):
+	for shape: Array in g.buckets.get(key,[]):
+		if absf(at.x-float(shape[0]))>float(shape[4])+pad and shape[0]==shape[2]: continue
+		if absf(at.y-float(shape[1]))>float(shape[4])+pad and shape[1]==shape[3]: continue
 		var id: String = "" if shape[6]==null else str(shape[6])
 		if id!="" and int(g.resources[id].hp)<=0: continue
 		if g._gap(at,shape)<float(shape[4])+pad: return true
@@ -359,7 +368,6 @@ func _spawn(entry: Dictionary) -> void:
 	if not skin.is_empty():
 		stats = ThreatRoster.UNITS[skin].duplicate()
 		family = stats.type
-		stats.hp = int(entry.get("hp", stats.hp))
 		# Keep the collision core within the widest passable lane, even for
 		# large wings, multi-headed enemies and siege machines.
 		if not skin.begins_with("B"):
@@ -402,8 +410,20 @@ func _spawn(entry: Dictionary) -> void:
 	if not skin.is_empty():
 		foe.bestiary = skin
 		foe.hit_height=model.hit_height
+		# Skinned actors use their own animation player, but the same ground
+		# steering as the old orcs. Keep casters, bosses and skills scripted.
+		if horde_kernel and family in ["orc","runner","champion"] and not model.skill and not foe.thrower:
+			foe.native_march=true
+	elif family=="flyer":
+		# The bat mesh is centred on its root. Its lift already includes
+		# the height of the body, unlike ground rigs pivoted at their feet.
+		foe.hit_height=0.0
 	elif foe.carries_bow:
 		foe.threat = 3
+	# Scheduled HP includes threat. Explicit overrides are final values.
+	if not entry.has("hp"):
+		foe.hp = ThreatRoster.combat_hp(foe.hp, foe.threat)
+	if not skin.is_empty(): stats.hp = foe.hp
 	# The roster's archer is tougher than a light runner. The Crest skin
 	# alone also appears on ordinary units and does not change their armour.
 	if entry.get("archer",false): foe.archer = true
@@ -459,13 +479,14 @@ func _spawn(entry: Dictionary) -> void:
 		if gait.setup(LegacyGaze.gait_view(foe),horde_terrain,int(g.data.meta.limit),OrcPerformance.PROFILES[tag],OrcPerformance.WEIGHT[tag],habit):
 			foe.native_gait=gait
 	foe.max_hp = foe.hp
+	var perimeter := entry.has("gate") and is_instance_valid(g.raid_forest)
+	var rates := Vector2i(112,245) if perimeter else Vector2i(400,400)
+	damage_rates[foe.id] = rates * int(ThreatRoster.DAMAGE_PERCENT[foe.threat - 1])
 	enemies.append(foe)
 	if foe.get("lab",false): return
 	_open_portal(portal)
 	var gate:=int(forest.get("gate",entry.get("gate",portal)))
-	if entry.has("gate") and is_instance_valid(g.raid_forest):
-		perimeter_sources[foe.id]=true
-		if gate%4!=portal: gate=portal
+	if perimeter and gate%4!=portal: gate=portal
 	rifts.first_arrival(gate,elapsed,spawn)
 	g.events.append({"kind":"spawn","portal":p.id,"id":foe.id,"type":foe.type,"family":family,"hp":foe.hp,"wave":wave,"at":spawn,
 		"bestiary":skin,"threat":foe.threat,
@@ -487,8 +508,9 @@ func _near_panel(foe: Dictionary, toward: Vector2) -> Dictionary:
 	var next := at+toward*(float(foe.stats.radius)+.54)
 	var best := INF
 	var panel := {}
-	for row in nearby:
-		if g.build.is_passable(row) or row.type=="parapet" or int(row.hp)<=0 or row.has("mount") or (g.build.storeys.KITS.has(row.type) and row.bottom>g.ground(at)+.6) or _point(row).distance_squared_to(at)>9.0: continue
+	for row: Dictionary in nearby:
+		if _point(row).distance_squared_to(at)>9.0 or int(row.hp)<=0: continue
+		if g.build.is_passable(row) or row.type=="parapet" or row.has("mount") or (g.build.storeys.KITS.has(row.type) and row.bottom>g.ground(at)+.6): continue
 		var shape: Array=g.build.shape(row)
 		var a := Vector2(shape[0],shape[1])
 		var b := Vector2(shape[2],shape[3])
@@ -753,7 +775,8 @@ func _stone_contact(foe: Dictionary,forward: Vector2,dt: float) -> bool:
 		foe.strike=elapsed
 		_swing_cue(foe,elapsed-.10,elapsed,elapsed+.25)
 		if not _skip_melee(foe):
-			stone.hp=maxi(0,int(stone.hp)-int(foe.stats.damage))
+			var damage := roundi(foe.stats.damage * ThreatRoster.DAMAGE_PERCENT[foe.threat - 1] / 100.0)
+			stone.hp=maxi(0,int(stone.hp)-damage)
 			g.events.append({"kind":"forgeStoneHit","source":foe.id,"at":stone.at,"hp":stone.hp})
 	_pose(foe,toward,0,dt)
 	return true
@@ -822,7 +845,7 @@ func _interrupt_orc(foe: Dictionary) -> void:
 	_cancel_hero_swing(foe)
 	if had: foe.erase("actor_attack")
 
-func _hero_attack(foe: Dictionary) -> bool:
+func _hero_attack(foe: Dictionary, forward := Vector2.ZERO) -> bool:
 	var at: Vector2=foe.at
 	var reach:=1.32+float(foe.stats.radius)*.30
 	if foe.has("hero_swing"):
@@ -849,8 +872,15 @@ func _hero_attack(foe: Dictionary) -> bool:
 			g.events.append({"kind":"enemyMeleeContact","source":foe.id,"style":order.style,"hit":struck,"at":elapsed,"planned":order.contact})
 		return true
 	if elapsed<float(foe.get("hero_follow_until",-1.0)): return true
-	if elapsed<float(foe.next): return false
 	if at.distance_squared_to(g.position_xz)>reach*reach and not g.crew.local_player: return false
+	# Don't push past a blocking hero between blows. Release the lane as
+	# soon as the hero moves aside, jumps, falls or takes cover.
+	if elapsed<float(foe.next):
+		var offset: Vector2 = g.position_xz - at
+		if offset.dot(forward)<=0.0 or absf(offset.cross(forward))>float(foe.body_radius)+.46: return false
+		if g.now<g.recover_at or not g.hero_melee_reachable(at,reach): return false
+		foe.hero_aim = offset.normalized()
+		return true
 	var host_open: bool=g.now>=g.recover_at and g.hero_melee_reachable(at,reach)
 	var guest_open: bool=g.crew.melee_reachable(at,reach)
 	if not host_open and not guest_open: return false
@@ -1124,10 +1154,10 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 		forward=foe.heavy_aim
 	elif foe.thrower and throwers.update(foe):
 		forward=throwers.aim(foe,forward)
+	elif not foe.has("hex_order") and _hero_attack(foe,forward):
+		forward=foe.hero_aim
 	elif foe.family=="mage" and hexes.update(foe):
 		if not foe.hex_target.is_empty(): forward=at.direction_to(_point(foe.hex_target))
-	elif _hero_attack(foe):
-		forward=foe.hero_aim
 	elif foe.has("siege_target") and at.distance_squared_to(foe.goal)<.04:
 		var rig:Dictionary=g.build.records[foe.siege_target]
 		forward=at.direction_to(_point(rig))
@@ -1483,7 +1513,7 @@ func _target(row: Dictionary) -> Dictionary:
 	var target := {}
 	var at := _point(row)
 	if g.battle_forge:
-		var marked: Dictionary=g.battle_forge.combat.marked_target(row,reach,cycle.flying)
+		var marked: Dictionary=g.battle_forge.combat.marked_target(row,reach)
 		if not marked.is_empty() and not arcade_volley.covered(marked) and _can_shoot(row,at,marked):
 			return marked
 	if horde_kernel:
@@ -1582,7 +1612,7 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 		if near:
 			var heavy_hit:=shove and amount>=38
 			var tone:=Color("#fff1a4") if heavy_hit else Color("#e9ad67")
-			tide_fx.pulse(_world(foe.at,foe.get("hit_height",1.04)),tone,1.18 if heavy_hit else .91 if foe.hp<=0 else .59,heavy_hit)
+			tide_fx.pulse(arcade_volley.aim_point(foe,1.04),tone,1.18 if heavy_hit else .91 if foe.hp<=0 else .59,heavy_hit)
 	var heavy_hit: bool=foe.hp==0 or axe_style==&"overhead" or (shove and direct)
 	archers.interrupt(foe)
 	heavy_attacks.interrupt(foe,heavy_hit)
@@ -1662,7 +1692,7 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 
 func axe(heading: float, style:=&"") -> int:
 	last_axe_impacts.clear()
-	if phase!="wave" or g.air>.55: return 0
+	if phase!="wave": return 0
 	if style==&"" and "strike_style" in g.hero_motion:
 		style=StringName(g.hero_motion.strike_style)
 	if not EnemyMelee.NAMES.has(style): style=&"side"
@@ -1670,10 +1700,14 @@ func axe(heading: float, style:=&"") -> int:
 	var dir := Vector2.UP.rotated(-heading)
 	var hits := []
 	for foe in enemies:
-		if foe.hp<=0 or float(foe.lift)>g.air+.67: continue
+		if foe.hp<=0: continue
 		var delta: Vector2=foe.at-from
 		if delta.length_squared()>pow(3.25,2) or delta.normalized().dot(dir)<.50: continue
-		if not _line_clear(from,foe.at,"",.78): continue
+		if foe.family=="flyer":
+			var hand := _world(from,g.air+1.05)
+			var body: Vector3=arcade_volley.aim_point(foe)
+			if hand.distance_squared_to(body)>3.25*3.25 or not projectile_clear(hand,body,""): continue
+		elif g.air>.55 or float(foe.lift)>g.air+.67 or not _line_clear(from,foe.at,"",.78): continue
 		hits.append(foe)
 	hits.sort_custom(func(a,b): return from.distance_squared_to(a.at)<from.distance_squared_to(b.at))
 	for i in mini(3,hits.size()):
@@ -1681,13 +1715,17 @@ func axe(heading: float, style:=&"") -> int:
 		var amount: int = [29,13,9][i]
 		var foe: Dictionary=hits[i]
 		var at: Vector2=foe.at
-		var height: float=float(foe.node.position.y)-g.ground(at)+float(foe.get("hit_height",.83))
+		var root_height: float = foe.lift if foe.family=="flyer" else float(foe.node.position.y)-g.ground(at)
+		var height: float = root_height+float(foe.get("hit_height",.83))
 		_damage(foe,amount,from,true,style,i)
 		last_axe_impacts.append({"at":at,"family":foe.family,"remaining_hp":foe.hp,"id":foe.id,"height":height,"actual_damage":before-int(foe.hp)})
 		g.events.append({"kind":"axeHit","target":foe.id,"hp_before":before,"hp":foe.hp,"damage":amount,"style":style,"at":at})
 	return mini(3,hits.size())
 
 func _special_attack_near(foe: Dictionary) -> bool:
+	if foe.has("native_march"):
+		if foe.has("ranged_order") or foe.has("hex_order") or elapsed<float(foe.get("charge_until",0.0)): return true
+		if ranged.PROFILES.has(foe.bestiary) and elapsed>=maxf(foe.next,foe.get("ranged_ready",0.0)): return true
 	if foe.carries_bow:
 		return foe.has("bow_order") or Vector2(foe.at).distance_squared_to(g.position_xz)<archers.RANGE*archers.RANGE
 	if foe.family=="brute":
@@ -1702,6 +1740,11 @@ func tick(dt: float) -> void:
 	g.arcade_horde.refresh_pressure()
 	if is_instance_valid(tide_fx): tide_fx.tick(dt)
 	var cap := int(opening.cap)
+	if horde_render:
+		if wave!=_prepared_wave:
+			_prepared_wave=wave
+			_prepared_count=0
+		_prepared_count=BestiaryActor.prepare(opening.queue,maxi(spawn_index,_prepared_count),elapsed-departure_delay+4.0)
 	var remaining_burst: int=opening.get("maxBurst",1000)
 	if not g.arcade_horde.auto_spawn:
 		# Preserve time to the next dispatch, without a backlog when resuming.
@@ -1732,7 +1775,7 @@ func tick(dt: float) -> void:
 			var distance: float=foe.at.length()
 			foe.raid.raid_pace=foe.raid_base_pace*(1.0+.65*smoothstep(23.0,70.0,distance))
 		_guide(foe)
-		if horde_kernel and foe.has("native_gait") and not foe.has("siege_target") and not foe.has("arcade_detour") and not _special_attack_near(foe) and (not has_rocks or g.battle_forge.combat.blocking_stone(foe.at,1.8).is_empty()):
+		if horde_kernel and (foe.has("native_gait") or foe.has("native_march")) and not foe.has("siege_target") and not foe.has("arcade_detour") and not _special_attack_near(foe) and (not has_rocks or g.battle_forge.combat.blocking_stone(foe.at,1.8).is_empty()):
 			var target: Vector2=foe.goal
 			foe.goal=_lane_target(foe,target)
 			var step: Vector3=horde_kernel.advance(foe,dt,raid_leads)

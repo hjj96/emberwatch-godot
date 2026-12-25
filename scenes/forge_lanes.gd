@@ -155,11 +155,15 @@ func fan(s:Dictionary,muzzle:Vector3) -> void:
 		ray.rune = "" if shatter else "Y"
 		var hits: Array[Dictionary] = c._strip(ray)
 		hits.sort_custom(func(a,b): return start.distance_squared_to(a.at) < start.distance_squared_to(b.at))
+		var contact: Vector3 = c._world(aim,.58)
 		for foe in hits:
 			if not seen.has(foe.id):
-				aim = foe.at
+				contact = c.battle.arcade_volley.aim_point(foe,.58)
+				if foe.family == "flyer":
+					ray.target = foe
+					ray.air_contact = contact
 				break
-		c.projectile(ray,muzzle,c._world(aim,.58),.21,0.0,.14,0.0)
+		c.projectile(ray,muzzle,contact,.21,0.0,.14,0.0)
 
 func targets(s:Dictionary) -> Array[Dictionary]:
 	if s.has("contact"): c.g.scenery.hit(s.contact,s.source)

@@ -19,7 +19,6 @@ func progression(mode: Node) -> void:
 	var previous_share := 0.0
 	var previous_sides := []
 	var counts := [34,46,60,76,94,114,136,160,184,210,136,112]
-	var multiples := {"08-reaver":3, "14-toad":4, "07-ironmaw":5, "10-troll":7}
 	for wave in range(1, 13):
 		var plan: Dictionary = mode.plan(wave)
 		var ranged := 0
@@ -31,15 +30,14 @@ func progression(mode: Node) -> void:
 		var sides := []
 		var bosses := []
 		var leaders := 0
-		var orc_hp := int(plan.queue[2].hp)
-		check(plan.queue[2].type == "orc" and orc_hp >= 43, "missing reference orc")
+		var toughness := 1.0 + mini(wave - 1, 9) * .022
+		var orc_hp := roundi(43 * toughness)
+		check(plan.queue[2].type == "orc" and plan.queue[2].hp == roundi(orc_hp * 2.2), "reference orc HP")
 		for row in plan.queue:
 			if not sides.has(row.portal): sides.append(row.portal)
 			check(row.gate % 4 == row.portal, "gate / front mismatch")
 			if row.get("warlord",false): leaders += 1
 			if row.threat == 6: bosses.append(row.bestiary)
-			if multiples.has(row.get("bestiary","")):
-				check(row.hp == orc_hp * multiples[row.bestiary], "HP multiple " + row.bestiary)
 			if ROSTER.shoots(row): ranged += 1
 			if row.threat >= 4: heavy += 1
 			reward += XP.reward_for(row.threat)
@@ -49,7 +47,9 @@ func progression(mode: Node) -> void:
 				roster[row.bestiary] = true
 				var spec: Dictionary = ROSTER.UNITS[row.bestiary]
 				check(int(spec.get("debut", 1)) <= wave, "premature " + row.bestiary)
-				check(row.threat == spec.threat and row.hp >= spec.hp, "stats for " + row.bestiary)
+				var previous_hp := orc_hp * (int(spec.hp) / 43) if int(spec.hp) % 43 == 0 else roundi(spec.hp * toughness)
+				var hp := roundi(previous_hp * (1.8 + .2 * spec.threat))
+				check(row.threat == spec.threat and row.hp == hp, "stats for " + row.bestiary)
 		var share: float = float(heavy) / plan.queue.size()
 		if wave == 1:
 			check(heavy == 0, "heavy enemies in scout wave")
@@ -121,8 +121,12 @@ func attack(g: Node3D, foe: Dictionary) -> void:
 	check(foe.node.player.current_animation == "Attack", "attack clip " + foe.bestiary)
 	raid.elapsed = foe.hero_swing.contact
 	raid._hero_attack(foe)
-	var expected := floori((carry + int(foe.stats.damage) * 112) / 400.0)
+	var expected := floori((carry + int(foe.stats.damage) * 112 * (115 + 5 * foe.threat)) / 40000.0)
 	check(g.hp == 100 - expected, "damage " + foe.bestiary)
+	# A complete fixed-point cycle verifies even the smallest fractional bonuses.
+	var percent := 115 + 5 * int(foe.threat)
+	check(raid.incoming_damage(foe.id, "hearth", 40000) == 112 * percent, "camp damage " + foe.bestiary)
+	check(raid.incoming_damage(foe.id, "building:probe", 40000) == 245 * percent, "structure damage " + foe.bestiary)
 	raid.elapsed = start
 
 func run() -> void:
@@ -187,4 +191,5 @@ func _check_duplicate(raid: Node3D, skin: String) -> void:
 	check(raid.enemies.size() == size_before + 1 and row.bestiary == skin, "lost reinforcement")
 	var extra: Dictionary = raid.enemies.pop_back()
 	check(extra.threat in [4,5] and extra.bestiary != skin, "duplicate living boss " + skin)
+	check(extra.hp == (843 if skin == "B01-gorr" else 335), "reinforcement used boss multiplier")
 	extra.node.free()

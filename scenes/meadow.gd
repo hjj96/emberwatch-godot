@@ -3,6 +3,7 @@ extends RefCounted
 const GROUND=preload("res://scenes/meadow_ground.gdshader")
 const TIPS=preload("res://scenes/meadow_tips.gdshader")
 const BRUSH=preload("res://assets/meadow/brush-field.png")
+const EARTH=preload("res://assets/meadow/packed-earth.png")
 const FRONTIER=preload("res://assets/meadow/frontier-coverage.png")
 const TILE=16.0
 const NEAR_LIMIT=53.0
@@ -35,6 +36,7 @@ static func apply(root:Node3D,id:String)->void:
 	var soil:=ShaderMaterial.new()
 	soil.shader=GROUND
 	soil.set_shader_parameter("brush",BRUSH)
+	soil.set_shader_parameter("soil_detail",EARTH)
 	soil.set_shader_parameter("coverage",coverage)
 	soil.set_shader_parameter("span",span)
 	surface.material_override=soil

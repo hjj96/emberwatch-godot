@@ -63,11 +63,11 @@ func _axe(fort: Node3D, g: Node3D) -> void:
 	foe.hp = 470
 	var start: float = g.now
 	if not _check(g.attack(""),"accept swing"): return
-	_check(absf(g.contact_at-start-.085)<.0001 and absf(g.attack_at-start-.38)<.0001 and
+	_check(absf(g.contact_at-start-.085/.70)<.0001 and absf(g.attack_at-start-.38/.70)<.0001 and
 		absf(g.hero_motion.strike_end-g.attack_at)<.0001,"base axe timing and animation")
-	for tick in 48:
+	for tick in 66:
 		g.tick(1.0/120.0,Vector2.ZERO)
-		_check(foe.hp==(470 if tick<10 else 441),"single 29-damage axe hit on frame eleven")
+		_check(foe.hp==(470 if tick<14 else 441),"single 29-damage axe hit on frame fifteen")
 
 func _run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()

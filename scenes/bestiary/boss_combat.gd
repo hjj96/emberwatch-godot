@@ -59,6 +59,8 @@ func _try_cast(battle: Node3D, foe: Dictionary, skill: Node3D) -> void:
 	var aim := target.global_position
 	foe.node.rotation.y = battle._yaw(at.direction_to(Vector2(aim.x, aim.z)))
 	if skill.cast(aim, candidates):
+		if not skill.web:
+			battle._trace_swing(foe,{"contact":battle.elapsed+skill.HAMMER_TIME},"hammer")
 		battle.g.events.append({"kind":"bossCast", "source":foe.id, "model":foe.bestiary, "at":aim, "origin":at, "time":battle.elapsed})
 		# Use the skill's contact signal, so an interrupted cast stays silent.
 		var contact: Callable = battle.g.siege_audio.actors.boss_landed.bind(skill.web)

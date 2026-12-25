@@ -389,7 +389,7 @@ func tick(dt: float) -> void:
 
 func pose() -> void:
 	if not equipped: return
-	var swing := clampf(float(g.now-g.last_attack)/float(cfg.melee.finish),0,1)
+	var swing := clampf(float(g.now-g.last_attack)*g.hero_motion.MELEE_RATE/float(cfg.melee.finish),0,1)
 	var loadup := sin(PI*swing)*float(swing<.43)
 	var contact := sin(PI*swing)*float(swing>=.43)
 	var snap: float=feedback.pose_cue(g.now)

@@ -187,6 +187,7 @@ func _open_portal(index: int) -> void:
 	g.events.append({"kind":"portalOpen","portal":String(g.data.meta.portals[index].id),"wave":wave})
 
 func _clear_raid_fx() -> void:
+	if is_instance_valid(g.melee_fx): g.melee_fx.swings.clear()
 	ranged.reset()
 	archers.reset()
 	heavy_attacks.reset()
@@ -442,6 +443,8 @@ func _spawn(entry: Dictionary) -> void:
 		foe.id="lab-%d"%int(entry.lab_tag)
 		foe.march_id=1000000+int(entry.lab_tag)
 		foe.stride=fposmod(int(entry.lab_tag)*2.399963,TAU)
+	if skin.is_empty() and model_key in ["_runner_orc__Slate","_runner_orc__RedAsh"]:
+		foe.short_blade=true
 	if entry.has("raid_pack"):
 		foe.raid=entry.duplicate()
 		foe.raid_base_pace=entry.raid_pace
@@ -634,7 +637,9 @@ func _start_bat_hunt(foe: Dictionary) -> bool:
 	for other in enemies:
 		if other.hp>0 and other.has("bat_hunt") and not other.bat_hunt.done: return false
 	var aim:=from.direction_to(mark)
-	foe.bat_hunt={"start":elapsed,"from":from,"aim":aim,"mark":mark,"height":float(foe.lift),"done":false}
+	foe.bat_hunt={"start":elapsed,"contact":elapsed+BAT_TELEGRAPH+BAT_SWEEP,
+		"from":from,"aim":aim,"mark":mark,"height":float(foe.lift),"done":false}
+	_trace_swing(foe,foe.bat_hunt,"bat_hunt")
 	foe.next=elapsed+float(foe.stats.interval)+1.2
 	g.events.append({"kind":"batHuntWindup","source":foe.id,"at":mark,"origin":from})
 	return true
@@ -648,6 +653,7 @@ func _finish_bat_hunt(foe: Dictionary, order: Dictionary, blocked: bool) -> void
 		if projectile_clear(_world(here,float(foe.lift)),head,""):
 			struck=g.hurt_hero(int(foe.stats.damage),String(foe.id))
 	order.done=true
+	order.blocked=blocked
 	order.climb=elapsed
 	order.exit=here
 	order.exit_lift=foe.lift
@@ -714,6 +720,7 @@ func _bat(foe: Dictionary, dt: float) -> void:
 			foe.lift=.42
 			if gap<2.1 and not foe.get("hit_on_dive",false):
 				foe.hit_on_dive=true
+				_trace_swing(foe,{"contact":elapsed})
 				fire=maxi(0,fire-incoming_damage(foe.id,"hearth",int(foe.stats.damage)))
 				g.events.append({"kind":"hearthHit","source":foe.id,"hp":fire,"flyer":true})
 		elif stage<1.38:
@@ -737,15 +744,23 @@ func _cancel_hero_swing(foe: Dictionary) -> void:
 	foe.next=maxf(float(foe.next),elapsed+.24)
 	g.events.append({"kind":"enemySwingInterrupted","source":foe.id})
 
+func _trace_swing(foe: Dictionary, order: Dictionary, key := "") -> void:
+	if is_instance_valid(g.melee_fx):
+		g.melee_fx.swings.track(foe,order,key,g.position_xz)
+
 func _swing_cue(foe: Dictionary,start: float,contact: float,finish: float) -> void:
 	# All ground swings, including those without a separate windup event.
 	g.siege_audio.actors.enemy("attack",foe)
 	var armed:=EnemyMelee.uses_weapon(foe)
-	if not armed and not OrcPerformance.orc(foe): return
+	if not armed and not OrcPerformance.orc(foe):
+		if foe.has("hero_swing"): _trace_swing(foe,foe.hero_swing,"hero_swing")
+		else: _trace_swing(foe,{"contact":contact})
+		return
 	var previous: int=int(foe.get("attack_serial",0))
 	var style:=EnemyMelee.next_style(foe,previous) if armed else posmod(int(foe.march_id)+previous,3)
 	foe.attack_serial=previous+1
 	foe.actor_attack={"start":start,"contact":contact,"end":finish,"style":style,"armed":armed}
+	_trace_swing(foe,foe.actor_attack,"actor_attack")
 
 func _skip_melee(foe: Dictionary) -> bool:
 	if not foe.has("forge_skip"): return false
@@ -1250,6 +1265,8 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 				# Later blows create their windup visually before that deadline.
 				if (OrcPerformance.orc(foe) or EnemyMelee.uses_weapon(foe)) and not foe.has("actor_attack"):
 					_swing_cue(foe,elapsed-.10,elapsed,elapsed+.25)
+				elif not foe.has("actor_attack"):
+					_trace_swing(foe,{"contact":elapsed})
 				foe.strike=elapsed
 				foe.next=elapsed+float(foe.stats.interval)
 				if not _skip_melee(foe): _structure_hit(panel,foe)
@@ -1607,7 +1624,26 @@ func _turrets(dt: float) -> void:
 		if not boss_combat.ready(row, elapsed, _bolt_cycle(row,cycle)): continue
 		_shot(row,target,false)
 
-func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_style := &"", axe_part := 0, number_kind := DamageType.SUPPORT, direct := true, poison_tick := false) -> void:
+# Seconds without an axe hit before the next stagger and fraction of the
+# original push, indexed by threat - 1. The siege clock freezes on pause.
+const AXE_RESET := [0.0, 1.1, 1.7, 2.4, 3.2, INF]
+const AXE_IMPULSE := [1.0, .60, .40, .25, .15, 0.0]
+
+func _axe_impulse(foe: Dictionary) -> float:
+	var threat: int=foe.threat
+	var reset: float=AXE_RESET[threat-1]
+	var force: float=AXE_IMPULSE[threat-1]
+	if reset==0.0 or force==0.0: return force
+	# Refresh on every hit so even a slow attacker gets to finish its swing.
+	var braced: bool=elapsed<float(foe.get("axe_guard_until",-1.0))
+	foe.axe_guard_until=elapsed+reset
+	if braced: return 0.0
+	# Heavy fighters commit to their wind-up even on the first hit.
+	if threat>=4 and (foe.has("hero_swing") or foe.has("actor_attack") or foe.has("heavy_order") or foe.has("wall_order")):
+		return 0.0
+	return force
+
+func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_style := &"", axe_part := 0, number_kind := DamageType.SUPPORT, direct := true, poison_tick := false, hero_axe := false) -> void:
 	if foe.hp<=0 or amount<=0: return
 	if direct and foe.has("forge_shell"):
 		foe.erase("forge_shell")
@@ -1636,7 +1672,12 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 	# Frequent venom ticks must not repeatedly cancel attacks or replay a hit.
 	# Lethal ticks still follow the normal death, rewards and cleanup path.
 	if poison_tick and foe.hp>0: return
-	var impulse:float=g.engineering.lab.impact(foe) if g.engineering else 1.0
+	# Artillery also uses axe recoil profiles. Only the hero's own combo
+	# grants poise. Keep damage feedback, but leave the current attack and
+	# any existing control effect untouched, including the animation.
+	var impulse:=_axe_impulse(foe) if hero_axe and foe.hp>0 else 1.0
+	if impulse==0.0: return
+	if g.engineering: impulse*=g.engineering.lab.impact(foe)
 	var axe_recoil: Dictionary={}
 	if axe_style!=&"" and shove and EnemyMelee.biped(foe) and not foe.has("gust") and float(foe.lift)<.15:
 		var direction:=from.direction_to(foe.at)
@@ -1768,7 +1809,7 @@ func axe(heading: float, style:=&"") -> int:
 		var at: Vector2=foe.at
 		var root_height: float = foe.lift if foe.family=="flyer" else float(foe.node.position.y)-g.ground(at)
 		var height: float = root_height+float(foe.get("hit_height",.83))
-		_damage(foe,amount,from,true,style,i)
+		_damage(foe,amount,from,true,style,i,DamageType.SUPPORT,true,false,true)
 		last_axe_impacts.append({"at":at,"family":foe.family,"remaining_hp":foe.hp,"id":foe.id,"height":height,"actual_damage":before-int(foe.hp)})
 		g.events.append({"kind":"axeHit","target":foe.id,"hp_before":before,"hp":foe.hp,"damage":amount,"style":style,"at":at})
 	return mini(3,hits.size())

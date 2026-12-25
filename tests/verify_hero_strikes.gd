@@ -53,8 +53,10 @@ func test_chain(fort:Node3D,g:Node3D,map:String)->void:
 		var want:StringName=[&"side",&"rising",&"overhead"][i]
 		var due:float=g.contact_at
 		var ready:float=g.attack_at
-		if style!=want or absf(delay-float([.085,.110,.154][i]))>.002:
+		if style!=want or absf(delay-float([.085,.110,.154][i])/.70)>.002:
 			fail(map+": chain lost order or contact timing")
+		if absf(ready-fired-float([.380,.340,.420][i])/.70)>.002 or absf(m.strike_end-ready)>.002:
+			fail(map+": each full swing should run at 70% speed")
 		if g.attack("") or m.strike_style!=style:
 			fail(map+": early tap restarted the action")
 		var lift_min:=1.0
@@ -80,8 +82,9 @@ func test_chain(fort:Node3D,g:Node3D,map:String)->void:
 		if front.hp!=b-29 or back.hp!=b2 or exact_samples!=1:
 			fail(map+": late or extra damage")
 		seen[style]={"low":lift_min,"high":lift_max,"hand":hand_at_contact,"sink":hips_sink}
-	if g.now-horizon>1.17 or g.now-horizon<1.138:
-		fail(map+": changed the baseline three-swing cadence")
+	var cycle: float=g.now-horizon
+	if cycle>1.14/.7+3.0/120.0 or cycle<1.14/.7-.001:
+		fail(map+": wrong three-swing cadence at 70% speed")
 	if seen.side.hand.x<.19 or seen.side.hand.z<.34 or seen.rising.low>-.115 or seen.rising.high<.40 or seen.overhead.high<.43 or seen.overhead.sink<.15:
 		fail(map+": one of the three real rig silhouettes did not register")
 	for i in range(10):
@@ -102,13 +105,28 @@ func test_chain(fort:Node3D,g:Node3D,map:String)->void:
 		return
 	g.yaw=atan2(g.position_xz.x-p.x,g.position_xz.y-p.y)
 	var before:int=tree.hp
-	if not g.attack(tree.id) or g.hero_motion.strike_style!=&"rising" or absf(g.contact_at-g.now-.110)>.002 or not g.target_id.is_empty():
+	if not g.attack(tree.id) or g.hero_motion.strike_style!=&"rising" or absf(g.contact_at-g.now-.110/.7)>.002 or not g.target_id.is_empty():
 		fail(map+": melee attack was diverted to a tree")
 	while g.now<g.attack_at:
 		step(g)
 	if tree.hp!=before-1:
 		fail(map+": combat swing missed the tree or hit it twice")
-	print("HERO STRIKES ",map," ",seen,"; total first cycle .38+.34+.42, exact damage 3×29")
+	print("HERO STRIKES ",map," ",seen,"; measured cycle ",cycle," s, exact damage 3×29")
+
+func test_hammer(g:Node3D)->void:
+	g.rune_hammer.equipped=true
+	var rule:Dictionary=g.rune_hammer.cfg.melee
+	for repeat in [false,true]:
+		g.melee_held=repeat
+		var start:float=g.now
+		if not g.attack(""):
+			fail("hammer refused ready swing")
+			return
+		g.melee_held=false
+		var interval:float=rule.finish if repeat else rule.period
+		if absf(g.contact_at-start-rule.windup/.7)>.001 or absf(g.attack_at-start-interval/.7)>.001 or absf(g.hero_motion.strike_end-start-rule.finish/.7)>.001:
+			fail("hammer timeline differs from hero speed")
+		while g.now<maxf(g.attack_at,g.hero_motion.strike_end): step(g)
 
 func run()->void:
 	var fort:Node3D=load("res://scenes/fort.tscn").instantiate()
@@ -120,6 +138,7 @@ func run()->void:
 	g.updating=false
 	g.arcade_horde.due=INF
 	test_chain(fort,g,map)
+	test_hammer(g)
 	fort.queue_free()
 	await process_frame
 	quit(0 if issues.is_empty() else 1)

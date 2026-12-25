@@ -12,6 +12,7 @@ signal landed(where: Vector3)
 @export_range(0.0,1.0) var web_fire_rate := 0.5
 @export var net_height := 3.1
 const CONTACT = Vector3(0,0,-6.78)
+const HAMMER_TIME := 1.1
 const FANGS = Vector3(0,4.406,-4.52)
 # Authored attachment points follow Body. The area and timing are in world units.
 @onready var hammer_contact: Vector3 = $Body.transform * CONTACT
@@ -118,7 +119,7 @@ func _tick(t: float):
 	elapsed=t
 	# Keep exact frame boundaries stable for repeated fractional time steps.
 	t=roundf(t*10000000.)/10000000.
-	var hit=1.35 if web else 1.1
+	var hit=1.35 if web else HAMMER_TIME
 	var age=t-hit
 	var life=duration if web else duration+.42
 	if t>=hit and previous<hit:landed.emit(field.to_global(center))

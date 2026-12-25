@@ -60,10 +60,10 @@ func _check_icons(gray: Array, context: String) -> void:
 
 func _place_reward() -> Dictionary:
 	var xp: Node = g.experience
-	for i in 10: xp.award_kill()
-	if not _check(xp.xp == 1690 and xp.pending == 0, "early level reward"): return {}
+	for i in 8: xp.award_kill()
+	if not _check(xp.xp == 1760 and xp.pending == 0, "early level reward"): return {}
 	xp.award_kill()
-	if not _check(xp.xp == 59 and xp.pending == 1 and xp.choices.size() == 3, "three level-up choices"): return {}
+	if not _check(xp.xp == 180 and xp.pending == 1 and xp.choices.size() == 3, "three level-up choices"): return {}
 	# Fix the offered tower so the input test is independent of draft RNG.
 	var slot: int = xp.choices.find_custom(func(card): return card.stat == "base")
 	if not _check(slot >= 0, "missing tower choice"): return {}

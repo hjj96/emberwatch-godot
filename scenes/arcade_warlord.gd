@@ -2,7 +2,7 @@ extends RefCounted
 ## One siege climax. The assault clock stops with the automatic waves.
 const LANG = preload("res://scenes/language.gd")
 const PRESSURE = preload("res://scenes/arcade_pressure.gd")
-const HP := 1800 * PRESSURE.THREATS.HP_PERCENT[5] / 100
+const HP := roundi(1800 * PRESSURE.THREATS.HP_PERCENT[5] / 100.0 * PRESSURE.THREATS.HEALTH_SCALE)
 const FURY_HEALTH := HP / 2
 const CAMP_REPAIR := 84
 const NORTH_GATE := 0

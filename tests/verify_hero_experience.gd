@@ -2,7 +2,7 @@ extends SceneTree
 ## godot --headless --path . --script res://tests/verify_hero_experience.gd
 ## Use real dispatch, fatal hits, paused scene input and fresh sessions.
 const KEYS := [KEY_1, KEY_2, KEY_3]
-const PREVIOUS_XP := [104, 130, 169, 221, 299, 468]
+const PREVIOUS_XP := [135, 169, 220, 287, 389, 608]
 const MAP_ID := preload("res://scenes/main_mode.gd").MAP_ID
 const BASE := {"turret":"B", "catapult":"K", "cannon":"P"}
 const CARDS := {1:"turret",2:"catapult",3:"cannon",4:"turret",5:"turret",
@@ -217,7 +217,7 @@ func _next_wave(g: Node3D) -> void:
 
 func _curve() -> void:
 	tag = "main level curve"
-	var milestones := {10:1, 11:2, 21:2, 22:3, 32:3, 33:4, 42:4, 43:5, 53:5, 54:6, 300:27, 500:43, 700:57, 1000:78}
+	var milestones := {8:1, 9:2, 16:2, 17:3, 24:3, 25:4, 32:4, 33:5, 41:5, 42:6, 300:34, 500:54, 700:72, 1000:97}
 	var xp := preload("res://scenes/hero_experience.gd").new()
 	xp._rng.seed = 430
 	_check(xp.XP_BY_THREAT.size()==PREVIOUS_XP.size(),"unexpected threat count")
@@ -226,7 +226,7 @@ func _curve() -> void:
 		xp.award_kill(threat)
 		_check(reward == roundi(PREVIOUS_XP[threat-1]*1.3) and xp.xp == reward, "expected +30%% at threat %d" % threat)
 		xp.xp = 0
-	_check(xp.reward_for(2) == 169 and xp.XP_PER_KILL == 169, "ordinary enemy reward")
+	_check(xp.reward_for(2) == 220 and xp.XP_PER_KILL == 220, "ordinary enemy reward")
 	# Check thresholds and carry independently of the mix of enemies in a wave.
 	var cost := xp.required()
 	_check(cost==1800,"initial level threshold")
@@ -243,7 +243,7 @@ func _curve() -> void:
 			var slot := xp.choices.find_custom(func(card): return card.stat != "base")
 			_check(not xp.choose(-1) and not xp.choose(3), "invalid index accepted")
 			_check(xp.choose(slot) and not xp.choose(slot), "reward duplicated or lost")
-		_check(spent + xp.xp == kills*169 and xp.xp < cost, "incorrect XP carry")
+		_check(spent + xp.xp == kills*220 and xp.xp < cost, "incorrect XP carry")
 		if milestones.has(kills):
 			_check(xp.level == milestones[kills], "wrong level after %d kills" % kills)
 			print("HERO XP ",tag," kills=",kills," level=",xp.level," xp=",xp.xp,"/",cost)

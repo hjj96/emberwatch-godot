@@ -116,9 +116,7 @@ func run() -> void:
 	var raid:Node3D=g.siege
 	check(g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE and mode.warlord.due==305.0,"initial state")
 	check(not graphical or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED,"cursor at game start")
-	check(not mode.auto_spawn and not g.engineering.spawn_switch.button_pressed,"initial spawn setting")
-	g.engineering.spawn_switch.button_pressed=true
-	check(mode.auto_spawn,"enable enemy waves")
+	check(mode.auto_spawn and g.engineering.spawn_switch.button_pressed,"initial spawn setting")
 	for i in 310: g.tick(.025,Vector2.ZERO)
 	g._update_hud()
 	var entries: Array=g.events.filter(func(e): return e.kind=="spawn")
@@ -171,7 +169,7 @@ func run() -> void:
 	g=fort.session
 	check(g.siege.phase=="prep" and g.arcade_horde.warlord.number==0 and g.progress.coins==18,"restart")
 	check(g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE and g.crosshair.visible,"restart camera")
-	check(not g.arcade_horde.auto_spawn and not g.engineering.spawn_switch.button_pressed,"restart spawn setting")
+	check(g.arcade_horde.auto_spawn and g.engineering.spawn_switch.button_pressed,"restart spawn setting")
 	check(not graphical or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED,"cursor after restart")
 	print("ENDLESS ",g.map_id," four perimeter fronts, recurring warlord, third-person controls, Tab, errors=",errors)
 	fort._leave_live()

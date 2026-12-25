@@ -52,7 +52,7 @@ func step(battle: Node3D, foe: Dictionary, dt: float) -> bool:
 		if previous < IMPACT and elapsed >= IMPACT:
 			for target in _targets(battle, foe, power):
 				_grant(battle, target, power)
-				battle.g.events.append({"kind":"bossGrant", "source":foe.id, "target":target.id, "power":power[0]})
+				battle.g.events.append({"kind":"bossGrant", "source":foe.id, "target":target.id, "power":power[0], "origin":foe.at})
 		if elapsed >= LENGTH: cancel()
 	elif remaining <= 0.0 and battle.elapsed >= _probe:
 		if foe.stun > 0 or foe.has("gust") or foe.has("wall_order") or foe.has("hero_swing") or foe.has("forge_sheep"):
@@ -61,7 +61,7 @@ func step(battle: Node3D, foe: Dictionary, dt: float) -> bool:
 		if foe.has("forest_edge") or _targets(battle, foe, power).is_empty(): return false
 		elapsed = 0.0
 		remaining = 10.0
-		battle.g.events.append({"kind":"bossCast", "source":foe.id, "model":foe.bestiary, "time":battle.elapsed})
+		battle.g.events.append({"kind":"bossCast", "source":foe.id, "model":foe.bestiary, "time":battle.elapsed, "origin":foe.at})
 		if is_instance_valid(battle.tide_fx):
 			battle.tide_fx.pulse(global_position + Vector3.UP * 1.2, power[3], 2.0)
 	if is_casting(): foe.node.sync_skill()

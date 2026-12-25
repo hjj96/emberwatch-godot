@@ -81,7 +81,7 @@ func award(foe: Dictionary) -> void:
 
 func _pickup(pile: Dictionary) -> void:
 	coins+=int(pile.value)
-	game.events.append({"kind":"coinPickup","value":pile.value,"cash":coins})
+	game.events.append({"kind":"coinPickup","value":pile.value,"cash":coins,"at":pile.at})
 	if is_instance_valid(pile.node):
 		var node: Node3D=pile.node
 		var end: Vector2=game.position_xz

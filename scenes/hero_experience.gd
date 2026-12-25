@@ -20,12 +20,12 @@ var choices: Array[Dictionary] = []
 var boosts: Array[Dictionary] = []
 var overlay: Control
 var _forge: Node
-var _siege: Node
+var _game: Node3D
 var _rng := RandomNumberGenerator.new()
 
 func setup(game: Node3D, ui: bool) -> void:
 	_forge = game.battle_forge
-	_siege = game.siege
+	_game = game
 	_rng.randomize() # Do not consume the seeded wave or combat RNG.
 	if ui:
 		overlay = preload("res://scenes/experience_hud.gd").new()
@@ -46,7 +46,8 @@ func award_kill(threat := 2) -> void:
 		xp -= cost
 		level += 1
 		# A last kill can finish the wave before the next queued draft opens.
-		_earned_waves.append(_siege.wave if _siege else 1)
+		_earned_waves.append(_game.siege.wave if _game else 1)
+		if _game: _game.events.append({"kind":"levelUp","level":level})
 		if pending == 1: _deal()
 		cost = required()
 	if overlay: overlay.gain(gain)
@@ -99,6 +100,7 @@ func choose(index: int) -> bool:
 		boosts.append(card.duplicate())
 	choices.clear()
 	_earned_waves.pop_front()
+	if _game: _game.events.append({"kind":"rewardChosen","stat":card.stat})
 	if pending > 0: _deal()
 	if overlay: overlay.after_choice(card)
 	return true

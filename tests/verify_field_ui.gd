@@ -210,6 +210,15 @@ func _pause() -> void:
 	_check(g.siege_audio.muted != muted and paused, "sound switch on pause")
 	menu.sound_button.pressed.emit()
 	_check(g.siege_audio.muted == muted, "restore audio preference")
+	var mix: Dictionary = g.siege_audio.levels.duplicate()
+	menu.sliders.effects.value = 50
+	menu.sliders.nature.value = 0
+	menu.sliders.music.value = 25
+	_check(is_equal_approx(g.siege_audio.group_gain("effects"),linear_to_db(.25)) and
+		g.siege_audio.group_gain("nature")<=-80 and paused and
+		is_equal_approx(g.siege_audio.group_gain("music"),linear_to_db(.0625)),"independent volume controls")
+	for group in mix: menu.sliders[group].value = mix[group]
+	menu.volume_changed = false # Never write test values to the user's settings.
 	for key in [KEY_F3, KEY_TAB, KEY_C, KEY_F, KEY_1, KEY_R, KEY_BACKSPACE]:
 		_key(key)
 		_check(paused and menu.opened and not g.build_wheel.opened and not g.engineering.opened and not g.fusion.opened and

@@ -77,7 +77,8 @@ func launch(row: Dictionary,shot: Dictionary) -> void:
 	shot.last=shot.src
 	shot.mount=row.get("mount","")
 	in_flight.append(shot)
-	g.events.append({"kind":"artilleryLaunch","item":row.type,"source":row.id,"origin_y":shot.src.y,"target":shot.aim,"ammo":row.ammo,"branch":shot.branch})
+	g.events.append({"kind":"artilleryLaunch","item":row.type,"source":row.id,"at":Vector2(row.x,row.z),
+		"origin_y":shot.src.y,"target":shot.aim,"ammo":row.ammo,"branch":shot.branch})
 	g.battle_forge.combat.fx.standard_cast(shot.src,shot.dst,shot.type,shot.branch)
 
 func impact(shot: Dictionary,p: Vector3,covered: bool) -> void:

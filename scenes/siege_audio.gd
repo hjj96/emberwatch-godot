@@ -1,161 +1,334 @@
 extends Node3D
-## Short effects from the original web version. No allocations of players mid-wave.
-const NAMES := ["waveOpen","waveWind","wallBreak","wallRepair","thunderOn","runeSeat","runeArc","axeContact","woodCut","stoneChip","coinCatch","torsion","lever","stoneSettle","emberKick","emberScatter","socketLatch","siegeBreath","siegeHeld"]
-const GAP := {"waveOpen":.90,"waveWind":1.1,"wallBreak":.33,"wallRepair":.20,"axeContact":.09,"heroContact":.13,"torsion":.12,"emberKick":.20,"emberScatter":.20,"stoneSettle":.18,"coinCatch":.16}
+## Sound belongs to a run. Reuse a fixed spatial pool, reserving three channels
+## for rewards / warnings. All decisions use a private RNG, never combat RNG.
+const WEAPON = preload("res://scenes/weapon_audio.gd")
+const WORLD = preload("res://scenes/world_audio.gd")
+const BANK = preload("res://scenes/audio_bank.gd")
+const VOICE_COUNT := 16
+const VOLUME_FILE := "user://frontier_audio.cfg"
+const OUTDOORS := ["brush","ember_pop","finch"]
+const UI_VOICES := 3
+const BURST := 5
+const GAP := {"waveOpen":.90,"waveWind":1.1,"axeContact":.09,"heroContact":.13,
+	"hero_step":.13,"foe_step":.17,"foe_attack":.32,"foe_hurt":.29,"foe_death":.42,
+	"chitter":.35,"carapace":.28,"brush":1.5,"finch":9.0,"ember_pop":.41,
+	"hero_attack":.15,"hero_hurt":.22,"hero_death":.6,"throw":.23,"land":.19,"bow":.14,
+	"cast":.22,"slam":.26,"coin":.14,"card":.05,"level":.35,"wood_hit":.16,"stone_hit":.16,
+	"tree_fall":.35,"rock_break":.29,"collapse_stone":.3,"collapse_wood":.3}
+const ACTORS := {
+	"hero_step":[2,-7.0],"hero_attack":[4,0.0],"hero_hurt":[5,-1.0],"hero_death":[6,2.0],
+	"foe_step":[1,-11.0],"foe_attack":[2,-5.0],"foe_hurt":[2,-6.0],"foe_death":[3,-4.0],
+	"bow":[2,-4.0],"cast":[3,-3.0],"throw":[2,-4.0],"slam":[4,-1.0],"land":[2,-5.0]}
+const ENEMY_SHOTS := {
+	"venom":["venom","acid_hit"],"void":["void","magic_hit"],"shard":["arcane","ice_hit"],
+	"fire":["flame","fire_hit"],"storm":["storm","spark_hit"],"bomb":["throw","shell_hit"],
+	"ice":["frost","ice_hit"],"soul":["swarm","magic_hit"],"flask":["throw","acid_hit"],
+	"time":["sun","magic_hit"],"bolt":["bow","bolt_hit"],"rune":["cast","spark_hit"]}
+const RALLIES := {"rebirth":"arcane","shell":"build_stone","sap":"venom","eclipse":"void",
+	"tide":"swarm","charge":"slam","frost":"frost","embers":"flame"}
+const MATERIALS := {
+	"timber":{"attack":"stake","hurt":"wood_hit","death":"collapse_wood"},
+	"construct":{"attack":"slam","hurt":"stone_hit","death":"collapse_stone"},
+	"spirit":{"attack":"void","hurt":"magic_hit","death":"swarm"},
+	"slime":{"attack":"venom","hurt":"acid_hit","death":"acid_hit"}}
 var g: Node3D
-var samples: Dictionary={}
-var voices: Array[Dictionary]=[]
-var last_at: Dictionary={}
-var counts: Dictionary={}
+var samples: Dictionary = {}
+var voices: Array[Dictionary] = []
+var last_at := {}
+var counts := {}
 var cursor := 0
 static var muted_for_run := false
+static var levels := {"effects":100,"nature":100,"music":80}
+static var loaded := false
 var muted := false
 var ambience: Node
+var music := preload("res://scenes/frontier_music.gd").new()
+var actors := preload("res://scenes/actor_foley.gd").new()
+var _rng := RandomNumberGenerator.new()
+var _last_take := {}
+var _pending := {}
+var _bus := &""
+var _audible := false
+var _focused := true
+
+static func read_levels() -> void:
+	if loaded: return
+	loaded = true
+	var config := ConfigFile.new()
+	if config.load(VOLUME_FILE)!=OK: return
+	for group in levels:
+		var saved: Variant = config.get_value("volume",group,levels[group])
+		if saved is int: levels[group] = clampi(saved,0,100)
+
+static func group_gain(group: String) -> float:
+	# A half-way slider attenuates the signal by 12 dB.
+	return maxf(-80.0,linear_to_db(pow(float(levels[group])*.01,2.0)))
+
+func set_level(group: String, value: int) -> void:
+	if not levels.has(group): return
+	levels[group] = clampi(value,0,100)
+	for slot in voices:
+		if slot.get("group","")==group:
+			_level_voice(slot)
+	if group=="nature": ambience.update_volume()
+	if group=="music": music.refresh()
+
+func save_levels() -> void:
+	var config := ConfigFile.new()
+	for group in levels: config.set_value("volume",group,levels[group])
+	var result := config.save(VOLUME_FILE)
+	if result!=OK: push_warning("Громкость не сохранена (%s)"%error_string(result))
+
+func _level_voice(slot: Dictionary) -> void:
+	var db: float=slot.dry_db+group_gain(slot.group)
+	slot.node.volume_db=db
+	# A tower behind the hero can almost touch the third-person camera.
+	# Keep the near-field boost bounded even at a very low slider setting.
+	if not slot.alert: slot.node.max_db=db+2.0
 
 func setup(live: Node3D) -> void:
-	g=live
-	muted=muted_for_run
-	for key in NAMES:
-		var stream:=load("res://assets/siege_audio/%s.wav"%key) as AudioStream
-		if stream: samples[key]=stream
-	for index in 8:
+	g = live
+	read_levels()
+	muted = muted_for_run
+	_rng.randomize()
+	actors.setup(g)
+	samples = BANK.load_samples()
+	_audible = DisplayServer.get_name()!="headless" or OS.get_cmdline_user_args().has("--mix-audio")
+	# Only non-spatial UI voices should continue while a card is being chosen.
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	if _audible: _install_bus()
+	for i in VOICE_COUNT:
 		var node: Node
-		if index<2:
-			node=AudioStreamPlayer.new()
+		if i<UI_VOICES:
+			node = AudioStreamPlayer.new()
 		else:
-			var spot:=AudioStreamPlayer3D.new()
-			spot.unit_size=8.0
-			spot.max_distance=42.0
-			spot.panning_strength=.72
-			node=spot
+			var spot := AudioStreamPlayer3D.new()
+			spot.unit_size = 9.0
+			spot.max_distance = 43.0
+			spot.max_db = 0.0
+			spot.panning_strength = 1.65
+			spot.attenuation_filter_cutoff_hz = 15500.0
+			spot.attenuation_filter_db = -5.0
+			spot.process_mode = Node.PROCESS_MODE_PAUSABLE
+			node = spot
 		add_child(node)
-		voices.append({"node":node,"until":-1.0,"priority":0,"alert":index<2})
-
-	ambience=preload("res://scenes/siege_ambience.gd").new()
+		if _audible: node.bus = _bus
+		voices.append({"node":node,"until":-1.0,"priority":0,"alert":i<UI_VOICES})
+	ambience = preload("res://scenes/siege_ambience.gd").new()
 	add_child(ambience)
+	ambience.process_mode = Node.PROCESS_MODE_PAUSABLE
 	ambience.setup(g,muted)
+	if _audible:
+		for layer in ambience.layers: layer.bus = _bus
+	add_child(music)
+	music.setup(self)
+
+func _install_bus() -> void:
+	# Leave Master and other sessions alone. Compression handles sustained
+	# volleys, a final ceiling catches simultaneous transients.
+	_bus = StringName("Frontier_%d" % get_instance_id())
+	var index := AudioServer.bus_count
+	AudioServer.add_bus(index)
+	AudioServer.set_bus_name(index,_bus)
+	AudioServer.set_bus_send(index,&"Master")
+	var glue := AudioEffectCompressor.new()
+	glue.threshold = -14
+	glue.ratio = 2.4
+	glue.attack_us = 3600
+	glue.release_ms = 115
+	glue.gain = 4.5
+	AudioServer.add_bus_effect(index,glue)
+	var peak := AudioEffectHardLimiter.new()
+	peak.ceiling_db = -1.6
+	peak.release = .085
+	AudioServer.add_bus_effect(index,peak)
+
+func _exit_tree() -> void:
+	music.stop()
+	for slot in voices: slot.node.stop()
+	if not _bus.is_empty():
+		var index := AudioServer.get_bus_index(_bus)
+		if index>0: AudioServer.remove_bus(index)
 
 func tick(dt: float) -> void:
 	ambience.tick(dt)
+	actors.tick(dt)
 	dispatch()
 
+func _process(_delta: float) -> void:
+	if get_tree().paused and g.events.size()!=cursor:
+		dispatch()
+
 func set_focused(value: bool) -> void:
+	_focused = value
+	music.refresh()
+	if _audible: AudioServer.set_bus_mute(AudioServer.get_bus_index(_bus),not value)
+	if not value:
+		_pending.clear()
+		cursor = g.events.size()
 	ambience.set_silenced(not value or muted)
 	for slot in voices:
-		slot.node.stream_paused=not value
+		slot.node.stream_paused = not value or (not slot.alert and get_tree().paused)
 
 func toggle() -> void:
-	muted=not muted
-	muted_for_run=muted
+	muted = not muted
+	muted_for_run = muted
+	music.refresh()
 	ambience.set_silenced(muted or not g.play_focused)
+	cursor = g.events.size()
+	_pending.clear()
 	if muted:
-		cursor=g.events.size()
 		for slot in voices:
 			slot.node.stop()
-			slot.until=-1.0
-	else: cursor=g.events.size()
+			slot.until = -1.0
 	g._say("Звуки выключены · F5" if muted else "Звуки включены · F5")
 
-func _rigat(id: String) -> Vector2:
-	var row: Dictionary=g.build.records.get(id,{})
-	return g.position_xz if row.is_empty() else Vector2(row.x,row.z)
+func actor_cue(kind: String, at: Vector2, family: String, heavy := false) -> void:
+	if muted or not _focused: return
+	var key := kind
+	if kind in ["step","attack","hurt","death"]:
+		key = ("hero_" if family=="hero" else "foe_")+kind
+	if not ACTORS.has(key): return
+	var spec: Array = ACTORS[key]
+	var pitch := .81 if heavy else 1.22 if family in ["flyer","runner"] else 1.0
+	var gain := float(spec[1])+(1.5 if heavy else 0.0)
+	if family in ["brute","flyer","insect"] and kind in ["attack","hurt","death"]:
+		key = "chitter" if kind=="attack" else "carapace"
+		if kind=="death": pitch *= .68
+	elif MATERIALS.has(family) and MATERIALS[family].has(kind):
+		key = MATERIALS[family][kind]
+		if kind=="death": pitch *= .78
+	_offer([key,at,int(spec[0]),pitch,gain])
 
 func _cue(ev: Dictionary, wave_open: bool) -> Array:
 	match ev.kind:
-		"waveOpen": return ["waveOpen",null,5]
+		"waveOpen","arcadeStage": return ["waveOpen",null,5,1.0,-3.0]
 		"portalOpen":
-			if not wave_open: return ["waveWind",null,4]
+			if not wave_open: return ["waveWind",null,4,1.0,-5.0]
 		"waveCleared": return ["siegeBreath",null,6]
-		"fortTestResult":
-			return ["siegeHeld" if ev.result=="victory" else "wallBreak",null,6]
-		"breach": return ["wallBreak",null,5]
-		"rebuildBreach","repaired": return ["wallRepair",_rigat(ev.id),2]
-		"reloaded": return ["socketLatch",_rigat(ev.target),2]
-		"shoot","arcadeBoltLaunch": return ["torsion",_rigat(ev.source),1]
-		"forgeLaunch":
-			var voice: String={"turret":"torsion","catapult":"lever","cannon":"emberKick"}.get(ev.get("type",""),"runeSeat")
-			return [voice,_rigat(ev.source),1,1.04,-3.0]
-		"forgeImpact":
-			if ev.hits<=0 or not ev.has("at") or ev.mode in ["field","direct","aftershock"]: return []
-			if ev.tower in [6,10,14,19,31,39,46,48,58,61]: return ["runeArc",ev.at,2,1.04,-3.0]
-			if ev.tower in [22,35,37,45,57,62,63,64,65]: return ["emberScatter",ev.at,2,.87,-3.0]
-			return ["stoneSettle",ev.at,1,1.18,-5.0]
-		"arcadeBoltHit": return ["stoneSettle",ev.at,2,1.36 if ev.branch=="control" else .92 if ev.branch=="power" else 1.13,0.0]
-		"artilleryLaunch": return ["emberKick" if ev.item=="cannon" else "lever",_rigat(ev.source),3]
-		"artilleryImpact": return ["emberScatter" if ev.item=="cannon" else "stoneSettle",ev.get("at",_rigat(ev.source)),3]
-		"axeHit":
-			var contact: Vector2=ev.get("at",g.position_xz)
+		"arcadeBoss","arcadeBossFury": return ["siegeHeld",null,6,.83,-1.0]
+		"orcArrowImpact","hexImpact":
+			return ["bolt_hit" if ev.kind=="orcArrowImpact" else "magic_hit",ev.at,2,.92,-4.5 if ev.hit else -8.0]
+		"bestiaryLaunch","bestiaryImpact":
+			if not ENEMY_SHOTS.has(ev.element): return []
+			var launch: bool = ev.kind=="bestiaryLaunch"
+			var sound: String = ENEMY_SHOTS[ev.element][0 if launch else 1]
+			return [sound,ev.origin if launch else ev.at,2,.87,-4.5 if launch or ev.hit else -8.0]
+		"bossGrant":
+			# Several allies can be buffed at once. The mixer combines them.
+			return [RALLIES[ev.power],ev.origin,4,.72,1.0]
+		"reloaded": return ["socketLatch",g.position_xz,2]
+		"axeHit","localVikingHit":
+			var contact: Vector2 = ev.get("at",g.position_xz)
 			match StringName(ev.get("style","")):
-				&"overhead": return ["axeContact",contact,2,.81,1.8]
-				&"rising": return ["axeContact",contact,2,1.13,0.0]
-				_: return ["axeContact",contact,2,.99,0.0]
+				&"overhead": return ["axeContact",contact,4,.81,1.8]
+				&"rising": return ["axeContact",contact,4,1.13,0.0]
+				_: return ["axeContact",contact,4,.99,0.0]
 		"heroContact":
-			var hit: Vector3=ev.at
-			var contact:=Vector2(hit.x,hit.z)
+			var hit: Vector3 = ev.at
+			var contact := Vector2(hit.x,hit.z)
 			match ev.style:
-				&"overhead": return ["heroContact",contact,4,.72,2.1,hit.y]
-				&"rising": return ["heroContact",contact,4,1.03,.4,hit.y]
-				_: return ["heroContact",contact,4,.87,1.0,hit.y]
-		"localVikingHit": return ["axeContact",g.crew.at,2]
-		"runeLaunch","runeTurn": return ["runeArc",ev.at,2]
+				&"overhead": return ["heroContact",contact,5,.79,1.0,hit.y]
+				&"rising": return ["heroContact",contact,5,1.08,0.0,hit.y]
+				_: return ["heroContact",contact,5,.96,0.0,hit.y]
+		"runeLaunch","runeTurn": return ["storm",ev.at,2]
 		"runeCatch": return ["runeSeat",ev.at,3]
 		"thunderBegin": return ["thunderOn",null,6]
-		"harvest":
-			var row: Dictionary=g.resources.get(ev.target,{})
-			if not row.is_empty(): return ["woodCut" if row.type=="tree" else "stoneChip",Vector2(row.x,row.z),2]
-		"coinPickup": return ["coinCatch",g.position_xz,2]
-	return []
+		"shoot","arcadeBoltLaunch","arcadeBoltHit","forgeLaunch","forgeImpact","artilleryLaunch","artilleryImpact":
+			return WEAPON.cue(ev,g)
+	return WORLD.cue(ev,g)
+
+func _offer(cue: Array) -> void:
+	if cue.is_empty(): return
+	var key: String = cue[0]
+	if levels["nature" if key in OUTDOORS else "effects"]==0: return
+	if not samples.has(key): return
+	var pos: Variant = cue[1]
+	var now: float = Time.get_ticks_msec()*.001 if pos==null else g.now
+	if now-float(last_at.get(key,-50.0)) < float(GAP.get(key,.11)): return
+	var distance := 0.0
+	if pos!=null:
+		distance = Vector2(pos).distance_squared_to(g.position_xz)
+		if distance>38.0*38.0 and g.crew and g.crew.local_player:
+			distance = minf(distance,Vector2(pos).distance_squared_to(g.crew.at))
+		if distance>38.0*38.0: return
+	# Keep only the nearest representative per sample in a frame. A hundred
+	# deaths still need just one voice, one sort entry and one pitch draw.
+	var score := float(cue[2])-distance/1450.0
+	if not _pending.has(key) or score>_pending[key].score:
+		_pending[key] = {"cue":cue,"score":score}
 
 func dispatch() -> void:
-	if g.events.size()<cursor: cursor=0
-	if g.events.size()==cursor: return
-	var first:=cursor
-	cursor=g.events.size()
-	if muted: return
-	var intro:=false
+	if g.events.size()<cursor: cursor = 0
+	var first := cursor
+	cursor = g.events.size()
+	if muted or not _focused:
+		_pending.clear()
+		return
+	var intro := false
 	for i in range(first,cursor):
-		if g.events[i].kind=="waveOpen": intro=true
-	var candidates:Array=[]
+		if g.events[i].kind in ["waveOpen","arcadeStage"]: intro = true
 	for i in range(first,cursor):
-		var cue:=_cue(g.events[i],intro)
-		if not cue.is_empty(): candidates.append(cue)
-	candidates.sort_custom(func(a,b): return a[2]>b[2])
-	var played:=0
-	for cue in candidates:
-		if _play(cue): played+=1
-		if played>=4: break
+		var ev: Dictionary = g.events[i]
+		actors.event(ev)
+		_offer(_cue(ev,intro))
+	if _pending.is_empty(): return
+	var batch := _pending.values()
+	_pending.clear()
+	batch.sort_custom(func(a,b): return a.score>b.score)
+	var played := 0
+	for request in batch:
+		if _play(request.cue): played += 1
+		if played>=BURST: return
+	# Secondary texture is optional under pressure and yields to gameplay.
+	for request in batch:
+		var cue: Array = request.cue
+		if cue.size()>5 and cue[5] is String and last_at.get(cue[0],-1.0)==g.now:
+			if _play([cue[5],cue[1],1,cue[3],-8.5]): played += 1
+			if played>=BURST: return
 
 func _play(cue: Array) -> bool:
-	var key: String=cue[0]
-	var place: Variant=cue[1]
-	var priority: int=cue[2]
-	# Reuse the stock thud but keep its cooldown distinct from harvesting.
-	var sample_key: String="woodCut" if key=="heroContact" else key
-	if not samples.has(sample_key) or g.now-float(last_at.get(key,-50.0))<float(GAP.get(key,.11)): return false
-	if place!=null and Vector2(place).distance_squared_to(g.position_xz)>38.0*38.0:
-		if not g.crew.local_player or Vector2(place).distance_squared_to(g.crew.at)>38.0*38.0: return false
-	var choice: Dictionary={}
+	var key: String = cue[0]
+	var place: Variant = cue[1]
+	var priority: int = cue[2]
+	var now: float = Time.get_ticks_msec()*.001 if place==null else g.now
+	if not samples.has(key) or now-float(last_at.get(key,-50.0))<float(GAP.get(key,.11)): return false
+	var choice: Dictionary = {}
+	var active := 0
 	for slot in voices:
 		if bool(slot.alert)!=(place==null): continue
-		if g.now>=slot.until:
-			choice=slot
-			break
-		if priority>int(slot.priority) and (choice.is_empty() or int(slot.priority)<int(choice.priority)):
-			choice=slot
+		if now>=slot.until:
+			if choice.is_empty() or now<choice.until: choice = slot
+		else:
+			active += 1
+			if priority>int(slot.priority) and (choice.is_empty() or (now<choice.until and slot.priority<choice.priority)):
+				choice = slot
 	if choice.is_empty(): return false
-	var node=choice.node
-	var stream: AudioStream=samples[sample_key]
-	node.stream=stream
-	var pitch: float=float(cue[3]) if cue.size()>3 else 1.0
-	var gain: float=float(cue[4]) if cue.size()>4 else 0.0
-	node.pitch_scale=pitch
-	node.volume_db=(-5.0 if place==null else -7.5)+gain
+	var pool: Array = samples[key]
+	var pick := 0
+	if pool.size()>1:
+		pick = (int(_last_take.get(key,-1))+_rng.randi_range(1,pool.size()-1))%pool.size()
+		_last_take[key] = pick
+	var node: Node = choice.node
+	var stream: AudioStream = pool[pick]
+	var pitch: float = float(cue[3]) if cue.size()>3 else 1.0
+	var gain: float = float(cue[4]) if cue.size()>4 else 0.0
 	if place!=null:
-		var height: float=float(cue[5]) if cue.size()>5 else g.ground(place)+.72
-		node.position=Vector3(place.x,height,place.y)
-	if DisplayServer.get_name()!="headless": node.play()
-	choice.until=g.now+stream.get_length()/pitch
-	choice.priority=priority
-	last_at[key]=g.now
-	counts[key]=int(counts.get(key,0))+1
+		var repeating := key in ["ballista","catapult","cannon","barrage","stake"]
+		pitch *= _rng.randf_range(.936,1.064) if repeating else _rng.randf_range(.966,1.036)
+		if repeating and now-float(last_at.get(key,-50.0))<1.1: gain-=2.7
+		gain += _rng.randf_range(-.95,.35) - minf(5.5,maxi(0,active-3)*.65)
+		var height: float = float(cue[5]) if cue.size()>5 and cue[5] is float else g.ground(place)+.82
+		node.position = Vector3(place.x,height,place.y)
+	node.stream = stream
+	node.pitch_scale = pitch
+	choice.group = "nature" if key in OUTDOORS else "effects"
+	choice.dry_db = (-6.5 if place==null else -7.0)+gain
+	_level_voice(choice)
+	if _audible: node.play()
+	if priority>=5: music.duck=.44
+	choice.until = now+stream.get_length()/pitch
+	choice.priority = priority
+	last_at[key] = now
+	counts[key] = int(counts.get(key,0))+1
 	return true

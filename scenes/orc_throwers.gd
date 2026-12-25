@@ -157,7 +157,7 @@ func _release(foe: Dictionary, order: Dictionary) -> void:
 	foe.rock_prop.hide()
 	foe.throw_released=s.elapsed
 	foe.throw_ready=float(s.elapsed)+float(cfg.cooldown)
-	g.events.append({"kind":"orcBoulderLaunch","target":foe.id,"wall":order.wall.get("id",""),"hero":order.hero})
+	g.events.append({"kind":"orcBoulderLaunch","target":foe.id,"wall":order.wall.get("id",""),"hero":order.hero,"origin":muzzle,"family":foe.family})
 
 func _at(shot: Dictionary,age: float) -> Vector3:
 	var t:=clampf(age/float(cfg.flight),0,1)

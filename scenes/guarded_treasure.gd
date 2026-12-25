@@ -173,7 +173,7 @@ func interact() -> bool:
 	var reward:Dictionary=site.reward
 	g.progress.coins+=int(reward.coins)
 	for id in ["wood","stone","shard"]: g.bag[id]+=int(reward.get(id,0))
-	g.events.append({"kind":"treasure_claim","id":site.id,"reward":reward.duplicate()})
+	g.events.append({"kind":"treasure_claim","id":site.id,"reward":reward.duplicate(),"at":site.at})
 	g._say("Клад забран · "+_loot(site))
 	if native_art:
 		var art:Dictionary=site.art
@@ -222,9 +222,9 @@ func _damage(site:Dictionary,foe:Dictionary,damage:int,from:Vector2,kind:=&"stri
 	foe.push=from.direction_to(foe.at)*2.25
 	if foe.runic: foe.node.react(g.now,foe.hp==0,kind==&"heavy")
 	elif native_art: foe.cue.hide()
-	g.events.append({"kind":"treasure_guard_hit","target":foe.id,"damage":old-int(foe.hp),"hp":foe.hp})
+	g.events.append({"kind":"treasure_guard_hit","target":foe.id,"damage":old-int(foe.hp),"hp":foe.hp,"at":foe.at,"runic":foe.runic})
 	if foe.hp>0: return
-	g.events.append({"kind":"treasure_guard_fall","id":foe.id,"site":site.id})
+	g.events.append({"kind":"treasure_guard_fall","id":foe.id,"site":site.id,"at":foe.at,"runic":foe.runic})
 	if foe.runic:
 		if native_art: g._chips(foe.at,"stone")
 	elif native_art:
@@ -288,7 +288,7 @@ func _guard(site:Dictionary,foe:Dictionary,hero:Vector2,dt:float) -> void:
 			foe.lunge=true
 			age=0.0
 			resting=true
-			g.events.append({"kind":"treasure_guard_windup","id":foe.id})
+			g.events.append({"kind":"treasure_guard_windup","id":foe.id,"at":old,"runic":foe.runic})
 		elif foe.lunge and age>=WINDUP:
 			foe.lunge=false
 			foe.next=g.now+.80+.14*float(foe.seed)

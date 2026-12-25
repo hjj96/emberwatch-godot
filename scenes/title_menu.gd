@@ -2,12 +2,17 @@ extends Control
 ## A single run, plus the tower reference and graphics settings.
 signal launch_requested(map_id: String, mode: String)
 const MAIN = preload("res://scenes/main_mode.gd")
+const AUDIO = preload("res://scenes/siege_audio.gd")
+var click := AudioStreamPlayer.new()
 const UI = preload("res://scenes/ember_ui.gd")
 const GRAPHICS_PATH := "user://graphics.cfg"
 const MSAA_MODES := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X]
 var mode_buttons := {}
 
 func setup() -> void:
+	AUDIO.read_levels()
+	click.stream=preload("res://assets/siege_audio/socketLatch.wav")
+	add_child(click)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var poster:=TextureRect.new()
 	poster.texture=preload("res://assets/title.webp")
@@ -111,8 +116,15 @@ func _label(words: String, font_size: int, color: Color) -> Label:
 func _button(words: String, highlighted: bool, font_size: int) -> Button:
 	var button:=Button.new()
 	button.text=words
+	button.pressed.connect(_click.bind(highlighted))
 	UI.button(button,highlighted,font_size)
 	return button
+
+func _click(start: bool) -> void:
+	if AUDIO.muted_for_run or AUDIO.levels.effects==0 or DisplayServer.get_name()=="headless": return
+	click.volume_db=-12.0+AUDIO.group_gain("effects")
+	click.pitch_scale=.96 if start else 1.28
+	click.play()
 
 func reopen() -> void:
 	show()

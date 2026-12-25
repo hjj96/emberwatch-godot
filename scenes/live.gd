@@ -501,7 +501,7 @@ func hurt_hero(amount: int, source: String, impact_from := Vector2.INF, impact_s
 		DamageType.CRUSH if impact_style==&"overhead" else DamageType.INCOMING)
 	hit_at=now
 	field_stones.windup.clear()
-	events.append({"kind":"heroHit","source":source,"hp":hp})
+	events.append({"kind":"heroHit","source":source,"hp":hp,"at":position_xz,"heavy":impact_style==&"overhead"})
 	if impact_from.is_finite(): _enemy_contact(impact_from,impact_style,amount,source)
 	if hp==0:
 		cancel_melee_input()
@@ -515,7 +515,7 @@ func hurt_hero(amount: int, source: String, impact_from := Vector2.INF, impact_s
 		hero_motion.cancel_strike()
 		rune_hammer.thunder_end=-1.0
 		build.hide_selection()
-		events.append({"kind":"heroDown","source":source})
+		events.append({"kind":"heroDown","source":source,"at":position_xz})
 		_say(revive_hint())
 	return true
 
@@ -622,6 +622,7 @@ func _pose(dt: float) -> void:
 		planted=not grounding.is_empty()
 		var stamp: Vector3=grounding.get("contact",Vector3.INF)
 		touchdown=stamp.is_finite()
+		if touchdown and stride_speed>.7: siege_audio.actors.planted(Vector2(stamp.x,stamp.z))
 		if stamp.is_finite() and stride_speed>2.0 and is_instance_valid(siege.tide_fx):
 			stamp.y=ground(Vector2(stamp.x,stamp.z))+.045
 			siege.tide_fx.step(stamp,stride_vector,false)
@@ -882,6 +883,7 @@ func attack(_id: String) -> bool:
 		contact_at=now+float(timing.x)
 		attack_at=now+float(timing.y)
 	hero_motion.swing(yaw,now,contact_at,now+float(rune_hammer.cfg.melee.finish) if rune_hammer.equipped else attack_at,rune_hammer.equipped)
+	siege_audio.actor_cue("attack",position_xz,"hero",rune_hammer.equipped or hero_motion.strike_style==&"overhead")
 	return true
 
 func _impact() -> void:

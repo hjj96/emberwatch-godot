@@ -198,7 +198,7 @@ func pool_and_sound(land: Vector2) -> void:
 		g.hurt_hero(2,"pool-"+str(i),land+Vector2.UP,&"side")
 	g.siege_audio.dispatch()
 	check(g.melee_fx.incoming.size()==Fx.MAX_INCOMING and g.melee_fx.incoming[-1].source=="pool-17","incoming sparks pool isn't bounded or current")
-	check(cue_count()==cues+1 and g.siege_audio.voices.size()==8,"rapid contacts didn't debounce or add new voices")
+	check(cue_count()==cues+1 and g.siege_audio.voices.size()==g.siege_audio.VOICE_COUNT,"rapid contacts didn't debounce or add new voices")
 	g.melee_fx.draw_tick(g.now+.06,g.actor.position,g.hero_motion,g.cam)
 	check(g.melee_fx.visible_last,"live pooled mesh never rendered")
 	g.melee_fx.draw_tick(g.now+.35,g.actor.position,g.hero_motion,g.cam)

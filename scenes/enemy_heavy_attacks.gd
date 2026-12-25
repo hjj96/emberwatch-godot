@@ -69,7 +69,7 @@ func update(foe: Dictionary, forward: Vector2) -> bool:
 		foe.node.begin_raid_attack(slam)
 	active[foe.id]=foe
 	g.events.append({"kind":"spiderWindup" if spider else "guardianRaidWindup","source":foe.id,
-		"at":mark,"target":kind,"contact":time+duration,"slam":slam})
+		"at":mark,"origin":at,"target":kind,"contact":time+duration,"slam":slam})
 	return true
 
 func _clear(from: Vector2,to: Vector2,height: float) -> bool:

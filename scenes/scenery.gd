@@ -52,7 +52,7 @@ func hit(row: Dictionary, source: String) -> void:
 	var at := Vector2(row.x,row.z)
 	row.hp = int(row.hp)-1
 	game._chips(at,"wood" if row.type=="tree" else "stone")
-	game.events.append({"kind":"sceneryHit","target":row.id,"source":source,"at":at,"hp":row.hp})
+	game.events.append({"kind":"sceneryHit","target":row.id,"type":row.type,"source":source,"at":at,"hp":row.hp})
 	if row.hp > 0:
 		game._shake(row.id)
 		return

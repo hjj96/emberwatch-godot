@@ -217,6 +217,12 @@ func _pause() -> void:
 	g.set_physics_process(false)
 	_check(g.now == time, "pause stops simulation")
 	await _capture("pause")
+	_check(menu.panel.size.x <= 330 and menu.panel.size.y <= 420 and not menu.guide.visible, "compact pause")
+	_key(KEY_F1)
+	_check(menu.guide.visible and not menu.panel.get_global_rect().intersects(menu.guide.get_global_rect()), "control guide")
+	await _capture("guide")
+	_key(KEY_F1)
+	_check(not menu.guide.visible and menu.opened, "return to pause from guide")
 	var muted: bool = g.siege_audio.muted
 	menu.sound_button.pressed.emit()
 	_check(g.siege_audio.muted != muted and paused, "sound switch on pause")
@@ -306,6 +312,10 @@ func _run() -> void:
 	_check(g.preview.visible and g.preview.text.contains("Колесо строительства") and
 		g.preview.text.contains("0,5 секунды") and g.preview.text.contains("Пауза"), "F1 help")
 	await _capture("help")
+	_key(KEY_ESCAPE)
+	_check(g.pause_menu.opened and not g.preview.visible,"pause covers field help")
+	_key(KEY_ESCAPE)
+	_check(not paused and g.preview.visible,"resume restores field help")
 	_key(KEY_F1)
 	_check(not g.preview.visible, "close help")
 	_key(KEY_TAB)
@@ -317,6 +327,8 @@ func _run() -> void:
 	await _wheel()
 	if failures.is_empty(): await _pause()
 	if failures.is_empty(): await _restart_and_leave()
+	await process_frame
+	await fort.menu.stop_music_for_exit()
 	fort.queue_free()
 	await process_frame
 	print("FIELD UI errors=", failures.size())

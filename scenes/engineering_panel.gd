@@ -32,8 +32,13 @@ func button(title:String,cb:Callable,primary:=false)->Button:
 	return b
 
 func label(parent:Control,title:String,px:int=17,tint:Color=UI.MUTED)->Label:
-	var l:=Label.new();l.text=title;l.add_theme_font_size_override("font_size",px);l.add_theme_color_override("font_color",tint)
-	parent.add_child(l);return l
+	var l:=Label.new()
+	l.text=title
+	l.add_theme_font_override("font",UI.body())
+	l.add_theme_font_size_override("font_size",px)
+	l.add_theme_color_override("font_color",tint)
+	parent.add_child(l)
+	return l
 
 func row(parent:Control)->HBoxContainer:
 	var h:=HBoxContainer.new();h.add_theme_constant_override("separation",10);parent.add_child(h);return h
@@ -47,10 +52,12 @@ func _switch(parent:Control,title:String,tip:String,enabled:bool,change_setting:
 	control.button_pressed=enabled
 	UI.button(control,false,17)
 	control.custom_minimum_size.y=48
+	control.add_theme_font_override("font",UI.body())
 	control.add_theme_stylebox_override("pressed",UI.box(UI.RAISED,UI.MINT,7,12,6))
 	control.add_theme_stylebox_override("hover_pressed",UI.box(UI.RAISED,UI.GOLD,7,12,6))
 	control.add_theme_color_override("font_hover_pressed_color",UI.MINT)
-	control.add_theme_color_override("button_checked_color",UI.MINT)
+	control.add_theme_color_override("button_checked_color",UI.GOLD)
+	control.add_theme_color_override("button_unchecked_color",UI.MUTED)
 	control.toggled.connect(change_setting)
 	grow(control)
 	parent.add_child(control)
@@ -60,14 +67,16 @@ func choose(parent:Control,key:String,title:String,items:Array)->OptionButton:
 	var h:=row(parent);grow(label(h,title))
 	var opt:=OptionButton.new()
 	UI.button(opt)
+	opt.add_theme_font_override("font",UI.body())
 	opt.custom_minimum_size.x=344
 	var popup:=opt.get_popup()
+	popup.add_theme_font_override("font",UI.body())
 	popup.add_theme_font_size_override("font_size",17)
 	popup.add_theme_color_override("font_color",UI.TEXT)
 	popup.add_theme_color_override("font_hover_color",UI.GOLD)
 	popup.add_theme_constant_override("v_separation",10)
 	popup.add_theme_stylebox_override("panel",UI.box(UI.INK,UI.LINE,7,10,8))
-	popup.add_theme_stylebox_override("hover",UI.box(UI.RAISED,UI.RAISED,4))
+	popup.add_theme_stylebox_override("hover",UI.box(UI.RAISED,UI.LINE,4))
 	for s in items: opt.add_item(str(s))
 	h.add_child(opt);picks[key]=opt;return opt
 
@@ -75,6 +84,7 @@ func number(parent:Control,title:String,initial:int,maximum:int)->SpinBox:
 	var h:=row(parent);grow(label(h,title))
 	var n:=SpinBox.new();n.min_value=1;n.max_value=maximum;n.step=1;n.value=initial;n.custom_minimum_size=Vector2(152,42)
 	var field:=n.get_line_edit()
+	field.add_theme_font_override("font",UI.body())
 	field.add_theme_font_size_override("font_size",17)
 	field.add_theme_color_override("font_color",UI.TEXT)
 	field.add_theme_color_override("caret_color",UI.GOLD)
@@ -88,16 +98,13 @@ func setup(live:Node3D)->void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);mouse_filter=Control.MOUSE_FILTER_IGNORE
 
 	shade=ColorRect.new()
-	shade.color=Color(UI.INK,.78)
+	shade.color=Color("#140c08c4")
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.hide()
 	shell=PanelContainer.new()
 	shade.add_child(shell)
-	var frame:=UI.box(UI.PANEL,UI.LINE,12,26,20)
-	frame.shadow_color=Color(Color.BLACK,.42)
-	frame.shadow_size=20
-	shell.add_theme_stylebox_override("panel",frame)
+	shell.add_theme_stylebox_override("panel",UI.oak_box(32,26))
 	shell.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	shell.offset_left=-420
 	shell.offset_right=420
@@ -111,10 +118,11 @@ func setup(live:Node3D)->void:
 	label(cap,"●   НА ПАУЗЕ",15,UI.MINT)
 	var title:=row(col)
 	var heading:=label(title,"ИНЖЕНЕРНАЯ ПАНЕЛЬ",32,UI.TEXT)
-	heading.add_theme_font_override("font",UI.DISPLAY)
+	heading.add_theme_font_override("font",UI.heading())
 	grow(heading)
 	title.add_child(button("Закрыть  ·  F3",toggle))
 	headline=label(col,"",17,UI.MUTED)
+	headline.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var switches:=row(col)
 	gold_switch=_switch(switches,"Бесконечное золото","Строительство, улучшения и ремонт без списания монет.",g.arcade_horde.infinite_gold,_toggle_gold)
 	spawn_switch=_switch(switches,"Автоматические волны","Запускает волны врагов и таймер вождя. При отключении враги на поле продолжат бой.",g.arcade_horde.auto_spawn,_toggle_spawn)
@@ -126,7 +134,16 @@ func setup(live:Node3D)->void:
 	sep.color=UI.LINE
 	sep.custom_minimum_size.y=1
 	col.add_child(sep)
-	var scroll:=ScrollContainer.new();scroll.custom_minimum_size.y=214;scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;col.add_child(scroll)
+	var scroll:=ScrollContainer.new()
+	scroll.custom_minimum_size.y=214
+	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	scroll.add_theme_stylebox_override("panel",UI.box(Color(UI.INK,.62),UI.LINE,7,14,10))
+	var thumb:=scroll.get_v_scroll_bar()
+	thumb.add_theme_stylebox_override("scroll",UI.box(UI.INK,UI.LINE,5,5,0))
+	thumb.add_theme_stylebox_override("grabber",UI.box(UI.LINE,UI.RAISED,5,5,9))
+	thumb.add_theme_stylebox_override("grabber_highlight",UI.box(UI.GOLD,UI.LINE,5,5,9))
+	thumb.add_theme_stylebox_override("grabber_pressed",UI.box(UI.MINT,UI.GOLD,5,5,9))
+	col.add_child(scroll)
 	var stack:=VBoxContainer.new();grow(stack);scroll.add_child(stack)
 	for i in 3:
 		var page:=VBoxContainer.new();page.add_theme_constant_override("separation",10);grow(page);stack.add_child(page);pages.append(page)
@@ -150,13 +167,12 @@ func setup(live:Node3D)->void:
 	for info in [["hero_speed","Скорость героя",.25,3.],["orc_speed","Скорость орков",.25,3.],["monster_speed","Скорость прочих врагов",.25,3.],["hero_mass","Масса героя в толпе",.25,4.],["orc_mass","Масса орков в толпе",.25,4.],["knockback","Импульс от удара",0.,3.]]:
 		var h:=row(pages[2]);var t:=label(h,info[1],17);t.custom_minimum_size.x=246
 		var bar:=HSlider.new();bar.min_value=info[2];bar.max_value=info[3];bar.step=.05;bar.value=1.;grow(bar);h.add_child(bar)
-		bar.add_theme_stylebox_override("slider",UI.box(UI.INK,UI.LINE,3,0,3))
-		bar.add_theme_stylebox_override("grabber_area",UI.box(UI.MINT,UI.MINT,3,0,3))
-		bar.add_theme_stylebox_override("grabber_area_highlight",UI.box(UI.GOLD,UI.GOLD,3,0,3))
+		UI.slider(bar)
 		var value:=label(h,"1,00×",17,UI.TEXT);value.custom_minimum_size.x=60;sliders[info[0]]=[bar,value]
 		bar.value_changed.connect(change.bind(info[0],value))
 	pages[2].add_child(button("Вернуть обычную физику",reset))
 	status=label(col,"Изменения действуют только в текущем забеге.",16,UI.MINT)
+	status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	switch_page(0)
 
 func switch_page(idx:int)->void:
@@ -164,9 +180,7 @@ func switch_page(idx:int)->void:
 		var active:=i==idx
 		pages[i].visible=active
 		var tab:=tabs[i]
-		tab.add_theme_stylebox_override("normal",UI.box(UI.RAISED if active else UI.INK,UI.GOLD if active else UI.LINE,7,12,6))
-		tab.add_theme_color_override("font_color",UI.GOLD if active else UI.MUTED)
-		tab.add_theme_color_override("font_focus_color",UI.GOLD if active else UI.TEXT)
+		UI.button(tab,active,17)
 
 func change(v:float,key:String,readout:Label)->void:
 	lab.physics(key,v);readout.text=("%.2f×"%v).replace(".",",")

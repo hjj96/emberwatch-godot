@@ -1,0 +1,35 @@
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" width="240" height="128" viewBox="0 0 240 128">
+<defs>
+ <linearGradient id="oak" x2="0" y2="1">
+  <stop stop-color="#613620"/><stop offset=".37" stop-color="#482718"/>
+  <stop offset=".75" stop-color="#3d2015"/><stop offset="1" stop-color="#301810"/>
+ </linearGradient>
+ <linearGradient id="rim" x2="0" y2="1">
+  <stop stop-color="#ffce76"/><stop offset=".07" stop-color="#cb7a35"/>
+  <stop offset=".7" stop-color="#a55d29"/><stop offset="1" stop-color="#693319"/>
+ </linearGradient>
+ <linearGradient id="iron" x2=".28" y2="1">
+  <stop stop-color="#b39a7c"/><stop offset=".22" stop-color="#746254"/>
+  <stop offset=".65" stop-color="#4c403a"/><stop offset="1" stop-color="#282126"/>
+ </linearGradient>
+ <g id="cap">
+  <path d="M1 22V10L10 1h12l2 4L5 24Z" stroke="#1b100d" stroke-width="1.7" fill="url(#iron)" stroke-linejoin="round"/>
+  <path d="M2 14v-3L11 2h10" stroke="#f8d7a2" stroke-width="1.2" fill="none"/>
+  <circle cx="10" cy="10" r="3" fill="#23130e"/>
+  <circle cx="10" cy="9.5" r="2" fill="#d59549"/>
+  <circle cx="9.5" cy="9" r="1" fill="#ffe1a0"/>
+ </g>
+</defs>
+<path d="M11 1H229L239 11V117L229 127H11L1 117V11Z" fill="url(#rim)" stroke="#21100b" stroke-width="2"/>
+<path d="M12 5H228L235 12V116L228 123H12L5 116V12Z" fill="url(#oak)" stroke="#54270f" stroke-width="2"/>
+<path d="M17 7H223M7 16V112M233 16V112M16 122H224" stroke="#efa348" stroke-opacity=".52" fill="none"/>
+<g fill="none" stroke="#ffbf64" stroke-opacity=".065" stroke-width=".8">
+ <path d="M12 15Q43 10 70 14T142 13T216 16M10 31Q45 33 65 29T140 30T230 28M25 51Q56 49 73 51T116 50T196 51M159 56L222 54"/>
+ <path d="M8 75Q55 72 92 75T157 74T228 75M59 81Q90 77 163 80M13 109Q76 102 101 107T174 106L225 104M41 113L104 111"/>
+</g>
+<g fill="none" stroke="#1a0904" stroke-opacity=".23">
+ <path d="M11 18L96 16M135 25Q181 20 231 23M12 33L94 35M112 48Q134 41 221 45M21 71L81 69M77 87L169 90M217 101L152 100M12 111L89 109"/>
+</g>
+<use xlink:href="#cap"/><use xlink:href="#cap" transform="translate(240 0) scale(-1 1)"/>
+<use xlink:href="#cap" transform="translate(0 128) scale(1 -1)"/><use xlink:href="#cap" transform="translate(240 128) scale(-1 -1)"/>
+</svg>

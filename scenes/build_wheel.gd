@@ -101,25 +101,25 @@ static func draw_icon(canvas: CanvasItem, slot: int, center: Vector2, width: flo
 		canvas.draw_texture_rect(art, bounds, false)
 		return
 	var unit := width * .01
-	var iron := Color("#48555b")
-	var oak := Color("#ad6334")
+	var iron := Color("#554943")
+	var oak := Color("#ae5926")
 	if slot == 0:
 		for y in [-18,14]:
 			_block(canvas, center, unit, Vector3(0,y,-4), Vector3(98,13,9), oak)
 		for x in [-35,35]:
-			_block(canvas, center, unit, Vector3(x,0,6), Vector3(13,71,13), Color("#c37c45"))
+			_block(canvas, center, unit, Vector3(x,0,6), Vector3(13,71,13), Color("#d98236"))
 			for y in [-29,26]:
 				_block(canvas, center, unit, Vector3(x,y,6), Vector3(16,6,16), iron)
 			for y in [-18,14]:
-				_block(canvas, center, unit, Vector3(x,y,14), Vector3(5,5,3), Color("#efb965"))
+				_block(canvas, center, unit, Vector3(x,y,14), Vector3(5,5,3), UI.MINT)
 		return
-	_block(canvas, center, unit, Vector3(0,-29,0), Vector3(88,10,31), Color("#545960"))
+	_block(canvas, center, unit, Vector3(0,-29,0), Vector3(88,10,31), Color("#635755"))
 	for course in 3:
 		var seams := [-42,-16,13,42] if course != 1 else [-42,-29,0,29,42]
 		for i in seams.size()-1:
 			var start: float = seams[i]
 			var end: float = seams[i+1]
-			var stone := Color("#9e9a8f") if (i+course)%2 == 0 else Color("#81878a")
+			var stone := Color("#b7aaa0") if (i+course)%2 == 0 else Color("#948b86")
 			_block(canvas, center, unit, Vector3((start+end)*.5,course*15-16,0), Vector3(end-start-1.6,13.4,23), stone)
 	_block(canvas, center, unit, Vector3(0,27,0), Vector3(92,10,29), oak)
 	for x in [-34,34]:
@@ -135,10 +135,14 @@ static func _block(canvas: CanvasItem, center: Vector2, unit: float, p: Vector3,
 	canvas.draw_colored_polygon(PackedVector2Array([tip,tip+down*2,tip-front*2+down*2,tip-front*2]),pigment.darkened(.42))
 	canvas.draw_colored_polygon(PackedVector2Array([tip,tip-front*2,tip-(front+right)*2,tip-right*2]),pigment.lightened(.32))
 
-func _line(words: String, at: Vector2, px: int, color: Color, font: Font = null) -> void:
-	if not font: font = ThemeDB.fallback_font
-	var start := at + Vector2(-450, (font.get_ascent(px) - font.get_descent(px)) * .5)
-	draw_string(font, start.round(), words, HORIZONTAL_ALIGNMENT_CENTER, 900, px, color)
+func _line(words: String, at: Vector2, px: int, color: Color, font: Font = null, width := 160.0) -> void:
+	if not font: font = UI.body()
+	while px > 13 and font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > width:
+		px -= 1
+	var start := (at + Vector2(-width*.5, (font.get_ascent(px) - font.get_descent(px)) * .5)).round()
+	if color != UI.INK:
+		draw_string_outline(font, start, words, HORIZONTAL_ALIGNMENT_CENTER, width, px, 3, UI.INK)
+	draw_string(font, start, words, HORIZONTAL_ALIGNMENT_CENTER, width, px, color)
 
 func _diamond(at: Vector2, radius: float, color: Color) -> void:
 	var v := Vector2.RIGHT * radius
@@ -155,16 +159,16 @@ func _sector(slot: int) -> void:
 		shape.append(Vector2.from_angle(lerpf(a,b,i/40.0)) * OUTER)
 	for i in 41:
 		shape.append(Vector2.from_angle(lerpf(b,a,i/40.0)) * INNER)
-	var tint := Color("#674326") if selected else UI.PANEL
+	# Broad, warm sectors with an amber lip on the active choice.
+	var tint := UI.RAISED.lerp(UI.GOLD,.23) if selected else UI.PANEL
 	draw_colored_polygon(shape, tint)
-	draw_arc(Vector2.ZERO, 194, a, b, 48, Color(UI.GOLD if selected else UI.MINT,.055), 145, false)
+	draw_arc(Vector2.ZERO, OUTER-10, a, b, 48, Color(UI.GOLD,.28 if selected else .09), 16, false)
+	draw_arc(Vector2.ZERO, INNER+8, a, b, 40, Color(UI.INK,.38), 15, false)
 	shape.append(shape[0])
 	draw_polyline(shape, UI.INK, 4, true)
-	draw_arc(Vector2.ZERO, OUTER-6, a+.018, b-.018, 48, UI.GOLD if selected else UI.LINE, 3 if selected else 1, true)
 	if selected:
-		draw_polyline(shape, UI.GOLD, 2, true)
-		var d := Vector2.from_angle(angle)
-		_diamond(d*(INNER+7),6,UI.GOLD)
+		draw_polyline(shape, UI.GOLD, 2.5, true)
+		_diamond(Vector2.from_angle(angle)*(INNER+8), 6, UI.MINT)
 	var p: Vector2 = ICONS[slot]
 	draw_icon(self, slot, p, 109 if selected else 101)
 	var kind: String = game.BUILD_SLOTS[slot]
@@ -172,47 +176,42 @@ func _sector(slot: int) -> void:
 	var horde: Node = game.arcade_horde
 	var has_card: bool = slot >= 2 and game.battle_forge.base_count(kind) > 0
 	var shortfall: bool = not has_card if slot >= 2 else game.progress.coins < horde.coin_cost(horde.PRICES[kind])
-	_line(game.build.NAMES[kind], p+Vector2(0,63), 18, UI.TEXT)
+	_line(game.build.NAMES[kind], p+Vector2(0,61), 18, UI.TEXT, UI.heading())
 	var cost_tint := UI.MINT if has_card or horde.infinite_gold else UI.GOLD
-	_line(price, p+Vector2(0,87), 17, UI.DANGER if shortfall else cost_tint)
+	_line(price, p+Vector2(0,84), 17, UI.DANGER if shortfall else cost_tint, UI.body(), 114)
 	if slot >= 2: return
 	var badge := Vector2.from_angle(angle) * 295
-	draw_circle(badge, 20, UI.INK, true, -1, true)
-	draw_circle(badge, 17, UI.GOLD if selected else UI.RAISED, true, -1, true)
-	draw_circle(badge, 17, UI.GOLD if selected else UI.LINE, false, 1.5, true)
-	_line(str(slot+1), badge, 19, UI.INK if selected else UI.TEXT, UI.DISPLAY)
+	var key := Rect2(badge-Vector2(18,16), Vector2(36,32))
+	draw_style_box(UI.box(UI.GOLD if selected else UI.INK, UI.MINT if selected else UI.LINE, 7, 0, 0, 2), key)
+	_line(str(slot+1), badge, 19, UI.INK if selected else UI.TEXT, UI.heading(), 32)
 
 func _draw() -> void:
 	if not opened: return
 	var scale_factor := _scale_factor()
-	draw_rect(Rect2(Vector2.ZERO, size), Color("#050d16c7"))
+	draw_rect(Rect2(Vector2.ZERO, size), Color("#1b0e08c9"))
 	draw_set_transform(size*.5,0,Vector2.ONE*scale_factor)
-	draw_circle(Vector2(0,6),306,Color("#060c1399"),true,-1,true)
-	draw_circle(Vector2.ZERO,300,UI.INK,true,-1,true)
-	draw_circle(Vector2.ZERO,299,UI.GOLD.darkened(.24),false,2,true)
-	for j in 100:
-		var ray := Vector2.UP.rotated(STEP*j/20.0)
-		var main := j%5 == 0
-		draw_line(ray*288,ray*(296 if main else 292), UI.GOLD.darkened(.25) if main else UI.LINE, 1.7,true)
+	draw_circle(Vector2(0,7), 303, Color(UI.INK,.72), true, -1, true)
+	draw_circle(Vector2.ZERO, 301, UI.INK, true, -1, true)
+	draw_circle(Vector2.ZERO, 295, UI.LINE, false, 8, true)
+	draw_circle(Vector2.ZERO, 299, UI.GOLD, false, 2, true)
 	for slot in 5:
 		if slot != index: _sector(slot)
 	_sector(index)
-	draw_circle(Vector2.ZERO,INNER-1,UI.INK,true,-1,true)
-	draw_circle(Vector2.ZERO,INNER-6,UI.LINE,false,1.5,true)
-	draw_circle(Vector2.ZERO,INNER-10,UI.LINE.darkened(.3),false,1,true)
+	draw_circle(Vector2.ZERO, INNER-1, UI.INK, true, -1, true)
+	draw_circle(Vector2.ZERO, INNER-7, UI.PANEL, true, -1, true)
+	draw_circle(Vector2.ZERO, INNER-7, UI.LINE, false, 2, true)
 	# Purse medallion
 	var coin := Vector2(0,-38)
-	draw_circle(coin,15,Color("#925a2e"),true,-1,true)
-	draw_circle(coin+Vector2.UP*1.5,14,UI.GOLD,true,-1,true)
-	draw_circle(coin+Vector2.UP*1.5,10,Color("#c9823c"),true,-1,true)
-	_diamond(coin+Vector2.UP*1.5,6,UI.GOLD)
+	draw_circle(coin,16,UI.GOLD.darkened(.48),true,-1,true)
+	draw_circle(coin+Vector2.UP*1.5,15,UI.GOLD,true,-1,true)
+	draw_circle(coin+Vector2.UP*1.5,11,Color("#cc721a"),true,-1,true)
+	_diamond(coin+Vector2.UP*1.5,7,UI.MINT)
 	var cash: String = "∞" if game.arcade_horde.infinite_gold else game.arcade_horde.gold_text(game.progress.coins)
-	_line(cash,Vector2(0,6),32 if cash.length()<7 else 25,UI.GOLD,UI.heading())
-	_line("Золото",Vector2(0,41),17,UI.MUTED)
-	for side in [-1,1]:
-		draw_line(Vector2(191*side,-368),Vector2(280*side,-368), Color(UI.GOLD,.62),1,true)
-		_diamond(Vector2(181*side,-368),4,UI.GOLD)
-	_line("СТРОИТЕЛЬСТВО", Vector2(0,-369), 30, UI.TEXT, UI.DISPLAY)
-	_line("Игра на паузе",Vector2(0,-336),17,UI.GOLD)
-	_line("Колесо мыши — выбор     ·     Левая кнопка — подтвердить     ·     Правая кнопка — отменить", Vector2(0,352),18,UI.TEXT)
+	_line(cash,Vector2(0,6),32 if cash.length()<7 else 25,UI.GOLD,UI.heading(),146)
+	_line("Золото",Vector2(0,41),17,UI.TEXT)
+	UI.plank(self, Rect2(-213,-403,426,79), 11.0)
+	_line("СТРОИТЕЛЬСТВО", Vector2(0,-378), 29, UI.TEXT, UI.heading(), 354)
+	_line("Игра на паузе",Vector2(0,-346),17,UI.MINT)
+	UI.plank(self, Rect2(-434,331,868,46), 8.0, false)
+	_line("Колесо мыши — выбор     ·     Левая кнопка — подтвердить     ·     Правая кнопка — отменить", Vector2(0,354),18,UI.TEXT,UI.body(),830)
 	draw_set_transform(Vector2.ZERO)

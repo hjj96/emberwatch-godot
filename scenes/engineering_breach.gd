@@ -41,6 +41,7 @@ func disarm() -> void:
 	confirm=false
 	if is_instance_valid(start_button):
 		start_button.text="Повторить…" if phase!=0 else "Репетиция…"
+		warning.add_theme_color_override("font_color",UI.MUTED)
 		warning.text="Сначала выйдет один орк, затем отряд из четырёх."
 
 func start_pressed() -> void:
@@ -48,6 +49,7 @@ func start_pressed() -> void:
 	if phase==0 and not confirm:
 		confirm=true
 		start_button.text="Начать новый тест"
+		warning.add_theme_color_override("font_color",UI.DANGER)
 		warning.text="Текущий забег будет заменён. Тест начнётся с нуля на той же карте."
 		return
 	pending=true
@@ -207,13 +209,14 @@ func _make_card() -> void:
 	panel.move_child(card,0) # underneath the pause shade
 	card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
 	card.offset_left=-366;card.offset_right=-24;card.offset_top=-96;card.offset_bottom=96
-	card.add_theme_stylebox_override("panel",UI.box(Color(UI.INK,.97),UI.GOLD,9,16,14))
+	card.add_theme_stylebox_override("panel",UI.oak_box(24,22))
 	card.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var col:=VBoxContainer.new()
 	col.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	col.add_theme_constant_override("separation",8)
 	card.add_child(col)
-	panel.label(col,"ПОЛИГОН   /   ПРОЛОМ",16,UI.GOLD)
+	var title: Label=panel.label(col,"ПОЛИГОН   /   ПРОЛОМ",17,UI.GOLD)
+	title.add_theme_font_override("font",UI.heading())
 	checklist=panel.label(col,"",16,UI.TEXT)
 	checklist.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	next_action=panel.button("",rebuild,true)

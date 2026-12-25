@@ -10,7 +10,7 @@ const UPGRADES = preload("res://scenes/rig_upgrades.gd")
 const DEMO = preload("res://scenes/forge_demo.gd")
 const DESIGN := Vector2(1440,810)
 const FILTERS := ["Все", "Основы", "1 слияние", "2 слияния", "3 слияния"]
-const BRASS := Color("#4b3826")
+const BRASS := Color("#733b16")
 
 var game: Node3D
 var active: int = 1
@@ -34,16 +34,20 @@ func _ready() -> void:
 	for id in _catalog:
 		_icons[id] = load("res://assets/forge/%d.webp" % id)
 	var shade := ColorRect.new()
-	shade.color = Color("#060f19c9")
+	shade.color = Color("#140c08c4")
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_window = _panel(self, Rect2(0,0,1360,750), UI.INK, UI.LINE)
+	_window = Panel.new()
+	_window.add_theme_stylebox_override("panel",UI.oak_box())
+	_place(self,_window,Rect2(0,0,1360,750))
 	resized.connect(_fit)
 	_fit()
-	_label(_window, Rect2(24,12,312,52), "КНИГА РЕЦЕПТОВ", 34, UI.GOLD, false, true)
-	_label(_window, Rect2(344,14,140,50), "%d башен" % _catalog.size(), 19, UI.MUTED)
+	_label(_window, Rect2(34,12,312,52), "КНИГА РЕЦЕПТОВ", 34, UI.GOLD, false, true)
+	_label(_window, Rect2(362,14,158,50), "%d башен" % _catalog.size(), 19, UI.MUTED)
 	_preview = _button(_window, Rect2(908,16,222,42), "Посмотреть атаку", _play)
-	_button(_window, Rect2(1148,16,188,42), "Закрыть   ·   Esc", func(): closed.emit())
+	UI.button(_preview,true,17,true)
+	_button(_window, Rect2(1140,16,188,42), "Закрыть   ·   Esc", func(): closed.emit())
+	_rule(_window,Rect2(24,68,1312,1),UI.LINE)
 	_build_catalogue()
 	_filter(-1)
 
@@ -57,6 +61,7 @@ func _fit() -> void:
 
 func _rule(parent: Control, rect: Rect2, tint: Color) -> void:
 	var line := ColorRect.new()
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.color = tint
 	_place(parent,line,rect)
 
@@ -99,7 +104,12 @@ func _label(parent: Control, rect: Rect2, value: String, px: int, tint: Color, c
 		while px > 18 and UI.heading().get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x > rect.size.x:
 			px -= 1
 	else:
+		label.add_theme_font_override("font", UI.body())
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.add_theme_constant_override("line_spacing",0)
+		# Titles and descriptions share fixed-size cells at every UI scale.
+		while px > 14 and UI.body().get_multiline_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,rect.size.x,px).y > rect.size.y:
+			px -= 1
 	label.add_theme_font_size_override("font_size",px)
 	label.add_theme_color_override("font_color",tint)
 	_place(parent,label,rect)
@@ -133,16 +143,30 @@ func _tile(parent: Control, rect: Rect2, id: int, accent := false) -> Button:
 	_icon(button,Rect2(4,(height-side)*.5,side,side),id)
 	_label(button,Rect2(side+10,1,width-side-16,height-2),title,16,UI.GOLD if accent else UI.TEXT)
 	button.add_theme_stylebox_override("normal",UI.box(BRASS if accent else UI.PANEL, UI.GOLD if accent else UI.LINE,7))
+	button.add_theme_stylebox_override("hover",UI.box(UI.RAISED,UI.GOLD,7,0,0,2))
+	button.add_theme_stylebox_override("pressed",UI.box(UI.INK,UI.MINT,7,0,0,2))
 	return button
+
+func _shelf() -> ScrollContainer:
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var bar := scroll.get_v_scroll_bar()
+	bar.add_theme_stylebox_override("scroll",UI.box(UI.INK,UI.LINE,5,5,0))
+	bar.add_theme_stylebox_override("grabber",UI.box(UI.LINE,UI.RAISED,5,5,9))
+	bar.add_theme_stylebox_override("grabber_highlight",UI.box(UI.GOLD,UI.LINE,5,5,9))
+	bar.add_theme_stylebox_override("grabber_pressed",UI.box(UI.MINT,UI.GOLD,5,5,9))
+	return scroll
 
 func _build_catalogue() -> void:
 	var x := 24
 	for index in FILTERS.size():
 		var width: int = [68,91,109,109,109][index]
-		_filters.append(_button(_window,Rect2(x,82,width,40),FILTERS[index],_filter.bind(index-1)))
+		var tab := _button(_window,Rect2(x,82,width,40),FILTERS[index],_filter.bind(index-1))
+		tab.add_theme_font_override("font",UI.body())
+		tab.add_theme_font_size_override("font_size",15)
+		_filters.append(tab)
 		x += width + 6
-	_scroll = ScrollContainer.new()
-	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll = _shelf()
 	_place(_window,_scroll,Rect2(24,136,516,590))
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -162,8 +186,11 @@ func _filter(depth: int) -> void:
 		if show_id: _visible_ids.append(id)
 	for i in _filters.size():
 		var chosen := i == depth+1
-		_filters[i].add_theme_stylebox_override("normal",UI.box(UI.RAISED if chosen else UI.INK,UI.MINT if chosen else UI.LINE,7))
-		_filters[i].add_theme_color_override("font_color",UI.MINT if chosen else UI.MUTED)
+		var tab := _filters[i]
+		tab.add_theme_stylebox_override("normal",UI.box(UI.GOLD if chosen else UI.INK,UI.MINT if chosen else UI.LINE,7,4,0))
+		tab.add_theme_color_override("font_color",UI.INK if chosen else UI.TEXT)
+		tab.add_theme_stylebox_override("hover",UI.box(UI.RAISED,UI.GOLD,7,4,0))
+		tab.add_theme_color_override("font_hover_color",UI.MINT)
 	_scroll.scroll_vertical = 0
 	if not _visible_ids.is_empty():
 		select_tower(active if active in _visible_ids else _visible_ids[0])
@@ -181,7 +208,7 @@ func select_tower(id: int) -> void:
 	if is_instance_valid(_page):
 		_page.hide()
 		_page.queue_free()
-	_page = _panel(_window,Rect2(554,82,782,644),UI.PANEL,UI.LINE)
+	_page = _panel(_window,Rect2(554,82,782,644),Color(UI.PANEL,.90),UI.LINE)
 	var data: Dictionary = _catalog[id]
 	var art := _panel(_page,Rect2(20,18,176,168),UI.INK,UI.LINE)
 	_icon(art,Rect2(4,0,168,168),id)
@@ -227,6 +254,7 @@ func _draw_stats(id: int) -> void:
 	if id in [1,2]: titles[0] = "Урон  ·  орк / бегун"
 	var stats := [damage,_number(interval)+" с",_number(reach)+" м","Земля и воздух"]
 	for i in stats.size():
+		if i > 0: _rule(strip,Rect2(i*185,13,1,42),UI.LINE)
 		_label(strip,Rect2(i*185,5,185,24),titles[i],15,UI.MUTED,true)
 		_label(strip,Rect2(i*185,29,185,32),stats[i],20,UI.TEXT,true)
 
@@ -251,8 +279,7 @@ func _draw_base(id: int) -> void:
 	_label(_page,Rect2(20,278,742,36),"БАЗОВАЯ БАШНЯ",23,UI.GOLD,false,true)
 	_label(_page,Rect2(20,321,742,60),"Наведи прицел на землю и нажми цифру карты над шкалой опыта. Поверни силуэт колёсиком. Левая кнопка мыши ставит башню, правая отменяет установку.",17,UI.TEXT)
 	_label(_page,Rect2(20,392,742,34),"Рецепты с этой башней",19,UI.MINT)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var scroll := _shelf()
 	_place(_page,scroll,Rect2(20,438,742,188))
 	var grid := GridContainer.new()
 	grid.columns = 3

@@ -1,32 +1,63 @@
 extends RefCounted
 ## Shared palette and typography for the menus, in-world hints and HUD.
-const INK := Color("#101b24")
-const PANEL := Color("#172b35")
-const RAISED := Color("#223e47")
-const LINE := Color("#425b60")
-const GOLD := Color("#ffcb77")
-const TEXT := Color("#fff2d8")
-const MUTED := Color("#b9cccb")
-const MINT := Color("#72dcc2")
-const DANGER := Color("#ff8d72")
+const INK := Color("#28160f")
+const PANEL := Color("#422415")
+const RAISED := Color("#65391e")
+const LINE := Color("#a66a34")
+const GOLD := Color("#ffbe46")
+const TEXT := Color("#fff2cf")
+const MUTED := Color("#e1c4a0")
+const MINT := Color("#ffdc82")
+const DANGER := Color("#ff8566")
+const OAK = preload("res://assets/oak/oak-panel.svg")
+const WOOD = preload("res://assets/oak/oak-button.svg")
+const HONEY = preload("res://assets/oak/honey-button.svg")
+const KNOB = preload("res://assets/oak/brass-knob.svg")
+const HELM = preload("res://assets/oak/watch-helm.svg")
+const BODY_FONT = preload("res://assets/oak/FiraSans-Medium.ttf")
+const TITLE_FONT = preload("res://assets/oak/Podkova.ttf")
 # Shared bounds for the permanent combat panels in the 1440 × 810 canvas.
 const EDGE := 16
 const SHORTCUT_WIDTH := 202
-const RIBBON_WIDTH := 744
+const RIBBON_WIDTH := 584
 const GAUGE_SIZE := Vector2(RIBBON_WIDTH, 34)
 const GAUGE_BOTTOM := 12
 const DISPLAY: Font = preload("res://assets/ember-hewn.ttf")
 
-# The carved typeface has only a subset of punctuation. Preserve readable
-# timers and fractional amounts even when the OS offers no fallback font.
+# Ember Hewn remains the logo. Podkova carries Cyrillic and lowercase titles.
 static var _heading: FontVariation
+static var _bars := {}
 
 static func heading() -> Font:
 	if not _heading:
 		_heading = FontVariation.new()
-		_heading.base_font = DISPLAY
-		_heading.fallbacks = [ThemeDB.fallback_font]
+		_heading.base_font = TITLE_FONT
+		_heading.variation_opentype = {0x77676874: 800} # wght
+		_heading.fallbacks = [BODY_FONT, ThemeDB.fallback_font]
 	return _heading
+
+static func body() -> Font:
+	return BODY_FONT
+
+# Slice once at the corner joins. Only the centre field stretches.
+static func _slice(art: Texture2D, cut: int, x: int, y: int, tint := Color.WHITE) -> StyleBoxTexture:
+	var style := StyleBoxTexture.new()
+	style.texture = art
+	style.modulate_color = tint
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		style.set_texture_margin(side, cut)
+		style.set_content_margin(side, x if side == SIDE_LEFT or side == SIDE_RIGHT else y)
+	return style
+
+static func oak_box(x := 0, y := 0) -> StyleBoxTexture:
+	return _slice(OAK, 25, x, y)
+
+static func plank(canvas: CanvasItem, rect: Rect2, radius := 8.0, hardware := true) -> void:
+	var cap := clampi(roundi(radius * 1.65), 8, 24) if hardware else 10
+	var key := cap if hardware else 0
+	if not _bars.has(key):
+		_bars[key] = _slice(OAK if hardware else WOOD, cap, 0, 0, Color.WHITE if hardware else Color("#bcaa9e"))
+	canvas.draw_style_box(_bars[key], rect)
 
 static func box(fill: Color, stroke: Color, radius := 8, x := 0, y := 0, weight := 1) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
@@ -40,19 +71,38 @@ static func box(fill: Color, stroke: Color, radius := 8, x := 0, y := 0, weight 
 	style.content_margin_bottom = y
 	return style
 
-static func button(control: Button, primary := false, px := 17, compact := false) -> void:
+static func face(primary := false, x := 12, y := 5, tint := Color.WHITE) -> StyleBoxTexture:
+	return _slice(HONEY if primary else WOOD, 12, x, y, tint)
+
+static func button(control: Button, primary := false, px := 17, compact := false, danger := false) -> void:
 	var pad := 4 if compact else 6
 	control.custom_minimum_size.y = 32 if compact else 42
+	control.add_theme_font_override("font", heading() if px >= 18 else body())
 	control.add_theme_font_size_override("font_size", px)
 	control.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	control.add_theme_stylebox_override("normal", box(GOLD if primary else Color(INK,.95), GOLD if primary else LINE, 7, 12, pad))
-	control.add_theme_stylebox_override("hover", box(GOLD.lightened(.18) if primary else RAISED, GOLD, 7, 12, pad))
-	control.add_theme_stylebox_override("pressed", box(GOLD.darkened(.13) if primary else PANEL, MINT, 7, 12, pad))
-	control.add_theme_stylebox_override("focus", box(Color.TRANSPARENT, MINT, 7, 0, 0, 2))
-	control.add_theme_color_override("font_color", INK if primary else TEXT)
-	control.add_theme_color_override("font_hover_color", INK if primary else GOLD)
-	control.add_theme_color_override("font_pressed_color", INK if primary else MINT)
-	control.add_theme_color_override("font_focus_color", INK if primary else TEXT)
+	var paint := Color("#bc4442") if danger else Color.WHITE
+	var bright := primary or danger
+	var text := INK if primary else TEXT
+	control.add_theme_stylebox_override("normal", face(bright, 12, pad, paint))
+	control.add_theme_stylebox_override("hover", face(bright, 12, pad, paint * Color(1.14, 1.14, 1.14)))
+	control.add_theme_stylebox_override("pressed", face(bright, 12, pad, paint.darkened(.17)))
+	control.add_theme_stylebox_override("disabled", face(false, 12, pad, Color("#927b6b")))
+	control.add_theme_stylebox_override("focus", box(Color.TRANSPARENT, MINT, 8, 0, 0, 2))
+	control.add_theme_color_override("font_color", text)
+	control.add_theme_color_override("font_hover_color", INK if primary else MINT)
+	control.add_theme_color_override("font_pressed_color", INK if primary else TEXT)
+	control.add_theme_color_override("font_focus_color", text)
+	control.add_theme_color_override("font_disabled_color", MUTED.darkened(.18))
+	if not primary:
+		control.add_theme_constant_override("outline_size", 3)
+		control.add_theme_color_override("font_outline_color", Color("#291207ba"))
+
+static func slider(control: HSlider) -> void:
+	control.add_theme_stylebox_override("slider", box(Color("#1e0e0a"), LINE, 5, 0, 5))
+	for key in ["grabber_area", "grabber_area_highlight"]:
+		control.add_theme_stylebox_override(key, box(GOLD, Color("#d16a1e"), 5, 0, 5))
+	for key in ["grabber", "grabber_highlight"]:
+		control.add_theme_icon_override(key, KNOB)
 
 static func form(count: int, one: String, few: String, many: String) -> String:
 	var n := absi(count)

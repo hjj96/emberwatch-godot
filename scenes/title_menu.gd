@@ -85,13 +85,13 @@ func setup(graphics_path: String = GRAPHICS_PATH) -> void:
 	brand.add_child(motto)
 
 	var stack:=VBoxContainer.new()
-	stack.add_theme_constant_override("separation",12)
+	stack.add_theme_constant_override("separation",4)
 	content.add_child(stack)
 	stack.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	stack.offset_left=-194
-	stack.offset_right=194
-	stack.offset_top=-214
-	stack.offset_bottom=-40
+	stack.offset_left=-158
+	stack.offset_right=158
+	stack.offset_top=-174
+	stack.offset_bottom=-28
 	stack.grow_vertical=Control.GROW_DIRECTION_BEGIN
 	var place:=_label("FRONTIER",17,UI.TEXT)
 	place.add_theme_constant_override("outline_size",6)
@@ -101,14 +101,14 @@ func setup(graphics_path: String = GRAPHICS_PATH) -> void:
 	var start:=_button(MAIN.TITLE,true,25)
 	start.name="MainMode"
 	start.tooltip_text="Защити костёр и повергни вождя"
-	start.custom_minimum_size.y=64
+	start.custom_minimum_size.y=52
 	start.pressed.connect(func(): launch_requested.emit(MAIN.MAP_ID,MAIN.ID))
 	stack.add_child(start)
 	mode_buttons[MAIN.ID]=start
 
 	var forge:=_button("Книга рецептов   ·   65 башен",false,19)
 	forge.name="TowerForge"
-	forge.custom_minimum_size.y=52
+	forge.custom_minimum_size.y=42
 	forge.tooltip_text="Все башни и последовательности слияния"
 	forge.pressed.connect(_open_forge.bind(forge))
 	stack.add_child(forge)
@@ -137,6 +137,7 @@ func _crest(canvas: Control) -> void:
 func _label(words: String, font_size: int, color: Color) -> Label:
 	var label:=Label.new()
 	label.text=words
+	label.add_theme_font_override("font",UI.body())
 	label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	label.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	label.add_theme_font_size_override("font_size",font_size)
@@ -207,13 +208,13 @@ func _setup_graphics(content: Control) -> void:
 
 	var panel := PanelContainer.new()
 	panel.name = "Graphics"
-	panel.add_theme_stylebox_override("panel",UI.box(Color(UI.INK,.93),UI.LINE,9,14,10))
+	panel.add_theme_stylebox_override("panel",UI.oak_box(16,12))
 	content.add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	panel.offset_right = -34
-	panel.offset_bottom = -42
+	panel.offset_right = -18
+	panel.offset_bottom = -20
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation",7)
 	panel.add_child(stack)
@@ -235,19 +236,22 @@ func _setup_graphics(content: Control) -> void:
 		scale_row.add_child(button)
 
 func _graphics_row(stack: VBoxContainer, title: String) -> HBoxContainer:
-	stack.add_child(_label(title,16,UI.MUTED))
+	stack.add_child(_label(title,14,UI.TEXT))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation",6)
 	stack.add_child(row)
 	return row
 
 func _choice(id: String, caption: String, group: ButtonGroup, selected: bool) -> Button:
-	var button := _button(caption, false, 16)
+	var button := _button(caption, false, 14)
+	button.add_theme_constant_override("outline_size",0)
 	button.name = id
-	button.custom_minimum_size = Vector2(70,34)
+	button.custom_minimum_size = Vector2(65,29)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for state in ["normal","hover"]:
+		button.add_theme_stylebox_override(state, UI.face(false,10,3))
 	for state in ["pressed","hover_pressed"]:
-		button.add_theme_stylebox_override(state,UI.box(UI.GOLD,UI.GOLD,5,10,5))
+		button.add_theme_stylebox_override(state,UI.face(true,10,3))
 		button.add_theme_color_override("font_"+state+"_color",UI.INK)
 	button.toggle_mode = true
 	button.button_group = group

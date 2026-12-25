@@ -3,9 +3,8 @@ extends Control
 ## lights, per-enemy nodes or simulation changes. Forecast the real queue,
 ## including its scheduler delay. An arrow on the rim points off camera.
 const HORIZON := 3.2
-const CHAR := Color("#281e24")
-const GOLD := Color("#ffd487")
-const CORAL := Color("#ff9a79")
+const UI = preload("res://scenes/ember_ui.gd")
+const CORAL := Color("#ff6944")
 var horde: Node
 var cues: Array[Dictionary]=[]
 
@@ -71,11 +70,11 @@ func _draw() -> void:
 		var axis:=delta.normalized() if rim else Vector2.DOWN
 		var normal:=Vector2(-axis.y,axis.x)
 		var warm:=1.0-clampf(float(signal_row.eta)/HORIZON,0.0,1.0)
-		var tint:=GOLD.lerp(CORAL,warm)
-		# Two small stitched chevrons, not an opaque panel or a red floor decal.
+		var tint:=UI.GOLD.lerp(CORAL,warm)
+		# Match the carved chevrons on the wave sign.
 		for band in 2:
 			var tip:=point-axis*(float(band)*6.0)
 			var wing:=6.0 if band==0 else 4.5
 			var path:=PackedVector2Array([tip-axis*5.0+normal*wing,tip,tip-axis*5.0-normal*wing])
-			draw_polyline(path,CHAR,5.5,true)
-			draw_polyline(path,tint if band==0 else GOLD.darkened(.17),2.6,true)
+			draw_polyline(path,UI.INK,6.0,true)
+			draw_polyline(path,tint if band==0 else UI.GOLD,3.0,true)

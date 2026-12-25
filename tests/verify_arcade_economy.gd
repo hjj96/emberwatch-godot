@@ -270,11 +270,12 @@ func _forge() -> void:
 	_key(KEY_Z)
 	_check(row.get("branch","")=="power" and g.progress.coins==100-mode.UPGRADE[row.type],"forge branch")
 	var hand: Dictionary = forge.hand.duplicate()
-	var bonuses: Dictionary = g.experience.bonuses.duplicate(true)
+	var boosts: Array = g.experience.boosts.duplicate(true)
 	await _repair(row,"forge")
 	_check(row.forge_id==7 and row.fusion_depth==1 and row.branch=="power" and
-		not row.forge_alternate and hand==forge.hand and bonuses==g.experience.bonuses,"forge loadout changed")
+		not row.forge_alternate and hand==forge.hand and boosts==g.experience.boosts,"forge loadout changed")
 	var balance: float = g.progress.coins
+	g.experience._rng.seed = 7 # Slot 2 offers a stat while slot 3 offers a tower.
 	g.experience.xp = g.experience.required() - g.experience.XP_PER_KILL
 	var mage := _victim("mage",SITE+Vector2.RIGHT*3)
 	forge.combat.launch(row,mage)
@@ -287,7 +288,9 @@ func _forge() -> void:
 	await _show("forge-kill")
 	g._physics_process(STEP)
 	await _frozen("forge kill level")
+	var reward: Dictionary = g.experience.choices[1]
 	_key(KEY_2)
+	_check(g.experience.boosts==[reward] and g.progress.coins==balance and forge.hand==hand,"boost changed tower cards or balance")
 	_check(not paused and g.build.selected=="","2 selected reward, not wall: %s %d %s focus=%s"%[paused,g.experience.pending,g.build.selected,g.play_focused])
 	# Expiry wins even when the hero reaches the coin on its last tick.
 	var expiry: float = mode.drops[0].expires

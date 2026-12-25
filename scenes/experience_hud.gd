@@ -101,13 +101,12 @@ func after_choice(item: Dictionary) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	game.cancel_melee_input()
 	game.prompt.show()
-	var title: String = CARD.NAMES[item.kind]
 	if item.stat == "base":
 		var id: int = item.get("tower", game.battle_forge.CHASSIS[item.kind])
-		title = game.battle_forge.combat.rules.catalog[id].name
-		game._say("%s   ·   F — установить или слить   ·   Tab — книга рецептов" % title)
+		var title: String = game.battle_forge.combat.rules.catalog[id].name
+		game._say("%s   ·   F — установка или улучшение   ·   Tab — книга рецептов" % title)
 	else:
-		game._say("%s  ·  %s +%d%%" % [title, CARD.TRAIT[item.stat], track.BONUS_PERCENT[item.stat]])
+		game._say("%s +%d%% в запасе   ·   Наведи прицел на башню и нажми F" % [CARD.TRAIT[item.stat], item.percent])
 	Input.mouse_mode = _old_mouse
 	get_tree().paused = false
 	queue_redraw()
@@ -187,5 +186,5 @@ func _draw_draft() -> void:
 	if track.pending > 1:
 		hint += "   ·   Осталось выбрать %d %s" % [track.pending, UI.form(track.pending, "награду", "награды", "наград")]
 	_text(hint, mid-Vector2(0,222), 850, 22, UI.TEXT)
-	_text("Усиление действует до конца забега на все башни с этой основой.", mid+Vector2(0,258), 1000, 18, UI.TEXT)
+	_text("Карта попадёт в запас. Чтобы усилить башню, наведи на неё прицел и нажми F.", mid+Vector2(0,258), 1000, 18, UI.TEXT)
 	_text("Игра на паузе   ·   Выбери карту мышью или клавишами 1, 2, 3", mid+Vector2(0,292), 800, 17, UI.GOLD)

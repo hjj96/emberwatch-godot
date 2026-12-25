@@ -341,6 +341,9 @@ func _spawn(entry: Dictionary) -> void:
 		"march_id":spawn_index,"stride":float(spawn_index)*.173,"lift":2.5 if family=="flyer" else 0.0,"dive":-9.0,
 		"hex_end":-1.0,"hex_next":0.0,"hex_target":{},
 		"route":PackedVector2Array(),"point":0,"stuck":0.0,"replan":0.0,"stun":0.0,"push":Vector2.ZERO}
+	# The roster's archer is tougher than a light runner. The Crest skin
+	# alone also appears on ordinary units and does not change their armour.
+	if entry.get("archer",false): foe.archer = true
 	if entry.get("arcade_elite",false):
 		foe.id="warlord-%d" % int(entry.elite_number)
 		foe.arcade_elite=true
@@ -1356,7 +1359,7 @@ func _can_shoot(row: Dictionary,at: Vector2,foe: Dictionary) -> bool:
 
 func _target(row: Dictionary) -> Dictionary:
 	var cycle: Dictionary=g.build.upgrades.profile("turret",row.get("branch",""))
-	var reach: float=g.build.upgrades.bolt_range(cycle)
+	var reach: float=g.build.upgrades.bolt_range(row,cycle)
 	var nearest := INF
 	var target := {}
 	var at := _point(row)
@@ -1383,9 +1386,8 @@ func _target(row: Dictionary) -> Dictionary:
 	return target
 
 func _bolt_cycle(row: Dictionary, cycle: Dictionary) -> float:
-	var rhythm:=.87 if row.get("branch","")=="power" else .80
-	var interval:=float(cycle.interval)*rhythm*(1.0-.09*String(row.get("forge_spares","")).count("B"))
-	return interval/g.build.upgrades.run_multiplier("turret","rate")
+	var interval:=float(cycle.interval)*(1.0-.09*String(row.get("forge_spares","")).count("B"))
+	return interval/g.build.upgrades.run_multiplier(row,"rate")
 
 func _shot(row: Dictionary, target: Dictionary, _manual: bool) -> void:
 	var from := _point(row)
@@ -1395,7 +1397,8 @@ func _shot(row: Dictionary, target: Dictionary, _manual: bool) -> void:
 	var muzzle := ForgeMotion.fire(row,to-from,elapsed,_bolt_cycle(row,cycle))
 	if g.battle_forge: g.battle_forge.combat.consume_mark(row,target)
 	var extra: String=row.get("forge_spares","")
-	var damage:=roundi((int(cycle.damage)+7*extra.count("P"))*g.build.upgrades.run_multiplier("turret","damage"))
+	var base: int = g.build.upgrades.starter_impact(target,cycle.damage)
+	var damage:=roundi((base+7*extra.count("P"))*g.build.upgrades.run_multiplier(row,"damage"))
 	g.arcade_horde.targets.fired(target,row.id)
 	arcade_volley.launch(row,target,muzzle,damage)
 
@@ -1415,8 +1418,9 @@ func _turrets(dt: float) -> void:
 func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_style := &"", axe_part := 0, number_kind := DamageType.SUPPORT, direct := true) -> void:
 	if foe.hp<=0 or amount<=0: return
 	if direct and foe.has("forge_shell"):
-		if float(foe.forge_shell)>elapsed: amount+=19
+		if float(foe.forge_shell)>elapsed: amount+=int(foe.get("forge_shell_damage",19))
 		foe.erase("forge_shell")
+		foe.erase("forge_shell_damage")
 	var before:=int(foe.hp)
 	foe.hp=maxi(0,before-amount)
 	if is_instance_valid(g.damage_type):

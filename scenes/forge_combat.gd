@@ -12,37 +12,37 @@ const TONES := {"Y":"a4e84c", "M":"d493ff", "L":"77daff", "F":"ff9a32", "I":"b9f
 # Numbered in recipe-book order. Each row gives action, damage, seconds,
 # range, and radius (half-width for attacks in a line).
 const ATTACKS := {
-	4:["venom",29,1.10,18.0,0.0], 5:["echo",34,1.15,18.0,0.0],
-	6:["arc",32,1.17,18.0,3.8], 7:["fire",29,1.15,18.0,0.0],
-	8:["venom",26,3.55,17.0,2.7], 9:["echo",32,3.45,17.0,2.6],
-	10:["arc",34,3.4,17.0,2.55], 11:["fire",24,3.45,17.0,2.55],
-	12:["venom",34,3.1,16.0,2.65], 13:["echo",34,3.20,16.0,2.65],
-	14:["arc",34,3.25,16.0,2.65], 15:["fire",35,3.25,16.0,2.65],
-	16:["burst",23,1.45,18.0,2.8], 17:["mill",23,2.0,14.0,1.3],
-	18:["knives",24,1.95,15.0,3.5], 19:["tesla",33,1.55,10.0,4.0],
-	20:["ravens",34,1.20,18.0,0.0], 21:["boulder",49,3.55,17.5,3.0],
-	22:["meteor",32,3.95,18.0,2.65], 23:["beetles",19,3.1,17.0,3.0],
-	24:["cyclone",33,3.15,16.0,1.5], 25:["bomb",50,3.8,19.5,2.65],
-	26:["burst",18,2.55,18.0,3.1], 27:["jet",16,2.60,12.0,1.4],
-	28:["mortar",22,3.45,19.0,3.35], 29:["signal",28,3.3,18.0,2.55],
-	30:["rift",44,3.05,18.0,1.4], 31:["pierce",40,2.1,19.0,1.15],
-	32:["wheel",40,2.95,16.0,1.2], 33:["snakes",21,2.30,17.0,2.4],
-	34:["sheep",16,2.55,15.0,2.2], 35:["meteors",42,4.45,20.0,2.55],
-	36:["plague",20,3.9,17.0,2.3], 37:["shatter",42,4.1,17.0,3.0],
-	38:["stone",19,4.2,17.0,2.7], 39:["storm_burst",16,2.6,18.0,3.4],
-	40:["venom_burst",19,2.6,18.0,2.15], 41:["dragon",12,3.25,13.2,1.55],
-	42:["toxic_wave",46,3.9,16.0,2.1], 43:["snake_link",47,2.55,18.0,5.0],
-	44:["bridge",19,3.45,17.0,4.0], 45:["boom",88,5.7,19.0,4.1],
-	46:["storm_eye",34,4.6,18.0,2.6], 47:["hydra",28,3.5,13.0,1.3],
-	48:["ignite_poison",28,3.0,17.0,3.65], 49:["spruce",36,3.0,15.0,2.75],
-	50:["fireworks",28,4.8,21.0,2.25], 51:["frost",30,1.15,18.0,0.0],
-	52:["rink",25,3.3,17.0,2.65], 53:["ice_shell",35,3.0,16.0,2.65],
-	54:["ice_shards",41,1.9,18.0,1.8], 55:["ridge",44,3.1,15.0,1.45],
-	56:["snowball",42,3.1,16.0,1.55], 57:["volcano",39,4.85,7.2,3.3],
-	58:["odin",31,4.05,19.5,0.0], 59:["black_hole",63,5.1,17.0,4.2],
-	60:["time",39,4.4,17.0,4.1], 61:["hammer",75,5.1,18.0,3.7],
-	62:["ship",63,4.7,18.0,1.7], 63:["horn",74,5.1,20.0,1.85],
-	64:["kraken",62,5.4,19.0,2.2], 65:["eclipse",61,5.7,21.0,1.65],
+	4:["venom",18,1.12,18.0,0.0], 5:["echo",21,1.10,18.0,0.0],
+	6:["arc",32,1.15,18.0,3.8], 7:["fire",27,1.25,18.0,0.0],
+	8:["venom",31,3.60,17.0,2.7], 9:["echo",36,3.40,17.0,2.6],
+	10:["arc",36,3.20,17.0,2.55], 11:["fire",25,3.65,17.0,2.55],
+	12:["venom",31,3.30,16.0,2.65], 13:["echo",34,3.20,16.0,2.65],
+	14:["arc",28,3.25,16.0,2.65], 15:["fire",33,3.05,16.0,2.65],
+	16:["burst",20,2.10,18.0,2.8], 17:["mill",39,1.80,14.0,1.3],
+	18:["knives",30,1.45,15.0,3.5], 19:["tesla",49,1.50,10.0,4.0],
+	20:["ravens",32,1.12,18.0,0.0], 21:["boulder",43,3.65,17.5,3.0],
+	22:["meteor",33,4.20,18.0,2.65], 23:["beetles",35,1.85,17.0,3.0],
+	24:["cyclone",55,3.20,16.0,1.5], 25:["bomb",47,3.60,19.5,2.65],
+	26:["burst",30,4.65,18.0,3.1], 27:["jet",35,3.60,12.0,1.4],
+	28:["mortar",41,3.40,19.0,3.35], 29:["signal",32,3.60,18.0,2.55],
+	30:["rift",55,3.05,18.0,1.4], 31:["pierce",65,2.10,19.0,1.15],
+	32:["wheel",51,2.10,16.0,1.2], 33:["snakes",34,2.05,17.0,2.4],
+	34:["sheep",39,1.45,15.0,2.2], 35:["meteors",39,4.95,20.0,2.55],
+	36:["plague",38,4.05,17.0,2.3], 37:["shatter",50,4.15,17.0,3.0],
+	38:["stone",47,5.25,17.0,2.7], 39:["storm_burst",33,4.55,18.0,3.4],
+	40:["venom_burst",36,3.20,18.0,2.15], 41:["dragon",38,3.35,13.2,1.55],
+	42:["toxic_wave",55,3.15,16.0,2.1], 43:["snake_link",78,1.65,18.0,5.0],
+	44:["bridge",58,1.95,17.0,4.0], 45:["boom",116,4.00,19.0,4.1],
+	46:["storm_eye",65,4.25,18.0,2.6], 47:["hydra",66,3.30,13.0,1.3],
+	48:["ignite_poison",100,1.50,17.0,3.65], 49:["spruce",112,1.40,15.0,2.75],
+	50:["fireworks",38,4.35,21.0,2.25], 51:["frost",22,1.05,18.0,0.0],
+	52:["rink",32,3.75,17.0,2.65], 53:["ice_shell",33,3.00,16.0,2.65],
+	54:["ice_shards",39,1.50,18.0,1.8], 55:["ridge",64,3.35,15.0,1.45],
+	56:["snowball",57,2.95,16.0,1.55], 57:["volcano",90,4.35,7.2,3.3],
+	58:["odin",46,2.95,19.5,0.0], 59:["black_hole",72,4.20,17.0,4.2],
+	60:["time",40,4.00,17.0,4.1], 61:["hammer",90,4.20,18.0,3.7],
+	62:["ship",79,3.50,18.0,1.7], 63:["horn",81,4.50,20.0,1.85],
+	64:["kraken",66,4.90,19.0,2.2], 65:["eclipse",98,3.40,21.0,1.65],
 }
 const AIR_TARGETS := [4,5,6,7,16,19,20,29,31,33,39,50,51,54,58,61,65]
 const INDIRECT := [19,22,28,30,33,35,44,55,57,58,59,61,63,64,65]
@@ -180,10 +180,10 @@ func _cooldown(row: Dictionary,id: int) -> float:
 	var backup := 1.0 if row.get("branch","") != "control" else 0.89
 	var rhythm := 1.0 - String(row.get("forge_spares","")).count("B") * .09
 	var interval := float(ATTACKS[id][2])*rhythm*backup*(1.0-.12*int(row.get("forge_heat",0)))
-	return interval/g.build.upgrades.run_multiplier(row.type,"rate")
+	return interval/g.build.upgrades.run_multiplier(row,"rate")
 
 func reach(row: Dictionary,id: int) -> float:
-	return float(ATTACKS[id][3])*g.build.upgrades.run_multiplier(row.type,"range")
+	return float(ATTACKS[id][3])*g.build.upgrades.run_multiplier(row,"range")
 
 func _point(row: Dictionary) -> Vector2:
 	return Vector2(row.x,row.z)
@@ -264,13 +264,14 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 	var extra: String = row.forge_spares
 	var s := {"id":id,"source":row.id,"origin":origin,"aim":aim,"direction":heading,
 		"target":target,"range":reach(row,id),"radius":float(profile[4]) + extra.count("K")*.32,
-		"damage_scale":g.build.upgrades.run_multiplier(row.type,"damage"),
+		"damage_scale":g.build.upgrades.run_multiplier(row,"damage"),
 		"damage":int(profile[1])+extra.count("P")*7+(7 if row.get("branch","") == "power" else 0),
 		"extra":extra,"alternate":row.forge_alternate,"air":id in AIR_TARGETS}
 	row.forge_cycle = int(row.get("forge_cycle",0))+1
 	if id in [26,39]:
 		var aligned := heading.dot(row.get("forge_axis",Vector2.ZERO)) > .84
-		var warm: bool = battle.elapsed - float(row.get("last_shot",-100.0)) < 3.2 and aligned
+		# A continuous burst retains heat even when the base reload exceeds 3 s.
+		var warm: bool = aligned and battle.elapsed - float(row.get("last_shot",-100.0)) < _cooldown(row,id)+.65
 		row.forge_heat = mini(int(row.get("forge_heat",0))+1,3) if warm else 0
 		row.forge_axis = heading
 		s.heat = row.forge_heat
@@ -510,7 +511,12 @@ func _impact(s: Dictionary) -> void:
 				stored_poison = int(dots[key].power)*int(dots[key].left)
 				dots.erase(key)
 				foe.forge_poison = 0.0
-		_hurt(s,foe,s.damage,rune,n == 0 and mode != "field",stored_poison)
+		# Keep the focus hit strong when upgrading a single-target rig to
+		# crowd control. Secondary targets still receive the full status.
+		var amount: int = s.damage
+		if mode in ["sheep","ignite_poison","spruce"] and foe != focus:
+			amount = roundi(amount*.35)
+		_hurt(s,foe,amount,rune,n == 0 and mode != "field",stored_poison)
 		if foe.hp <= 0: continue
 		match mode:
 			"sheep":
@@ -561,7 +567,7 @@ func _victims(s: Dictionary, aim: Vector2) -> Array[Dictionary]:
 
 func _intercept_stone(row: Dictionary) -> void:
 	var s := {"id":20,"origin":_point(row),"range":reach(row,20),"tone":Color("#d493ff"),
-		"damage_scale":g.build.upgrades.run_multiplier(row.type,"damage"),
+		"damage_scale":g.build.upgrades.run_multiplier(row,"damage"),
 		"source":row.id,"extra":"","mode":"intercept","air":true,"radius":0.0}
 	var shots: Array = battle.throwers.shots
 	for i in range(shots.size()-1,-1,-1):
@@ -571,7 +577,7 @@ func _intercept_stone(row: Dictionary) -> void:
 		var spot: Vector3 = shot.model.position
 		if s.origin.distance_to(Vector2(spot.x,spot.z)) > s.range:
 			continue
-		row.forge_crows = battle.elapsed+2.35/g.build.upgrades.run_multiplier(row.type,"rate")
+		row.forge_crows = battle.elapsed+2.35/g.build.upgrades.run_multiplier(row,"rate")
 		if is_instance_valid(shot.mark): shot.mark.queue_free()
 		shot.model.queue_free()
 		battle.throwers.reservations.erase(shot.slot)
@@ -658,7 +664,9 @@ func _hurt(s: Dictionary, foe: Dictionary, damage: int, rune: String, primary: b
 	if foe.hp <= 0: return
 	# Secondary targets of chains, fields and area attacks did not see the launch.
 	if g.arcade_horde: g.arcade_horde.targets.fired(foe,s.get("source",""))
-	if id == 53 and rune == "I": foe.forge_shell = battle.elapsed + 2.6
+	if id == 53 and rune == "I":
+		foe.forge_shell = battle.elapsed + 2.6
+		foe.forge_shell_damage = roundi(19*float(s.get("damage_scale",1.0)))
 	if id == 51 or s.has("stun"): _stun(foe,float(s.get("stun",.50)))
 	if rune != "": _element(foe,rune,damage,s.origin,id == 40 and s.mode == "direct")
 	if primary:

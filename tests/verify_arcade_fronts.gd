@@ -88,15 +88,16 @@ func test(fort: Node3D, map_id: String) -> void:
 	check(locations.size()==2,map_id+" fixture: two sighted ballistas and two clear targets")
 	if locations.size()==2:
 		var foes: Array[Dictionary]=[]
+		var lethal: int = g.build.upgrades.profile("turret").damage
 		for p in locations:
-			b._spawn({"portal":0,"type":"orc","x":p.x,"z":p.y,"hp":27})
+			b._spawn({"portal":0,"type":"orc","x":p.x,"z":p.y,"hp":lethal})
 			b.spawn_index+=1
 			foes.append(b.enemies.back())
 		for rig in rigs: check(b._target(rig).get("id","")==foes[0].id,map_id+" same initially preferred grunt")
 		b._turrets(.016)
 		var shots: Array=b.arcade_volley.bolts
 		check(shots.size()==2 and shots[0].foe.id!=shots[1].foe.id,map_id+" simultaneous lethal bolts should split")
-		check(foes[0].hp==27 and foes[1].hp==27,map_id+" premature damage")
+		check(foes[0].hp==lethal and foes[1].hp==lethal,map_id+" premature damage")
 		for i in 45: b.arcade_volley.tick(.016)
 		check(foes[0].hp==0 and foes[1].hp==0 and b.arcade_volley.promised.is_empty(),map_id+" both contacts settle and release reservations")
 		b._spawn({"portal":0,"type":"champion","x":locations[0].x,"z":locations[0].y,"hp":100})

@@ -1,5 +1,5 @@
 extends Button
-## Reusable reward card for tower inventory and family bonuses.
+## Reusable reward card for the tower and upgrade inventories.
 const UI = preload("res://scenes/ember_ui.gd")
 const ART := {
 	"turret":preload("res://assets/forge/1.webp"),
@@ -28,21 +28,21 @@ func _ready() -> void:
 func configure(slot: int, track: Node) -> void:
 	index = slot
 	var item: Dictionary = track.choices[slot]
-	kind = item.kind
+	kind = item.get("kind", "")
 	stat = item.stat
-	title = NAMES[kind]
-	art = ART[kind]
 	if stat == "base":
+		title = NAMES[kind]
+		art = ART[kind]
 		if item.get("tower",0) > 3:
 			title = track._forge.combat.rules.catalog[item.tower].name
 			art = load("res://assets/forge/%d.webp" % item.tower)
 		reward = "Одна карта орудия"
-		detail = "F   Установка или слияние"
+		detail = "F   Установка или улучшение"
 	else:
-		var step: int = track.BONUS_PERCENT[stat]
-		var current := roundi(track.multiplier(kind, stat) * 100.0)
-		reward = "%s +%d%%" % [TRAIT[stat], step]
-		detail = "%d%%   →   %d%%" % [current, current + step]
+		art = null
+		title = TRAIT[stat]
+		reward = "+%d%%" % item.percent
+		detail = "Для любой башни"
 	accessibility_name = "%d. %s. %s. %s" % [index + 1, title, reward, detail]
 	queue_redraw()
 
@@ -59,8 +59,62 @@ func _line(value: String, y: float, px: int, ink: Color, font: Font = null) -> v
 	var baseline := roundf(y + (font.get_ascent(px) - font.get_descent(px)) * .5)
 	draw_string(font, Vector2(16, baseline), value, HORIZONTAL_ALIGNMENT_CENTER, width, px, ink)
 
+# One set of engraved symbols for the draft and the small field menu.
+static func draw_boost(canvas: CanvasItem, stat: String, center: Vector2, width: float) -> void:
+	var tone: Color = TONES[stat]
+	var scale_factor := Vector2.ONE * (width / 144.0)
+	var light := tone.lightened(.7)
+	var dark := tone.darkened(.44)
+	match stat:
+		"damage":
+			# Bevelled blade, brass guard and wrapped hilt.
+			canvas.draw_set_transform(center, PI*.25, scale_factor)
+			canvas.draw_line(Vector2(0,20),Vector2(0,62),UI.INK,21,true)
+			canvas.draw_line(Vector2(0,20),Vector2(0,62),dark,13,true)
+			for y in [36,44,52]:
+				canvas.draw_line(Vector2(-6,y+3),Vector2(6,y-3),tone,3,true)
+			canvas.draw_circle(Vector2(0,62),8,UI.GOLD,true,-1,true)
+			var tip := Vector2(0,-72)
+			var foot := Vector2(0,23)
+			for side in [-1,1]:
+				var shoulder := Vector2(side*16,-42)
+				var end := Vector2(side*13,23)
+				canvas.draw_colored_polygon(PackedVector2Array([tip,shoulder,end,foot]), light if side<0 else tone)
+				canvas.draw_polyline(PackedVector2Array([tip,shoulder,end]),tone if side<0 else dark,4,true)
+				canvas.draw_line(Vector2(side*28,-31),Vector2(side*25,1),tone,4,true)
+			var guard := PackedVector2Array([Vector2(-36,13),Vector2(-21,23),Vector2(21,23),Vector2(36,13)])
+			canvas.draw_polyline(guard,UI.INK,18,true)
+			canvas.draw_polyline(guard,UI.GOLD,11,true)
+			canvas.draw_circle(foot,12,dark,true,-1,true)
+			canvas.draw_circle(foot,7,tone,true,-1,true)
+		"rate":
+			# A staggered volley of three bright arrowheads.
+			for i in [-1,0,1]:
+				var offset := Vector2(i*32,abs(i)*23).rotated(PI*.25)
+				canvas.draw_set_transform(center + offset*scale_factor, PI*.25, scale_factor)
+				var tip := Vector2(0,-68)
+				var neck := Vector2(0,-29)
+				canvas.draw_line(neck,Vector2(0,37),dark,12,true)
+				canvas.draw_line(neck,Vector2(0,37),tone,6,true)
+				for side in [-1,1]:
+					var wing := Vector2(16*side,-20)
+					canvas.draw_colored_polygon(PackedVector2Array([tip,wing,neck]),light if side<0 else tone)
+					canvas.draw_line(Vector2(0,26),Vector2(10*side,37),UI.GOLD,5,true)
+		"range":
+			# A sight with four inward-pointing brass marks.
+			canvas.draw_set_transform(center, 0, scale_factor)
+			canvas.draw_circle(Vector2.ZERO,51,dark,false,13,true)
+			canvas.draw_circle(Vector2.ZERO,53,tone,false,7,true)
+			canvas.draw_circle(Vector2.ZERO,33,light,false,4,true)
+			for dir in [Vector2.UP,Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT]:
+				canvas.draw_line(dir*26,dir*70,UI.INK,13,true)
+				canvas.draw_line(dir*26,dir*70,UI.GOLD,7,true)
+			canvas.draw_circle(Vector2.ZERO,14,tone,true,-1,true)
+			canvas.draw_circle(Vector2.ZERO,7,light,true,-1,true)
+	canvas.draw_set_transform(Vector2.ZERO)
+
 func _draw() -> void:
-	if kind.is_empty(): return
+	if stat.is_empty(): return
 	var tone: Color = TONES[stat]
 	var center := Vector2(size.x * .5, 135)
 	var card := Rect2(Vector2.ZERO, size)
@@ -77,9 +131,12 @@ func _draw() -> void:
 	for i in 32:
 		var d := Vector2.UP.rotated(i * TAU / 32.0)
 		draw_line(center+d*86, center+d*(95 if i%4==0 else 89), Color(tone,.7), 1.6, true)
-	var bounds := Rect2(center-Vector2(101,101), Vector2(202,202))
-	draw_texture_rect(art, Rect2(bounds.position+Vector2(0,6), bounds.size), false, Color(0,0,0,.4))
-	draw_texture_rect(art, bounds, false)
+	if art:
+		var bounds := Rect2(center-Vector2(101,101), Vector2(202,202))
+		draw_texture_rect(art, Rect2(bounds.position+Vector2(0,6), bounds.size), false, Color(0,0,0,.4))
+		draw_texture_rect(art, bounds, false)
+	else:
+		draw_boost(self, stat, center, 144)
 
 	_line("ОСНОВА БАШНИ" if stat=="base" else "УСИЛЕНИЕ", 25, 16, tone, UI.DISPLAY)
 	for side in [-1,1]:
@@ -87,7 +144,7 @@ func _draw() -> void:
 		draw_line(origin,origin+Vector2(-side*24,0),Color(tone,.6),1.0)
 		draw_colored_polygon(PackedVector2Array([origin+Vector2.UP*4,origin+Vector2.RIGHT*4,origin+Vector2.DOWN*4,origin+Vector2.LEFT*4]),tone)
 	_line(title.to_upper(), 254, 27, UI.TEXT, UI.DISPLAY)
-	_line(reward, 292, 20, tone)
+	_line(reward, 292, 20 if stat=="base" else 32, tone, UI.heading() if stat!="base" else null)
 	_line(detail, 321, 17, UI.MUTED)
 	var key := Rect2(24,349,size.x-48,38)
 	draw_style_box(UI.box(tone if highlight else metal,edge,6),key)

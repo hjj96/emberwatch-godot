@@ -131,11 +131,32 @@ func _kit(id: int) -> Dictionary:
 	var layout: String = combat.rules.catalog[id].grid.replace("*", str(BASES.find_key(kind)))
 	return {"id":id, "type":kind, "layout":layout, "alternate":false}
 
-func fuse(target: String, card: int) -> bool:
+func _upgrade_target(target: String) -> Dictionary:
 	var rig: Dictionary = game.build.records.get(target, {})
-	if rig.is_empty() or rig.hp <= 0 or not CHASSIS.has(rig.type): return false
-	if get_tree().paused or game.hp <= 0 or game.siege.phase not in ["prep","wave"]: return false
-	if game.position_xz.distance_to(Vector2(rig.x,rig.z)) > game.build.SERVICE_RANGE: return false
+	if rig.is_empty() or rig.hp <= 0 or not CHASSIS.has(rig.type): return {}
+	if get_tree().paused or game.hp <= 0 or game.siege.phase not in ["prep","wave"]: return {}
+	if game.position_xz.distance_to(Vector2(rig.x,rig.z)) > game.build.SERVICE_RANGE: return {}
+	return rig
+
+func apply_boost(target: String, card: Dictionary) -> bool:
+	var rig := _upgrade_target(target)
+	if rig.is_empty() or not game.experience.valid_boost(card): return false
+	var stock: Array = game.experience.boosts
+	# Value equality would allow a stale selection to spend another copy.
+	var slot := stock.find_custom(func(item): return is_same(item,card))
+	if slot < 0: return false
+	if not rig.has("boosts"): rig.boosts = {}
+	var total := int(rig.boosts.get(card.stat,0)) + int(card.percent)
+	rig.boosts[card.stat] = total
+	stock.remove_at(slot)
+	var label: String = preload("res://scenes/experience_card.gd").TRAIT[card.stat]
+	game._say("%s   ·   %s +%d%%   ·   Всего +%d%%" % [_rig_name(rig),label,card.percent,total])
+	game.events.append({"kind":"towerBoost","source":target,"stat":card.stat,"percent":card.percent,"total":total})
+	return true
+
+func fuse(target: String, card: int) -> bool:
+	var rig := _upgrade_target(target)
+	if rig.is_empty(): return false
 	if card_count(card) <= 0:
 		game._say(NO_CARD)
 		return false

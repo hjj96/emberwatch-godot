@@ -44,10 +44,15 @@ func launch(s:Dictionary,mode:String,muzzle:Vector3) -> void:
 			_roll(s,start,finish,mode)
 		41,47:
 			var count := 7 if s.id == 41 else 3
+			# Seven overlapping samples describe one sweep. Cap contact per
+			# enemy, while each of the upgraded hydra's heads strikes separately.
+			var contacts := {}
 			for i in count:
 				var spread := .52*(float(i)/(count-1)-.5)
 				if s.id == 47 and s.target.family == "champion": spread = 0.0
-				_ray(s,start,start+axis.rotated(spread)*s.range,.18+.18*i,mode,"F").head_index = i
+				var ray := _ray(s,start,start+axis.rotated(spread)*s.range,.18+.18*i,mode,"F")
+				ray.head_index = i
+				if s.id == 41: ray.contacts = contacts
 		55:
 			var seen := {}
 			for i in 3:
@@ -159,6 +164,12 @@ func fan(s:Dictionary,muzzle:Vector3) -> void:
 func targets(s:Dictionary) -> Array[Dictionary]:
 	if s.has("contact"): c.g.scenery.hit(s.contact,s.source)
 	var selected:Array[Dictionary] = c.fields.ground(s) if s.id == 27 else c._strip(s)
+	if s.has("contacts"):
+		for i in range(selected.size()-1,-1,-1):
+			var key: String = selected[i].id
+			var hits: int = s.contacts.get(key,0)
+			if hits >= 2: selected.remove_at(i)
+			else: s.contacts[key] = hits+1
 	selected.sort_custom(func(a,b): return s.origin.distance_squared_to(a.at) < s.origin.distance_squared_to(b.at))
 	if s.has("seen") and s.id in [18,54,55]:
 		for i in range(selected.size()-1,-1,-1):
@@ -214,7 +225,7 @@ func barrage(s:Dictionary,muzzle:Vector3) -> void:
 		var delay := .45+i*.36
 		var hit: Dictionary = c._queue(s,"meteor" if id == 35 else "area",delay,at)
 		hit.rune = "L" if id == 46 else "" if id == 37 else "F"
-		if id == 57: hit.radius = 3.3+i*1.95
+		if id == 57: hit.radius = float(s.range)*(3.3+i*1.95)/7.2
 		if id == 50:
 			hit.tone = Color.from_hsv(.03+i*.16,.63,1.0)
 			hit.lift_first = i == 0

@@ -83,6 +83,7 @@ func update(foe: Dictionary) -> bool:
 		if now>=float(foe.hex_end):
 			order.launch=now
 			order.source=foe.id
+			order.damage=foe.stats.damage if foe.has("bestiary") else siege.db.mage.damage
 			order.last=order.from
 			shots.append(order)
 			foe.erase("hex_order")
@@ -123,7 +124,7 @@ func tick() -> void:
 			continue
 		var hit: bool=not blocked and shot.wall.hp>0 and not g.build.is_passable(shot.wall)
 		if hit:
-			siege._structure_hit(shot.wall,{"id":shot.source},int(siege.db.mage.damage))
+			siege._structure_hit(shot.wall,{"id":shot.source},int(shot.damage))
 			g.events.append({"kind":"hexHit","target":shot.wall.id,"wave":siege.wave})
 		g.events.append({"kind":"hexImpact","source":shot.source,"target":shot.wall.id,"blocked":blocked,"hit":hit})
 		var pulse:=_mesh(ring,at,.28)

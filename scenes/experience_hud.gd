@@ -38,8 +38,10 @@ func setup(live: Node3D, experience: Node) -> void:
 		b.mouse_entered.connect(_select.bind(i))
 		cards.append(b)
 
-func gain() -> void:
-	_last_gain = (_last_gain if _flash > .65 else 0) + track.XP_PER_KILL
+func gain(amount: int) -> void:
+	_last_gain = (_last_gain if _flash > .65 else 0) + amount
+	# Multiple hits can land before the tween's first frame.
+	_flash = 1.0
 	if _feedback: _feedback.kill()
 	_feedback = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP)
 	_feedback.tween_method(_pulse, 1.0, 0.0, .8)

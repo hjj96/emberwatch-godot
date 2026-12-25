@@ -3,6 +3,7 @@ extends RefCounted
 ## keeps its clock, living enemies and projectiles across schedule changes.
 
 const ROSTER = preload("res://scenes/enemy_roster.gd")
+const THREATS = preload("res://scenes/bestiary/threat_roster.gd")
 const PALETTES := ["Moss", "Crest", "Slate", "Ash", "RedAsh", "CreamCrest"]
 const STYLES := ["crest", "rush", "hook", "column"]
 const STAGE_SECONDS := 60.0
@@ -99,6 +100,7 @@ static func plan(number: int, portals: Array, perimeter := true, endless_from :=
 			return int(a.raid_pack) * 5 + int(a.raid_slot) < int(b.raid_pack) * 5 + int(b.raid_slot)
 		return a.startAt < b.startAt)
 	ROSTER.arcade(queue,mini(wave,PEAK_WAVE))
+	THREATS.distribute(queue, wave, cap, ROSTER.OPENING_ROSTER.size(), endless_step)
 	var first: float = queue.front().startAt
 	var span := maxf(.01,float(queue.back().startAt)-first)
 	# The main escalation is the composition and density. Keep per-target

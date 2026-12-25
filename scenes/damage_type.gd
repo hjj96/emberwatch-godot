@@ -51,6 +51,7 @@ var ordinal := 0
 # Local tops of the imported meshes. The warlord carries a name at y=2.52.
 # The instance scale accounts for both the raid variants and the elite chief.
 static func crown(foe: Dictionary) -> float:
+	if foe.has("bestiary"): return float(foe.node.crown_height) * (foe.node as Node3D).scale.y
 	var top := 2.0
 	match foe.family:
 		"guardian": top = 2.93

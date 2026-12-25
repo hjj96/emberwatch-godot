@@ -5,6 +5,9 @@ const OrcPerformance = preload("res://scenes/orc_performance.gd")
 const EnemyMelee = preload("res://scenes/enemy_melee.gd")
 const DamageType = preload("res://scenes/damage_type.gd")
 const ForgeMotion = preload("res://scenes/forge_motion.gd")
+const BestiaryActor = preload("res://scenes/bestiary/bestiary_actor.gd")
+const ThreatRoster = preload("res://scenes/bestiary/threat_roster.gd")
+var boss_combat := preload("res://scenes/bestiary/boss_combat.gd").new()
 const RunicGuardian = preload("res://scenes/runic_guardian.gd")
 const OrcHitActing = preload("res://scenes/orc_hit_acting.gd")
 const WoodlandMotion = preload("res://scenes/woodland_motion.gd")
@@ -149,6 +152,8 @@ func begin() -> bool:
 		tide_fx.setup()
 	for row in g.build.records.values():
 		row.erase("last_shot")
+		row.erase("boss_reload_lag")
+		row.erase("boss_reload_shot")
 		row.erase("aim_again")
 		row.erase("forge_probe")
 	for portal in opening.routes: _open_portal(portal)
@@ -282,6 +287,12 @@ func _motion_parts(model: Node3D) -> Dictionary:
 	return parts
 
 func _spawn(entry: Dictionary) -> void:
+	# Long approaches can outlast a wave. Never duplicate a living named boss.
+	if entry.get("bestiary", "") in ["B01-gorr", "B02-matriarch"]:
+		for active in enemies:
+			if active.hp > 0 and active.get("bestiary", "") == entry.bestiary:
+				entry = ThreatRoster.reinforcement(entry)
+				break
 	var portal := int(entry.portal)
 	var p: Dictionary=g.data.meta.portals[portal]
 	var origin := _point(p)
@@ -319,6 +330,7 @@ func _spawn(entry: Dictionary) -> void:
 				across=Vector2(-to_center.y,to_center.x)
 		goal=to_center*2.9+across*(spread*.94+float(entry.raid_hook))
 		if wave==1: goal=to_center*3.1+across*spread*.30
+	var skin := String(entry.get("bestiary", ""))
 	var family := String(entry.type)
 	var palettes := ["Moss","Crest","Slate","Ash","RedAsh","CreamCrest"]
 	var model_key: String = "_runner_orc__"+palettes[rank%palettes.size()]
@@ -333,6 +345,10 @@ func _spawn(entry: Dictionary) -> void:
 		model_key="_runner_orc_mage_CreamCrest"
 		family="mage"
 	var stats: Dictionary=db.stats.get(family,db.stats.runner)
+	if not skin.is_empty():
+		stats = ThreatRoster.UNITS[skin].duplicate()
+		family = stats.type
+		stats.hp = int(entry.get("hp", stats.hp))
 	if entry.get("palette") is String and family in ["orc","runner"]:
 		var match_skin: String="_runner_orc__"+entry.palette
 		if cast.has(match_skin): model_key=match_skin
@@ -347,23 +363,30 @@ func _spawn(entry: Dictionary) -> void:
 		stats.damage=42 if entry.get("arcade_elite",false) else 25
 		stats.interval=1.8
 	var src: Node3D=cast.get(model_key)
-	if not guardian and not is_instance_valid(src):
+	if skin.is_empty() and not guardian and not is_instance_valid(src):
 		push_error("Missing native siege model: "+model_key)
 		return
 	var parts := {}
 	var model: Node3D
-	if guardian: model=RunicGuardian.new()
+	if not skin.is_empty(): model=BestiaryActor.new(skin,spawn_index)
+	elif guardian: model=RunicGuardian.new()
 	else: model=horde_render.spawn(src,parts) if horde_render else src.duplicate(0)
 	add_child(model)
 	model.position=_world(spawn,0)
 	model.rotation.y=_yaw(spawn.direction_to(forest.get("neck",goal)))
-	if parts.is_empty() and not guardian: parts=_motion_parts(model)
+	if skin.is_empty() and parts.is_empty() and not guardian: parts=_motion_parts(model)
 	var foe := {"id":"w%d-foe-%d"%[wave,spawn_index+1],"at":spawn,"goal":goal,
-		"hp":int(entry.get("hp",db.mage.hp if family=="mage" else stats.hp)),"type":entry.type,
-		"family":family,"warlord":warlord,"carries_bow":not guardian and model_key.ends_with("__Crest"),"thrower":entry.get("thrower",false),"shard":entry.get("shard",false),"stats":stats,"node":model,"parts":parts,"strike":-1.0,"next":0.0,
+		"hp":int(entry.get("hp",db.mage.hp if family=="mage" and skin.is_empty() else stats.hp)),
+		"type":family if not skin.is_empty() else entry.type,"threat":ThreatRoster.level(entry),
+		"family":family,"warlord":warlord,"carries_bow":skin.is_empty() and not guardian and model_key.ends_with("__Crest"),"thrower":entry.get("thrower",false),"shard":entry.get("shard",false),"stats":stats,"node":model,"parts":parts,"strike":-1.0,"next":0.0,
 		"march_id":spawn_index,"stride":float(spawn_index)*.173,"lift":2.5 if family=="flyer" else 0.0,"dive":-9.0,
 		"hex_end":-1.0,"hex_next":0.0,"hex_target":{},
 		"route":PackedVector2Array(),"point":0,"stuck":0.0,"replan":0.0,"stun":0.0,"push":Vector2.ZERO}
+	if not skin.is_empty():
+		foe.bestiary = skin
+		foe.max_hp = foe.hp
+	elif foe.carries_bow:
+		foe.threat = 3
 	# The roster's archer is tougher than a light runner. The Crest skin
 	# alone also appears on ordinary units and does not change their armour.
 	if entry.get("archer",false): foe.archer = true
@@ -385,7 +408,7 @@ func _spawn(entry: Dictionary) -> void:
 			foe.route=forest.path
 			foe.forest_edge=(forest.leave as Vector2).dot(to_center)
 		foe.stride=fposmod(float(spawn_index)*2.399963,TAU)
-		if family in ["orc","runner"] and not foe.thrower:
+		if skin.is_empty() and family in ["orc","runner"] and not foe.thrower:
 			var scale_step := .9+.18*(.5+.5*sin(float(entry.raid_slot)*1.71+float(entry.raid_pack)))
 			model.scale*=Vector3(scale_step,scale_step,scale_step)
 	foe.body_radius=maxf(.44,float(stats.radius)+.045)
@@ -407,7 +430,7 @@ func _spawn(entry: Dictionary) -> void:
 	var slot:=int(entry.get("raid_slot",rank%5))
 	var variation:=fposmod((spawn_index+1)*.61803398875,1.0)-.5
 	foe.march_lane=clampf((2-slot)*1.48+variation*1.35,-3.6,3.6)
-	if horde_kernel and family in ["runner","orc","champion","bone","brute"] and not foe.thrower:
+	if skin.is_empty() and horde_kernel and family in ["runner","orc","champion","bone","brute"] and not foe.thrower:
 		var gait: RefCounted=ClassDB.instantiate("EmberGait")
 		var tag:=OrcPerformance.role(foe)
 		var habit: Vector4=OrcPerformance.HABITS[posmod(int(foe.march_id)*29,OrcPerformance.HABITS.size())]
@@ -422,6 +445,7 @@ func _spawn(entry: Dictionary) -> void:
 		if gate%4!=portal: gate=portal
 	rifts.first_arrival(gate,elapsed,spawn)
 	g.events.append({"kind":"spawn","portal":p.id,"id":foe.id,"type":foe.type,"family":family,"hp":foe.hp,"wave":wave,"at":spawn,
+		"bestiary":skin,"threat":foe.threat,
 		"gate":gate,"packet":entry.get("raid_pack",-1),"formation":entry.get("raid_style",""),"time":elapsed,
 		"forest":not forest.is_empty()})
 	if not forest.is_empty() and int(entry.raid_slot)==0:
@@ -466,6 +490,7 @@ func _collapse_model(row: Dictionary) -> void:
 func _structure_hit(row: Dictionary, foe: Dictionary, spell := 0) -> void:
 	if row.hp<=0: return
 	var raw:=spell if spell>0 else int(foe.stats.damage)
+	if spell<=0 and foe.has("bestiary"): raw=roundi(raw*float(foe.stats.get("siege",1.0)))
 	row.hp=maxi(0,int(row.hp)-incoming_damage(foe.id,"building:"+str(row.id),raw))
 	g.events.append({"kind":"raidHit","target":row.id,"source":foe.id,"hp":row.hp})
 	if row.hp==0:
@@ -489,6 +514,7 @@ func dismantle(row: Dictionary) -> bool:
 	return true
 
 func _destroy_structure(row: Dictionary) -> void:
+	if row.node.is_in_group(&"emberwatch_towers"): row.node.remove_from_group(&"emberwatch_towers")
 	_collapse_model(row)
 	g.arcade_horde.retire(row.id)
 	g.build.last_grid=""
@@ -1190,6 +1216,10 @@ func _native_pose(foe: Dictionary, forward: Vector2, dist: float, dt: float, pas
 
 func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 	var node: Node3D=foe.node
+	if foe.has("bestiary"):
+		node.position=_world(foe.at,float(foe.lift))
+		node.pose(foe,forward,dist,dt,elapsed)
+		return
 	var hurt: OrcHitActing=foe.get("hurt_acting")
 	if hurt and hurt.active: hurt.unapply()
 	if foe.family=="guardian":
@@ -1468,7 +1498,7 @@ func _turrets(dt: float) -> void:
 		var delta: Vector2=target.at-_point(row)
 		ForgeMotion.track(row,delta,dt)
 		var cycle: Dictionary=g.build.upgrades.profile("turret",row.get("branch",""))
-		if elapsed-float(row.get("last_shot",-10))<_bolt_cycle(row,cycle): continue
+		if not boss_combat.ready(row, elapsed, _bolt_cycle(row,cycle)): continue
 		_shot(row,target,false)
 
 func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_style := &"", axe_part := 0, number_kind := DamageType.SUPPORT, direct := true) -> void:
@@ -1526,14 +1556,18 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 		g.events.append({"kind":"batHuntInterrupted","source":foe.id})
 	if foe.has("throw_order"): throwers.abort(foe,"hit")
 	interrupt_hex(foe)
+	if foe.has("bestiary") and foe.hp>0: foe.node.hurt(elapsed)
 	if foe.hp==0:
 		if foe.has("siege_target"): g.arcade_horde.targets.release(foe)
 		if g.battle_forge: g.battle_forge.combat.foe_down(foe)
 		if not foe.get("lab",false):
 			kills+=1
-			if g.experience: g.experience.award_kill()
+			if g.experience: g.experience.award_kill(foe.threat)
 			g.arcade_horde.award(foe)
-		g.events.append({"kind":"foeDown","id":foe.id})
+		g.events.append({"kind":"foeDown","id":foe.id,"threat":foe.threat})
+		if foe.has("bestiary"):
+			foe.node.die()
+			return
 		if DisplayServer.get_name()!="headless":
 			var node: Node3D=foe.node
 			node.set_meta("trial_effect",true)
@@ -1626,6 +1660,7 @@ func _special_attack_near(foe: Dictionary) -> bool:
 func tick(dt: float) -> void:
 	if phase!="wave": return
 	elapsed+=dt
+	boss_combat.begin_tick()
 	if not g.arcade_horde.auto_spawn: held_spawns+=dt
 	g.arcade_horde.refresh_pressure()
 	if is_instance_valid(tide_fx): tide_fx.tick(dt)
@@ -1650,6 +1685,7 @@ func tick(dt: float) -> void:
 	var has_rocks: bool=g.battle_forge and not g.battle_forge.combat.stones.is_empty()
 	for foe in enemies:
 		if foe.hp<=0 or fire<=0: continue
+		if foe.has("bestiary") and boss_combat.step(self, foe, dt): continue
 		if foe.has("forge_time"): _slow_attack(foe,dt)
 		if foe.has("forge_sheep") and _flee_as_sheep(foe,dt): continue
 		if foe.get("raid_link",false):
@@ -1680,6 +1716,7 @@ func tick(dt: float) -> void:
 		traps.reset()
 		g._say("Костёр погас. Esc — пауза")
 		return
+	boss_combat.apply(g.build.records, dt)
 	traps.tick()
 	roller.tick()
 	throwers.tick()

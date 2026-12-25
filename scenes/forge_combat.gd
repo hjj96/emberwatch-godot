@@ -167,10 +167,10 @@ func tick() -> void:
 		if not ATTACKS.has(id) or row.hp <= 0:
 			continue
 		MOTION.tick(row, now)
-		if id == 20 and now >= row.get("forge_crows",0.0) and not battle.throwers.shots.is_empty():
+		if id == 20 and now >= row.get("forge_crows",0.0) and not battle.throwers.shots.is_empty() and battle.boss_combat.rate(row) > 0.0:
 			_intercept_stone(row)
 		if row.ammo <= 0 and not g.arcade_horde: continue
-		if now - float(row.get("last_shot",-100.0)) < _cooldown(row,id):
+		if not battle.boss_combat.ready(row, now, _cooldown(row,id)):
 			var lock: Dictionary = row.get("forge_tracking",{})
 			if not lock.is_empty() and lock.hp > 0:
 				MOTION.track(row,_point(row).direction_to(lock.at),dt)

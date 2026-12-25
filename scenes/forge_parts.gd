@@ -100,7 +100,9 @@ static func _layout(id: int) -> Array:
 			rack.append_array([0,"Barrel"])
 			return [rack,tips]
 		57:
-			return [[0,"Base"],[523,"Base",0,"Lava"]]
+			# Keep the mounting collar fixed. The cone and molten streams
+			# turn together, while all three glowing rocks rise as one set.
+			return [[2980,"Base",3100,"Crater",3139,"Lava",0,"Base"],[480,"Crater",0,"Lava"]]
 		58:
 			return [[2884,"Base",0,"Crown"],[192,"Base",0,"Crown"]]
 		59:

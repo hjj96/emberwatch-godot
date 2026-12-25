@@ -1,6 +1,7 @@
 extends SceneTree
 ## Run against real imported kits. Forge motion must see the unmodified GLB
 ## first, and its moving parts, materials and muzzle must survive the finish.
+const AIM = preload("res://tests/aim_fixture.gd")
 const BEVELS = preload("res://scenes/structure_bevels.gd")
 const MOTION = preload("res://scenes/forge_motion.gd")
 const WATCH = preload("res://scenes/watchtower_art.gd")
@@ -136,6 +137,7 @@ func run() -> void:
 		var aim := Vector2(.6,.8)
 		var start := MOTION.muzzle(row,aim)
 		verify(model,"rig %d" % id)
+		check(AIM.turn(row,aim),"aim %d" % id)
 		var shot := MOTION.fire(row,aim,1.0,2.0)
 		check(shot.is_equal_approx(start),"muzzle moved %d" % id)
 		model.free()

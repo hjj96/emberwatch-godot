@@ -1,12 +1,15 @@
 extends RefCounted
 ## Traverse, release and reload are sampled on the siege clock. No wall-clock
 ## tweens or combat timers here. A placed model owns the pose, the shared
-## geometry is immutable. Replacing the model discards its pose as well.
+## geometry is immutable. A fusion carries over only the weapon bearing.
 
 const PARTS = preload("res://scenes/forge_parts.gd")
 const TRIM = preload("res://scenes/forge_trim.gd")
 const KEY := &"forge_motion"
 const STANDARD := {"turret":1,"catapult":2,"cannon":3}
+const TURN_RATE := PI # radians per second
+const TURN_ACCEL := TURN_RATE * 8.0
+const AIM_EPSILON := .000002 # only absorb the Node3D float round trip
 const ROTATING := [17,19,32,34,44,57]
 const HOLD_BEARING := {29:.4,50:1.45,61:1.06,63:.58,64:.58,65:1.58}
 const WHEEL_AXIS := Vector3(.535,.19,-.823)
@@ -23,10 +26,10 @@ const PORTS := {
 	30:Vector3(0,1.44,-.95), 31:Vector3(0,1.78,-1.21), 32:Vector3(0,1.94,-.11),
 	33:Vector3(0,2.94,-.53), 34:Vector3(0,2.8,0), 39:Vector3(0,1.43,-1.37),
 	40:Vector3(0,1.43,-1.4), 41:Vector3(0,1.3,-1.21), 42:Vector3(0,1.53,-1.1),
-	43:Vector3(-.12,2.37,-.91), 44:Vector3(0,2.15,0), 47:Vector3(0,2.03,-1.12),
+	43:Vector3(.03,2.24,-.86), 44:Vector3(0,2.15,0), 47:Vector3(0,2.03,-1.12),
 	48:Vector3(0,1.39,-1.24), 49:Vector3(0,2.66,0), 50:Vector3(0,2.5,-.4),
 	57:Vector3(0,2.03,0), 58:Vector3(.2,2.69,-.14), 59:Vector3(0,2.3,-.28),
-	60:Vector3(0,1.37,-1.06), 63:Vector3(.08,2.47,-1.21), 65:Vector3(.58,1.91,-.94)
+	60:Vector3(0,1.37,-1.06), 63:Vector3(.08,2.47,-1.21), 65:Vector3(.87,1.91,-.685)
 }
 
 static func _id(row: Dictionary) -> int:
@@ -51,6 +54,7 @@ static func fit(row: Dictionary) -> Dictionary:
 	rig.loaded = true
 	rig.done = false
 	rig.volley = false
+	rig.turn_rate = 0.0
 	rig.port = _port(rig)
 	rig.bias = _bias(id)
 	TRIM.install(model,rig)
@@ -74,19 +78,51 @@ static func _bias(id: int) -> float:
 		17: axis = MILL_AXIS
 		32: axis = WHEEL_AXIS
 		44: axis = PORTAL_AXIS
-		43,58,63,65: axis = PORTS[id]
+		43: axis = Vector3(.74,0,-.67) # bent neck, eyes offset from the tongue
+		58,63,65: axis = PORTS[id]
 	return atan2(axis.x,-axis.z)
 
 static func _yaw(model: Node3D, rig: Dictionary, heading: Vector2) -> float:
 	if heading.is_zero_approx(): return rig.head.rotation.y
 	return wrapf(atan2(-heading.x,-heading.y) - model.global_rotation.y + rig.bias,-PI,PI)
 
-static func track(row: Dictionary, heading: Vector2, dt: float) -> void:
-	var rig := fit(row)
-	if rig.is_empty() or rig.volley: return
-	var head: Node3D = rig.head
-	head.rotation.y = lerp_angle(head.rotation.y,_yaw(row.node,rig,heading),1.0-exp(-16.0*dt))
+static func aligned(row: Dictionary, heading: Vector2) -> bool:
+	return near_heading(row,heading,0.0)
 
+static func near_heading(row: Dictionary, heading: Vector2, dt: float) -> bool:
+	var rig := fit(row)
+	if rig.is_empty() or rig.volley or heading.is_zero_approx(): return false
+	return absf(angle_difference(rig.head.rotation.y,_yaw(row.node,rig,heading))) <= TURN_RATE*dt+AIM_EPSILON
+
+static func idle(row: Dictionary) -> void:
+	var rig := fit(row)
+	if not rig.is_empty(): rig.turn_rate=0.0
+
+# Shortest arc, with acceleration at pickup and braking before the stop.
+# The frame that reaches the target may fire. A shot never turns the model.
+static func track(row: Dictionary, heading: Vector2, dt: float) -> bool:
+	var rig := fit(row)
+	if rig.is_empty() or rig.volley or heading.is_zero_approx(): return false
+	var head: Node3D = rig.head
+	var yaw := head.rotation.y
+	var gap := angle_difference(yaw,_yaw(row.node,rig,heading))
+	if absf(gap)<=AIM_EPSILON:
+		rig.turn_rate=0.0
+		return true
+	if dt<=0.0: return false
+	var step := minf(dt,.05)
+	var desired := signf(gap)*minf(TURN_RATE,sqrt(2.0*TURN_ACCEL*absf(gap)))
+	var speed := move_toward(float(rig.turn_rate),desired,TURN_ACCEL*step)
+	var travel := speed * step
+	if travel*gap>0.0 and absf(travel)>=absf(gap):
+		head.rotation.y = wrapf(yaw+gap,-PI,PI)
+		rig.turn_rate = gap/step
+		return true
+	rig.turn_rate = speed
+	head.rotation.y = wrapf(yaw+travel,-PI,PI)
+	return false
+
+# Predict a firing line for target selection without rotating any nodes.
 static func muzzle(row: Dictionary, heading: Vector2) -> Vector3:
 	var rig := fit(row)
 	if rig.is_empty():
@@ -95,15 +131,16 @@ static func muzzle(row: Dictionary, heading: Vector2) -> Vector3:
 	return model.to_global(Basis(Vector3.UP,_yaw(model,rig,heading)) * rig.port)
 
 static func fire(row: Dictionary, heading: Vector2, now: float, cooldown: float) -> Vector3:
+	if not aligned(row,heading): return Vector3.INF
 	var rig := fit(row)
-	if not rig.is_empty():
-		rig.head.rotation.y = _yaw(row.node,rig,heading)
-		rig.shot = now
-		rig.step = .16 if rig.id == 40 else .12 - .02*int(row.get("forge_heat",0))
-		rig.cycle = maxf(.2,cooldown)
-		rig.done = false
-		tick(row,now)
-	return muzzle(row,heading)
+	var source: Vector3 = row.node.to_global(Basis(Vector3.UP,rig.head.rotation.y) * rig.port)
+	rig.shot = now
+	rig.turn_rate = 0.0
+	rig.step = .16 if rig.id == 40 else .12 - .02*int(row.get("forge_heat",0))
+	rig.cycle = maxf(.2,cooldown)
+	rig.done = false
+	tick(row,now)
+	return source
 
 static func tick(row: Dictionary, now: float) -> void:
 	var r := fit(row)
@@ -115,7 +152,7 @@ static func tick(row: Dictionary, now: float) -> void:
 		age = 100.0
 		r.done = false
 	var id: int = r.id
-	if r.done and r.loaded == loaded and id not in ROTATING: return
+	if r.done and not r.volley and r.loaded == loaded and id not in ROTATING: return
 	var u := minf(1,age / r.cycle)
 	# Delayed shots use the launch bearing captured by the same salvo.
 	r.volley = age<float(HOLD_BEARING.get(id,0.0)) or (BURSTS.has(id) and age<(BURSTS[id]-1)*r.step)
@@ -285,7 +322,7 @@ static func _special(r: Dictionary, age: float, u: float, now: float) -> void:
 			r.Orb.rotation.y = fposmod(now*.88,TAU)+TAU*smoothstep(0,.72,u)
 			r.Orb.position.y = .055*sin(now*2.9)+.23*lift
 		43:
-			r.Snake.transform = _pivot(Vector3(.1,1,-.1),Vector3.RIGHT,-.21*lift)
+			r.Snake.transform = _pivot(Vector3(.1,1,-.1),Vector3(.67,0,.74),-.21*lift)
 		49:
 			r.Crown.transform = _pivot(Vector3(0,1.33,0),Vector3.RIGHT,.15*lift)
 		57:
@@ -307,4 +344,4 @@ static func _special(r: Dictionary, age: float, u: float, now: float) -> void:
 				r.Round.position.y -= .13*bounce
 				r.Cradle.position.y -= .085*bounce
 		65:
-			r.Wolf.transform = _pivot(Vector3(0,1.3,0),Vector3(.81,0,.59),.20*lift)
+			r.Wolf.transform = _pivot(Vector3(0,1.3,0),Vector3(-r.port.z,0,r.port.x),.20*lift)

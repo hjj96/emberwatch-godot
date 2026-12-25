@@ -1,6 +1,7 @@
 extends SceneTree
 ## Use a placed ballista and its actual launch clock on Frontier. Keep the
 ## range fixed to isolate changes to reload from changes to line of sight.
+const AIM = preload("res://tests/aim_fixture.gd")
 const STEP := 0.01
 const MODE = preload("res://scenes/main_mode.gd")
 var failures: Array[String] = []
@@ -51,6 +52,8 @@ func test(fort: Node3D, model: String, factor: float, duration: float) -> void:
 	foe.hp = 20000
 	foe.stats = foe.stats.duplicate()
 	foe.stats.speed = 0.0
+	# Finish traversing before measuring reloads on either side of the boss effect.
+	check(AIM.face(tower,foe),model + " could not line up the ballista")
 	var skill: Node3D = foe.node.skill
 	var shots: Array[float] = []
 	var affected := 0.0

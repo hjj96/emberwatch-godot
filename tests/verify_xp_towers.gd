@@ -1,5 +1,6 @@
 extends SceneTree
 ## Compare the same live volley before and after consuming individual boosts.
+const AIM = preload("res://tests/aim_fixture.gd")
 const MAIN := preload("res://scenes/main_mode.gd")
 const AT := Vector2(4,4)
 const BONUS := {"damage":50,"range":200,"rate":100}
@@ -75,7 +76,7 @@ func _compare() -> void:
 	if rig.forge_id == 57:
 		_reset()
 		_spawn(AT+Vector2(19,0))
-		combat.tick()
+		check(AIM.wait_for_shot(siege,rig),"volcano did not acquire distant target")
 		for i in 16:
 			siege.elapsed += .1
 			combat.tick()
@@ -91,7 +92,7 @@ func _check_kill() -> void:
 	rig.branch = "power"
 	enemy.hp = 36
 	rig.boosts = {"damage":50}
-	siege._turrets(.016)
+	check(AIM.wait_for_shot(siege,rig,.016),"kill shot not launched")
 	rig.erase("boosts")
 	if siege.arcade_volley:
 		for i in 12: siege.arcade_volley.tick(.025)
@@ -122,9 +123,11 @@ func _fire() -> int:
 	_reset()
 	for offset in [Vector2(6,0),Vector2(5.2,0),Vector2(6,1.62),Vector2(6.7,.3)]:
 		_spawn(AT+offset)
-	if rig.forge_id == 1: siege._turrets(.016)
-	elif rig.forge_id <= 3: siege.heavy.tick(.016)
-	else: combat.launch(rig,siege.enemies[0])
+	if rig.forge_id <= 3:
+		check(AIM.wait_for_shot(siege,rig,.016),"missing base tower shot")
+	else:
+		check(AIM.face(rig,siege.enemies[0]),"failed to aim before damage sample")
+		combat.launch(rig,siege.enemies[0])
 	# Let only this shot and all of its secondary effects finish.
 	rig.ammo = 0
 	rig.forge_probe = INF

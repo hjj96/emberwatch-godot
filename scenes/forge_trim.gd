@@ -18,6 +18,7 @@ const MARKS := {
 }
 static var _paints := {}
 static var _seals := {}
+static var _spindle: MultiMesh
 
 static func _paint(mark: int, finish: Surface) -> ShaderMaterial:
 	var key := Vector2i(mark,finish)
@@ -67,6 +68,34 @@ static func install(model: Node3D, rig: Dictionary) -> void:
 			part.set_surface_override_material(surface,paint)
 	rig.glints = glints.values()
 	_mount_plates(model,rig,mark)
+	if id in [1,18,20,31]: _mount_spindle(model)
+
+# These four bows omit the iron post found on the other ballistas.
+# Bridge the 0.23 m gap from saddle to rotating stock. Both the pin
+# and its brass collar are fixed to the support and share one draw.
+static func _mount_spindle(model: Node3D) -> void:
+	if not _spindle:
+		var cylinder := CylinderMesh.new()
+		cylinder.radial_segments = 8
+		cylinder.rings = 0
+		cylinder.height = 1.0
+		var metal := StandardMaterial3D.new()
+		metal.vertex_color_use_as_albedo = true
+		metal.metallic = .28
+		cylinder.material = metal
+		_spindle = MultiMesh.new()
+		_spindle.transform_format = MultiMesh.TRANSFORM_3D
+		_spindle.use_colors = true
+		_spindle.mesh = cylinder
+		_spindle.instance_count = 2
+		_spindle.set_instance_transform(0,Transform3D(Basis.from_scale(Vector3(.42,.34,.42)),Vector3.UP*1.08))
+		_spindle.set_instance_color(0,Color("3d5060"))
+		_spindle.set_instance_transform(1,Transform3D(Basis.from_scale(Vector3(.49,.06,.49)),Vector3.UP*1.14))
+		_spindle.set_instance_color(1,Color("e39845"))
+	var pin := MultiMeshInstance3D.new()
+	pin.name = "TraverseSpindle"
+	pin.multimesh = _spindle
+	model.add_child(pin)
 
 static func _mount_plates(model: Node3D,rig: Dictionary,mark: int) -> void:
 	var id: int = rig.id

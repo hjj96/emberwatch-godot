@@ -1,5 +1,6 @@
 extends SceneTree
 ## Verify real ballista combat timing and visuals' authoritative recoil event.
+const AIM = preload("res://tests/aim_fixture.gd")
 var failed := false
 func _initialize() -> void: _run.call_deferred()
 
@@ -46,15 +47,13 @@ func _run() -> void:
 		b._spawn({"portal":0,"type":"orc","x":aim.x,"z":aim.y,"hp":100})
 		var enemy: Dictionary=b.enemies.back()
 		var blocked: bool=b._target(slot).is_empty()
-		b._turrets(.016)
-		blocked=blocked and b.arcade_volley.bolts.is_empty() and b.arcade_volley.remaining(enemy)==enemy.hp
+		blocked=blocked and not AIM.wait_for_shot(b,slot,.016) and b.arcade_volley.bolts.is_empty() and b.arcade_volley.remaining(enemy)==enemy.hp
 		if not blocked:
 			push_error("Ballista targeted through the far wall")
 		var removed: bool=b.dismantle(far_wall)
 		var chosen: Dictionary=b._target(slot)
 		var ok: bool=blocked and removed and not chosen.is_empty() and chosen.id==enemy.id
-		b._turrets(.016)
-		ok=ok and enemy.hp==100 and b.arcade_volley.bolts.size()==1
+		ok=ok and AIM.wait_for_shot(b,slot,.016) and enemy.hp==100 and b.arcade_volley.bolts.size()==1
 		b.arcade_volley.tick(.03)
 		ok=ok and enemy.hp==100
 		for i in 30:

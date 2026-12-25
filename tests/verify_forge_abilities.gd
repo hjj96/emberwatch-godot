@@ -1,6 +1,7 @@
 extends SceneTree
 ## Run against live actors and towers on Frontier. Advance the siege clock
 ## manually to isolate one launch, including enemy shots and delayed effects.
+const AIM = preload("res://tests/aim_fixture.gd")
 const HP := 2000
 const STEP := .025
 const HOME := Vector2(4,4)
@@ -65,6 +66,8 @@ func enemy(x:float,y:=0.0,family:="orc",hp:=HP) -> Dictionary:
 	return foe
 
 func fire(target:Dictionary) -> void:
+	AIM.MOTION.tick(rig,raid.elapsed)
+	check(AIM.face(rig,target),"failed to aim before isolated launch")
 	c.launch(rig,target)
 	rig.last_shot = 9000.0
 
@@ -132,6 +135,7 @@ func basics() -> void:
 			rig.last_shot = raid.elapsed-.85
 			fire(front)
 			check(rig.forge_heat == 1,"aligned shot gains speed")
+			advance(.55) # Finish the burst before requesting a different bearing.
 			fire(enemy(0,5.0))
 			check(rig.forge_heat == 0,"turn resets speed")
 	reset(17)
@@ -231,6 +235,7 @@ func cooperation() -> void:
 			fire(back)
 			advance(.75)
 			check(raid._target(partner).get("id","")==back.id and impacts("sparks")==1,"signal and second rocket")
+			check(AIM.face(partner,back),"failed to aim support tower")
 			raid._shot(partner,back,false)
 			check(c.marked_target(partner,18).is_empty(),"signal consumed after one volley")
 	reset(27)

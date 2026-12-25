@@ -1,6 +1,7 @@
 extends SceneTree
 ## Tests pooled 3D geometry without a GPU, using actual forge launches.
 ## In graphical runs pass -- --captures=<absolute folder> to save the frames.
+const AIM = preload("res://tests/aim_fixture.gd")
 const MOTION = preload("res://scenes/forge_motion.gd")
 const PLATFORM = preload("res://scenes/forge_platform.gd")
 var errors: Array[String] = []
@@ -71,6 +72,7 @@ func _run() -> void:
 				b.spawn_index = i
 				var p := base+Vector2(6+i*.97,0 if i==0 else .63*(1 if i%2 else -1))
 				b._spawn({"portal":0,"type":"orc","x":p.x,"z":p.y,"hp":1000})
+			_check(AIM.face(rig,b.enemies[0]),"initial aim "+key)
 			if id == 1: b._shot(rig,b.enemies[0],false)
 			elif id <= 3: b.heavy.launch(rig,b.heavy.plan(rig,b.enemies[0].at))
 			else: combat.launch(rig,b.enemies[0])
@@ -140,6 +142,7 @@ func _run() -> void:
 			if detached: _check(loaded.visible,"reload "+key)
 			if id == 35:
 				# Twelve simultaneous meteor showers leave 36 persistent fields.
+				_check(AIM.face(rig,b.enemies[0]),"meteor aim "+key)
 				for volley in 12:
 					combat.launch(rig,b.enemies[0])
 				for step in 90:

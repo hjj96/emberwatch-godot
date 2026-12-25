@@ -1,5 +1,6 @@
 extends SceneTree
 ## Exercise the same run-local inventory, construction and damage paths as play.
+const AIM = preload("res://tests/aim_fixture.gd")
 var errors: Array[String] = []
 
 func _initialize() -> void:
@@ -103,9 +104,9 @@ func _run() -> void:
 			siege._spawn({"portal":0,"type":"orc","x":p.x,"z":p.y,"hp":1000})
 		var before: int = g.events.size()
 		if id <= 3:
-			siege._turrets(.016)
-			siege.heavy.tick(.016)
+			check(AIM.wait_for_shot(siege,rig,.016),"initial shot for %d" % id)
 		else:
+			check(AIM.face(rig,siege.enemies[1]),"aim for %d" % id)
 			combat.launch(rig,siege.enemies[1])
 		for i in 28:
 			siege.elapsed += .16

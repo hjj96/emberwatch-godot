@@ -3,8 +3,8 @@ extends Node3D
 ## not when the machine starts rotating. Flight and cover share one path.
 const ForgeMotion = preload("res://scenes/forge_motion.gd")
 const CONFIG := {
-	"catapult":{"min":4.7,"range":16.5,"radius":2.55,"cycle":3.85,"flight":.72,"arc":2.86,"release":1.51},
-	"cannon":{"min":.85,"range":15.5,"radius":2.65,"cycle":3.25,"flight":.34,"arc":0.0,"release":1.26}}
+	"catapult":{"min":4.7,"range":16.5,"radius":2.55,"cycle":3.85,"flight":.72,"arc":2.86},
+	"cannon":{"min":.85,"range":15.5,"radius":2.65,"cycle":3.25,"flight":.34,"arc":0.0}}
 var battle: Node3D
 var g: Node3D
 var in_flight: Array=[]
@@ -13,10 +13,13 @@ func setup(s: Node3D,game: Node3D) -> void:
 	battle=s
 	g=game
 
+func _cluster_radius(row: Dictionary) -> float:
+	var branch: Dictionary=g.build.upgrades.profile(row.type,row.get("branch",""))
+	return (float(branch.radius)+.32*String(row.get("forge_spares","")).count("K"))*.76
+
 func closest_target(row: Dictionary) -> Dictionary:
 	var from := Vector2(row.x,row.z)
 	var profile: Dictionary=CONFIG[row.type]
-	var branch: Dictionary=g.build.upgrades.profile(row.type,row.get("branch",""))
 	var reach: float=profile.range*g.build.upgrades.run_multiplier(row,"range")
 	var points: Array[Vector2]=[]
 	# A flyer is a single moving target, never a point in the ground cluster.
@@ -40,7 +43,7 @@ func closest_target(row: Dictionary) -> Dictionary:
 		points.append(point)
 	if points.is_empty() or air_gap<=ground_gap: return air_shot
 	var area: bool=row.type=="catapult"
-	var radius_squared:=pow((float(branch.radius)+.32*String(row.get("forge_spares","")).count("K"))*.76,2) if area else 0.0
+	var radius_squared:=pow(_cluster_radius(row),2) if area else 0.0
 	if battle.horde_kernel:
 		var ranked: PackedVector2Array=battle.horde_kernel.ranked_aims(PackedVector2Array(points),from,profile.min,radius_squared,area)
 		for aim in ranked:
@@ -72,12 +75,7 @@ func closest_target(row: Dictionary) -> Dictionary:
 	return air_shot if not best.is_empty() and air_gap<from.distance_to(best.aim) else best
 
 func plan(row: Dictionary,aim: Vector2,flyer := {}) -> Dictionary:
-	var from := Vector2(row.x,row.z)
-	var dir := from.direction_to(aim)
-	var crown := from+dir*(.65 if row.type=="catapult" else minf(1.05,from.distance_to(aim)*.44))
-	var profile: Dictionary=CONFIG[row.type]
-	var x: float=g.build.mounts.datum(row)+g.build.PLATFORM.HEIGHT
-	var src := Vector3(crown.x,x+float(profile.release),crown.y)
+	var src := ForgeMotion.muzzle(row,aim-Vector2(row.x,row.z))
 	var dst: Vector3=battle.arcade_volley.aim_point(flyer) if not flyer.is_empty() else battle._world(aim,.21 if row.type=="catapult" else .55)
 	var duration := .72 if row.type=="catapult" else clampf(.095+src.distance_to(dst)*.022,.18,.42)
 	var shot := {"src":src,"dst":dst,"aim":aim,"duration":duration,"type":row.type,"rig":row.id,"branch":row.get("branch","")}
@@ -85,11 +83,14 @@ func plan(row: Dictionary,aim: Vector2,flyer := {}) -> Dictionary:
 	return shot
 
 func launch(row: Dictionary,shot: Dictionary) -> void:
+	var muzzle := ForgeMotion.fire(row,shot.aim-Vector2(row.x,row.z),battle.elapsed,_cycle(row))
+	if not muzzle.is_finite(): return
 	if not g.arcade_horde: row.ammo-=1
 	row.last_shot=battle.elapsed
+	row.erase("heavy_tracking")
 	shot.extra=row.get("forge_spares","")
 	shot.damage_scale=g.build.upgrades.run_multiplier(row,"damage")
-	shot.src=ForgeMotion.fire(row,shot.aim-Vector2(row.x,row.z),battle.elapsed,_cycle(row))
+	shot.src=muzzle
 	shot.start=battle.elapsed
 	shot.last=shot.src
 	shot.mount=row.get("mount","")
@@ -164,23 +165,79 @@ func _cycle(row: Dictionary) -> float:
 	var interval:=float(profile.interval)*(1.0-.09*String(row.get("forge_spares","")).count("B"))
 	return interval/g.build.upgrades.run_multiplier(row,"rate")
 
-func _pose(row: Dictionary,dt: float) -> void:
+func _pose(row: Dictionary,dt: float) -> bool:
 	ForgeMotion.tick(row,battle.elapsed)
-	if row.has("aim_to"): ForgeMotion.track(row,Vector2.UP.rotated(-float(row.aim_to)),dt)
+	if row.has("aim_to"): return ForgeMotion.track(row,Vector2.UP.rotated(-float(row.aim_to)),dt)
+	ForgeMotion.idle(row)
+	return false
+
+# Preserve the winning target between searches. For a stone keep the
+# group under its footprint, so its live centre moves with the formation.
+func _watch(row: Dictionary,shot: Dictionary) -> Array:
+	if shot.is_empty(): return []
+	if shot.has("flyer"): return [shot.flyer]
+	var group := []
+	var from := Vector2(row.x,row.z)
+	var reach: float=CONFIG[row.type].range*g.build.upgrades.run_multiplier(row,"range")
+	var radius:=_cluster_radius(row) if row.type=="catapult" else 0.0
+	for foe in battle.enemies:
+		if foe.hp<=0 or foe.family=="flyer": continue
+		if row.type=="cannon":
+			if foe.at==shot.aim: return [foe]
+			continue
+		var gap:=from.distance_to(foe.at)
+		if gap>=CONFIG[row.type].min and gap<=reach and shot.aim.distance_squared_to(foe.at)<=radius*radius:
+			group.append(foe)
+	return group if group.size()>=2 else []
+
+func _follow(row: Dictionary,group: Array) -> Vector2:
+	var center := Vector2.ZERO
+	var from := Vector2(row.x,row.z)
+	var reach: float=CONFIG[row.type].range*g.build.upgrades.run_multiplier(row,"range")
+	for foe in group:
+		if foe.hp<=0 or not is_instance_valid(foe.node): return Vector2.INF
+		if foe.family=="flyer" and battle.arcade_volley.covered(foe): return Vector2.INF
+		var gap:=from.distance_to(foe.at)
+		if gap<CONFIG[row.type].min or gap>reach: return Vector2.INF
+		center+=foe.at
+	center/=group.size()
+	if group.size()>1:
+		if center.distance_to(from)<CONFIG[row.type].min: return Vector2.INF
+		var radius:=_cluster_radius(row)
+		# Reject a dispersed pack. A stone must never be spent on a lone orc.
+		var anchor: Vector2=group[0].at
+		for foe in group:
+			if center.distance_squared_to(foe.at)<center.distance_squared_to(anchor): anchor=foe.at
+		for foe in group:
+			if anchor.distance_squared_to(foe.at)>radius*radius: return Vector2.INF
+	return center
 
 func tick(dt: float) -> void:
 	for row in g.build.records.values():
 		if row.hp<=0 or not CONFIG.has(row.type) or int(row.get("forge_id",0))>3: continue
-		_pose(row,dt)
-		if row.ammo<=0: continue
-		if battle.elapsed<float(row.get("aim_again",0)): continue
-		row.aim_again=battle.elapsed+.09
-		var shot := closest_target(row)
-		if shot.is_empty(): continue
-		var delta: Vector2=shot.aim-Vector2(row.x,row.z)
-		row.aim_to=battle._yaw(delta)
-		if battle.boss_combat.ready(row, battle.elapsed, _cycle(row)):
-			launch(row,shot)
+		var ready: bool=row.ammo>0 and battle.boss_combat.ready(row,battle.elapsed,_cycle(row))
+		var group: Array=row.get("heavy_tracking",[])
+		var origin:=Vector2(row.x,row.z)
+		var point:=Vector2.INF if group.is_empty() else _follow(row,group)
+		var shot: Dictionary={}
+		var scan: bool=battle.elapsed>=float(row.get("aim_again",0))
+		if point.is_finite():
+			scan=scan or (ready and ForgeMotion.near_heading(row,point-origin,dt))
+		elif not group.is_empty(): scan=true
+		if scan:
+			# Check cover again before releasing even when the lock survives.
+			if row.ammo>0 and point.is_finite():
+				shot=plan(row,point,group[0] if group[0].family=="flyer" else {})
+				if not battle.projectile_clear(shot.src,shot.dst,row.id,row.get("mount",""),CONFIG[row.type].arc,true):
+					shot={}
+			if shot.is_empty():
+				shot=closest_target(row) if row.ammo>0 else {}
+				row.heavy_tracking=_watch(row,shot)
+			row.aim_again=battle.elapsed+.09
+			point=shot.get("aim",Vector2.INF)
+		if point.is_finite(): row.aim_to=battle._yaw(point-origin)
+		else: row.erase("aim_to")
+		if _pose(row,dt) and ready and not shot.is_empty(): launch(row,shot)
 	for i in range(in_flight.size()-1,-1,-1):
 		var shot: Dictionary=in_flight[i]
 		var u:=clampf((battle.elapsed-float(shot.start))/float(shot.duration),0,1)

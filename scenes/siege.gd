@@ -171,6 +171,8 @@ func begin() -> bool:
 		row.erase("boss_reload_lag")
 		row.erase("boss_reload_shot")
 		row.erase("aim_again")
+		row.erase("heavy_tracking")
+		row.erase("bolt_tracking")
 		row.erase("forge_probe")
 	for portal in opening.routes: _open_portal(portal)
 	rifts.tick()
@@ -1483,6 +1485,7 @@ func projectile_clear(start: Vector3,finish: Vector3,ignore: String,own_deck := 
 		for hit in candidates:
 			if point.y<hit[1] or point.y>hit[2]: continue
 			var row: Dictionary=hit[0]
+			if row.has("sockets") and point.y>float(hit[1])+.06+g.build.panel_height(row,at): continue
 			if row.type=="frame":
 				var p:=_point(row)
 				for x in [-.78,.78]:
@@ -1541,9 +1544,11 @@ func _bolt_cycle(row: Dictionary, cycle: Dictionary) -> float:
 func _shot(row: Dictionary, target: Dictionary, _manual: bool) -> void:
 	var from := _point(row)
 	var to: Vector2=target.at
-	row.last_shot=elapsed
 	var cycle: Dictionary=g.build.upgrades.profile("turret",row.get("branch",""))
 	var muzzle := ForgeMotion.fire(row,to-from,elapsed,_bolt_cycle(row,cycle))
+	if not muzzle.is_finite(): return
+	row.last_shot=elapsed
+	row.erase("bolt_tracking")
 	if g.battle_forge: g.battle_forge.combat.consume_mark(row,target)
 	var extra: String=row.get("forge_spares","")
 	var base: int = g.build.upgrades.starter_impact(target,cycle.damage)
@@ -1556,11 +1561,28 @@ func _turrets(dt: float) -> void:
 		if row.type!="turret" or row.hp<=0 or int(row.get("forge_id",0))>3: continue
 		ForgeMotion.tick(row,elapsed)
 		if row.ammo<=0: continue
-		var target := _target(row)
-		if target.is_empty(): continue
-		var delta: Vector2=target.at-_point(row)
-		ForgeMotion.track(row,delta,dt)
 		var cycle: Dictionary=g.build.upgrades.profile("turret",row.get("branch",""))
+		var at:=_point(row)
+		# Keep the selected foe while turning. Twins trading places in a
+		# dense crowd shouldn't send the bow back and forth every frame.
+		var target: Dictionary=row.get("bolt_tracking",{})
+		if not target.is_empty() and g.battle_forge and not g.battle_forge.combat.aim_rules.marks.is_empty():
+			# Signal orders override the normal lock, subject to range and cover.
+			target=_target(row)
+			row.bolt_tracking=target
+		if not target.is_empty():
+			var reach: float=g.build.upgrades.bolt_range(row,cycle)
+			if elapsed<float(row.get("eclipse_until",0.0)): reach*=.75
+			if target.hp<=0 or not is_instance_valid(target.node) or at.distance_squared_to(target.at)>=reach*reach \
+					or arcade_volley.covered(target) or not _can_shoot(row,at,target):
+				target={}
+		if target.is_empty():
+			target=_target(row)
+			row.bolt_tracking=target
+		if target.is_empty():
+			ForgeMotion.idle(row)
+			continue
+		if not ForgeMotion.track(row,target.at-at,dt): continue
 		if not boss_combat.ready(row, elapsed, _bolt_cycle(row,cycle)): continue
 		_shot(row,target,false)
 

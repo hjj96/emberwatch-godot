@@ -1,5 +1,6 @@
 extends SceneTree
 ## Real Frontier trees and rocks, combat contact timing, cover and no rewards.
+const AIM = preload("res://tests/aim_fixture.gd")
 const STEP := 1.0/60.0
 var errors := 0
 var g: Node3D
@@ -84,11 +85,8 @@ func tower(id: String, kind: String, forge := false) -> void:
 	var hp := int(cover.hp)
 	for i in hp+1:
 		siege.elapsed += 4.0
-		siege._turrets(STEP)
-		siege.heavy.tick(STEP)
-		combat.tick()
+		check(AIM.wait_for_shot(siege,row,STEP),kind+" failed to target enemy")
 		check(int(cover.hp)==hp-i,kind+" damage at launch")
-		check(row.get("last_shot",-1.0)==siege.elapsed,kind+" failed to target enemy")
 		for j in 46:
 			siege.elapsed += STEP
 			siege.arcade_volley.tick(STEP)

@@ -3,11 +3,14 @@ extends Control
 signal launch_requested(map_id: String, mode: String)
 const MAIN = preload("res://scenes/main_mode.gd")
 const AUDIO = preload("res://scenes/siege_audio.gd")
-var click := AudioStreamPlayer.new()
 const UI = preload("res://scenes/ember_ui.gd")
 const GRAPHICS_PATH := "user://graphics.cfg"
 const MSAA_MODES := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X]
 const RENDER_SCALES := [1.0, 1.25]
+const MENU_DB := -9.0
+var click := AudioStreamPlayer.new()
+var menu_music := AudioStreamPlayer.new()
+var _book_open := false
 var mode_buttons := {}
 var _graphics := ConfigFile.new()
 var _graphics_path: String
@@ -17,9 +20,14 @@ func setup(graphics_path: String = GRAPHICS_PATH) -> void:
 	AUDIO.read_levels()
 	click.stream=preload("res://assets/siege_audio/socketLatch.wav")
 	add_child(click)
+	menu_music.name = "MenuTheme"
+	menu_music.stream = preload("res://assets/frontier_music/daylight.ogg")
+	add_child(menu_music)
+	visibility_changed.connect(_on_visibility_changed)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var poster:=TextureRect.new()
-	poster.texture=preload("res://assets/title.webp")
+	poster.name="Daylight"
+	poster.texture=preload("res://assets/daylight.webp")
 	poster.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	poster.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	poster.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -27,8 +35,8 @@ func setup(graphics_path: String = GRAPHICS_PATH) -> void:
 	poster.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var grad:=Gradient.new()
-	grad.offsets=PackedFloat32Array([0.0,.25,.5,.75,1.0])
-	grad.colors=PackedColorArray([Color("#06151fce"),Color("#08192261"),Color("#08192200"),Color("#08192230"),Color("#06141ef2")])
+	grad.offsets=PackedFloat32Array([0.0,.18,.36,.69,1.0])
+	grad.colors=PackedColorArray([Color("#08355b21"),Color("#09294c19"),Color("#08192200"),Color("#08192200"),Color("#06141ea6")])
 	var ramp:=GradientTexture2D.new()
 	ramp.gradient=grad
 	ramp.fill_from=Vector2(0,0)
@@ -46,26 +54,30 @@ func setup(graphics_path: String = GRAPHICS_PATH) -> void:
 	resized.connect(_fit_menu.bind(content))
 	_fit_menu(content)
 
-	# The two crowds meet in the middle of the illustration. Leave that band clear.
+	# Keep the logo in the sky and the buttons below the central fire.
 	var brand:=VBoxContainer.new()
 	brand.add_theme_constant_override("separation",0)
 	content.add_child(brand)
 	brand.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	brand.grow_horizontal=Control.GROW_DIRECTION_BOTH
-	brand.offset_left=-400
-	brand.offset_right=400
-	brand.offset_top=28
+	brand.offset_left=-422
+	brand.offset_right=378
+	brand.offset_top=14
 	var crest:=Control.new()
-	crest.custom_minimum_size.y=54
+	crest.custom_minimum_size.y=50
 	crest.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	crest.draw.connect(_crest.bind(crest))
 	brand.add_child(crest)
-	var logo:=_label("EMBERWATCH",88,UI.TEXT)
+	var logo:=_label("EMBERWATCH",76,UI.TEXT)
 	logo.add_theme_font_override("font",UI.DISPLAY)
+	logo.add_theme_color_override("font_outline_color", Color("#143958"))
+	logo.add_theme_constant_override("outline_size",7)
 	logo.add_theme_color_override("font_shadow_color",UI.INK)
 	logo.add_theme_constant_override("shadow_offset_y",5)
 	brand.add_child(logo)
 	var motto:=_label("ЗАЩИТИ ОГОНЬ",18,UI.GOLD)
+	motto.add_theme_constant_override("outline_size",5)
+	motto.add_theme_color_override("font_outline_color",Color("#143958"))
 	var spaced:=FontVariation.new()
 	spaced.base_font=motto.get_theme_font("font")
 	spaced.spacing_glyph=4
@@ -144,9 +156,41 @@ func _click(start: bool) -> void:
 	click.pitch_scale=.96 if start else 1.28
 	click.play()
 
+func _on_visibility_changed() -> void:
+	# The catalogue temporarily covers the menu. Combat has its own soundtrack.
+	if not is_visible_in_tree() and not _book_open:
+		menu_music.stop()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		menu_music.stream_paused = true
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		menu_music.stream_paused = false
+	elif what == NOTIFICATION_WM_CLOSE_REQUEST and menu_music.has_stream_playback() and get_tree().auto_accept_quit:
+		# Let the mixer release its Vorbis playback before the audio server exits.
+		var tree := get_tree()
+		tree.auto_accept_quit = false
+		await stop_music_for_exit()
+		tree.quit()
+
+func stop_music_for_exit() -> void:
+	if not menu_music.has_stream_playback(): return
+	menu_music.stop()
+	var tree := get_tree()
+	await tree.process_frame
+	await tree.create_timer(.15, true, false, true).timeout
+
 func reopen() -> void:
 	show()
 	mode_buttons[MAIN.ID].grab_focus()
+	if AUDIO.muted_for_run or AUDIO.levels.music == 0:
+		menu_music.stop()
+		return
+	if DisplayServer.get_name() == "headless" and not OS.get_cmdline_user_args().has("--mix-audio"):
+		return
+	menu_music.volume_db = MENU_DB + AUDIO.group_gain("music")
+	if not menu_music.has_stream_playback():
+		menu_music.play()
 
 func _setup_graphics(content: Control) -> void:
 	var mode := Viewport.MSAA_2X
@@ -229,10 +273,12 @@ func _open_forge(button: Button) -> void:
 	var forge := preload("res://scenes/recipe_book.gd").new()
 	forge.name = "Workshop"
 	get_parent().add_child(forge)
+	_book_open = true
 	hide()
 	forge.closed.connect(func():
 		forge.hide()
 		forge.queue_free()
+		_book_open = false
 		show()
 		button.grab_focus()
 	, CONNECT_ONE_SHOT)

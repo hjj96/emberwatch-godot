@@ -56,10 +56,12 @@ func _run() -> void:
 			if not platforms.is_empty():
 				var deck: MeshInstance3D = platforms[0]
 				var plane: float = g.build.mounts.datum(rig)
-				_check(is_equal_approx(deck.global_position.y,plane),"floating timber "+key)
+				_check(is_equal_approx(deck.global_position.y,plane),"floating foundation "+key)
 				_check(deck.global_basis.get_scale().is_equal_approx(Vector3.ONE),"scaled platform "+key)
 				_check(is_equal_approx(rig.node.position.y,plane+PLATFORM.HEIGHT),"bad mount offset "+key)
 				var bounds: AABB = deck.get_aabb()
+				_check(is_equal_approx(rig.node.position.y-plane,1.02),"expected 102 cm platform "+key)
+				_check(bounds.position.y<=0 and bounds.end.y>=PLATFORM.HEIGHT,"foundation does not support rig "+key)
 				_check(bounds.size.x<=2.0 and bounds.size.z<=2.0,"platform overhang "+key)
 			var motion := MOTION.fit(rig)
 			_check(motion.has("fittings") and motion.fittings.instance_count==2,"no runic fittings "+key)

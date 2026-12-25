@@ -76,8 +76,8 @@ func _studio() -> void:
 	var camera := Camera3D.new()
 	stage.add_child(camera)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 5.0
-	var focus := Vector3.UP*1.35
+	camera.size = 5.8
+	var focus := Vector3.UP*(1.3+PLATFORM.HEIGHT*.5)
 	camera.position = focus + Vector3(0,6.6,12.0)
 	camera.look_at(focus)
 	camera.current = true

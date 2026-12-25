@@ -90,10 +90,14 @@ func _reserve_slot() -> int:
 			_draw(shot.slot,shot.pos,shot.pos.move_toward(shot.goal,.12),shot.tone,shot.branch=="power")
 	return slot
 
+# The sight line must match the path as the bolt descends past cover.
+func aim_point(foe: Dictionary) -> Vector3:
+	return battle._world(foe.at,.93+float(foe.lift))
+
 func launch(row: Dictionary, foe: Dictionary, muzzle: Vector3, damage: int) -> void:
 	var from:=Vector2(row.x,row.z)
 	var branch: String=row.get("branch","")
-	var initial: Vector3=battle._world(foe.at,.92+float(foe.lift))
+	var initial := aim_point(foe)
 	var speed:=BOLT_SPEED*(1.12 if branch=="control" else .91 if branch=="power" else 1.0)
 	var spin:=serial*37+int(foe.march_id)*13
 	var style: StringName=&"side"
@@ -130,7 +134,7 @@ func tick(dt: float) -> void:
 	for i in range(bolts.size()-1,-1,-1):
 		var shot: Dictionary=bolts[i]
 		var foe: Dictionary=shot.foe
-		if foe.hp>0: shot.goal=battle._world(foe.at,.93+float(foe.lift))
+		if foe.hp>0: shot.goal=aim_point(foe)
 		var from: Vector3=shot.pos
 		var goal: Vector3=shot.goal
 		var next:=from.move_toward(goal,float(shot.speed)*dt)

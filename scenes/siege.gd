@@ -1408,9 +1408,10 @@ func _muzzle(row: Dictionary,y: float) -> Vector3:
 	return Vector3(row.x,g.build.mounts.datum(row)+y,row.z)
 
 func _can_shoot(row: Dictionary,at: Vector2,foe: Dictionary) -> bool:
-	if float(foe.lift)>.67 or row.has("mount") or not g.build.storeys.slots.is_empty():
-		return projectile_clear(_muzzle(row,BOLT_LIFT),_world(foe.at,.85+float(foe.lift)),row.id,row.get("mount",""),0.0,true)
-	return _line_clear(at,foe.at,row.id,BOLT_LIFT,true)
+	# A raised ballista can clear a nearby wall while the descending bolt
+	# still hits an identical wall closer to its target.
+	var source := ForgeMotion.muzzle(row,at.direction_to(foe.at))
+	return projectile_clear(source,arcade_volley.aim_point(foe),row.id,row.get("mount",""),0.0,true)
 
 func _target(row: Dictionary) -> Dictionary:
 	var cycle: Dictionary=g.build.upgrades.profile("turret",row.get("branch",""))

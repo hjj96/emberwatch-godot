@@ -22,20 +22,37 @@ func _run() -> void:
 			break
 		if slot.is_empty(): push_error(map_id+" has no tower slot"); failed=true; continue
 		var fired:=Vector2(slot.x,slot.z)
-		var muzzle: Vector3=b._muzzle(slot,b.BOLT_LIFT)
 		var aim:=Vector2.INF
-		for i in 12:
-			var candidate:=fired+Vector2.RIGHT.rotated(TAU*float(i)/12.0)*5.0
+		var near_wall: Dictionary
+		var far_wall: Dictionary
+		# Two walls of the same height cross the lane. The elevated bolt
+		# passes over the first and would strike the one nearest the orc.
+		for i in 4:
+			var axis:=Vector2.RIGHT.rotated(TAU*i/4)
+			var side:=axis.orthogonal()
+			var candidate:=fired+axis*8+side
+			near_wall=g.build.snap("wall",fired+axis*2+side,(i+1)%2)
+			far_wall=g.build.snap("wall",fired+axis*6+side,(i+1)%2)
+			if g.build._placement(near_wall,"",false)!="" or g.build._placement(far_wall,"",false)!="": continue
+			var muzzle: Vector3=b.ForgeMotion.muzzle(slot,fired.direction_to(candidate))
 			var target: Vector3=b._world(candidate,.93)
 			if not g._blocked(candidate,candidate,0,.40) and b.projectile_clear(muzzle,target,slot.id):
 				aim=candidate
 				break
 		if not aim.is_finite(): push_error(map_id+" has no visible line"); failed=true; continue
+		g.build._finish_ground(near_wall,false)
+		g.build._finish_ground(far_wall,false)
 		b.begin()
 		b._spawn({"portal":0,"type":"orc","x":aim.x,"z":aim.y,"hp":100})
 		var enemy: Dictionary=b.enemies.back()
+		var blocked: bool=b._target(slot).is_empty()
+		b._turrets(.016)
+		blocked=blocked and b.arcade_volley.bolts.is_empty() and b.arcade_volley.remaining(enemy)==enemy.hp
+		if not blocked:
+			push_error("Ballista targeted through the far wall")
+		var removed: bool=b.dismantle(far_wall)
 		var chosen: Dictionary=b._target(slot)
-		var ok: bool=not chosen.is_empty() and chosen.id==enemy.id
+		var ok: bool=blocked and removed and not chosen.is_empty() and chosen.id==enemy.id
 		b._turrets(.016)
 		ok=ok and enemy.hp==100 and b.arcade_volley.bolts.size()==1
 		b.arcade_volley.tick(.03)
@@ -44,7 +61,7 @@ func _run() -> void:
 			b.elapsed+=.016
 			b.arcade_volley.tick(.016)
 			if enemy.hp<100: break
-		ok=ok and enemy.hp==83 and enemy.has("axe_recoil") and b.arcade_volley.bolts.is_empty() and slot.ammo==6
+		ok=ok and enemy.hp==83 and enemy.has("axe_recoil") and b.arcade_volley.bolts.is_empty() and slot.ammo==6 and near_wall.hp>0
 		var hit: Dictionary=g.events.back()
 		ok=ok and hit.kind=="arcadeBoltHit" and hit.target==enemy.id
 		print("ARCADE VOLLEY ",map_id," damage=",100-enemy.hp," recoil=",enemy.has("axe_recoil")," ammo=",slot.ammo," ok=",ok)

@@ -521,7 +521,7 @@ func _odin(t: float) -> void:
 	for i in step:
 		var mark := floor_point+_dir(i*PI*0.5+t*0.73)*1.44
 		_fx(_box,mark,Vector3(0.26,0.18,0.26),GOLD,true,Vector3(0,t*3,0))
-		_fx(_ring,station+UP*(0.39+0.58*i),Vector3.ONE*1.13,PURPLE)
+		_fx(_ring,tower.position+UP*(0.39+0.58*i),Vector3.ONE*1.13,PURPLE)
 	if age < 0.45:
 		return
 	var width := step*(0.128+0.012*sin(t*21.0))

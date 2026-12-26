@@ -42,7 +42,9 @@ func _bank() -> void:
 		"heroContact","chitter","carapace"])
 	for row in sound.WEAPON.VOICES.values():
 		expected.append_array(row.slice(0,2))
-		if row.size()>4: expected.append(row[4])
+	expected.append_array(sound.WEAPON.PHASES.values())
+	expected.append_array(sound.WEAPON.REACTIONS)
+	expected.append_array(["flyby","capacitor","gravity","suction","sheep","hammer_return"])
 	for pair in sound.ENEMY_SHOTS.values(): expected.append_array(pair)
 	for key in expected: _check(sound.samples.has(key),"missing "+key)
 	var count := 0
@@ -53,6 +55,68 @@ func _bank() -> void:
 			count+=1
 			_check(clip!=null and clip.get_length()>.04,key+" duration")
 	print("BANK types=",sound.samples.size()," takes=",count)
+
+func _tower_bank() -> void:
+	var table: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/tower-sound.json"))
+	var unique := {}
+	var groups := 0
+	for reel in table:
+		for key in table[reel]:
+			groups+=1
+			var clips: Array=sound.samples.get(key,[])
+			_check(clips.size()==3,"expected three takes for "+key)
+			for clip: AudioStreamWAV in clips:
+				_check(clip.mix_rate==44100 and not clip.stereo and clip.format==AudioStreamWAV.FORMAT_16_BITS,key)
+				unique[clip.data]=true
+			var previous := -1
+			for i in 3:
+				var heard := []
+				for j in 3:
+					var pick: int=sound._take(key,3)
+					_check(pick!=previous and pick not in heard,key+" repeated take")
+					heard.append(pick)
+					previous=pick
+	_check(unique.size()==groups*3,"duplicate or missing tower effects")
+	print("TOWER BANK sounds=",groups," takes=",unique.size())
+
+func _salvos(at: Vector2) -> void:
+	# Two volleys compete for five starts. The sixth gun should get a turn.
+	g.now+=2.
+	var guns := [1,4,5,6,7,51]
+	var before: Dictionary=sound.counts.duplicate()
+	for i in 2:
+		var old:=_total()
+		for id in guns: g.events.append({"kind":"forgeLaunch","tower":id,"at":at})
+		sound.dispatch()
+		_check(_total()-old==sound.BURST,"elemental launches merged or over budget")
+		g.now+=.35
+	for id in guns:
+		var key: String=sound.WEAPON.VOICES[id][0]
+		_check(sound.counts.get(key,0)>before.get(key,0),"starved "+key)
+	g.now+=2.
+	before=sound.counts.duplicate()
+	for id in guns: g.events.append({"kind":"forgeLaunch","tower":id,"at":at})
+	for id in [63,64,65]: g.events.append({"kind":"forgeLaunch","tower":id,"at":at+Vector2.RIGHT*12})
+	g.events.append({"kind":"rewardChosen"})
+	sound.dispatch()
+	for key in ["card","horn","kraken","wolf"]:
+		_check(sound.counts.get(key,0)>before.get(key,0),"priority "+key)
+	_check(sound.ambience.eclipse_left>0.0,"no eclipse contrast")
+	g.now+=2.
+	var count: int=sound.counts.get("rotary",0)
+	for i in 5:
+		g.events.append({"kind":"towerPhase","tower":26,"phase":"round","at":at})
+		sound.dispatch()
+		g.now+=.06
+	_check(sound.counts.get("rotary",0)==count+5,"hot gun lost a round")
+	var saved: int=sound.levels.effects
+	sound.set_level("effects",0)
+	g.events.append({"kind":"forgeLaunch","tower":65,"at":at})
+	var old:=_total()
+	sound.dispatch()
+	sound.set_level("effects",saved)
+	_check(_total()==old,"effects slider bypass")
+	print("SALVOS Frontier 6 elemental releases, 3 mythic, 5 rapid shots")
 
 func _creature_bank() -> void:
 	var recordings := {}
@@ -190,8 +254,8 @@ func _mix(at: Vector2) -> void:
 	var bus := AudioServer.get_bus_index(sound._bus)
 	_check(bus>0 and AudioServer.get_bus_effect_count(bus)==2,"dynamics chain")
 	AudioServer.add_bus_effect(bus,capture)
-	var sounds := ["hero_step","hero_step","hero_attack","mob_orc_hurt","ballista","bolt_hit",
-		"catapult","stone_hit","cannon","shell_hit","frost","storm","venom","arcane",
+	var sounds := ["hero_step","hero_step","hero_attack","mob_orc_hurt","ballista_plain","bolt_hit",
+		"catapult_plain","stone_hit","cannon_plain","shell_hit","frost","storm","venom","arcane",
 		"build_stone","boost_damage","tree_fall","mob_metal_land","mob_snake_death"]
 	var peak_active:=0
 	var cue: int=-1
@@ -272,8 +336,10 @@ func _run() -> void:
 	for group in saved: sound.set_level(group,80 if group=="music" else 100)
 	_bank()
 	_creature_bank()
+	_tower_bank()
 	if OS.get_cmdline_user_args().has("--mix-audio"): await _mix(g.position_xz)
 	_limits(g.position_xz)
+	_salvos(g.position_xz)
 	for group in saved: sound.set_level(group,saved[group])
 	fort._leave_live()
 	await process_frame

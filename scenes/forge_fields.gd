@@ -132,6 +132,7 @@ func ground(s:Dictionary) -> Array[Dictionary]:
 
 func gravity(s:Dictionary) -> void:
 	if not s.has("turns"):
+		c.tower_phase(s,"pull",s.aim)
 		c.fx.gravity(s.aim,s.radius,s.tone,s)
 		s.turns = 0
 	var ticks := 8 if s.id == 45 else 6
@@ -165,6 +166,9 @@ func tesla(s:Dictionary) -> Array[Dictionary]:
 	# Keep a lost charge alive until its original deadline. A replacement
 	# must be in the actual field, and inherits the remaining wind-up.
 	if targets.size()<2 and c.battle.elapsed < s.expires:
+		if c.battle.elapsed>=s.get("next_hum",0.0):
+			c.tower_phase(s,"hold",s.origin)
+			s.next_hum = c.battle.elapsed+.24
 		var next: Dictionary = c._queue(s,"tesla",.09,s.aim)
 		if not charged.is_empty():
 			next.target = charged
@@ -201,6 +205,7 @@ func link(s:Dictionary) -> Array[Dictionary]:
 	var taut: bool = a.distance_to(b) >= s.length+1.15
 	c.fx.beam(c.battle.arcade_volley.aim_point(s.target,.84),c.battle.arcade_volley.aim_point(s.partner,.84),s.tone,.13 if taut else .08,.18,s)
 	if taut:
+		c.tower_phase(s,"bite",a.lerp(b,.5))
 		s.rune = "Y"
 		pair.assign([s.target,s.partner])
 	elif c.battle.elapsed < s.expires:

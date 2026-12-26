@@ -65,7 +65,8 @@ func launch(s:Dictionary,mode:String,muzzle:Vector3) -> void:
 			for n in [-1,0,1]:
 				var aim := at+axis*3.0+side*float(n)*2.1
 				var volley: Dictionary = c._queue(s,"ship_volley",.89+absf(n)*.12,aim)
-				c.projectile(volley,c._world(at,1.1),c._world(aim,.7),.24,.65+absf(n)*.12,.23,0.0)
+				c.projectile(volley,c._world(at,1.1),c._world(aim,.7),.24,.65+absf(n)*.12,.23,0.0,
+					"broadside" if n == 0 else "")
 		63,64,65:
 			if s.id == 63: finish = _edge(start,axis)
 			var rune := "F" if s.id == 65 else "Y" if s.id == 64 else ""
@@ -233,6 +234,7 @@ func barrage(s:Dictionary,muzzle:Vector3) -> void:
 			hit.lift_first = i == 0
 		if id == 37 and i == 0: hit.stun = .65
 		if id != 57 and not (id == 37 and i > 0):
-			c.projectile(hit,c._world(at,8.5) if id == 35 else muzzle,c._world(at,.5),.44,delay-.44,.28,2.2 if id == 50 else 0.0)
+			c.projectile(hit,c._world(at,8.5) if id == 35 else muzzle,c._world(at,.5),.44,delay-.44,.28,2.2 if id == 50 else 0.0,
+				"rocket" if id == 50 and i > 0 else "")
 	if id == 46:
 		_ray(s,aim-side*width,aim+side*width,1.24,"arc","L")

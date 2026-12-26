@@ -880,8 +880,9 @@ func _overhead_height(dt: float) -> float:
 func _update_camera(dt: float,snap: bool) -> void:
 	var spread: Vector2=crew.at-position_xz if crew.local_player else Vector2.ZERO
 	var smoothing:=1.0 if snap else 1.0-exp(-6.0*dt)
-	# A moving partner can widen the view without steering the build ghost.
-	if build.selected=="":
+	# Keep the build ghost steady while the partner is active. When they
+	# leave, recenter on the hero as the extra zoom wears off.
+	if build.selected=="" or not crew.local_player:
 		local_framing=local_framing.lerp((spread*.48).limit_length(5.2),smoothing)
 	local_zoom=lerpf(local_zoom,clampf((spread.length()-2.5)*.51,0.0,5.3),smoothing)
 	# Both views aim through the same point above the helmet. Changing the

@@ -14,7 +14,9 @@ const BURST := 5
 # distinct windows for pain, falling and dying, independent of hero sounds.
 const MOB_GAP := {"hurt":.11,"land":.14,"death":.16}
 const MOB_REPEAT := {"hurt":.24,"land":.23,"death":.36}
-const GAP := {"waveOpen":.90,"waveWind":1.1,"axeContact":.09,"heroContact":.13,
+const GAP := {"sheep":.9,"raven":.58,"wolf":.82,"horn":.76,"dragon":.6,"breath":.58,
+	"steam":.24,"conduction":.18,"shatter":.18,"round_hit":.055,
+	"waveOpen":.90,"waveWind":1.1,"axeContact":.09,"heroContact":.13,
 	"hero_step":.13,"foe_step":.17,"foe_attack":.32,"foe_hurt":.29,"foe_death":.42,
 	"chitter":.35,"carapace":.28,"brush":1.5,"finch":9.0,"ember_pop":.41,
 	"hero_attack":.15,"hero_hurt":.22,"hero_death":.6,"throw":.23,"land":.19,"bow":.14,
@@ -250,12 +252,13 @@ func _cue(ev: Dictionary, wave_open: bool) -> Array:
 		"runeLaunch","runeTurn": return ["storm",ev.at,2]
 		"runeCatch": return ["runeSeat",ev.at,3]
 		"thunderBegin": return ["thunderOn",null,6]
-		"shoot","arcadeBoltLaunch","arcadeBoltHit","forgeLaunch","forgeImpact","artilleryLaunch","artilleryImpact":
+		"shoot","arcadeBoltLaunch","arcadeBoltHit","forgeLaunch","forgeImpact","towerPhase","forgeCombo","artilleryLaunch","artilleryImpact":
 			return WEAPON.cue(ev,g)
 	return WORLD.cue(ev,g)
 
 func _ready_to_play(key: String, now: float) -> bool:
-	var gap: float = GAP.get(key,.11)
+	# A warmed-up gun fires every 60 ms, sometimes just two physics ticks apart.
+	var gap: float = .03 if key in WEAPON.BURSTS else GAP.get(key,.11)
 	if key.begins_with("mob_"):
 		var kind := key.get_slice("_",2)
 		if now-float(last_at.get("mob_"+kind,-50.0))<float(MOB_GAP[kind]): return false
@@ -279,6 +282,10 @@ func _offer(cue: Array) -> void:
 	# Keep only the nearest representative per sample in a frame. A hundred
 	# deaths still need just one voice, one sort entry and one pitch draw.
 	var score := float(cue[2])-distance/1450.0
+	# Keep UI notifications ahead of volleys. Rotate similarly distant voices
+	# when more than five different guns keep firing on the same frame.
+	if pos==null: score += 1.0
+	elif now-float(last_at.get(key,-50.0))<.8: score -= .18
 	var group := "mob_"+key.get_slice("_",2) if key.begins_with("mob_") else key
 	if not _pending.has(group) or score>_pending[group].score:
 		_pending[group] = {"cue":cue,"score":score}
@@ -305,18 +312,12 @@ func dispatch() -> void:
 	for request in batch:
 		if _play(request.cue): played += 1
 		if played>=BURST: return
-	# Secondary texture is optional under pressure and yields to gameplay.
-	for request in batch:
-		var cue: Array = request.cue
-		if cue.size()>5 and cue[5] is String and last_at.get(cue[0],-1.0)==g.now:
-			if _play([cue[5],cue[1],1,cue[3],-8.5]): played += 1
-			if played>=BURST: return
 
 func _take(key: String, size: int) -> int:
 	if size<=1: return 0
 	var last: int = _last_take.get(key,-1)
 	var pick: int
-	if key.begins_with("mob_"):
+	if size>2:
 		# Draw all takes once, including across loud and quiet passages.
 		# Keep the first draw of each new bag different from the last one.
 		var bag: Array = _bags.get(key,[])
@@ -356,7 +357,7 @@ func _play(cue: Array) -> bool:
 	var pitch: float = float(cue[3]) if cue.size()>3 else 1.0
 	var gain: float = float(cue[4]) if cue.size()>4 else 0.0
 	if place!=null:
-		var repeating := key in ["ballista","catapult","cannon","barrage","stake"]
+		var repeating := key.begins_with("ballista") or key.begins_with("catapult") or key.begins_with("cannon")
 		pitch *= _rng.randf_range(.936,1.064) if repeating else _rng.randf_range(.966,1.036)
 		if repeating and now-float(last_at.get(key,-50.0))<1.1: gain-=2.7
 		gain += _rng.randf_range(-.95,.35) - minf(5.5,maxi(0,active-3)*.65)
@@ -368,7 +369,10 @@ func _play(cue: Array) -> bool:
 	choice.dry_db = (-6.5 if place==null else -7.0)+gain
 	_level_voice(choice)
 	if _audible: node.play()
-	if priority>=5: music.duck=.44
+	if key=="wolf":
+		music.duck=.95
+		ambience.eclipse_left=.95
+	elif priority>=5: music.duck=maxf(music.duck,.44)
 	choice.until = now+stream.get_length()/pitch
 	choice.priority = priority
 	last_at[key] = now

@@ -252,6 +252,10 @@ func tick(dt: float) -> void:
 			impact(shot,shot.get("stopped_at",p),covered)
 			in_flight.remove_at(i)
 		else:
+			if u>=.5 and not shot.has("passed"):
+				shot.passed=true
+				g.events.append({"kind":"towerPhase","phase":"flyby","at":Vector2(p.x,p.z),
+					"height":p.y,"tower":2 if shot.type=="catapult" else 3,"branch":shot.get("branch","")})
 			shot.last=p
 
 func reset() -> void:

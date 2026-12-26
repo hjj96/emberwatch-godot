@@ -6,6 +6,7 @@ var g: Node3D
 var layers: Array[Node]=[]
 var gains := Vector3.ZERO
 var silent := false
+var eclipse_left := 0.0
 var _rng := RandomNumberGenerator.new()
 var _pops := .45
 var _brush := 1.45
@@ -116,6 +117,9 @@ func tick(dt: float) -> void:
 		return
 	_clock+=dt
 	var target:=target_mix()
+	if eclipse_left>0.0:
+		eclipse_left=maxf(0.0,eclipse_left-dt)
+		target*=1.0-.65*_ease(0.0,.38,eclipse_left)
 	if target!=Vector3.ZERO: _accents(dt,target.y>.008)
 	target.x*=1.0+.17*sin(_clock*.73)+.08*sin(_clock*1.12)
 	target.y*=1.0+.14*sin(_clock*3.71)

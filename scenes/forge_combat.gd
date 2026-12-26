@@ -232,13 +232,14 @@ func _target(row: Dictionary,id: int) -> Dictionary:
 
 # Only travelling rounds carry a flight. Beams, delayed fields, dots and aim
 # checks never chip nearby props. Both simulation and FX use siege time.
-func projectile(strike: Dictionary,a: Vector3,b: Vector3,age: float,delay: float,width: float,arc: float) -> void:
+func projectile(strike: Dictionary,a: Vector3,b: Vector3,age: float,delay: float,width: float,arc: float,release := "") -> void:
 	var row: Dictionary = g.build.records.get(strike.source,{})
 	var start := a
 	if strike.id == 16:
 		start += a.direction_to(b).cross(Vector3.UP).normalized()*(int(strike.round)-1)*.194
 	var leg := {"a":start,"last":start,"b":b,"arc":arc,"age":age,"start":battle.elapsed+delay,
 		"mount":row.get("mount",""),"phase":delay*15.0}
+	if not release.is_empty(): leg.release = release
 	if strike.has("flight"): strike.flight.append(leg)
 	else: strike.flight = [leg]
 	if strike.id == 61 or (strike.id == 62 and strike.mode=="line"):
@@ -273,8 +274,17 @@ func redirected_point(s: Dictionary, start: Vector3, goal: Vector3, t: float) ->
 	var point: Vector3 = s.turn_point
 	return point.lerp(goal,(t-split)/(1.0-split))
 
+func tower_phase(s: Dictionary,phase: String,at: Vector2) -> void:
+	g.events.append({"kind":"towerPhase","tower":s.id,"phase":phase,"at":at,
+		"source":s.source,"branch":s.get("branch","")})
+
 func _intercepted(s: Dictionary,now: float) -> bool:
 	for leg: Dictionary in s.flight:
+		# Delayed rounds leave on the flight clock, even if they hit cover.
+		# Resetting pending flights also cancels all unplayed releases.
+		if leg.has("release") and now+.000001>=leg.start:
+			tower_phase(s,leg.release,Vector2(leg.a.x,leg.a.z))
+			leg.erase("release")
 		if now <= leg.start or leg.get("done",false): continue
 		# Change the actual simulated flight. Rendering reads the same target
 		# and the new segment still undergoes the ordinary collision test.
@@ -312,6 +322,7 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 	if not MOTION.aligned(row,heading): return
 	var extra: String = row.forge_spares
 	var s := {"id":id,"source":row.id,"origin":origin,"aim":aim,"direction":heading,
+		"branch":row.get("branch",""),
 		"target":target,"range":reach(row,id),"radius":float(profile[4]) + extra.count("K")*.32,
 		"damage_scale":g.build.upgrades.damage_multiplier(row),
 		"damage":int(profile[1])+extra.count("P")*7+(7 if row.get("branch","") == "power" else 0),
@@ -342,7 +353,7 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 	s.tone = tone
 	s.muzzle = muzzle
 	g.events.append({"kind":"forgeLaunch","type":row.type,"source":row.id,"tower":id,"target":target.id,
-		"at":origin,"branch":row.get("branch","")})
+		"at":origin,"branch":s.branch})
 	if g.arcade_horde: g.arcade_horde.targets.fired(target,row.id)
 	fx.cast(s,muzzle)
 	match id:
@@ -409,7 +420,7 @@ func _burst(s: Dictionary,muzzle: Vector3) -> void:
 		hit.rune = "Y" if id == 40 and i < 2 else ""
 		hit.chain = id == 39 and i == count - 1
 		hit.round = i
-		projectile(hit,muzzle,battle.arcade_volley.aim_point(victim,.8),.13,i*interval,.1,0.0)
+		projectile(hit,muzzle,battle.arcade_volley.aim_point(victim,.8),.13,i*interval,.1,0.0,"round" if i>0 else "")
 
 func _ballistic(s:Dictionary,muzzle:Vector3,weapon:String) -> void:
 	var id: int = s.id
@@ -435,7 +446,7 @@ func _ballistic(s:Dictionary,muzzle:Vector3,weapon:String) -> void:
 	if id == 29:
 		var sparks := _queue(s,"sparks",delay+.4,aim)
 		sparks.rune = "F"
-		projectile(sparks,muzzle,_world(aim,1.4),delay,.4,.17,1.8)
+		projectile(sparks,muzzle,_world(aim,1.4),delay,.4,.17,1.8,"rocket")
 	if id == 54: strike.radius = 0.0
 
 func _queue(s: Dictionary, mode: String, delay: float, aim: Vector2) -> Dictionary:
@@ -469,6 +480,7 @@ func _strip(s: Dictionary) -> Array[Dictionary]:
 
 func _impact(s: Dictionary) -> void:
 	var mode: String = s.mode
+	var phase := ""
 	var id: int = s.id
 	var aim: Vector2 = s.aim
 	var victims: Array[Dictionary] = []
@@ -495,6 +507,9 @@ func _impact(s: Dictionary) -> void:
 					var blast := _queue(s,"venom_splash",.025,aim)
 					blast.damage = roundi(s.damage*.72)
 		"line":
+			if id == 41 and s.head_index == 0: tower_phase(s,"breath",s.origin)
+			if id == 61: phase = "return"
+			if id in [63,64,65]: phase = "aftershock" if s.draw == "aftershock" else "primary"
 			victims = lanes.targets(s)
 		"ride":
 			lanes.ride(s)
@@ -536,7 +551,8 @@ func _impact(s: Dictionary) -> void:
 			victims = fields.link(s)
 			# link() deals the first hit itself, before the venom can trigger.
 			if casting and s.has("partner"):
-				g.events.append({"kind":"forgeImpact","tower":id,"mode":"coil","hits":2,"at":s.target.at})
+				g.events.append({"kind":"forgeImpact","tower":id,"mode":"coil","hits":2,"at":s.target.at,
+					"branch":s.get("branch","")})
 			if victims.is_empty(): return
 		"hammer":
 			var outward := s.duplicate()
@@ -598,7 +614,9 @@ func _impact(s: Dictionary) -> void:
 				if foe.family == "champion":
 					_slow(foe,2.4)
 					foe.forge_horns = battle.elapsed+2.4
-				else: foe.forge_sheep = battle.elapsed+1.6
+				else:
+					if foe.get("forge_sheep",0.) <= battle.elapsed: phase = "sheep"
+					foe.forge_sheep = battle.elapsed+1.6
 			"roots":
 				_stun(foe,1.3)
 			"spruce":
@@ -637,6 +655,7 @@ func _impact(s: Dictionary) -> void:
 	fx.hit(s,aim,victims)
 	# A beam can terminate far beyond the enemy actually struck.
 	g.events.append({"kind":"forgeImpact","tower":id,"mode":mode,"hits":victims.size(),"at":aim,
+		"phase":phase,"branch":s.get("branch",""),"origin":s.origin,"beam_step":s.get("beam_step",0),
 		"contact":aim if victims.is_empty() else victims[0].at})
 
 func _victims(s: Dictionary, aim: Vector2) -> Array[Dictionary]:
@@ -651,6 +670,7 @@ func _victims(s: Dictionary, aim: Vector2) -> Array[Dictionary]:
 
 func _intercept_stone(row: Dictionary) -> void:
 	var s := {"id":20,"origin":_point(row),"range":reach(row,20),"tone":Color("#d493ff"),
+		"branch":row.get("branch",""),
 		"damage_scale":g.build.upgrades.damage_multiplier(row),
 		"source":row.id,"extra":"","mode":"intercept","radius":0.0}
 	var shots: Array = battle.throwers.shots
@@ -666,6 +686,7 @@ func _intercept_stone(row: Dictionary) -> void:
 		shot.model.queue_free()
 		battle.throwers.reservations.erase(shot.slot)
 		shots.remove_at(i)
+		tower_phase(s,"intercept",Vector2(spot.x,spot.z))
 		for foe in battle.enemies:
 			if foe.id == shot.source:
 				s.target = foe

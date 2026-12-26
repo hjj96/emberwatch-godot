@@ -219,9 +219,9 @@ static func _character_basis(view: Basis, stretch: Vector2, tilt: float) -> Basi
 static func _lift(s:Slug,now:float,up_y:float,unit:float)->float:
 	return _rise(s,now)+s.tier+maxf(0.0,_size(s.mode)*.73-up_y*CROWN_CLEARANCE/unit)
 
-static func _project(s:Slug,time:float,camera:Camera3D,scale_per_metre:float)->Vector2:
+static func _project(s:Slug,time:float,camera:Camera3D,projection:float)->Vector2:
 	var point:=s.anchor+Vector3.UP*CROWN_CLEARANCE
-	var unit:=scale_per_metre * maxf(1.25,-camera.to_local(point).z)
+	var unit:=_world_per_pixel(camera,projection,-camera.to_local(point).z)
 	return camera.unproject_position(point)+Vector2(s.splay,-_lift(s,time,camera.global_basis.y.y,unit))
 
 func _place(s:Slug,now:float,camera:Camera3D)->void:
@@ -260,8 +260,13 @@ func _place(s:Slug,now:float,camera:Camera3D)->void:
 static func _pixel_scale(camera: Camera3D) -> float:
 	var view:=camera.get_viewport().get_visible_rect().size
 	var across:=camera.keep_aspect==Camera3D.KEEP_WIDTH
-	var measured:=view.x if across else view.y
-	return 2.0*tan(deg_to_rad(camera.fov)*.5)/maxf(1.0,measured)
+	var measured:=maxf(1.0,view.x if across else view.y)
+	if camera.projection==Camera3D.PROJECTION_ORTHOGONAL: return camera.size/measured
+	return 2.0*tan(deg_to_rad(camera.fov)*.5)/measured
+
+static func _world_per_pixel(camera:Camera3D,projection:float,depth:float)->float:
+	# Only a perspective camera's pixel footprint grows with distance.
+	return projection if camera.projection==Camera3D.PROJECTION_ORTHOGONAL else projection*maxf(1.25,depth)
 
 func draw_at(now: float,camera: Camera3D) -> void:
 	if not is_instance_valid(camera): return
@@ -284,7 +289,7 @@ func draw_at(now: float,camera: Camera3D) -> void:
 			continue
 		var heavy:=_heavy(s.mode)
 		var side:=1.0 if s.ordinal%2==0 else -1.0
-		var pixel_world:=projection*maxf(1.25,depth)
+		var pixel_world:=_world_per_pixel(camera,projection,depth)
 		draw_p+=(view.y*_lift(s,now,view.y.y,pixel_world)+right*s.splay)*pixel_world
 		var stretch:=_stamp(s.mode,age,now-s.last if s.last>s.first else 1.0)
 		var tilt:=side*(.10 if heavy else .034)*(1.0-smoothstep(.04,.23,age))
@@ -307,7 +312,7 @@ func draw_at(now: float,camera: Camera3D) -> void:
 			continue
 		var glow:=smoothstep(.02,.16,phase)*(1.0-smoothstep(.23,1.0,phase))
 		var travel:=1.0-pow(1.0-phase,2.4)
-		var unit:=projection*maxf(1.25,view.z.dot(eye-s.mark.global_position))
+		var unit:=_world_per_pixel(camera,projection,view.z.dot(eye-s.mark.global_position))
 		var width:=_size(s.mode)*(.31*s.mark.text.length()+.25)
 		var spot:=s.mark.global_position+right*c.turn*unit*(width+14.0*travel)+view.y*unit*(5.0+10.0*travel)
 		var stretch:=Vector2(1.0+travel*.29,1.0-travel*.28)

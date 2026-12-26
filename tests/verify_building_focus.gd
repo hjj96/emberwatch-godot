@@ -323,7 +323,7 @@ func _run() -> void:
 	g.progress.coins = 200.0
 	g.yaw = 0.0
 	g.pitch = .68
-	_check(g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE,"must start in third person")
+	_check(g.cam.projection==Camera3D.PROJECTION_ORTHOGONAL,"must start in orthographic view")
 	await _sections()
 	_check(g.siege.begin(),"start wave")
 	_breach()
@@ -332,5 +332,5 @@ func _run() -> void:
 	fort._leave_live()
 	fort.queue_free()
 	await process_frame
-	print("BUILDING FOCUS Frontier, third person, adjacent sections, rigs, recipe book and refunds, errors=",errors)
+	print("BUILDING FOCUS Frontier, orthographic view, adjacent sections, rigs, recipe book and refunds, errors=",errors)
 	quit(1 if errors else 0)

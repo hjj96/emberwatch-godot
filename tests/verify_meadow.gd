@@ -1,6 +1,6 @@
 extends SceneTree
 # godot --headless --path . --script res://tests/verify_meadow.gd
-# Set EMBERWATCH_CAPTURE_DIR and use graphical Godot for the third-person game camera.
+# Set EMBERWATCH_CAPTURE_DIR and use graphical Godot for the overhead game camera.
 const MEADOW=preload("res://scenes/meadow.gd")
 const FLOWERS=preload("res://scenes/meadow_flowers.gd")
 var failed:=false
@@ -21,7 +21,7 @@ func _run()->void:
 	var g:Node3D=fort.session
 	g.updating=false
 	var id:String=g.map_id
-	check(g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE,id+" camera must be perspective")
+	check(g.cam.projection==Camera3D.PROJECTION_ORTHOGONAL,id+" camera must be orthographic")
 	await process_frame
 	await process_frame
 	var meadow:Node3D=g.terrain.get_node_or_null("Meadow")
@@ -48,7 +48,7 @@ func _run()->void:
 		check(is_equal_approx(tile.visibility_range_end,53.0),id+" grass tile draw distance changed")
 		batches+=1
 		count+=tile.multimesh.instance_count
-		check(tile.visible and tile.multimesh.mesh.surface_get_array_index_len(0)==48,id+" wrong triangle budget or perspective tile visibility")
+		check(tile.visible and tile.multimesh.mesh.surface_get_array_index_len(0)==48,id+" wrong triangle budget or tile visibility")
 		check(tile.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,id+" meadow suddenly casts thousands of shadows")
 	# Dummy rendering backends don't store instance transforms; check the
 	# same deterministic render layout on the CPU, including the second pass.
@@ -81,7 +81,7 @@ func _run()->void:
 	check(count<=limit and batches<=tile_limit and near_yard>1440,id+" geometry/draw budget or near-fort density")
 	check(camp_quarters.min()>=12,id+" bare camp lawn "+str(camp_quarters))
 	check(hearth_violation+wet_violation+route_violation+portal_violation+height_violation==0,id+" meadow overlaps a reserved surface or floats")
-	print("MEADOW ",id," tufts=",count," near=",near_yard," perspective draws=",batches," tris=",count*16,
+	print("MEADOW ",id," tufts=",count," near=",near_yard," draws=",batches," tris=",count*16,
 		" camp=",camp_quarters," hearth=",hearth_violation," wet=",wet_violation," paths=",route_violation," portal=",portal_violation," terrain=",height_violation)
 	_check_flowers(g,placements)
 	var directory:=OS.get_environment("EMBERWATCH_CAPTURE_DIR")
@@ -89,6 +89,8 @@ func _run()->void:
 		await _capture(g, directory, "spawn")
 		g.canvas.hide()
 		g.actor.hide()
+		# Detail shots use the original perspective poses; the live shots use the game camera.
+		g.cam.projection=Camera3D.PROJECTION_PERSPECTIVE
 		for pose in [
 			["yard",Vector3(0,22,10),Vector3.ZERO],
 			["hearth",Vector3(3.12,2.4,4.1),Vector3(-.2,.65,.16)],
@@ -99,6 +101,7 @@ func _run()->void:
 			g.cam.position=pose[1]
 			g.cam.look_at(pose[2])
 			await _capture(g,directory,pose[0])
+		g.cam.projection=Camera3D.PROJECTION_ORTHOGONAL
 		g.actor.show()
 		var mark:=Vector2(18.5,4.0)
 		g.position_xz=mark

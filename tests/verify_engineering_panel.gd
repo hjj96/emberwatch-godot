@@ -182,7 +182,7 @@ func run()->void:
 	fort.menu.mode_buttons.arcade_horde.pressed.emit()
 	var g:Node3D=fort.session
 	g._set_play_focus(true)
-	ok(g.map_id==id and g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE and not g.engineering.picks.has("camera"),id+" entry")
+	ok(g.map_id==id and g.cam.projection==Camera3D.PROJECTION_ORTHOGONAL and not g.engineering.picks.has("camera"),id+" entry")
 	var p:Control=g.engineering;var lab=p.lab
 	ok(not p.opened and not paused and not lab.edited,id+" pristine")
 	var t:float=g.now;press(KEY_F3);ok(p.opened and paused,id+" F3")

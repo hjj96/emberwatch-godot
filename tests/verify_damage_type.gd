@@ -68,9 +68,6 @@ func height_test(g:Node3D)->void:
 	var camera: Camera3D=g.cam
 	var output:=OS.get_environment("EMBERWATCH_CAPTURE_DIR")
 	var capture:=not output.is_empty() and DisplayServer.get_name()!="headless"
-	var eye:=Vector3(focus.x,g.ground(focus),focus.y)
-	camera.global_position=eye+Vector3(0,4.4,6.6)
-	camera.look_at(eye+Vector3(0,1.65,-2.5))
 	var lineup:=[{"type":"orc"},{"type":"runner"},Roster.ARCHER,Roster.THROWER,Roster.MAGE,
 		Roster.SKELETON,{"type":"flyer"},{"type":"brute"},Roster.GUARDIAN,
 		{"type":"champion"},Roster.WARLORD,Roster.WARLORD.merged({"arcade_elite":true,"elite_number":1})]
@@ -121,6 +118,39 @@ func overlap_test(g:Node3D)->void:
 		points.append(p)
 	if points.size()!=12: fail("missing volley numbers")
 	dm.clear()
+
+func projection_test(g:Node3D)->void:
+	var dm:Type=g.damage_type
+	var camera:=Camera3D.new()
+	g.add_child(camera)
+	camera.rotation.x=-.58
+	camera.set_orthogonal(10.0,.05,275.0)
+	var probes:Array[Label3D]=[]
+	for depth in [7,14]:
+		var anchor:=camera.to_global(Vector3(-1.5 if depth==7 else 1.5,0,-depth))
+		var id:=StringName("depth/%d"%depth)
+		if dm.push(id,anchor,25,Type.HEAVY,g.now,Vector2.ZERO,camera):
+			probes.append(last(dm,id).mark)
+		else: fail("missing depth probe at %d m"%depth)
+	# Measure a settled stamp in screen pixels while zooming the same two hits.
+	for zoom:float in [10.0,16.0]:
+		camera.size=zoom
+		check_stamp_height(dm,camera,probes,g.now+.25)
+	camera.keep_aspect=Camera3D.KEEP_WIDTH
+	check_stamp_height(dm,camera,probes,g.now+.25)
+	camera.keep_aspect=Camera3D.KEEP_HEIGHT
+	camera.set_perspective(55.0,.05,275.0)
+	check_stamp_height(dm,camera,probes,g.now+.25)
+	dm.clear()
+	camera.queue_free()
+
+func check_stamp_height(dm:Type,camera:Camera3D,probes:Array[Label3D],now:float)->void:
+	dm.draw_at(now,camera)
+	for mark in probes:
+		var top:=mark.to_global(Vector3.UP*mark.pixel_size*mark.font_size)
+		var pixels:=camera.unproject_position(top).distance_to(camera.unproject_position(mark.global_position))
+		if not mark.visible or absf(pixels-Type._size(Type.HEAVY))>.1:
+			fail("damage height %.2f px in projection %d at size %.1f"%[pixels,camera.projection,camera.size])
 
 func motion_test(g:Node3D,map:String)->void:
 	var focus:=opening(g)
@@ -269,9 +299,10 @@ func wave_pressure(fort:Node3D,capture:bool)->void:
 	await process_frame
 	var map:String=g.map_id
 	var raid:Node3D=g.siege
-	# Wave 3 is the first with room for at least 83 concurrent enemies.
+	# The early waves cap out below the 83-actor pressure fixture.
+	var wave:int=g.arcade_horde.PRESSURE.PEAK_WAVE
 	g.engineering.spawn_switch.button_pressed=true
-	raid.wave=3
+	raid.wave=wave
 	if not raid.begin():
 		fail(map+" wave failed to start")
 		return
@@ -318,12 +349,12 @@ func wave_pressure(fort:Node3D,capture:bool)->void:
 	if peak<83 or max_labels<3 or max_labels>Type.LIMIT or max_sparks>Type.EMBERS or dm.get_child_count()!=count:
 		fail(map+" live stamp pressure or capacity incorrect")
 	var killed: int=raid.kills
-	if killed!=expected or raid.phase!="wave" or raid.wave!=3 or not raid.enemies.is_empty() or raid.fire<=0:
+	if killed!=expected or raid.phase!="wave" or raid.wave!=wave or not raid.enemies.is_empty() or raid.fire<=0:
 		fail(map+" damage display changed wave completion")
 	# Continuous mode advances by time, even when the last enemy is already dead.
-	raid.elapsed=3.0*g.arcade_horde.PRESSURE.STAGE_SECONDS
+	raid.elapsed=wave*g.arcade_horde.PRESSURE.STAGE_SECONDS
 	raid.tick(.01)
-	if raid.phase!="wave" or raid.wave!=4: fail(map+" damage blocked the next wave")
+	if raid.phase!="wave" or raid.wave!=wave+1: fail(map+" damage blocked the next wave")
 	print("DAMAGE WAVE ",map," peak=",peak," numbers=",max_labels," heavy sparks=",max_sparks,
 		" targets=",bins.size()," kills=",killed," no alloc live children=",dm.get_child_count()," outcome=",raid.phase," stage=",raid.wave)
 
@@ -376,6 +407,7 @@ func run()->void:
 		motion_test(fresh,fresh.map_id)
 		await height_test(fresh)
 		overlap_test(fresh)
+		projection_test(fresh)
 	fort.queue_free()
 	await process_frame
 	quit(0 if problems.is_empty() else 1)

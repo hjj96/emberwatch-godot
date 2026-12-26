@@ -113,7 +113,7 @@ func _axe_and_pickup() -> void:
 	_key(KEY_F3)
 	await _frozen("F3")
 	_key(KEY_F3)
-	_check(not paused and g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE,"return from F3")
+	_check(not paused and g.cam.projection==Camera3D.PROJECTION_ORTHOGONAL,"return from F3")
 	await _show("drop")
 	_key(KEY_TAB)
 	if not _check(is_instance_valid(g.battle_forge.workbench),"Tab open"): return
@@ -214,7 +214,7 @@ func _barrier_chain(map_id: String, kind: String, key: Key, price: int) -> void:
 	_check(is_zero_approx(b.rotation_index),"R and wheel share orientation")
 	_quarter_scroll(kind,MOUSE_BUTTON_WHEEL_UP)
 	_quarter_scroll(kind,MOUSE_BUTTON_WHEEL_UP)
-	_check(is_equal_approx(b.rotation_index,2.0) and is_equal_approx(g.distance,distance),"third-person rotation without zoom")
+	_check(is_equal_approx(b.rotation_index,2.0) and is_equal_approx(g.distance,distance),"rotation without zoom")
 	g.yaw = 0.0
 	g.pitch = .43
 	for i in 3:
@@ -247,7 +247,7 @@ func _barrier_chain(map_id: String, kind: String, key: Key, price: int) -> void:
 	_key(key)
 	_quarter_scroll(kind,MOUSE_BUTTON_WHEEL_UP)
 	var aim := Vector2(6,5)
-	# Aim the third-person camera through the center of the perpendicular section.
+	# Aim the camera through the center of the perpendicular section.
 	g.position_xz = aim + Vector2.DOWN*5.3
 	g.pitch = atan2(2.35+g.ground(g.position_xz)-g.ground(aim),5.3)
 	g._update_view(STEP,true)

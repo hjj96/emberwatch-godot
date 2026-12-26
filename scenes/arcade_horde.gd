@@ -89,7 +89,7 @@ func refresh_language() -> void:
 		LANG.t("Й (Q)   Разобрать · держать 0,5 с"),
 		LANG.t("Z   Мощь      X   Контроль"),
 		LANG.t("Tab   Журнал рецептов      F3   Инженерное меню"),
-		LANG.t("F2   Второй игрок      F5   Звук"),
+		LANG.t("V   Вид камеры     F2   Второй игрок     F5   Звук"),
 		LANG.t("Backspace   Начать заново     Esc   Пауза"),
 		LANG.t("Enter   Начать волну досрочно и получить монеты"),
 		LANG.t("Монеты притягиваются с %d м и исчезают через %s") % [int(MAGNET_RADIUS),UI.seconds(int(coin_lifetime))],

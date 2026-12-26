@@ -49,8 +49,8 @@ msgstr "Z   Power      X   Control"
 msgid "Tab   Журнал рецептов      F3   Инженерное меню"
 msgstr "Tab   Recipe Journal      F3   Engineering"
 
-msgid "F2   Второй игрок      F5   Звук"
-msgstr "F2   Player 2      F5   Sound"
+msgid "V   Вид камеры     F2   Второй игрок     F5   Звук"
+msgstr "V   Camera view     F2   Player 2     F5   Sound"
 
 msgid "Backspace   Начать заново     Esc   Пауза"
 msgstr "Backspace   Restart     Esc   Pause"

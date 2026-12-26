@@ -708,6 +708,11 @@ func aim_point(pixel := Vector2.INF, ground_only := false) -> Vector2:
 	var center: Vector2=game.aim_pixel() if not pixel.is_finite() else pixel
 	var from := cam.project_ray_origin(center)
 	var ray := cam.project_ray_normal(center)
+	if cam.projection == Camera3D.PROJECTION_ORTHOGONAL:
+		# The camera can back away arbitrarily without changing the ray.
+		# Keep the ground sampling interval fixed relative to the player.
+		var player := Vector3(game.position_xz.x,game.ground(game.position_xz)+game.air,game.position_xz.y)
+		from += ray*maxf(0.0,ray.dot(player-from)-8.0)
 	var reach := INF if ground_only else 22.0
 	var mount_mode: bool=mounts.enabled and mounts.RIGS.has(selected)
 	var use_storey: bool=not ground_only and (storeys.KITS.has(selected) or mount_mode)

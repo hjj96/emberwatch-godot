@@ -19,15 +19,18 @@ func setup(actor:Node3D)->void:
 		var lock:=actor.find_child("BeardLobe"+str(i),true,false) as Node3D
 		if lock: locks.append([lock,lock.rotation,1.0-absf(i-2)*.24])
 
-func pose(time:float,dt:float,motion:RefCounted,weight:Dictionary,attack:float,hurt:Dictionary,alive:bool)->void:
+func pose(time:float,dt:float,motion:RefCounted,weight:Dictionary,attack:float,hurt:Dictionary,alive:bool,jump:Dictionary)->void:
 	if time>=blink_at:
 		blink_start=time
 		blink_at=time+3.45+.91*sin(time*4.3)
 	var age:=time-blink_start
 	var blink:=smoothstep(0,.045,age)*(1.0-smoothstep(.058,.136,age))
 	var snap:=float(hurt.get("snap",0.0))
-	var effort:=maxf(attack,maxf(snap,float(weight.sprint)*.68))
-	var aim:=Vector2(motion.glance-motion.grip+motion.bank*3.0,.38*absf(motion.glance)-motion.grip)
+	var land:=float(weight.settle)
+	var effort:=maxf(land,maxf(attack,maxf(snap,float(weight.sprint)*.68)))
+	var look:=float(jump.get("look",0.0))*(1.0-attack)
+	blink=maxf(blink,land*.53)
+	var aim:=Vector2(motion.glance-motion.grip+motion.turn_look*2.7,.38*absf(motion.glance)-motion.grip-look)
 	gaze=gaze.lerp(aim.limit_length(),1.0-exp(-dt*30.0))
 	for data in eyes:
 		var eye:Node3D=data[0]
@@ -46,7 +49,7 @@ func pose(time:float,dt:float,motion:RefCounted,weight:Dictionary,attack:float,h
 	# Roots trail the head, with more freedom on the longer central locks.
 	# Follow the live turn, deceleration and weight transfer, not a second gait.
 	var sway:=Vector2(weight.chest_pitch*.51+weight.chest_y*.52-motion.brake*.21,weight.chest_roll*.9+motion.bank*.68)
-	sway+=Vector2(-snap*.31-motion.grip*.45,-motion.glance*.15)
+	sway+=Vector2(-snap*.31-motion.grip*.45+look*.33-land*.26,-motion.glance*.15-motion.turn_drag*.49)
 	beard=beard.lerp(sway.limit_length(.53),1.0-exp(-dt*16.0))
 	for data in locks:
 		var lock:Node3D=data[0]

@@ -63,6 +63,10 @@ var yaw := 0.0
 var visual_yaw := 0.0
 var hero_motion = preload("res://scenes/hero_motion.gd").new()
 var hero_expression := preload("res://scenes/hero_expression.gd").new()
+const Mantle = preload("res://scenes/hero_mantle.gd")
+const Footing = preload("res://scenes/hero_footing.gd")
+var mantle: Mantle
+var footing: Footing
 var melee_fx: Node3D
 var last_enemy_contact: Dictionary={}
 var tide_stride := {}
@@ -140,7 +144,13 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 		var part: Node3D = actor.find_child(key,true,false)
 		if part:
 			motion_keys[key] = [part, part.position, part.rotation]
+	preload("res://scenes/axe_trail.gd").setup_grip(actor)
 	hero_expression.setup(actor)
+	if DisplayServer.get_name()!="headless":
+		mantle=Mantle.new()
+		mantle.fit(actor,motion_keys.BodyPivot[0])
+		footing=Footing.new()
+		footing.fit(actor)
 	woodland_walk.setup(actor,motion_keys,-1)
 	for node in terrain.find_children("Gather_*", "Node3D", true, false):
 		meshes[String(node.name).trim_prefix("Gather_")] = node
@@ -180,7 +190,7 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 	if DisplayServer.get_name()!="headless":
 		melee_fx=preload("res://scenes/melee_impact_fx.gd").new()
 		add_child(melee_fx)
-		melee_fx.setup()
+		melee_fx.setup(actor)
 	crew=CREW.new()
 	add_child(crew)
 	crew.setup(self)
@@ -641,7 +651,8 @@ func _pose(dt: float) -> void:
 	var jump_lead:=stride
 	if in_flight and not hero_motion.airborne and not takeoff.is_empty():
 		jump_lead=.20 if int(takeoff.swing if takeoff.swing>=0 else takeoff.next)==0 else .70
-	var jump_pose: Dictionary=hero_motion.jump_pose(in_flight,lift_velocity,air,stride_speed,jump_lead,now)
+	var touched_down:bool=hero_motion.airborne and not in_flight
+	var jump_pose: Dictionary=hero_motion.jump_pose(in_flight,lift_velocity,air,stride_speed,jump_lead,now,motion_keys)
 	var flight:=float(jump_pose.get("strength",0.0))
 	var j: Array=jump_pose.get("v",[])
 	var jump_arms:=1.0-.91*(1.0 if stone else attack_mix)
@@ -658,6 +669,13 @@ func _pose(dt: float) -> void:
 		tide_stride.at=position_xz
 		var grounding:=TideLocomotion.apply(tide_stride,self,dt,now)
 		planted=not grounding.is_empty()
+		if touched_down and planted and hero_motion.landing_force>.1:
+			hero_motion.land_feet(self,motion_keys,tide_stride.walk)
+			if is_instance_valid(siege.tide_fx) and _surface(position_xz,data.wet)<.28:
+				var sole:Node3D=motion_keys["FootL" if hero_motion.lead==0 else "FootR"][0]
+				var puff:=sole.global_position
+				puff.y=ground(Vector2(puff.x,puff.z))+.045
+				siege.tide_fx.land(puff,stride_vector)
 		if planted and sprint>0.0:
 			# Raise only the departing heel. The planted sole and ground
 			# contacts are still owned by the shared stride solver.
@@ -688,13 +706,14 @@ func _pose(dt: float) -> void:
 			var base: Vector3 = row[1]
 			var fit := maxf(.2,part.get_parent().global_transform.basis.get_scale().y)
 			part.position = base + Vector3(-local_travel.x*step,h,-local_travel.y*step)*(amount*(1.0-flight)/fit)
+			part.rotation=row[2]
+			part.rotation.x+=sin(u*TAU)*sin(u*PI)*.28*amount*(1.0-flight)
 			if not j.is_empty():
 				var k:=1 if i==int(jump_pose.lead) else 4
-				var lead: bool=i==int(jump_pose.lead)
-				var approach:=float(jump_pose.approach)*(1.0 if lead else .32)
-				part.position+=Vector3((1.0 if i==0 else -1.0)*.055*flight,lerpf(float(j[k]),.012*flight,approach),lerpf(float(j[k+1])*float(jump_pose.reach),(.18 if lead else -.045)*flight,approach))
-			part.rotation = row[2]
-			part.rotation.x += sin(u*TAU)*sin(u*PI)*.28*amount*(1.0-flight)+ (lerpf(float(j[3 if i==int(jump_pose.lead) else 6]),.035*flight,float(jump_pose.approach)) if not j.is_empty() else 0.0)
+				var side:=1.0 if i==0 else -1.0
+				part.position+=Vector3(side*.055*flight,float(j[k]),float(j[k+1])*float(jump_pose.reach))
+				part.rotation.x+=float(j[k+2])
+				part.rotation.y+=side*.24*float(jump_pose.tuck)
 	if not hurt.is_empty():
 		hero_motion.brace_feet(self,motion_keys,stride_speed,in_flight,planted or floor_id!="",hurt)
 
@@ -724,8 +743,9 @@ func _pose(dt: float) -> void:
 			hero_motion.carry(part,weapon_hand,rune_hammer.equipped,weight,1.0-attack_mix,idle,breath)
 			if not j.is_empty():
 				var k:=11 if weapon_hand else 8
-				part.position+=Vector3(side*.06*flight,float(j[k]),float(j[k+1]))*jump_arms
+				part.position+=Vector3(side*float(jump_pose.spread),float(j[k]),float(j[k+1]))*jump_arms
 				part.rotation.z+=float(j[k+2])*jump_arms
+				part.rotation.x+=float(jump_pose.axe)*(1.0 if weapon_hand else -.55)*jump_arms
 			if weapon_hand:
 				if active:
 					var power:=1.09 if hero_motion.heavy else 1.0
@@ -742,7 +762,9 @@ func _pose(dt: float) -> void:
 		elif key=="BodyPivot":
 			part.rotation.y+=float(weight.chest_yaw)*(1.0-attack_mix*.9)+chest_twist+release*.24-catch_beat*.21
 			part.rotation.y+=.36*stone_wind-.43*stone_release
-			part.rotation.x+=float(j[7]) if not j.is_empty() else 0.0
+			if not j.is_empty():
+				part.rotation+=Vector3(float(j[7]),float(jump_pose.twist),float(jump_pose.tilt))*jump_arms
+				part.position.y+=float(jump_pose.stretch)
 			part.rotation.x+=float(weight.chest_pitch)*(1.0-attack_mix*.75)
 			part.rotation.z+=float(weight.chest_roll)*(1.0-attack_mix*.75)
 			part.position.x+=float(weight.chest_shift)
@@ -757,7 +779,9 @@ func _pose(dt: float) -> void:
 				part.position.y+=float(strike[7])
 				if strike.size()>11: part.rotation.z+=float(strike[11])
 		else:
-			part.rotation.x+=float(j[14]) if not j.is_empty() else 0.0
+			if not j.is_empty():
+				part.rotation+=Vector3(float(j[14]),-float(jump_pose.twist)*.8,-float(jump_pose.tilt)*.7)*jump_arms
+			if not stone: part.rotation.y+=hero_motion.turn_look*(1.0-attack_mix)
 			part.rotation.x+=float(weight.head_pitch)+breath*.032+.33*grip-.13*absf(glance)
 			part.rotation.z-=float(weight.chest_roll)*.76+.08*glance-.034*idle
 			part.rotation.y+=.35*glance-.31*grip-.10*idle-.81*float(weight.chest_yaw)*(1.0-attack_mix*.9)
@@ -827,7 +851,8 @@ func _pose(dt: float) -> void:
 				part.position.y+=chin*.087-knee*.060
 				part.position.z+=chin*.037
 
-	hero_expression.pose(now,dt,hero_motion,weight,attack_mix,hurt,hp>0)
+	hero_motion.blend_launch(motion_keys,now,active or stone or not hurt.is_empty())
+	hero_expression.pose(now,dt,hero_motion,weight,attack_mix,hurt,hp>0,jump_pose)
 	woodland_walk.apply(self,position_xz,dt,now,hp>0 and not in_flight and floor_id=="" and
 		not active and not stone and (not is_instance_valid(watchtower) or watchtower.climb.is_empty()) and stone_release<.015 and release<.015 and catch_beat<.015 and hurt.is_empty() and fallback<.01)
 
@@ -852,6 +877,9 @@ func _update_view(dt: float,snap := false) -> void:
 	actor.position = Vector3(position_xz.x,ground(position_xz)+air,position_xz.y)
 	_pose(dt)
 	if is_instance_valid(watchtower): watchtower.decorate_climb()
+	if is_instance_valid(mantle):
+		mantle.follow(dt)
+		footing.follow(self,motion_keys,air,floor_id=="" and watchtower.climb.is_empty())
 	if is_instance_valid(melee_fx):
 		_melee_recovery_fx()
 		melee_fx.draw_tick(now,actor.position,hero_motion,cam,siege.elapsed)

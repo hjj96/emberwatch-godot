@@ -1,6 +1,7 @@
 extends Node3D
 ## One shared PackedScene per species, one skinned mesh per instance.
 ## The siege clock drives living actors. Death continues after removal from enemies.
+const EnemyFall = preload("res://scenes/enemy_fall.gd")
 const MELEE = preload("res://scenes/enemy_melee.gd")
 const LOOK = preload("res://scenes/mob_gaze.gd")
 const RALLY = preload("res://scenes/bestiary/rally.gd")
@@ -156,15 +157,16 @@ func hurt(now: float, push := Vector2.ZERO, strength := 0.0) -> void:
 	_acting.impact(push.rotated(rotation.y),strength)
 	_sample(&"Hurt", 0.0, now)
 
-func die(landed := Callable()) -> void:
+func die(landed := Callable(), fall: EnemyFall = null) -> void:
 	if _dead: return
 	_dead = true
 	_gait.release(rig)
 	eyes.apply(rig,Vector2.ZERO)
 	if skill: skill.cancel()
 	set_meta(&"trial_effect", true)
-	rotation.x = 0.0
-	rotation.z = 0.0
+	if not fall:
+		rotation.x = 0.0
+		rotation.z = 0.0
 	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
 	player.play(&"Death", .06)
 	if DisplayServer.get_name() == "headless":
@@ -172,6 +174,8 @@ func die(landed := Callable()) -> void:
 		return
 	var collapse := create_tween()
 	collapse.tween_interval(player.get_animation(&"Death").length + .10)
+	if fall:
+		collapse.parallel().tween_method(fall.skinned_pose,0.0,1.0,_fall_frame / 30.0)
 	if landed.is_valid():
 		collapse.parallel().tween_callback(landed).set_delay(_fall_frame / 30.0)
 	collapse.tween_callback(queue_free)

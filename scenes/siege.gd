@@ -4,6 +4,7 @@ const LANG = preload("res://scenes/language.gd")
 const TideLocomotion = preload("res://scenes/orc_tide_locomotion.gd")
 const OrcPerformance = preload("res://scenes/orc_performance.gd")
 const OrcStance = preload("res://scenes/orc_stance.gd")
+const EnemyFall = preload("res://scenes/enemy_fall.gd")
 const EnemyMelee = preload("res://scenes/enemy_melee.gd")
 const DamageType = preload("res://scenes/damage_type.gd")
 const ForgeMotion = preload("res://scenes/forge_motion.gd")
@@ -1823,55 +1824,28 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 			if g.experience: g.experience.launch(arcade_volley.aim_point(foe),foe.threat)
 			g.arcade_horde.award(foe)
 		g.events.append({"kind":"foeDown","id":foe.id,"threat":foe.threat,"at":foe.at,"family":foe.family,"bestiary":foe.get("bestiary","")})
+		var node: Node3D=foe.node
+		var fall: EnemyFall
+		if DisplayServer.get_name()!="headless" and foe.family!="guardian":
+			var energy:=clampf(amount/95.0,.37,1.45)*(1.0 if shove else .58 if direct else .0)
+			fall=EnemyFall.new(g,foe,from.direction_to(foe.at),energy,axe_recoil,elapsed)
 		if foe.has("bestiary"):
-			foe.node.die(_body_landed.bind(foe.node,foe.family,foe.bestiary))
+			node.die(_body_landed.bind(node,foe.family,foe.bestiary),fall)
 			return
-		if DisplayServer.get_name()!="headless":
-			var node: Node3D=foe.node
-			var landed := _body_landed.bind(node,foe.family,"")
-			node.set_meta("trial_effect",true)
-			if foe.family=="guardian":
-				var collapse := node.create_tween()
-				collapse.tween_interval(node.player.current_animation_length+.10)
-				# BodyPivot reaches the ground on frame 27 of Collapse, before it settles.
-				collapse.parallel().tween_callback(landed).set_delay(27.0/30.0)
-				collapse.tween_callback(node.queue_free)
-				return
-			var away := from.direction_to(foe.at)
-			var tween := node.create_tween().set_parallel(true)
-			var acting: OrcHitActing=foe.get("hurt_acting")
-			if acting and acting.active:
-				var span:float=float(axe_recoil.duration)+.13 if not axe_recoil.is_empty() else .44
-				tween.tween_method(acting.sample,elapsed,elapsed+span,span)
-			if not axe_recoil.is_empty():
-				var start: Vector3=node.position
-				var projected: Vector2=foe.at
-				var direction: Vector2=axe_recoil.away
-				var radius: float=foe.stats.radius
-				var distance: float=float(axe_recoil.speed)*float(axe_recoil.duration)*.94
-				var edge:=float(g.data.meta.limit)-radius
-				for i in range(1,9):
-					var mark: Vector2=(foe.at+direction*(distance*float(i)/8.0)).clamp(Vector2.ONE*-edge,Vector2.ONE*edge)
-					if g._blocked(projected,mark,0.0,radius): break
-					projected=mark
-				var end:=_world(projected,.04)
-				var h: float=axe_recoil.height
-				var vanish:=float(axe_recoil.duration)+.13
-				tween.tween_method(func(t:float): node.position=start.lerp(end,1.0-pow(1.0-t,1.32))+Vector3.UP*(4.0*t*(1.0-t))*h,0.0,1.0,vanish)
-				tween.tween_property(node,"rotation:x",1.58 if axe_style!=&"overhead" else -1.30,vanish)
-				tween.tween_property(node,"rotation:z",float(axe_recoil.bank)*(.68 if axe_style==&"rising" else .41),vanish)
-			else:
-				var hard:=clampf(amount/95.0,.37,1.45)
-				if away.is_zero_approx(): away=Vector2.DOWN
-				var start: Vector3=node.position
-				var end:=start+Vector3(away.x,0,away.y)*1.65*hard
-				end.y=g.ground(Vector2(end.x,end.z))+.045
-				tween.tween_method(func(t:float): node.position=start.lerp(end,t)+Vector3.UP*sin(t*PI)*.78*hard,0.0,1.0,.44)
-				tween.tween_property(node,"rotation:x",node.rotation.x+(2.2+hard)*(-1 if foe.march_id%2==0 else 1),.43)
-				tween.tween_property(node,"rotation:z",node.rotation.z+.72*cos(float(foe.march_id)),.41)
-			tween.chain().tween_callback(landed)
-			tween.tween_callback(node.queue_free)
-		else: foe.node.queue_free()
+		if DisplayServer.get_name()=="headless":
+			node.queue_free()
+			return
+		var landed := _body_landed.bind(node,foe.family,"")
+		node.set_meta("trial_effect",true)
+		var collapse := node.create_tween()
+		if foe.family=="guardian":
+			collapse.tween_interval(node.player.current_animation_length+.10)
+			# BodyPivot reaches the ground on frame 27 of Collapse, before it settles.
+			collapse.parallel().tween_callback(landed).set_delay(27.0/30.0)
+		else:
+			collapse.tween_method(fall.sample,0.0,1.0,fall.duration)
+			collapse.tween_callback(landed)
+		collapse.tween_callback(node.queue_free)
 	else:
 		if not axe_recoil.is_empty():
 			foe.erase("actor_attack")

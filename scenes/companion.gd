@@ -10,6 +10,10 @@ const AllyPose = preload("res://scenes/ally_performance.gd")
 const DamageType = preload("res://scenes/damage_type.gd")
 const WoodlandMotion = preload("res://scenes/woodland_motion.gd")
 var anim: AllyPose
+const Mantle = preload("res://scenes/hero_mantle.gd")
+const Footing = preload("res://scenes/hero_footing.gd")
+var mantle: Mantle
+var footing: Footing
 var woodland_walk: WoodlandMotion
 var g: Node3D
 var model: Node3D
@@ -58,7 +62,13 @@ func _attach_player() -> void:
 	for key in ["FootL","FootR","HandL","HandR","BodyPivot","HeadPivot"]:
 		var joint: Node3D=model.find_child(key+"*",true,false)
 		if joint: parts[key]=[joint,joint.position,joint.rotation]
+	preload("res://scenes/axe_trail.gd").setup_grip(model)
 	anim.setup(model,parts,19)
+	if DisplayServer.get_name()!="headless":
+		mantle=Mantle.new()
+		mantle.fit(model,parts.BodyPivot[0],true)
+		footing=Footing.new()
+		footing.fit(model)
 	woodland_walk.setup(model,parts,-2)
 	# A wall may have been built while the seat was vacant.
 	if g._blocked(at,at,0.0,RADIUS,"",false):
@@ -72,6 +82,8 @@ func _detach_player() -> void:
 	g.companion=null
 	parts.clear()
 	anim=null
+	mantle=null
+	footing=null
 	woodland_walk=null
 	model.free()
 	model=null
@@ -305,12 +317,15 @@ func _pose(speed: float, dt: float) -> void:
 	var ready:bool=age<FINISH
 	var interest:=look if ready or speed>.2 else Vector2.ZERO
 	anim.update(g,at,look,interest,dt,1.0 if ready else 0.0,false,hp>0)
+	if is_instance_valid(footing): footing.follow(g,parts,0.0,true)
 	if hp<=0:
 		woodland_walk.cancel(at,g.now)
+		if is_instance_valid(mantle): mantle.follow(dt)
 		return
 	if ready or g.now-hurt_at<.32: _combat_pose(age,g.now-hurt_at)
 	woodland_walk.apply(g,at,dt,g.now,not ready and g.now-hurt_at>.26 and
 		at.distance_squared_to(g.position_xz)<WoodlandMotion.FAR)
+	if is_instance_valid(mantle): mantle.follow(dt)
 
 # A short cross-body chop. The blade reaches full extension on the same
 # frame as _local_hit. The shoulder and off hand settle a little later.

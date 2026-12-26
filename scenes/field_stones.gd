@@ -129,8 +129,13 @@ func heading() -> float:
 
 func pose() -> void:
 	if not is_instance_valid(prop): return
+	# A stone occupies HandR. Restore the selected tool on release or
+	# cancellation, leaving the repair system in control of PalmR itself.
+	if prop.visible and windup.is_empty(): g.rune_hammer._sync_mesh()
 	prop.visible=not windup.is_empty()
 	if prop.visible:
+		if g.rune_hammer.axe_mesh: g.rune_hammer.axe_mesh.hide()
+		g.rune_hammer.carried.hide()
 		var hand: Array=g.motion_keys.get("HandR",[])
 		var at: Vector2=g.position_xz
 		prop.position=(hand[0] as Node3D).global_position+Vector3.UP*.15 if not hand.is_empty() else _xyz(at,1.3)

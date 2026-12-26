@@ -6,6 +6,7 @@ const LOOK = preload("res://scenes/mob_gaze.gd")
 const RALLY = preload("res://scenes/bestiary/rally.gd")
 const BOSSES := {"B01-gorr":"B01", "B02-matriarch":"B02"}
 const ROSTER = preload("res://scenes/bestiary/threat_roster.gd")
+const CombatPose = preload("res://scenes/bestiary/combat_pose.gd")
 const Stride = preload("res://scenes/bestiary/bestiary_stride.gd")
 const BOSS_SCALE := .50
 # Main contact frame in each authored one-second attack.
@@ -47,6 +48,8 @@ var _impact := .5
 var _fall_frame := 25
 var _stride := 0.0
 var _gait: Stride
+var _species: String
+var _acting: CombatPose
 var _hurt_at := -5.0
 var _next_sample := 0.0
 var _next_lod := 0.0
@@ -103,10 +106,11 @@ func _init(id: String, serial: int) -> void:
 	_fall_frame = FALL_FRAME.get(id, 25)
 	rig = actor.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 	cast_bone = rig.find_bone("Mandible" if id == "08-reaver" else "CastPoint")
+	_species = id
 	_serial = serial
 	_mesh=actor.find_children("*","MeshInstance3D",true,false)[0]
 	eyes.bind(id,rig,_mesh)
-	_gait = Stride.new(id,rig,body_scale)
+	_gait = Stride.new(id,rig,body_scale,serial)
 	_stride = fposmod(serial * .305573, Stride.CYCLE)
 
 func _ready() -> void:
@@ -121,12 +125,21 @@ func _ready() -> void:
 	_mesh.extra_cull_margin = 3.0 if skill else .6 * maxf(1.0, body_scale)
 	_sample(&"Move", _stride)
 
-func _sample(clip: StringName, moment: float) -> void:
-	if player.current_animation==&"Move": _gait.release(rig)
-	if player.current_animation != clip:
-		player.play(clip, 0.0)
+func _sample(clip: StringName, moment: float, now := 0.0) -> void:
+	var previous := player.current_animation
+	if not _acting and (clip==&"Attack" or clip==&"Hurt"):
+		_acting = CombatPose.new(_species,rig)
+	if previous!=clip and _acting and clip!=&"Skill":
+		_acting.capture(rig,clip,now)
+	if previous==&"Move": _gait.release(rig)
+	if previous!=clip: player.play(clip, 0.0)
 	player.seek(moment, true)
-	if clip==&"Move": _gait.apply(rig,moment)
+	match clip:
+		&"Move": _gait.apply(rig,moment)
+		&"Attack": _acting.strike(rig,moment,_impact)
+		&"Hurt": _acting.recoil(rig,moment)
+	if _acting and _acting.blending() and clip!=&"Skill":
+		_acting.blend(rig,now,moment/_impact if clip==&"Attack" else 0.0)
 
 func sync_skill() -> void:
 	if skill and skill.is_casting() and not _dead:
@@ -134,12 +147,14 @@ func sync_skill() -> void:
 		_gaze = _gaze.lerp(Vector2(0,-.46),smoothstep(.0,.32,skill.elapsed))
 		eyes.apply(rig,_gaze)
 
-func hurt(now: float) -> void:
+func hurt(now: float, push := Vector2.ZERO, strength := 0.0) -> void:
 	if _dead or (skill and skill.is_casting()): return
 	# Repeated projectiles must let the flinch reach its peak.
 	if now - _hurt_at < .21: return
 	_hurt_at = now
-	_sample(&"Hurt", 0.0)
+	if not _acting: _acting = CombatPose.new(_species,rig)
+	_acting.impact(push.rotated(rotation.y),strength)
+	_sample(&"Hurt", 0.0, now)
 
 func die(landed := Callable()) -> void:
 	if _dead: return
@@ -238,11 +253,11 @@ func pose(foe: Dictionary, forward: Vector2, distance: float, dt: float, now: fl
 		var latest := float(foe.get("strike",-1.0))
 		if foe.has("hero_swing"): latest=maxf(latest,foe.hero_swing.start)
 		if latest <= _hurt_at:
-			_sample(&"Hurt", now - _hurt_at)
+			_sample(&"Hurt", now - _hurt_at, now)
 			return
 	var strike := _attack(foe, now)
 	if strike >= 0.0:
-		_sample(&"Attack", strike)
+		_sample(&"Attack", strike, now)
 		return
 	# Advance by actual travel even when a distant actor skips animation samples.
 	var advance := 0.0
@@ -260,5 +275,7 @@ func pose(foe: Dictionary, forward: Vector2, distance: float, dt: float, now: fl
 			_period = .1 if range_sq > 2304.0 else .05 if range_sq > 625.0 else 0.0
 		_next_lod = now + .25 + _stride * .1
 	_next_sample = now + _period
-	if player.current_animation!=&"Move" or player.current_animation_position!=_stride:
-		_sample(&"Move", _stride)
+	if player.current_animation!=&"Move" or player.current_animation_position!=_stride or (_acting and _acting.blending()):
+		_sample(&"Move", _stride, now)
+	elif dt>0.0:
+		_gait.rest_pose(rig,now)

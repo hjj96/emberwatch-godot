@@ -3,6 +3,7 @@ extends Node3D
 const LANG = preload("res://scenes/language.gd")
 const TideLocomotion = preload("res://scenes/orc_tide_locomotion.gd")
 const OrcPerformance = preload("res://scenes/orc_performance.gd")
+const OrcStance = preload("res://scenes/orc_stance.gd")
 const EnemyMelee = preload("res://scenes/enemy_melee.gd")
 const DamageType = preload("res://scenes/damage_type.gd")
 const ForgeMotion = preload("res://scenes/forge_motion.gd")
@@ -56,6 +57,9 @@ const CrowdSpawn = preload("res://scenes/crowd_spawn.gd")
 const CrowdMotion = preload("res://scenes/crowd_motion.gd")
 var motion: RefCounted=CrowdMotion.new()
 var planning_steps:=false
+var _view_space: Transform3D
+var _detail_edge := Vector2.ZERO
+var _detail_scale2 := 1.0
 var crowd := {}
 var raid_leads := {}
 var raid_path_budget := 3
@@ -1343,7 +1347,7 @@ func _step_fx(foe: Dictionary, stamp: Vector3, forward: Vector2) -> void:
 		stamp.y=g.ground(Vector2(stamp.x,stamp.z))+.045
 		tide_fx.step(stamp,forward,foe.family=="champion" or foe.thrower)
 
-func _native_pose(foe: Dictionary, forward: Vector2, dist: float, dt: float, passage: WoodlandMotion, bounce: Vector4, recoil: bool) -> void:
+func _native_pose(foe: Dictionary, forward: Vector2, dist: float, dt: float, passage: WoodlandMotion, bounce: Vector4, recoil: bool, stance: OrcStance, range2: float) -> void:
 	var pose: Dictionary
 	var armed:=false
 	var order: Dictionary
@@ -1357,6 +1361,7 @@ func _native_pose(foe: Dictionary, forward: Vector2, dist: float, dt: float, pas
 	if overlay:
 		for key in foe.parts: EnemyMelee.apply(key,foe.parts[key],pose,false)
 	if not OrcPerformance.orc(foe): return
+	if stance: stance.sample(foe,dist,dt,elapsed,range2)
 	if foe.has("raid") and is_finite(contact.x):
 		_step_fx(foe,Vector3(contact.x,contact.y,contact.z),forward)
 	var swing := sin(PI*clampf((elapsed-float(foe.strike))/.31,0.0,1.0))
@@ -1393,8 +1398,26 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 	var bounce:=EnemyMelee.recoil_pose(recoil,elapsed) if not recoil.is_empty() else Vector4.ZERO
 	var passage: WoodlandMotion=foe.get("woodland")
 	if is_instance_valid(passage): passage.unapply_position()
+	var stance: OrcStance=foe.get("orc_stance")
+	var range2: float=g.position_xz.distance_squared_to(foe.at)
+	if g.crew.local_player: range2=minf(range2,g.crew.at.distance_squared_to(foe.at))
+	if planning_steps and foe.family in ["runner","orc"] and not foe.carries_bow and not foe.thrower:
+		range2*=_detail_scale2
+	if stance:
+		stance.restore()
+		if range2>=OrcStance.FAR2: stance=null
+	# Only skip the extra hand and shoulder accents, outside the overhead
+	# view plus a weapon-length margin. Gait and combat keep ticking.
+	if range2<OrcStance.FAR2 and planning_steps and _detail_edge.x>0.0:
+		var centre:=_view_space*(node.global_position+Vector3.UP)
+		if absf(centre.x)>_detail_edge.x or absf(centre.y)>_detail_edge.y:
+			stance=null
+			range2=INF
+	if not stance and range2<OrcStance.FAR2 and OrcPerformance.orc(foe) and foe.parts.has_all(OrcStance.JOINTS):
+		stance=OrcStance.new(foe)
+		foe.orc_stance=stance
 	if foe.has("native_gait"):
-		_native_pose(foe,forward,dist,dt,passage,bounce,not recoil.is_empty())
+		_native_pose(foe,forward,dist,dt,passage,bounce,not recoil.is_empty(),stance,range2)
 		if foe.carries_bow: archers.pose(foe)
 		if foe.family=="brute": heavy_attacks.spider_pose(foe,dist,dt)
 		if foe.has("skeleton_rig"): foe.skeleton_rig.pose(foe,g,elapsed,dist,dt)
@@ -1504,6 +1527,7 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 		if not attack_pose.is_empty(): EnemyMelee.apply(name,base,attack_pose,false)
 
 	if true_orc:
+		if stance: stance.sample(foe,dist,dt,elapsed,range2)
 		var relaxed: bool=(recoil.is_empty() and attack_pose.is_empty() and swing<.04 and melee_wind<.04 and
 			float(beats.get("impact",0.0))<.035 and released<.02 and float(beats.get("cast",0.0))<.02)
 		_woodland_pose(foe,passage,dist,dt,false,relaxed)
@@ -1788,7 +1812,9 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 		g.events.append({"kind":"batHuntInterrupted","source":foe.id})
 	if foe.has("throw_order"): throwers.abort(foe,"hit")
 	interrupt_hex(foe)
-	if foe.has("bestiary") and foe.hp>0: foe.node.hurt(elapsed)
+	if foe.has("bestiary") and foe.hp>0:
+		var strength := clampf(amount/42.0,.32,1.0)*(1.0 if shove else .72)
+		foe.node.hurt(elapsed,from.direction_to(foe.at),strength)
 	if foe.hp==0:
 		if foe.has("siege_target"): g.arcade_horde.targets.release(foe)
 		if g.battle_forge: g.battle_forge.combat.foe_down(foe)
@@ -1936,6 +1962,16 @@ func tick(dt: float) -> void:
 	_sample_crowd()
 	motion.begin(enemies)
 	planning_steps=true
+	# In a packed wave concentrate the common infantry's secondary motion
+	# around each player (full to 8 m, fade by 11 m). Keep ranged cues.
+	_detail_scale2=lerpf(1.0,7.5,smoothstep(55,145,enemies.size()))
+	_detail_edge=Vector2.ZERO
+	var camera: Camera3D=g.cam
+	if camera and camera.projection==Camera3D.PROJECTION_ORTHOGONAL:
+		var screen:=camera.get_viewport().get_visible_rect().size
+		var extent:=screen.y if camera.keep_aspect==Camera3D.KEEP_HEIGHT else screen.x
+		_view_space=camera.get_camera_transform().affine_inverse()
+		_detail_edge=screen*(camera.size*.5/maxf(extent,1.0))+Vector2(1.7,1.7)
 	raid_path_budget=3
 	if horde_kernel:
 		horde_kernel.obstacles(g.build.records,g.position_xz,not g.crew.local_player and g.build.storeys.slots.is_empty())

@@ -2,11 +2,13 @@ extends RefCounted
 ## Each Move clip is 0.8 s long, but the soles travel very different distances.
 ## Lengths are in unscaled model metres per cycle. A phase marks the middle
 ## of a planted step, measured at the lowest vertices of each supporting bone.
+const Carriage = preload("res://scenes/bestiary/bestiary_carriage.gd")
 const CYCLE := .8
 const FEET := ["FootL","FootR"]
 const ALTERNATE := [0.0,.5]
 const QUARTERS := [.375,.125,.875,.625]
 
+var _carriage: Carriage
 var metres := 0.0
 var length := 0.0
 var _bones := PackedInt32Array()
@@ -17,7 +19,8 @@ var _fixed_sockets := false
 var _pads := PackedVector3Array()
 var _articulated := false
 
-func _init(id: String, rig: Skeleton3D, scale: float) -> void:
+func _init(id: String, rig: Skeleton3D, scale: float, serial := 0) -> void:
+	_carriage=Carriage.new(id,rig,serial)
 	# Several rigs already have linear contact tracks. Leave the authored
 	# joints alone and match their exact travel, including the eight legs.
 	match id:
@@ -89,17 +92,20 @@ func _shift(x: float, z: float) -> void:
 		var p:=_rest[i]
 		_rest[i]-=Vector3(signf(p.x)*x,0,signf(p.z)*z)
 
-# The cauldron has rotation-only tracks, so changing clips will not
-# overwrite the temporary offsets applied to these four sockets.
+# Rotation-only tracks do not overwrite offsets from the foot solver.
+# Reset the cauldron sockets and the knees of the articulated legs so
+# repeated world/local conversions cannot change their length over time.
 func release(rig: Skeleton3D) -> void:
-	if _fixed_sockets:
+	_carriage.release(rig)
+	if _fixed_sockets or _articulated:
 		for b in _bones: rig.set_bone_pose_position(b,rig.get_bone_rest(b).origin)
 
 # In model space the planted foot must move one metre back per metre
 # travelled. Match that velocity on both sides of the swing using a cubic.
-# Preserve authored vertical travel, foot roll, upper body and other clips.
+# The upper-body layer never alters authored vertical foot travel or roll.
 func apply(rig: Skeleton3D, moment: float) -> void:
 	var phase:=moment/CYCLE
+	_carriage.apply(rig,phase*TAU)
 	for i in _bones.size():
 		var b:=_bones[i]
 		var u:=fposmod(phase-_centres[i],1.0)
@@ -142,3 +148,6 @@ func _aim_leg(rig: Skeleton3D, b: int, knee: Transform3D, toe: Vector3, anchor: 
 	knee.origin=root.origin+reach
 	rig.set_bone_global_pose(hip,root)
 	rig.set_bone_global_pose(b,knee)
+
+func rest_pose(rig: Skeleton3D, now: float) -> void:
+	_carriage.rest_pose(rig,now)

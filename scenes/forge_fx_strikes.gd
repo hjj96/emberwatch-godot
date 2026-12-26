@@ -1,5 +1,5 @@
 extends "res://scenes/forge_fx_lines.gd"
-## Shared accents for the live rigs. No private clocks, point lights or
+## Shared accents for the live rigs. No private clocks or
 ## per-particle nodes. Pausing the siege holds a complete frame in place.
 const STANDARD := {"turret":1,"catapult":2,"cannon":3}
 const FLAME := [7,11,15,17,22,25,27,32,35,37,41,47,57]
@@ -47,13 +47,20 @@ func _standard_rounds() -> bool:
 		var p: Vector3 = shot.pos
 		var d := p.direction_to(shot.goal)
 		var k := 1.3 if shot.branch == "power" else 1.0
-		_rod(p-d*.36*k,p,.21*k,PEARL,Shape.CONE)
-		_streak(p-d*minf(2.85,.54+shot.life*shot.speed),p,.38*k,shot.tone,.88)
+		var side := d.cross(UP).normalized()
+		var tail := p-d*minf(4.4,.65+shot.life*shot.speed)
+		_streak(tail,p,.78*k,shot.tone,.86)
+		_rod(p-d*.61*k,p,.37*k,PEARL,Shape.CONE)
 		if not crowded:
-			var side := d.cross(UP).normalized()
+			# Brass arrowhead, fletching and a double pressure wake.
+			_rod(p-d*1.65*k,p-d*.45*k,.13*k,Color("824327"))
+			_rod(p-d*1.46*k,p-d*.61*k,.058,shot.tone)
 			for i in [-1,1]:
-				_rod(p-d*.82*k,p-d*1.14*k+side*i*.14,.12,shot.tone,Shape.CONE)
-			_halo(p,1.08,shot.tone,.55)
+				var wing: Vector3 = side*i*k
+				_rod(p-d*.29*k,p-d*.74*k+wing*.26,.16,shot.tone,Shape.CONE)
+				_rod(p-d*1.32*k,p-d*1.78*k+wing*.28,.20,shot.tone,Shape.CONE)
+				_streak(p-d*.29*k,tail+wing*.59,.26,shot.tone,.91)
+			_halo(p,1.67*k,shot.tone,.74)
 	for shot: Dictionary in heavy.in_flight:
 		var p: Vector3 = shot.last
 		var stone: bool = shot.type == "catapult"
@@ -63,23 +70,37 @@ func _standard_rounds() -> bool:
 		var arc := float(heavy.CONFIG[shot.type].arc)
 		var axis := Vector3(shot.src).direction_to(shot.dst).cross(UP).normalized()
 		if axis.is_zero_approx(): axis = Vector3.RIGHT
+		var tangent: Vector3 = (shot.dst-shot.src+UP*PI*arc*cos(PI*u)).normalized()
 		if stone:
-			_rock(p,axis,-TAU*u,.32*k,tone,false,false)
+			_rock(p,axis,-TAU*u,.51*k,tone,false,false)
+			if not crowded:
+				# The pressure front of the tumbling stone tilts with its arc.
+				_wave(p-tangent*.18,.69*k,tone,.83,tangent)
+				_halo(p,1.87*k,tone,.42)
 		else:
-			_draw_part(Shape.METAL,p,ONE*.52*k,INK)
-			_ring(p,.27*k,tone,axis,1.7)
-			_orb(p+view.z*.21*k,.27*k,tone)
-			_halo(p,1.86*k,tone,.82)
+			_draw_part(Shape.METAL,p,ONE*.76*k,INK)
+			_ring(p,.39*k,tone,tangent,2.4)
+			_orb(p+view.z*.32*k,.37*k,tone)
+			_halo(p,2.96*k,tone,.78)
+			_rod(p-tangent*.14,p-tangent*1.76*k,.67*k,tone,Shape.CONE)
+			if not crowded:
+				_wave(p-tangent*.49,.58*k,tone,.96,tangent)
+				_rod(p-tangent*.43+view.z*.25,p-tangent*1.39*k+view.z*.19,.28*k,PEARL,Shape.CONE)
 		var prev := p
 		for i in (3 if crowded else 6):
-			var t := maxf(0,u-(i+1)*(.055 if stone else .09))
+			var t := maxf(0,u-(i+1)*(.067 if stone else .126))
 			var back: Vector3 = shot.src.lerp(shot.dst,t)+UP*sin(t*PI)*arc
 			var fade := 1.0-i/6.0
-			_streak(back,prev,fade*k*(.36 if stone else .68),tone,fade*(.54 if stone else .94))
+			_streak(back,prev,fade*k*(.68 if stone else 1.12),tone,fade*(.71 if stone else .94))
 			if not crowded:
-				var crumb := back+axis*.22*sin(i*2.7)+UP*.16*cos(i*4.3)
-				if stone: _mist(crumb,.92*fade,DUST,.64*fade)
-				else: _orb(crumb,.13*fade,GOLD)
+				var crumb := back+axis*.41*sin(i*2.7)+UP*.26*cos(i*4.3)
+				if stone:
+					_mist(crumb,1.35*fade,DUST,.77*fade)
+					_draw_part(Shape.BLOCK,crumb,ONE*(.14+.09*(i%2))*fade,Color("77686b"),Basis(axis,u*6+i))
+				else:
+					_orb(crumb,.21*fade,GOLD)
+					_streak(crumb,crumb-tangent*.57,.21,tone,fade)
+					_mist(crumb+UP*.34,1.64*fade,INK,.72*fade)
 			if t <= 0.0: break
 			prev = back
 	return true
@@ -89,7 +110,7 @@ func _release(p: Vector3,target: Vector3,id: int,tone: Color) -> void:
 	if id in [2,8,9,10,11,21,22,23,25,28,35,36,37,38,45,50,52,55,57,61]:
 		direction = (direction+UP*1.4).normalized()
 	if direction.is_zero_approx(): direction = UP
-	_cue(Layer.DEBRIS,_flash,.32 if id in BELLS else .26,
+	_cue(Layer.DEBRIS,_flash,.41 if id in BELLS else .32,
 		{"p":p,"d":direction,"tone":tone,"id":id,"target":target})
 
 func _flash(c: Dictionary,t: float,sec: float) -> void:
@@ -101,7 +122,13 @@ func _flash(c: Dictionary,t: float,sec: float) -> void:
 	var hot := k*k
 	var axis := view.x if absf(d.y)>.98 else UP
 	var across := d.cross(axis).normalized()
-	_halo(p,3.2*k,tone,.88*k)
+	var flash := 1.0-smoothstep(.04,.50,t)
+	_illuminate(LightSlot.MUZZLE,p,tone,2.1*hot,4.0)
+	_halo(p,(4.7 if bell else 3.8)*k,tone,.94*k)
+	if not crowded:
+		_streak(p-view.y*flash,p+view.y*flash,.32,tone,flash)
+		_streak(p-view.x*2.1*flash,p+view.x*2.1*flash,.74,tone,flash)
+		_wave(p+d*(.27+t),.32+.92*(1.0-hot),tone,.84*hot,d)
 	_streak(p-view.x*k,p+view.x*k,.35*hot,PEARL,.88*k)
 	if c.id in [19,48]:
 		_arc(p,c.target,.098*k,tone,sec)
@@ -109,19 +136,31 @@ func _flash(c: Dictionary,t: float,sec: float) -> void:
 		_wave(p,.79*sin(PI*t),MAGIC,1.0,d)
 		_ring(p,.6*sin(PI*t),Color(PEARL,k),d,1.5)
 	if bell:
-		_rod(p,p+d*1.23*hot,.58*k,tone,Shape.CONE)
-		_rod(p+view.z*.16,p+d*.85*hot+view.z*.16,.34*k,PEARL,Shape.CONE)
-		_wave(p+d*t*.75,.34+.52*t,tone,.91*k,d)
-		_mist(p+d*t*.83+UP*t*.54,.76+1.23*t,INK,.63*sin(PI*t))
-	for i in (3 if crowded else 7):
+		# Three expanding tongues surround a shorter white-hot core. Smoke
+		# carries on above the muzzle after the flash has died out.
+		_rod(p,p+d*2.16*flash,.95*hot,tone,Shape.CONE)
+		_rod(p+view.z*.24,p+d*1.49*flash+view.z*.24,.62*hot,PEARL,Shape.CONE)
+		_wave(p+d*(1.52*t),.31+.89*t,tone,.94*k,d)
+		_mist(p+d*t*1.43+UP*t*.97,1.15+1.54*t,INK,.78*sin(PI*t))
+		if not crowded:
+			for i in 3:
+				var ray := across.rotated(d,TAU*i/3+.26)
+				_rod(p+d*.21,p+(d*1.28+ray*.78)*flash,.35*hot,tone,Shape.CONE)
+				_mist(p+d*.75+ray*.91*t+UP*t,.68+t,tone,.46*sin(PI*t))
+	else:
+		_streak(p,p+d*2.45,.82,tone,flash)
+		if not crowded and c.id in ARCANE:
+			_sigil(p+d*.34,.93*(1.0-hot),tone,sec,k)
+	for i in (3 if crowded else 9):
 		var ray := across.rotated(d,2.4*i)
-		var v := d*(.55+.24*(i%3))+ray*(.27+.11*(i%4))
-		var head := p+v*(.18+(1.0-hot)*(.97 if bell else .7))
-		_streak(head-v*(.12+.37*hot),head,.15*k,tone if i%2 else PEARL,k)
-		if not crowded: _orb(head,.094*k,tone)
+		var v := d*(.86+.44*(i%3))+ray*(.49+.21*(i%4))
+		var head := p+v*(.18+(1.0-hot)*(1.12 if bell else .78))-UP*.37*t*t
+		_streak(head-v*(.12+.48*hot),head,.28*k,tone if i%2 else PEARL,k)
+		if not crowded: _orb(head,.13*k,tone)
 
 func _contact(p: Vector3,id: int,tone: Color,radius: float,major: bool,stamp := false) -> void:
-	_cue(Layer.DEBRIS,_burst,.62 if major else .38,{"p":p,"r":radius,"tone":tone,
+	var life := 1.04 if id == 50 else .74 if major and id != 57 else .56 if radius>.82 else .34
+	_cue(Layer.DEBRIS,_burst,life,{"p":p,"r":radius,"tone":tone,
 		"major":major,"id":id,"stamp":stamp})
 
 func _burst(c: Dictionary,t: float,sec: float) -> void:
@@ -130,24 +169,46 @@ func _burst(c: Dictionary,t: float,sec: float) -> void:
 	var r := float(c.r)
 	var id: int = c.id
 	var fade := 1.0-smoothstep(.35,1,t)
-	var front := r*(1.0-.84*(1.0-t)*(1.0-t))
+	var front := r*(1.0-.88*pow(1.0-t,3))
 	var small := r <= .82
-	var core := p if small else p+UP*.44
-	_halo(core,(1.8 if small else minf(r,3.8)*1.45)*(1.0-.25*t),tone,.8*(1-t))
+	var core := p+view.z*.54 if small else p+UP*.44
+	_illuminate(LightSlot.IMPACT,p+UP*.65,tone,(3.2 if c.major else 1.65)*(1.0-t)*(1.0-t),5.2 if c.major else 3.4)
+	_halo(core,(3.1 if small else minf(r,3.8)*1.89)*(1.0-.25*t),tone,.89*(1-t))
 	if id == 50:
 		_firework(core,r,tone,t)
 		return
-	if not small:
-		_wave(p,front,tone,.83*fade)
+	if small:
+		# Keep the point of contact legible on a dark orc silhouette.
+		var size := (.57+.54*sin(t*PI))*fade
+		var axis := view.x.rotated(view.z,.52)
+		for j in (1 if crowded else 3):
+			var ray := axis.rotated(view.z,PI*j/3)*size
+			_streak(core-ray,core+ray,.53*fade,tone if j else PEARL,fade)
+		p = core
+	else:
+		_wave(p,front,tone,fade)
 		if c.major or id in [21,25,37]:
 			_wave(p+UP*.06,front*.71,PEARL,.56*fade)
 	if id == 37 and c.stamp:
 		_draw_part(Shape.POOL,p,Vector3(front*1.52,.13,front*1.52),Color(INK,.45*fade))
 		_ring(p+UP*.13,front*.59,Color(INK,fade),UP,4.0)
 		return
+	if not small and id in [2,3,11,15,21,22,25,35,37]:
+		_upheaval(p,r,id,tone,t,fade)
 	if id in ARCANE:
 		_sigil(core,front*.75,tone,sec,fade)
 	if id in STORM and not small:
+		if id == 61:
+			# Raise a crown of storm forks after the main sky strike.
+			var rise := sin(PI*sqrt(t))*fade
+			_runes(p+UP*.04,r*minf(1.0,.38+3*t),ICE,fade,.56*t)
+			_wave(core+UP*rise*1.27,front*.87,ICE,.99*fade)
+			for i in (3 if crowded else 7):
+				var ray := _dir(i*TAU/(3 if crowded else 7))
+				var foot := p+ray*front*.57
+				var crown := foot+UP*rise*(2.18+.49*(i%3))+ray*rise
+				_arc(foot,crown,.1*fade,tone,sec)
+				_streak(foot,crown,.86,tone,.87*fade)
 		for j in (2 if crowded else 4):
 			var end := p+_dir(j*1.57+.32)*front
 			_arc(core,end,.065*fade,tone,sec)
@@ -157,75 +218,136 @@ func _burst(c: Dictionary,t: float,sec: float) -> void:
 		_orb(core,.72*minf(1.7,r)*(1-t)*(1-t),Color("fff2a1"))
 	if id == 2 or id == 21:
 		_mist(core,front*1.8,DUST,.85*fade)
-	var n := 4 if crowded else 14 if c.major else 6 if small else 9
+	var n := 4 if crowded else 15 if c.major else 7 if small else 11
 	if id == 57: n = 12 if crowded else 22
 	for i in n:
 		var ray := _dir(TAU*i/n+.19+.14*sin(i*1.57))
 		var dist := front*(1.0 if id == 57 else .45+.24*(i%3))
-		var h := 4.0*t*(1.0-t)*(.56+.36*(i%4))*(.4 if small else 1.0)
-		var point := p+ray*dist+UP*h
+		var h := 4.0*t*(1.0-t)*(.87+.57*(i%4))*(.33 if small else 1.23 if c.major else .91)
+		var point := p+ray*dist*(1.48 if small else 1.0)+UP*h
 		var ink := tone if i%2 else PEARL
 		if id == 57:
 			var surface := p+ray*dist
 			var splash := point+ray*(.32+.25*sin(i*1.83))
-			_rod(surface,splash,.42*fade,EMBER if i%2 else GOLD,Shape.CONE)
-			_orb(splash+ray*.15,.15*fade,GOLD)
+			_rod(surface,splash,.68*fade,EMBER if i%2 else GOLD,Shape.CONE)
+			_orb(splash+ray*.15,.25*fade,GOLD)
+			_streak(surface,splash,.88,EMBER,fade)
+			if not crowded:
+				_rod(surface+view.z*.17,splash.lerp(surface,.27)+view.z*.09,.37*fade,Color("ffea7d"),Shape.CONE)
+				_mist(splash+UP*.71*t,1.53,INK,.63*fade)
 			_draw_part(Shape.POOL,surface,Vector3(1.73,.19,1.73)*fade,Color("ff5216ab"))
 			if i%2 and not crowded: _halo(surface,1.96,EMBER,.52*fade)
 		elif id in [2,21,25,37]:
-			_draw_part(Shape.BLOCK,point,Vector3(.24,.34,.23)*fade,Color("734a39"),Basis(ray,t*TAU+i))
-			_mist(point,.96*fade,DUST,.51*fade)
-			_streak(point,point-(ray+UP*(1-t))*.67,.21,ink,fade)
+			_draw_part(Shape.BLOCK,point,Vector3(.36,.51,.31)*fade,Color("734a39"),Basis(ray,t*TAU+i))
+			_mist(point,1.54*fade,DUST,.68*fade)
+			_streak(point,point-(ray+UP*(1-t))*.92,.39,ink,fade)
 		elif id in TOXIC:
-			var size := (.19 if small else .32)*fade
+			var size := (.27 if small else .51)*fade
 			_orb(point,size,Color("79c532"))
 			_orb(point+(view.z+UP)*size*.31,size*.35,PEARL)
-			_rod(point,point-ray*size*1.36,size*.91,VENOM,Shape.CONE)
-			if not small and i%2: _mist(point,1.26,tone,.54*fade)
+			_rod(point,point-(ray+UP*(1-2*t))*size*1.62,size*.91,VENOM,Shape.CONE)
+			if not small and i%2: _mist(point,1.78,tone,.69*fade)
+			if not crowded: _streak(point,point-(ray+UP*(1-2*t))*.96,.49,VENOM,fade)
 		elif id in FROST:
 			var v := (ray*.51+UP).normalized()
-			var length := (.36 if small else .97)*fade*(.77+.22*(i%3))
-			var foot := p+ray*dist+UP*(.24*h)
+			var length := (.57 if small else 1.49)*fade*(.71+.28*(i%3))
+			var foot := p+ray*dist+UP*(.32*h)
 			var tip := foot+v*length
 			_rod(foot,tip,length*.43,Color("46a5ef"),Shape.CONE)
 			_rod(foot+view.z*length*.12,tip,length*.23,Color("c4ffff"),Shape.CONE)
 			_streak(tip-view.x*.21,tip+view.x*.21,.18,PEARL,fade)
 		elif id == 49:
-			var knot := p+ray*front*.62+UP*.45
+			var knot := p+ray*front*.62+UP*(.52+h*.3)
 			_rod(p,knot,.31*fade,Color("7c4825"))
 			_rod(knot,p+ray*front+UP*.13,.26*fade,Color("b0803a"),Shape.CONE)
-			_rod(knot,knot+UP*.47,.21*fade,VENOM,Shape.CONE)
+			_rod(knot,knot+UP*.79,.28*fade,VENOM,Shape.CONE)
 		elif id in FLAME or id == 3:
-			var tongue := ray*.38+UP*(.38+.14*(i%3))
-			_rod(point-tongue*.47,point+tongue*.48,(.13 if small else .33)*fade,EMBER,Shape.CONE)
+			var tongue := ray*.56+UP*(.65+.24*(i%3))
+			_rod(point-tongue*.47,point+tongue*.48,(.17 if small else .49)*fade,EMBER,Shape.CONE)
 			_rod(point-tongue*.43+view.z*.08,point+tongue*.17+view.z*.08,.17*fade,GOLD,Shape.CONE)
-			_streak(point-tongue*.57,point+UP*.29,.49,EMBER,.88*fade)
+			_streak(point-tongue*.57,point+UP*.37,.74,EMBER,.88*fade)
 			if not crowded: _orb(point+tongue*.78,.13*fade,GOLD)
 		else:
-			var tail := point-(ray+UP*(1-t*2))*(.57 if c.major else .3)
-			_streak(point,tail,.31,ink,fade)
-			_rod(point,tail,.13*fade,ink,Shape.CONE)
+			var tail := point-(ray+UP*(1-t*2))*(.98 if c.major else .59)
+			_streak(point,tail,.46,ink,fade)
+			_rod(point,tail,.18*fade,ink,Shape.CONE)
 
-# Two-stage sparks: a coloured crown opens in 3D, then the gold tips droop.
+# A fast cone of debris above the hit, followed by slower curling dust.
+# The pressure wave on the ground is still the actual gameplay radius.
+func _upheaval(p: Vector3,r: float,id: int,tone: Color,t: float,fade: float) -> void:
+	var meteor := id in [22,35]
+	var stone := id in [2,21]
+	var size := minf(1.0,r*.54)
+	var power := size*(1.53 if meteor else 1.23 if id in [21,37] else 1.0)
+	var surge := sin(PI*sqrt(t))*fade
+	var high := p+UP*3.1*power*surge
+	var ash := DUST if stone else Color("4a3641")
+	var fire := Color("ffe898") if not stone else tone
+	if not stone:
+		_rod(p,high,1.39*surge,tone,Shape.CONE)
+		_rod(p+view.z*.39,high.lerp(p,.27)+view.z*.23,.89*surge,fire,Shape.CONE)
+		_streak(p,high,2.4,tone,.85*fade)
+	else:
+		_mist(high*.62+p*.38,3.1*surge,DUST,.96*fade)
+	_wave(p+UP*(.21+1.6*t),r*surge*.82,fire,.78*fade)
+	var count_arms := 3 if crowded else 7
+	for i in count_arms:
+		var ray := _dir(TAU*i/count_arms)
+		var origin := p+ray*size*.25
+		var peak := p+ray*size*surge*(.73+.46*(i%3))+UP*surge*power*(1.26+.54*(i%4))
+		_rod(origin,peak,.39*surge,fire if i%2 else tone,Shape.CONE)
+		_streak(origin,peak,.81,tone,fade)
+		if crowded: continue
+		var smoke := peak.lerp(origin,.34)+UP*t*2.7
+		_mist(smoke,(1.22+t*1.64)*power,ash,.77*fade)
+		if meteor:
+			_draw_part(Shape.BLOCK,peak+UP*.34,ONE*.34*fade,Color("642e29"),Basis(ray,t*TAU+i))
+			_rod(peak,peak+UP*.62,.37*fade,GOLD,Shape.CONE)
+		elif not stone:
+			_orb(peak,.19*fade,fire)
+
+# Every rocket has a distinct hue. Its coloured shell opens in the sky,
+# trails curve under gravity and the tips break into tiny golden stars.
 func _firework(p: Vector3,r: float,tone: Color,t: float) -> void:
-	var fade := 1.0-smoothstep(.48,1,t)
-	var u := 1.0-(1-t)*(1-t)*(1-t)
-	_wave(p,r*u,tone,fade*.57,view.z)
-	_streak(p-view.x*r*1.5,p+view.x*r*1.5,.74,tone,1.0-smoothstep(0,.37,t))
-	var n := 10 if crowded else 24
+	var fade := 1.0-smoothstep(.57,1,t)
+	var hue := tone.h
+	var tint := Color.from_hsv(hue,.9,1.0)
+	var rise := smoothstep(0,.15,t)
+	var center := p+UP*(1.45*rise)
+	var burst := 1.0-smoothstep(.04,.31,t)
+	_wave(_ground(p),r*smoothstep(0,.28,t),tone,fade*.88)
+	_streak(p,center,1.41,tone,burst)
+	_streak(center-view.x*r*1.52,center+view.x*r*1.52,1.11,tone,burst)
+	_halo(center,4.59,tone,.94*burst)
+	# Late shells keep falling after all five rockets have left the
+	# flight pool. Count their own lane when reducing the number of trails.
+	var packed: bool = crowded or clips[Layer.DEBRIS].size() > 5
+	var n := 8 if packed else 28
+	var steps := 2 if packed else 4
 	for i in n:
-		var angle := TAU*i/n
-		var ray := (view.x*cos(angle)+view.y*sin(angle)+view.z*.74*sin(i*1.91)).normalized()
-		var v := ray*r*(.61 if i%2 else 1.05)+UP*r*.27
-		var tip := p+v*u-UP*1.92*t*t
-		var end := maxf(0,t-.16)
-		var tail := p+v*(1.0-pow(1-end,3))-UP*1.92*end*end
-		var tint := tone if i%2 == 0 else tone.lerp(GOLD,.61)
-		_streak(tail,tip,.31,tint,fade)
-		_orb(tip,.14*fade,PEARL if i%3 else GOLD)
-		if not crowded:
-			_rod(tip,tip.lerp(tail,.65),.082*fade,tint,Shape.CONE)
-			if t>.31: _orb(tip.lerp(tail,.74)+view.x*sin(i*5.2)*.14,.095*fade,GOLD)
+		var angle := TAU*(float(i)/n+hue)
+		var ray := (view.x*cos(angle)+view.y*sin(angle)+view.z*.61*sin(i*1.91)).normalized()
+		var v := ray*r*(.88 if i%2 else 1.42)+UP*r*.25
+		var ink := tone.lerp(GOLD,.55) if i%2 else tint
+		var tip := center+v*(1.0-pow(1-t,4))-UP*2.66*t*t
+		var prev := tip
+		for j in steps:
+			var u := float(j+1)/steps
+			var past := maxf(0,t-u*.34)
+			var trail := center+v*(1.0-pow(1-past,4))-UP*2.66*past*past
+			_streak(trail,prev,.51-u*.22,ink,fade*(1.0-u*.51))
+			if not packed: _rod(prev,trail,(.105-.065*u)*fade,ink,Shape.CONE)
+			prev = trail
+		_orb(tip,.18*fade,PEARL if i%3 else GOLD)
+		if packed: continue
+		if i%2==0:
+			_halo(tip,.85,ink,fade*.86)
+			var sparkle := smoothstep(.33,.79,t)
+			if sparkle>0:
+				for side in [-1,1]:
+					var chip := tip+ray.rotated(view.z,side*.91)*.61*sparkle
+					_streak(tip,chip,.27,GOLD,fade)
+					_orb(chip,.11*fade,GOLD)
 
 func _sigil(p: Vector3,r: float,tone: Color,sec: float,fade: float) -> void:
 	_ring(p,r,Color(tone,fade),view.z,1.6)

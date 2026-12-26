@@ -10,7 +10,7 @@ const EMBER := Color("ff6a21")
 const INK := Color("25213a")
 const VENOM := Color("cafa59")
 const MAGIC := Color("df90ff")
-enum Shape { ROD, CONE, GEM, METAL, ORB, RING, FAINT, POOL, AURA, BLOCK, STREAK, WAVE, MIST }
+enum Shape { ROD, CONE, GEM, METAL, ORB, RING, FAINT, POOL, AURA, BLOCK, STREAK, WAVE, MIST, RUNES }
 enum Layer { FLIGHT, AREA, DEBRIS }
 const BUDGET := [192, 160, 112]
 var combat: Node3D
@@ -24,6 +24,12 @@ var night := 0.0
 var shade: ColorRect
 var skipped := 0
 var last_frame := -1.0
+# At most one muzzle, one impact and one sustained spell can light the
+# battlefield at once, regardless of battery size. No shadows or timers.
+enum LightSlot { MUZZLE, IMPACT, SPELL }
+var lights: Array[OmniLight3D] = []
+var _strength := PackedFloat32Array()
+var _camera: Camera3D
 
 func setup(layer: Node3D, force_draw := false) -> void:
 	combat = layer
@@ -64,6 +70,15 @@ func setup(layer: Node3D, force_draw := false) -> void:
 	_batch(QuadMesh.new(), 1024, false, true)
 	_batch(QuadMesh.new(), 256, false, true)
 	_batch(QuadMesh.new(), 384, false, true)
+	_batch(_rune_wheel(), 96, false, true)
+	for slot in LightSlot.size():
+		var lamp := OmniLight3D.new()
+		lamp.shadow_enabled = false
+		lamp.light_specular = .34
+		lamp.hide()
+		add_child(lamp)
+		lights.append(lamp)
+		_strength.append(0.0)
 
 func _batch(mesh: Mesh, capacity: int, lit := false, translucent := false) -> void:
 	var shape := batches.size()
@@ -72,7 +87,10 @@ func _batch(mesh: Mesh, capacity: int, lit := false, translucent := false) -> vo
 	paint.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL if lit else BaseMaterial3D.SHADING_MODE_UNSHADED
 	if translucent:
 		paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	if shape == Shape.STREAK:
+	if shape == Shape.RUNES:
+		paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+		paint.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	elif shape == Shape.STREAK:
 		paint.albedo_texture = _stroke_texture()
 		paint.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		paint.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -135,6 +153,8 @@ func clear() -> void:
 		lane.clear()
 	for pool in batches: pool.visible_instance_count = 0
 	count.fill(0)
+	for lamp in lights: lamp.hide()
+	_strength.fill(0)
 	last_frame = -1.0
 	skipped = 0
 	_night(0.0)
@@ -175,11 +195,15 @@ func _process(_delta: float) -> void:
 	if now == last_frame: return
 	last_frame = now
 	count.fill(0)
-	var camera := get_viewport().get_camera_3d()
-	if camera: view = camera.global_basis.orthonormalized()
+	_strength.fill(0)
+	_camera = get_viewport().get_camera_3d()
+	if _camera: view = _camera.global_basis.orthonormalized()
 	night = 0.0
-	var size: int = clips[0].size()+clips[1].size()+clips[2].size()
-	crowded = size > 22 or clips[Layer.FLIGHT].size() >= 8
+	# A volley can end in a single layer (e.g. only lightning or only
+	# eruptions). Keep headroom for every hit as the projectiles expire.
+	crowded = (clips[Layer.FLIGHT].size() >= 8
+		or clips[Layer.AREA].size() >= 7
+		or clips[Layer.DEBRIS].size() >= 8)
 	var any := _standard_rounds()
 	for lane: Array in clips:
 		for i in range(lane.size()-1,-1,-1):
@@ -194,6 +218,7 @@ func _process(_delta: float) -> void:
 				clip.render.call(clip,sec/float(clip.life),sec)
 	for i in batches.size():
 		batches[i].visible_instance_count = count[i]
+	for slot in lights.size(): lights[slot].visible = _strength[slot] > 0
 	_night(night)
 	set_process(any)
 
@@ -282,3 +307,56 @@ func _arc(a: Vector3,b: Vector3,width: float,tone: Color,sec: float) -> void:
 			_rod(prev+offset,next+offset,width*.53,PEARL)
 			if i%4 == 2: _rod(next,next+_dir(shift+i)*spread*2.7,width*.6,ICE,Shape.CONE)
 		prev = next
+
+func _illuminate(slot: LightSlot,p: Vector3,tone: Color,power: float,reach: float) -> void:
+	if power < .08: return
+	var score := power
+	if _camera:
+		var distance := p.distance_squared_to(_camera.global_position)
+		if distance > 3600.0 or _camera.is_position_behind(p): return
+		score /= 1.0+distance*.006
+	if score <= _strength[slot]: return
+	_strength[slot] = score
+	var lamp := lights[slot]
+	lamp.position = p
+	lamp.light_color = tone
+	lamp.omni_range = reach
+	lamp.light_energy = power
+
+# A single reusable mesh instead of a separate instance for every engraved
+# stroke. Each stave is drawn in the radial/tangential frame of its sector.
+static func _rune_wheel() -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var shapes := [
+		[Vector2(0,-1),Vector2(-1,0),Vector2(0,1),Vector2(1,0),Vector2(0,-1)],
+		[Vector2(-1,0),Vector2(0,1),Vector2(1,0),Vector2(0,1),Vector2(0,-1)],
+		[Vector2(-1,-1),Vector2(-1,1),Vector2(1,-1),Vector2(1,1)],
+		[Vector2(-1,1),Vector2(.6,.32),Vector2(-.6,-.32),Vector2(1,-1)],
+	]
+	for i in 16:
+		var a := i*TAU/16
+		var ray := Vector3(cos(a),sin(a),0)
+		var right := ray.cross(Vector3.BACK)
+		var last: Vector3
+		var path: Array = shapes[i%4]
+		for j in path.size():
+			var point: Vector3 = ray*(.85+.092*path[j].y)+right*(.057*path[j].x)
+			if j and not (i%4 == 1 and j == 3): _stroke(tool,last,point,.023)
+			last = point
+		for edge in [.71,.99]:
+			var p := ray*float(edge)
+			for j in range(1,5):
+				var to := p.rotated(Vector3.BACK,TAU/64)
+				if j != 4 or i%4 != 0: _stroke(tool,p,to,.013)
+				p = to
+	return tool.commit()
+
+static func _stroke(tool: SurfaceTool,a: Vector3,b: Vector3,width: float) -> void:
+	var side := (b-a).normalized().cross(Vector3.BACK)*(.5*width)
+	for v in [a-side,a+side,b+side,a-side,b+side,b-side]: tool.add_vertex(v)
+
+func _runes(p: Vector3,r: float,tone: Color,fade: float,angle: float,normal := UP) -> void:
+	if crowded or r < .1 or fade < .03: return
+	var axis := Basis(Quaternion(Vector3.BACK,normal))*Basis(Vector3.BACK,angle)
+	_draw_part(Shape.RUNES,p,ONE*r,Color(tone,fade),axis)

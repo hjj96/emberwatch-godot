@@ -79,6 +79,7 @@ func _run() -> void:
 			_check(not fx.clips[fx.Layer.DEBRIS].is_empty(),"no release "+key)
 			rig.last_shot = 9999
 			var shown := 0
+			var inscribed := false
 			var detached := id in [51,52,53,54,55,56,61,62]
 			var loaded: Node3D = rig.node.find_child("Payload",true,false)
 			if id == 63:
@@ -103,18 +104,24 @@ func _run() -> void:
 					size += pool.visible_instance_count
 				peak = maxi(peak,size)
 				if size > 0: shown += 1
+				inscribed = inscribed or fx.count[fx.Shape.RUNES] > 0
 				if i == 0:
 					_check(fx.count[fx.Shape.STREAK]>0,"missing light stroke "+key)
+					var flash: OmniLight3D = fx.lights[fx.LightSlot.MUZZLE]
+					_check(flash.visible and flash.light_energy > 0 and not flash.shadow_enabled,"no local flash "+key)
+					var brightness := flash.light_energy
 					var count: PackedInt32Array = fx.count.duplicate()
 					var pose: Transform3D = fx.batches[fx.Shape.STREAK].get_instance_transform(0)
 					fx._process(.5)
-					_check(fx.count==count and pose==fx.batches[fx.Shape.STREAK].get_instance_transform(0),"paused trail drift "+key)
+					_check(flash.light_energy==brightness and fx.count==count and pose==fx.batches[fx.Shape.STREAK].get_instance_transform(0),"paused trail drift "+key)
 				if detached and i == 0:
 					_check(loaded != null and not loaded.visible,"loaded + flying "+key)
 					var copy: MeshInstance3D = fx.get_node_or_null("FlyingPayload")
 					_check(copy != null and copy.visible,"missing payload "+key)
 					if copy and id in [61,62]:
 						_check(copy.global_basis.get_scale().is_equal_approx(loaded.global_basis.get_scale()),"scale "+key)
+				if id == 61 and i == 13:
+					_check(fx.count[fx.Shape.RUNES]>0,"one hammer lost its impact ring "+key)
 				if id == 56 and i == 3:
 					var snow: Dictionary = fx.clips[fx.Layer.FLIGHT][0]
 					var ball: Vector3 = snow.model.position
@@ -130,6 +137,9 @@ func _run() -> void:
 						root.get_texture().get_image().save_jpg(output.path_join(map+key+".jpg"),.93)
 			_check(shown >= 2,"no visible sequence "+key)
 			_check(fx.skipped == 0,"saturated "+key)
+			if id in [44,45,58,60,61]:
+				_check(inscribed,"missing runes "+key)
+			for lamp in fx.lights: _check(not lamp.visible,"stale light "+key)
 			if id == 18:
 				# Missed blades persist until the next volley or dismantling.
 				_check(fx.is_processing(),"blade vanished in a quiet lane "+key)
@@ -161,10 +171,12 @@ func _run() -> void:
 			checked += 1
 			await process_frame
 		_check(checked == 68,"expected 65 rigs plus three alternate attacks")
+		_test_impacts(b,fx)
 		for legend in [63,64,65]:
 			_stress(b,fx,map,legend)
 		game._leave_live()
 		await process_frame
+	await game.menu.stop_music_for_exit()
 	print("FORGE FX checked=",checked," peak=",peak," failures=",errors.size())
 	quit(0 if errors.is_empty() else 1)
 
@@ -185,5 +197,33 @@ func _stress(b: Node3D,fx: Node3D,map: String,legend: int) -> void:
 			fx._process(.5)
 			_check(fx.count == pause,"animated through pause "+map)
 	_check(fx.skipped == 0,"capped 12 shots "+kind)
-	_check(fx.get_child_count() < 15,"unbounded nodes "+map)
+	_check(fx.lights.size()==3 and fx.batches.size()==fx.Shape.size(),"shared effects pool "+map)
+	var expected: int = fx.Shape.size()+3+int(is_instance_valid(fx.shade))
+	_check(fx.get_child_count()==expected,"unbounded nodes "+map)
+	fx.clear()
+
+# Once the last projectile disappears, a full battery of forked bolts or
+# lingering impact plumes must still fit in the shared geometry pools.
+func _test_impacts(b: Node3D,fx: Node3D) -> void:
+	var p: Vector3 = b._world(Vector2(4,4),2.4)
+	var hit := {"id":48,"air_contact":p}
+	var bat := {"at":Vector2(5,4),"hit_height":0.0,"lift":2.7}
+	var victims: Array[Dictionary] = [bat]
+	fx.hit(hit,Vector2(4,4),victims)
+	var link: Dictionary = fx.clips[fx.Layer.AREA].back()
+	_check(link.a.is_equal_approx(b.arcade_volley.aim_point(bat)) and link.b.is_equal_approx(p),"grounded poison link")
+	_check(link.tone==fx.VENOM,"wrong poison link colour")
+	fx.clear()
+	for i in 12:
+		var coil := p+Vector3.LEFT*6+Vector3.BACK*i
+		fx.beam(p,p+Vector3.RIGHT,fx.ICE,.12,.36,{"id":19,"source":i,"muzzle":coil})
+	b.elapsed += .08
+	fx._process(.08)
+	_check(fx.skipped==0 and fx.count[fx.Shape.ROD]>=12*4,"clipped Tesla volley")
+	fx.clear()
+	for i in 20:
+		fx.burst(Vector2(4,4),2.8,fx.EMBER,true,{"id":57})
+	b.elapsed += .15
+	fx._process(.15)
+	_check(fx.skipped==0 and fx.count[fx.Shape.POOL]>=20,"clipped eruptions")
 	fx.clear()

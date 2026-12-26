@@ -5,7 +5,8 @@ const MOTION = preload("res://scenes/forge_motion.gd")
 const FIELDS = preload("res://scenes/forge_fields.gd")
 var c: Node3D
 var marks := {}
-const FOCUSED := [4,5,6,7,16,19,20,23,26,33,39,40,51,54,58]
+const RESONANCE = preload("res://scenes/forge_resonance.gd")
+const FOCUSED := [4,5,6,7,16,19,20,23,26,33,39,40,51,54,58] + RESONANCE.AIMED
 
 func clear_shot(s: Dictionary,from: Vector3,foe: Dictionary) -> bool:
 	var mount: String = c.g.build.records.get(s.source,{}).get("mount","")
@@ -27,6 +28,7 @@ func _visible(row: Dictionary, foe: Dictionary, id: int) -> bool:
 	var heading: Vector2 = c._point(row).direction_to(foe.at)
 	var source := MOTION.muzzle(row,heading) if id > 3 else c.battle._muzzle(row,c.battle.BOLT_LIFT) as Vector3
 	var arc := 2.8 if row.type == "catapult" or id in [25,28,50] else 0.0
+	if id in RESONANCE.LOBBED: arc = 2.0
 	# Non-projectile effects still require their original line of sight.
 	var round_in_flight := id not in [17,24,27,31,41,42,43,47]
 	return c.battle.tower_clear(source,c.battle.arcade_volley.aim_point(foe,.8),row.id,row.get("mount",""),arc,round_in_flight)

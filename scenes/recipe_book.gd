@@ -214,7 +214,10 @@ func select_tower(id: int) -> void:
 	var data: Dictionary = _catalog[id]
 	var art := _panel(_page,Rect2(20,18,176,168),UI.INK,UI.LINE)
 	_icon(art,Rect2(4,0,168,168),id)
-	_label(_page,Rect2(216,14,548,28),"№ %02d    ·    %s" % [id,data.role],17,UI.MINT)
+	var role := "№ %02d    ·    %s" % [id,data.role]
+	if COMBAT.RESONANCE.LIMIT.has(id):
+		role += "    ·    " + LANG.t("до %d целей за атаку") % COMBAT.RESONANCE.LIMIT[id]
+	_label(_page,Rect2(216,14,548,28),role,17,UI.MINT)
 	_label(_page,Rect2(216,40,548,44),data.name.to_upper(),31,UI.GOLD,false,true)
 	_label(_page,Rect2(216,83,546,104),data.effect,17,UI.TEXT)
 	_draw_stats(id)

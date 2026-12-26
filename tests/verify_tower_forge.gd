@@ -15,11 +15,11 @@ func _check(ok: bool, why: String) -> void:
 
 func _test_rules() -> void:
 	var rules := RULES.new()
-	_check(rules.catalog.size() == 65 and rules.patterns.size() == 68, "Wrong recipe count")
+	_check(rules.catalog.size() == 95 and rules.patterns.size() == 98, "Wrong recipe count")
 	var exact := {}
 	for recipe in rules.patterns:
 		for form in recipe.forms:
-			for center in (RULES.WEAPONS if form[4] == "*" else form[4]):
+			for center in (RULES.WILDCARD if form[4] == "*" else form[4]):
 				var board: String = form.replace("*",center)
 				_check(not exact.has(board), "Duplicate " + board)
 				exact[board] = true
@@ -34,7 +34,7 @@ func _test_rules() -> void:
 				fewer[i] = "."
 				_check(rules.resolve(fewer)[0].row.id < RULES.FIRST_LEGEND, "Short legend")
 				_check(i in rules.suggestions(fewer,grid[i],id), "Missing last move %d" % id)
-	_check(exact.size() == 340, "Missing rotated or reflected pattern")
+	_check(exact.size() == 538, "Missing rotated or reflected pattern")
 	for bad in ["", "....Y....", "....I....", "....*....", "...?B....", "BBB.BBB..", "BBBBBBBBBB"]:
 		_check(rules.resolve(bad).is_empty(), "Invalid board accepted " + bad)
 	_check(rules.catalog[19].name == "Башня Теслы", "Tesla missing from the book")
@@ -80,7 +80,7 @@ func _test_new_paths() -> void:
 	root.add_child(forge)
 	_check(forge.seen.has_all([18,50]) and forge.learned.has(-18), "Lost old discoveries")
 	_check(not forge.seen.has(19) and not forge.learned.has(19), "Harpoon unlocked Tesla")
-	_check(forge._cards.size() == 8 and is_instance_valid(forge._textures.I), "Missing ice card")
+	_check(forge._cards.size() == 10 and is_instance_valid(forge._textures.I), "Missing ice card")
 	_tap(forge, "I", 4)
 	_check(forge.board == "....B...." and forge.held == "I", "Ice accepted as a weapon")
 	forge._clear()
@@ -99,6 +99,8 @@ func _test_new_paths() -> void:
 		[63, "P", [[3,"M",13], [5,"M",30], [1,"M",59], [8,"K",63]]],
 		[64, "K", [[3,"Y",8], [5,"Y",23], [7,"Y",36], [0,"M",64]]],
 		[65, "B", [[3,"M",5], [5,"M",20], [1,"F",20], [7,"F",65]]],
+		[94, "D", [[1,"B",68], [7,"L",87], [5,"M",94]]],
+		[95, "C", [[1,"B",78], [7,"M",93], [5,"F",95]]],
 	]
 	for route in paths:
 		var id: int = route[0]
@@ -147,8 +149,16 @@ func _test_demo(forge: Control, id: int) -> void:
 			_check(round_mesh.visible and round_mesh.transform.is_equal_approx(loaded), "Ice reload %d" % id)
 			demo.field.pose(0.0)
 			_check(round_mesh.transform.is_equal_approx(loaded), "Ammo after rewind %d" % id)
+	if id in [94,95]:
+		var subject: Node3D = demo.field.rig["Whale" if id == 94 else "Phoenix"]
+		demo.field.pose(.78)
+		_check(demo.field.flight.visible and not subject.visible, "Creature left platform %d" % id)
+		demo.field.pose(0.0)
+		_check(not demo.field.flight.visible and subject.visible, "Creature returned on rewind %d" % id)
 	for frame in 42:
 		demo._process(0.1)
+	if id > RULES.LAST_LEGEND:
+		_check(demo.field._pool.size() > 0, "Missing attack effects %d" % id)
 	_check(is_zero_approx(demo.clock) or is_equal_approx(demo.clock, 4.2), "Loop duration %d" % id)
 	demo._process(0.75)
 	var before: float = demo.clock
@@ -215,8 +225,8 @@ func _test_book() -> void:
 	forge._switch.pressed.emit()
 	forge._spoilers.pressed.emit()
 	var attack: Button = forge.find_child("PreviewAttack", true, false)
-	_check(forge._tiles.size() == 65 and is_instance_valid(attack), "Missing book page or attack button")
-	for id in range(1,66):
+	_check(forge._tiles.size() == 95 and is_instance_valid(attack), "Missing book page or attack button")
+	for id in range(1,96):
 		forge._tiles[id-1].pressed.emit()
 		_check(forge.active == id and is_instance_valid(forge._result.texture), "Missing page %d" % id)
 		if is_instance_valid(attack):
@@ -243,13 +253,13 @@ func _run() -> void:
 	await process_frame
 	var forge := root.get_node("Workshop")
 	_check(not menu.visible and forge.visible, "Menu focus")
-	_check(forge._tiles.size()==65,"all recipes visible from the title")
-	forge.select_tower(65)
-	_check(forge.active==65, "last recipe selectable from the title")
+	_check(forge._tiles.size()==95,"all recipes visible from the title")
+	forge.select_tower(95)
+	_check(forge.active==95, "last recipe selectable from the title")
 	forge.closed.emit()
 	await process_frame
 	_check(menu.visible and menu.mode_buttons.keys() == ["arcade_horde"] and root.gui_get_focus_owner() == button, "Return to menu")
 	menu.queue_free()
 	await process_frame
-	print("FORGE 65 towers, 68 patterns, 340 forms, ice, 16 attack previews, migration, collection, menu ok=", failures.is_empty())
+	print("FORGE 95 towers, 98 patterns, 538 forms, ice, 46 attack previews, migration, collection, menu ok=", failures.is_empty())
 	quit(0 if failures.is_empty() else 1)

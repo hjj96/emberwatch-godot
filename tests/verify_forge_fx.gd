@@ -47,6 +47,7 @@ func _run() -> void:
 		cam.look_at(center)
 		for recipe in combat.rules.patterns:
 			var id := int(recipe.row.id)
+			cam.size = 12.5 if id>=94 else 9.0
 			var key := str(id)+("a" if recipe.alternate else "")
 			_check(preload("res://tests/fusion_fixture.gd").deploy(f,id,base,recipe.alternate)!="", "fusion "+key)
 			_check(not g.build.records.is_empty(),"place "+key+" "+map)
@@ -114,6 +115,10 @@ func _run() -> void:
 					var pose: Transform3D = fx.batches[fx.Shape.STREAK].get_instance_transform(0)
 					fx._process(.5)
 					_check(flash.light_energy==brightness and fx.count==count and pose==fx.batches[fx.Shape.STREAK].get_instance_transform(0),"paused trail drift "+key)
+				if id>=94 and i==0:
+					var carrier: Dictionary = fx.clips[fx.Layer.FLIGHT][0]
+					_check(carrier.has("model") and carrier.model.visible,"no flying figure "+key)
+					_check(carrier.model.get_child_count()==(1 if id==94 else 3),"missing articulated part "+key)
 				if detached and i == 0:
 					_check(loaded != null and not loaded.visible,"loaded + flying "+key)
 					var copy: MeshInstance3D = fx.get_node_or_null("FlyingPayload")
@@ -132,6 +137,13 @@ func _run() -> void:
 					var frame := 1
 					if rig.type == "catapult" or id in [24,32,42,45,56,61,62]: frame = 5
 					if id in [17,19,27,30,31,41,43,47,55,57,58,63,64,65]: frame = 7
+					if id >= 66: frame = 14 if id >= 87 else 8
+					if id >= 66 and i == (6 if id >= 87 else 3):
+						await RenderingServer.frame_post_draw
+						root.get_texture().get_image().save_jpg(output.path_join(map+key+"-flight.jpg"),.93)
+					if id>=94 and i==30:
+						await RenderingServer.frame_post_draw
+						root.get_texture().get_image().save_jpg(output.path_join(map+key+"-burst.jpg"),.93)
 					if i == frame:
 						await RenderingServer.frame_post_draw
 						root.get_texture().get_image().save_jpg(output.path_join(map+key+".jpg"),.93)
@@ -170,7 +182,7 @@ func _run() -> void:
 			g.build.invalidate_index()
 			checked += 1
 			await process_frame
-		_check(checked == 68,"expected 65 rigs plus three alternate attacks")
+		_check(checked == 98,"expected 95 rigs plus three alternate attacks")
 		_test_impacts(b,fx)
 		for legend in [63,64,65]:
 			_stress(b,fx,map,legend)

@@ -12,7 +12,7 @@ const ICONS := {
 const TRAIT := {"damage":"Урон", "rate":"Скорострельность", "range":"Дальность выстрела"}
 const TONES := {"base":UI.GOLD, "damage":Color("#ff7247"), "rate":Color("#4effc8"), "range":Color("#c795ff")}
 const ELEMENTS := {4:Color("#b0fd4b"), 5:Color("#e995ff"), 11:Color("#ff963a"),
-	14:Color("#52cfff"), 51:Color("#89faff")}
+	14:Color("#52cfff"), 51:Color("#89faff"), 66:Color("#62e9ff"), 67:Color("#ffd464")}
 const FACE := Vector2(304,376)
 const STRIDE := FACE.x + 30.0
 const CENTER := Vector2(FACE.x*.5,121)
@@ -26,6 +26,8 @@ const ATTACK := {
 	11:"Усиливает урон по врагам",
 	14:"После взрыва бьёт молния",
 	51:"Замедляет врага вдвое",
+	66:"Возвратный диск",
+	67:"Удар по кромке",
 }
 var _well := UI.box(UI.INK,UI.LINE,8)
 var _key := UI.box(UI.INK,UI.LINE,5,0,0,2)

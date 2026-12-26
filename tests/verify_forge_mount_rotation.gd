@@ -1,6 +1,6 @@
 extends SceneTree
 ## Rotate real high and low mounts independently of targeting or attack timing.
-## Set EMBERWATCH_CAPTURE_DIR in graphical runs to inspect all 65 at once.
+## Set EMBERWATCH_CAPTURE_DIR in graphical runs to inspect all 95 at once.
 const MOTION = preload("res://scenes/forge_motion.gd")
 const PLAT = preload("res://scenes/forge_platform.gd")
 var artillery: Node3D
@@ -112,7 +112,7 @@ func _verify(row: Dictionary, id: int) -> void:
 func _run() -> void:
 	artillery = preload("res://assets/artillery-v430.glb").instantiate()
 	var rows := []
-	for id in range(1,66):
+	for id in range(1,MOTION.PARTS.LAST_TOWER+1):
 		var row := _row(id)
 		_verify(row,id)
 		rows.append(row)
@@ -129,7 +129,7 @@ func _capture(rows: Array, folder: String) -> void:
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	cam.keep_aspect = Camera3D.KEEP_WIDTH
-	cam.size = maxf(46.2,26.0*root.size.x / root.size.y)
+	cam.size = maxf(54.6,36.0*root.size.x / root.size.y)
 	root.add_child(cam)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
@@ -150,7 +150,7 @@ func _capture(rows: Array, folder: String) -> void:
 			var rig := MOTION.fit(row)
 			var model: Node3D = row.node
 			var index: int = rig.id-1
-			model.position = Vector3((index%11-5)*4.2,PLAT.HEIGHT,(floorf(index/11.0)-2.5)*(4.2 if top else 5.19))
+			model.position = Vector3((index%13-6)*4.2,PLAT.HEIGHT,(floorf(index/13.0)-3.5)*(4.2 if top else 5.19))
 			model.rotation.y = 0.0
 			rig.head.rotation.y = rig.bias + {"front":PI,"side":-PI*.5,"overhead":0}[pose]
 		await process_frame

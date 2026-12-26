@@ -1,4 +1,4 @@
-extends "res://scenes/forge_fx_magic.gd"
+extends "res://scenes/forge_fx_resonance.gd"
 ## Public VFX entry points for the forge. The siege owns every collision, HP
 ## and expiry decision. Effects read strike records without modifying them.
 

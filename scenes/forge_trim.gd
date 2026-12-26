@@ -5,16 +5,18 @@ const FINISH = preload("res://scenes/forge_trim.gdshader")
 const PARTS = preload("res://scenes/forge_parts.gd")
 enum Mount { POST, AXLE, TRUNNION }
 enum Surface { FRAME, LUMINOUS, LIMB, CANNON, BASE_CANNON, MEDALLION, ARM, ROTOR }
-enum Mark { IRON, FIRE, VENOM, STORM, SORCERY, ICE, TIDE, SUN }
-const PALETTE := ["fdb04e","ff5618","a4ef39","54cfff","bc70ff","97fff9","41f1d2","ffcf53"]
+enum Mark { IRON, FIRE, VENOM, STORM, SORCERY, ICE, TIDE, SUN, DISC, BELL }
+const PALETTE := ["fdb04e","ff5618","a4ef39","54cfff","bc70ff","97fff9","41f1d2","ffcf53","ffc355","ffa842"]
 const MARKS := {
-	Mark.FIRE:[7,11,15,17,22,25,27,29,32,35,37,41,47,50,57,65],
-	Mark.VENOM:[4,8,12,18,23,28,33,36,40,42,43,48,49],
-	Mark.STORM:[6,10,14,19,24,31,39,46,61],
-	Mark.SORCERY:[5,9,13,20,30,34,38,44,45,59],
-	Mark.ICE:[51,52,53,54,55,56,62],
-	Mark.TIDE:[64],
+	Mark.FIRE:[7,11,15,17,22,25,27,29,32,35,37,41,47,50,57,65,70,73,91,95],
+	Mark.VENOM:[4,8,12,18,23,28,33,36,40,42,43,48,49,71,81,88],
+	Mark.STORM:[6,10,14,19,24,31,39,46,61,74,84,87,90],
+	Mark.SORCERY:[5,9,13,20,30,34,38,44,45,59,72,82,89,93],
+	Mark.ICE:[51,52,53,54,55,56,62,75,85,92],
+	Mark.TIDE:[64,68,94],
 	Mark.SUN:[58,60,63],
+	Mark.DISC:[66,69,76],
+	Mark.BELL:[67,77,78,79,80,86],
 }
 static var _paints := {}
 static var _seals := {}
@@ -101,14 +103,15 @@ static func _mount_plates(model: Node3D,rig: Dictionary,mark: int) -> void:
 	var id: int = rig.id
 	var mount := Mount.TRUNNION
 	if id in PARTS.SLINGS or id in [49,57,61,62,64]: mount = Mount.AXLE
-	elif id in PARTS.BOWS or id in [17,19,32,34,43,44,50,58,65]: mount = Mount.POST
+	elif id >= PARTS.FIRST_JOINTED or id in PARTS.BOWS or id in [17,19,32,34,43,44,50,58,65]: mount = Mount.POST
 	var plates := MultiMesh.new()
 	plates.transform_format = MultiMesh.TRANSFORM_3D
 	plates.use_custom_data = true
 	plates.use_colors = true
 	plates.instance_count = 2
-	var key := Vector2i(mark,int(id >= 61))
-	if not _seals.has(key): _seals[key] = _shield(mark,id >= 61)
+	var legend := id in [61,62,63,64,65,94,95]
+	var key := Vector2i(mark,int(legend))
+	if not _seals.has(key): _seals[key] = _shield(mark,legend)
 	plates.mesh = _seals[key]
 	for i in 2:
 		var side := 1.0 if i == 0 else -1.0
@@ -196,6 +199,11 @@ static func _shield(mark: int,legend: bool) -> ArrayMesh:
 		_band(tool,.22,.46,0,.48,Color.WHITE,.76)
 	else:
 		match mark:
+			Mark.DISC:
+				_rune(tool,[0,.51,.36,0,0,-.51,-.36,0,0,.51])
+				_rune(tool,[0,.06,0,-.06])
+			Mark.BELL:
+				_rune(tool,[-.42,-.09,-.26,.27,0,.46,.26,.27,.42,-.09,-.42,-.09,0,-.44,.42,-.09])
 			Mark.FIRE: _rune(tool,[.28,.45,-.29,0,.28,-.45])
 			Mark.VENOM:
 				_rune(tool,[-.32,.41,0,.07,0,-.50])

@@ -8,6 +8,7 @@ const AIM = preload("res://scenes/forge_targeting.gd")
 const LANES = preload("res://scenes/forge_lanes.gd")
 const FIELDS = preload("res://scenes/forge_fields.gd")
 const COMBOS = preload("res://scenes/forge_combos.gd")
+const RESONANCE = preload("res://scenes/forge_resonance.gd")
 const MODEL := "res://assets/forge/preview/%d.glb"
 const TONES := {"Y":"a4e84c", "M":"d493ff", "L":"77daff", "F":"ff9a32", "I":"b9f4ff"}
 # Numbered in recipe-book order. Each row gives action, damage, seconds,
@@ -44,6 +45,21 @@ const ATTACKS := {
 	60:["time",50,3.30,17.0,4.1], 61:["hammer",108,4.20,18.0,3.7],
 	62:["ship",104,2.72,18.0,1.7], 63:["horn",111,3.45,20.0,1.85],
 	64:["kraken",80,4.10,19.0,2.2], 65:["eclipse",156,3.20,21.0,1.65],
+	66:["saw",25,1.50,16.0,1.35], 67:["bell",23,1.50,12.0,1.65],
+	68:["harpoon",65,1.95,19.0,1.42], 69:["grind",70,2.55,16.0,2.85],
+	70:["limpet",76,2.40,16.0,2.65], 71:["snap",72,2.10,12.0,3.10],
+	72:["crescent",66,2.10,18.0,3.80], 73:["crucible",72,2.40,14.0,3.20],
+	74:["magnet",74,2.10,17.0,3.30], 75:["ice_star",66,2.10,18.0,3.10],
+	76:["twins",72,2.10,16.0,3.00], 77:["gong",66,2.40,15.0,3.40],
+	78:["lyre",66,2.25,17.0,3.50], 79:["drum",62,2.40,14.0,3.40],
+	80:["organ",64,2.10,18.0,3.10], 81:["spores",66,2.40,16.0,2.90],
+	82:["souls",76,2.25,18.0,3.50], 83:["brazier",70,2.55,17.0,3.10],
+	84:["fork",68,2.10,16.0,3.00], 85:["chimes",68,2.40,18.0,3.50],
+	86:["belfry",88,3.45,16.0,3.70], 87:["anchor",151,3.00,18.0,4.90],
+	88:["thorns",155,2.85,17.0,4.60], 89:["stars",148,3.00,20.0,5.40],
+	90:["comet",154,2.70,20.0,4.10], 91:["mask",151,3.30,17.0,5.20],
+	92:["king",154,3.15,17.0,4.80], 93:["swan",143,3.00,19.0,5.20],
+	94:["whale",327,4.05,21.0,7.60], 95:["phoenix",304,4.05,21.0,7.20],
 }
 const FIRE_TOWERS := [7,11,15,17,27,41,47,57]
 const BURN_SECONDS := 2.18
@@ -58,6 +74,7 @@ const SHOVE := [21,32,42,46,55,61,62,63,64]
 var aim_rules := AIM.new()
 var lanes := LANES.new()
 var fields := FIELDS.new()
+var resonance := RESONANCE.new()
 var stones := {}
 var time_fields: Array[Dictionary] = []
 var last_tick := 0.0
@@ -77,6 +94,7 @@ func setup(siege: Node3D, live: Node3D) -> void:
 	aim_rules.c = self
 	lanes.c = self
 	fields.c = self
+	resonance.c = self
 
 func fit_model(row: Dictionary) -> void:
 	var id := int(row.forge_id)
@@ -114,8 +132,9 @@ func fit_model(row: Dictionary) -> void:
 		next.head.rotation.y = previous.head.rotation.y - previous.bias + next.bias
 
 func _clear_cycle(row: Dictionary) -> void:
-	for key in ["forge_tracking","forge_cycle","forge_heat","forge_axis","forge_crows","forge_probe","forge_ready"]:
+	for key in ["forge_tracking","forge_cycle","forge_heat","forge_axis","forge_crows","forge_probe","forge_ready","soul_start","siege_start","hero_start"]:
 		row.erase(key)
+	if row.has("forge_id"): resonance.prime(row)
 
 func reset() -> void:
 	if battle.arcade_volley: battle.arcade_volley.assigned.clear()
@@ -123,6 +142,7 @@ func reset() -> void:
 	dots.clear()
 	stones.clear()
 	time_fields.clear()
+	resonance.clear()
 	fields.clear()
 	aim_rules.marks.clear()
 	last_tick = 0.0
@@ -174,6 +194,7 @@ func tick() -> void:
 	_tick_dots(now)
 	fields.tick(now)
 	aim_rules.tick(now)
+	resonance.tick(now)
 	for row in g.build.records.values():
 		var id := int(row.get("forge_id",0))
 		if not ATTACKS.has(id) or row.hp <= 0:
@@ -350,12 +371,15 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 		row.ammo -= 1
 	var rune := str(rules.catalog[id].grid).replace(".", "").replace("B","").replace("K","").replace("P","").replace("*","")
 	var tone := Color(TONES.get(rune.left(1),"ffc272"))
-	s.tone = tone
+	s.tone = RESONANCE.tone(id) if id >= 66 else tone
 	s.muzzle = muzzle
 	g.events.append({"kind":"forgeLaunch","type":row.type,"source":row.id,"tower":id,"target":target.id,
 		"at":origin,"branch":s.branch})
 	if g.arcade_horde: g.arcade_horde.targets.fired(target,row.id)
 	fx.cast(s,muzzle)
+	if id >= 66:
+		resonance.launch(s,row)
+		return
 	match id:
 		16,26,39,40:
 			_burst(s,muzzle)
@@ -479,6 +503,9 @@ func _strip(s: Dictionary) -> Array[Dictionary]:
 	return result
 
 func _impact(s: Dictionary) -> void:
+	if s.id >= 66:
+		resonance.impact(s)
+		return
 	var mode: String = s.mode
 	var phase := ""
 	var id: int = s.id

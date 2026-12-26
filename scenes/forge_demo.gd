@@ -6,7 +6,7 @@ const UI = preload("res://scenes/ember_ui.gd")
 const FIELD = preload("res://scenes/forge_field.gd")
 const DURATION := 4.2
 const LEGENDS = preload("res://scenes/forge_legends.gd")
-const PREVIEWS := [19,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65]
+const RESONANCE = preload("res://scenes/forge_resonance_demo.gd")
 var field: Node3D
 var clock := 0.0
 var paused := false
@@ -14,7 +14,7 @@ var _pause: Button
 var _progress: ColorRect
 
 static func supports(id: int) -> bool:
-	return id in PREVIEWS
+	return id == 19 or (id >= 51 and id <= 95)
 
 func start(row: Dictionary) -> void:
 	var ui: Control = get_parent().get_parent()
@@ -43,7 +43,12 @@ func start(row: Dictionary) -> void:
 	view.msaa_3d = Viewport.MSAA_2X
 	view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	frame.add_child(view)
-	field = LEGENDS.new() if row.id >= ui.RULES.FIRST_LEGEND else FIELD.new()
+	if row.id > ui.RULES.LAST_LEGEND:
+		field = RESONANCE.new()
+	elif row.id >= ui.RULES.FIRST_LEGEND:
+		field = LEGENDS.new()
+	else:
+		field = FIELD.new()
 	view.add_child(field)
 	field.setup(row.id)
 	ui._rule(self, Rect2(48,654,1344,6), UI.INK)

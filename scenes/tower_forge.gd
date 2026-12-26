@@ -27,9 +27,9 @@ const SAVE_VERSION := 2
 const UI = preload("res://scenes/ember_ui.gd")
 const LEVEL_STATS := {"damage":"Урон", "rate":"Скорострельность", "range":"Дальность"}
 const SAVE := "user://tower_forge.cfg"
-const NAMES := {"B":"Баллиста", "K":"Катапульта", "P":"Пушка", "Y":"Яд", "M":"Магия", "L":"Молния", "F":"Огонь", "I":"Заморозка"}
-const BONUSES := {"B":"Скорострельность", "K":"Область удара", "P":"Прямой урон", "Y":"Яд", "M":"Повтор", "L":"Разряд", "F":"Поджог", "I":"Холод"}
-const HUES := {"B":"ffd093", "K":"ffb778", "P":"ffcf96", "Y":"baef72", "M":"ce9aff", "L":"74dcff", "F":"ff9164", "I":"bdefff"}
+const NAMES := {"B":"Баллиста", "K":"Катапульта", "P":"Пушка", "Y":"Яд", "M":"Магия", "L":"Молния", "F":"Огонь", "I":"Заморозка", "D":"Дискомёт", "C":"Боевой колокол"}
+const BONUSES := {"B":"Скорострельность", "K":"Область удара", "P":"Прямой урон", "Y":"Яд", "M":"Повтор", "L":"Разряд", "F":"Поджог", "I":"Холод", "D":"Возвратный диск", "C":"Удар по кромке"}
+const HUES := {"B":"ffd093", "K":"ffb778", "P":"ffcf96", "Y":"baef72", "M":"ce9aff", "L":"74dcff", "F":"ff9164", "I":"bdefff", "D":"62e9ff", "C":"ffd464"}
 const INK := UI.TEXT
 const MUTED := UI.MUTED
 const GOLD := UI.GOLD
@@ -119,8 +119,7 @@ func _ready() -> void:
 	for id in rules.catalog:
 		_textures[id] = load("res://assets/forge/%d.webp" % id)
 	for key in RULES.DECK:
-		var i := RULES.WEAPONS.find(key)
-		_textures[key] = _textures[i+1] if i >= 0 else load("res://assets/forge/%s.webp" % key)
+		_textures[key] = _textures[RULES.CENTER_IDS[key]] if RULES.CENTER_IDS.has(key) else load("res://assets/forge/%s.webp" % key)
 	_label(_root, Rect2(48,22,248,52), LANG.t("КУЗНИЦА"), 36, GOLD, true)
 	_rule(_root, Rect2(275,28,2,40), LINE)
 	_progress = _label(_root, Rect2(304,24,550,50), "", 20, MUTED)
@@ -237,12 +236,12 @@ func _build_bench() -> void:
 	_rule(_bench, Rect2(65,67,227,1), LINE)
 	for i in RULES.DECK.length():
 		var key := RULES.DECK[i]
-		var b := _button(_bench, Rect2(65,80+i*69,227,61), "", _select.bind(key))
+		var b := _button(_bench, Rect2(65,80+i*55,227,50), "", _select.bind(key))
 		b.name = "Card_" + key
-		_picture(b, Rect2(6,4,53,53), _textures[key])
-		_label(b, Rect2(65,0,116 if battle_mode else 154,61), LANG.t(NAMES[key]), 18 if battle_mode else 20, Color(HUES[key]))
+		_picture(b, Rect2(6,2,46,46), _textures[key])
+		_label(b, Rect2(56,0,116 if battle_mode else 166,50), LANG.t(NAMES[key]), 18 if battle_mode else 20, Color(HUES[key]))
 		if battle_mode:
-			var count := _label(b, Rect2(177,0,41,61), "", 17, INK)
+			var count := _label(b, Rect2(177,0,41,50), "", 17, INK)
 			count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_cards[key] = b
 
@@ -304,8 +303,9 @@ func _build_book() -> void:
 	_spoilers = _button(_book, Rect2(1072,4,318,48), LANG.t("Показать все рецепты"), _toggle_reveal)
 	for i in rules.catalog.size():
 		var id := i+1
-		var legendary := id >= RULES.FIRST_LEGEND
-		var rect := Rect2(48+(i%10)*135, 62+floori(i/10.0)*79,126,73)
+		var legendary := RULES.is_legend(id)
+		var slot := i if id <= RULES.LAST_LEGEND else i-RULES.LEGEND_COUNT
+		var rect := Rect2(48+(slot%10)*135, 62+floori(slot/10.0)*53,126,49)
 		if legendary:
 			rect = Rect2(48+(id-RULES.FIRST_LEGEND)*270,543,261,87)
 		var b := _button(_book, rect, "", _open_recipe.bind(id))
@@ -318,7 +318,7 @@ func _build_book() -> void:
 			_label(b, Rect2(14,8,145,24), LANG.t("ЛЕГЕНДА   %02d") % id, 15, GOLD, true)
 			_label(b, Rect2(14,31,158,50), "", 17, INK)
 		else:
-			_picture(b, Rect2(25,1,86,71))
+			_picture(b, Rect2(37,1,62,47))
 			_label(b, Rect2(8,3,35,23), "%02d" % id, 16, GOLD)
 		b.mouse_entered.connect(_describe.bind(i+1))
 		b.focus_entered.connect(_describe.bind(i+1))
@@ -344,7 +344,7 @@ func _draw_book() -> void:
 		b.get_child(0).texture = _textures[id] if known else null
 		b.text = "" if known else "?"
 		b.tooltip_text = rules.catalog[id].name if known else LANG.t("Загадка №%d") % id
-		var legendary := id >= RULES.FIRST_LEGEND
+		var legendary := RULES.is_legend(id)
 		if legendary:
 			if seen.has(id):
 				unlocked += 1
@@ -353,7 +353,7 @@ func _draw_book() -> void:
 		var bg := BRASS if legendary else PAPER if known else DARK
 		var edge := GOLD if active == id else Color("#d28a3e") if legendary else LINE
 		b.add_theme_stylebox_override("normal", _style(bg, edge, 2 if active == id else 1))
-	_legends.text = LANG.t("Легенды   %d / %d") % [unlocked, rules.catalog.size()-RULES.FIRST_LEGEND+1]
+	_legends.text = LANG.t("Легенды   %d / %d") % [unlocked, RULES.LEGEND_COUNT]
 	_spoilers.text = LANG.t("Скрыть неоткрытые") if reveal else LANG.t("Показать все рецепты")
 	_clue.text = LANG.t("Выбери башню для сборки. За знаком вопроса спрятана подсказка.") if not reveal else LANG.t("Просмотр схем не открывает рецепты. Собери их самостоятельно, чтобы пополнить книгу.")
 
@@ -375,7 +375,7 @@ func _open_recipe(id: int) -> void:
 	var row: Dictionary = rules.catalog[id]
 	var base: String = row.grid[4]
 	if base == "*":
-		base = board[4]
+		base = board[4] if RULES.WILDCARD.contains(board[4]) else "B"
 	held = ""
 	alternate = false
 	target = 0
@@ -396,7 +396,7 @@ func _select(key: String) -> void:
 
 func _cycle() -> void:
 	if battle_mode and _refitting: return
-	held = RULES.WEAPONS[(RULES.WEAPONS.find(board[4])+1)%3]
+	held = RULES.WEAPONS[(RULES.WEAPONS.find(board[4])+1)%RULES.WEAPONS.length()]
 	_place_card(4)
 
 func _clear() -> void:
@@ -533,9 +533,9 @@ func _refresh() -> void:
 	_demo_button.visible = DEMO.supports(active)
 	_result.texture = _textures[active]
 	_status.text = "№ %02d    /    %s" % [active, LANG.t("Просмотр") if preview_id == active else LANG.t("Новое открытие!") if fresh else LANG.t("Рецепт открыт")]
-	if active >= RULES.FIRST_LEGEND:
+	if RULES.is_legend(active):
 		_status.text = "№ %02d   /   " % active + (LANG.t("Просмотр легенды") if preview_id == active else LANG.t("Новая легенда!") if fresh else LANG.t("Легенда"))
-	_status.add_theme_color_override("font_color", GOLD if active >= RULES.FIRST_LEGEND else MINT)
+	_status.add_theme_color_override("font_color", GOLD if RULES.is_legend(active) else MINT)
 	_heading.text = row.name.to_upper()
 	_fit_line(_heading, 30)
 	_role.text = row.role

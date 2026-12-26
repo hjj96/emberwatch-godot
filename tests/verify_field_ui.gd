@@ -178,12 +178,12 @@ func _journal() -> void:
 	root.push_input(cursor,true)
 	var book: Control = forge.workbench
 	if not _check(paused and is_instance_valid(book) and book.is_visible_in_tree(), "journal button opens book"): return
-	_check(not g.field_hud.visible and not g.experience.overlay.visible and book._visible_ids.size()==65, "journal catalogue")
+	_check(not g.field_hud.visible and not g.experience.overlay.visible and book._visible_ids.size()==95, "journal catalogue")
 	for key in [KEY_F3,KEY_C,KEY_1,KEY_3,KEY_R]:
 		_key(key)
 		_check(paused and forge.workbench==book and not g.engineering.opened and g.build.selected=="", "journal modal isolation")
 	_key(KEY_END)
-	_check(book.active==65, "navigate to final recipe")
+	_check(book.active==95, "navigate to final recipe")
 	await _capture("journal")
 	_key(KEY_ESCAPE)
 	_check(not paused and not is_instance_valid(forge.workbench) and not g.pause_menu.opened and

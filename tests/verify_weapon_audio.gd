@@ -1,5 +1,5 @@
 extends "res://tests/verify_forge_abilities.gd"
-## Route the actual release and delayed contact events from all 65 rigs.
+## Route the actual release and delayed contact events from all rigs.
 const SOUND = preload("res://scenes/weapon_audio.gd")
 const RELEASES := ["arcadeBoltLaunch","artilleryLaunch","forgeLaunch"]
 const CONTACTS := ["arcadeBoltHit","artilleryImpact","forgeImpact"]
@@ -20,7 +20,7 @@ func _voice(ev: Dictionary, release: bool, id: int) -> bool:
 		signatures[key] = id
 	else:
 		var at: Vector2 = ev.get("contact",ev.at)
-		if ev.get("mode") in ["collapse","ship_volley"] or ev.get("phase")=="return": at=ev.at
+		if ev.get("mode") in ["collapse","ship_volley"] or (id==61 and ev.get("phase")=="return"): at=ev.at
 		check(cue[1].is_equal_approx(at),"wrong impact location or sound")
 		if ev.get("mode","")=="line" and id==31:
 			check(cue[1].distance_to(HOME)<8.0,"beam sounded at its distant endpoint")
@@ -40,7 +40,7 @@ func _exercise(id: int, alt := false) -> void:
 	elif id<=3: raid.heavy.launch(rig,raid.heavy.plan(rig,first.at))
 	else: fire(first)
 	rig.last_shot = 9000.0
-	for i in 92:
+	for i in (148 if id==86 else 92):
 		raid.elapsed += STEP
 		if id==1: raid.arcade_volley.tick(STEP)
 		elif id<=3: raid.heavy.tick(STEP)
@@ -57,6 +57,13 @@ func _exercise(id: int, alt := false) -> void:
 		if ev.kind in CONTACTS and _voice(ev,false,id): hits += 1
 	check(shots==1,"expected one release, got "+str(shots))
 	check(hits>0,"no audible hit")
+	if id in [66,68,74]: check(_sounds().count("rewind")==1,"one return pass")
+	if id==70: check(_sounds().count("spike_mine_hit")==3 and _sounds().count("mine_burst")==1,"mine spins then detonates")
+	if id==77: check(_sounds().count("gong_hit")==2,"one extra echo")
+	if id==85: check(_sounds().count("ice_chimes_hit")==4,"one contact per icicle")
+	if id==86: check(_sounds()==["belfry","war_bell_hit","belfry_hit"],"light mark then one heavy bell")
+	if id==94: check(_sounds()==["tide_whale","storm_anchor_hit","tide_whale_hit"],"anchor drop then whale splash")
+	if id==95: check(_sounds().count("rebirth")==1,"one phoenix rebirth")
 	if id==43: check(hits==1,"coil must not repeat on every link tick")
 	if id in [16,26,39,40]:
 		check(stages.count("round")==(4 if id in [26,39] else 2),"one report per extra barrel")
@@ -148,6 +155,14 @@ func _timing() -> void:
 		check(not empty.is_empty(),"missed artillery")
 		var cover := SOUND.cue({"kind":"artilleryImpact","item":item,"count":0,"covered":true,"at":HOME},g)
 		check(cover[0]=="stone_hit","blocked shell")
+	for triple in [[66,"return","rewind"],[68,"return","rewind"],[74,"return","rewind"],
+			[70,"burst","mine_burst"],[95,"burst","rebirth"],[77,"echo","gong_hit"],
+			[79,"repeat","war_drum_hit"],[91,"repeat","berserker_hit"]]:
+		var strike := {"tower":triple[0],"phase":triple[1],"kind":"forgeImpact","at":HOME,
+			"contact":point(5.),"hits":1}
+		var stage := SOUND.cue(strike,g)
+		check(not stage.is_empty() and stage[0]==triple[2] and stage[1]==strike.contact and
+			g.siege_audio.samples.has(stage[0]),"special impact "+triple[2])
 	for mode in SOUND.REACTIONS:
 		var cue := SOUND.cue({"kind":"forgeCombo","mode":StringName(mode),"at":HOME},g)
 		check(cue[0]==mode and g.siege_audio.samples.has(mode),"combo "+mode)
@@ -164,11 +179,11 @@ func run() -> void:
 	c = g.battle_forge.combat
 	raid.begin()
 	axis = Vector2(1,1).normalized()
-	for id in range(1,66):
+	for id in c.rules.catalog:
 		_exercise(id)
 		if id in [18,22,28]: _exercise(id,true)
 		if id%8==0: await process_frame
-	check(signatures.size()==65,"expected 65 release signatures")
+	check(signatures.size()==95 and signatures.size()==SOUND.VOICES.size(),"expected 95 release signatures")
 	for ev in [{"kind":"forgeImpact","hits":0,"tower":4,"at":HOME},
 			{"kind":"forgeImpact","hits":2,"tower":27,"mode":"field","at":HOME},
 			{"kind":"forgeLaunch","tower":99,"at":HOME},{"kind":"axeHit","at":HOME}]:

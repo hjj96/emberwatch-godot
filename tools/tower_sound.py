@@ -180,9 +180,11 @@ def machinery(i, rng):
 def export():
     from tower_beasts import design as beasts
     from tower_myth import design as myth
+    from tower_resonance import design as resonance
     table = {}
     # Stable seeds per group keep revisions to one family local to its reel.
-    for index, (name, designer) in enumerate([("mechanisms", machinery), ("beasts", beasts), ("myth", myth)]):
+    reels = [("mechanisms", machinery), ("beasts", beasts), ("myth", myth), ("resonance", resonance)]
+    for index, (name, designer) in enumerate(reels):
         takes = [designer(i, np.random.default_rng(20260 + index*10 + i)) for i in range(3)]
         rows, audio, size = {}, [], 0
         for key in takes[0]:

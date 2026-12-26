@@ -2865,3 +2865,426 @@ msgstr "Lightning strikes after the blast"
 
 msgid "Замедляет врага вдвое"
 msgstr "Halves enemy speed"
+
+msgid "Поставь дискомёт в центр."
+msgstr "Place a disc thrower in the centre."
+
+msgid "Дискомёт"
+msgstr "Disc Thrower"
+
+msgid "Возвратный диск"
+msgstr "Returning disc"
+
+msgid "Диск прорезает двух врагов на одной линии и возвращается. На обратном пути он ещё раз ранит тех же противников."
+msgstr "The disc cuts through two enemies in a line and strikes them again on its way back."
+
+msgid "Направь диск вдоль узкой тропы."
+msgstr "Aim down a narrow path."
+
+msgid "Поставь боевой колокол в центр."
+msgstr "Place a war bell in the centre."
+
+msgid "Боевой колокол"
+msgstr "War Bell"
+
+msgid "Удар по кромке"
+msgstr "Ringing edge"
+
+msgid "Звон расходится узким кольцом и бьёт двух ближайших врагов. На последних 15% дальности удар вдвое сильнее."
+msgstr "A narrow sound wave hits the two nearest enemies. It deals double damage in the outer 15% of its range."
+
+msgid "Следи за внешним краем волны."
+msgstr "Watch the outer rim of the wave."
+
+msgid "Положи баллисту сверху."
+msgstr "Place a ballista at the top."
+
+msgid "Гарпун"
+msgstr "Harpoon"
+
+msgid "Подсечка тросом"
+msgstr "Cable sweep"
+
+msgid "Гарпун пробивает первого врага и вонзается в землю за ним. Лебёдка сматывает трос, подсекая весь ряд на обратном пути."
+msgstr "The harpoon pierces the first enemy and lodges in the ground. The winch sweeps the row with the returning cable."
+
+msgid "Прострели длинную колонну вдоль."
+msgstr "Aim along a long column."
+
+msgid "Положи катапульту сверху."
+msgstr "Place a catapult at the top."
+
+msgid "Жёрнов"
+msgstr "Millstone"
+
+msgid "Нарастающий урон"
+msgstr "Grinding pressure"
+
+msgid "Жёрнов ложится плашмя посреди отряда и вращается на месте. С каждым оборотом он сильнее давит тех, кто остался под ним."
+msgstr "The stone lands flat and spins in place. Each turn deals more damage to enemies caught beneath it."
+
+msgid "Задержи врагов у стены."
+msgstr "Hold enemies against a wall."
+
+msgid "Положи пушку сверху."
+msgstr "Place a cannon at the top."
+
+msgid "Шипастая мина"
+msgstr "Spiked Mine"
+
+msgid "Три укола и взрыв"
+msgstr "Three jabs and a blast"
+
+msgid "Мина цепляется за первого врага. Вращающиеся шипы ранят его и двух соседей. После третьего укола мина взрывается."
+msgstr "The mine latches onto the first enemy. Its spikes hit the carrier and two others. The third jab sets it off."
+
+msgid "Целься в плотную группу."
+msgstr "Aim at a tight group."
+
+msgid "Положи яд сверху."
+msgstr "Place poison at the top."
+
+msgid "Мухоловка"
+msgstr "Flytrap"
+
+msgid "Ядовитые семена"
+msgstr "Poison seeds"
+
+msgid "Пасть кусает цель и выплёвывает в двух врагов за её спиной ядовитые семена. Если укус смертельный, семена прорастают шипами."
+msgstr "The jaws bite a target and spit poisonous seeds at two enemies behind it. A killing bite makes the seeds sprout thorns."
+
+msgid "Подпускай к пасти раненых врагов."
+msgstr "Let wounded enemies reach the jaws."
+
+msgid "Положи магию сверху."
+msgstr "Place magic at the top."
+
+msgid "Лунный серп"
+msgstr "Moon Sickle"
+
+msgid "Заряд по дуге"
+msgstr "Crescent charge"
+
+msgid "Серп обходит строй по дуге. Каждое касание заряжает лезвие, а последний враг на дуге получает весь накопленный урон."
+msgstr "The blade sweeps across the formation in an arc. Every hit adds damage to the final strike."
+
+msgid "Чем шире строй, тем сильнее последний удар."
+msgstr "A wide formation makes for a powerful final hit."
+
+msgid "Положи огонь сверху."
+msgstr "Place fire at the top."
+
+msgid "Литейный ковш"
+msgstr "Foundry Ladle"
+
+msgid "Корка металла"
+msgstr "Molten crust"
+
+msgid "Ковш выплёскивает раскалённый металл веером. Корка на врагах трескается через миг. Первый же шаг разбивает её раньше и наносит дополнительный урон."
+msgstr "Molten metal splashes in a fan and hardens on enemies. The crust cracks after a moment. Moving breaks it early for extra damage."
+
+msgid "Ставь там, где враги ещё бегут."
+msgstr "Place it where enemies are still running."
+
+msgid "Положи молнию сверху."
+msgstr "Place lightning at the top."
+
+msgid "Магнит"
+msgstr "Magnet"
+
+msgid "Обратная тяга"
+msgstr "Magnetic pull"
+
+msgid "Магнит выбрасывает в строй железную стружку. Магнитная метка на цели стягивает осколки обратно сквозь соседних врагов."
+msgstr "The magnet scatters iron filings. A magnetic mark draws them back through nearby enemies."
+
+msgid "Окружи цель осколками."
+msgstr "Surround the target with shards."
+
+msgid "Положи лёд сверху."
+msgstr "Place ice at the top."
+
+msgid "Ледорез"
+msgstr "Ice Cutter"
+
+msgid "Стальной зигзаг"
+msgstr "Steel zigzag"
+
+msgid "Стальная звезда режет строй зигзагом. В покрытом инеем враге она застревает на один оборот и наносит ещё один удар."
+msgstr "A steel star zigzags through the ranks. It sticks in a frosted enemy for one turn, striking again."
+
+msgid "Поставь рядом ледяную башню."
+msgstr "Place an ice tower nearby."
+
+msgid "Положи дискомёт сверху."
+msgstr "Place a disc thrower at the top."
+
+msgid "Двойная пила"
+msgstr "Twin Saw"
+
+msgid "Встречный удар"
+msgstr "Pincer strike"
+
+msgid "Две пилы заходят с разных сторон и сходятся на выбранной цели. Зажатый между ними враг получает дополнительный удар."
+msgstr "Two saws approach from opposite sides. The target caught between them takes an extra hit."
+
+msgid "Оба диска сходятся на одной цели."
+msgstr "Both discs converge on one enemy."
+
+msgid "Положи боевой колокол сверху."
+msgstr "Place a war bell at the top."
+
+msgid "Медный гонг"
+msgstr "Copper Gong"
+
+msgid "Эхо стены"
+msgstr "Wall echo"
+
+msgid "Звуковая волна ранит строй. Эхо от ближайшей стены наносит повторный удар. В чистом поле гонг сам выпускает слабое эхо."
+msgstr "A sound wave strikes the ranks and bounces off a nearby wall for another hit. In open ground the gong emits a weaker echo."
+
+msgid "Стена усиливает эхо."
+msgstr "A wall strengthens the echo."
+
+msgid "Боевая лира"
+msgstr "War Lyre"
+
+msgid "Режущая струна"
+msgstr "Cutting string"
+
+msgid "Лира натягивает струну поперёк пути и резко отпускает её. Струна режет строй, а каждый задетый враг передаёт вибрацию соседу."
+msgstr "The lyre stretches a string across the path and releases it. It cuts enemies and sends vibrations through their neighbours."
+
+msgid "Лови врагов, идущих бок о бок."
+msgstr "Catch enemies marching side by side."
+
+msgid "Барабан набега"
+msgstr "Raid Drum"
+
+msgid "Четвёртый шаг"
+msgstr "Fourth step"
+
+msgid "Удар барабана встряхивает землю под отрядом. Шаги врагов ускоряют бой барабана, и каждый четвёртый шаг вызывает ещё один удар."
+msgstr "The drum shakes the ground. Enemy footsteps quicken the beat and every fourth step triggers another strike."
+
+msgid "Бегуны ускоряют бой барабана."
+msgstr "Runners speed up the beat."
+
+msgid "Орган осады"
+msgstr "Siege Organ"
+
+msgid "Шесть стволов"
+msgstr "Six barrels"
+
+msgid "Шесть труб простреливают соседние полосы. Если полоса пуста, её пороховой заряд усиливает выстрел следующей трубы."
+msgstr "Six pipes fire down adjacent lanes. An empty lane passes its charge to the next pipe for a stronger shot."
+
+msgid "Даже пустая полоса даёт заряд."
+msgstr "Even an empty lane contributes a charge."
+
+msgid "Грибной хор"
+msgstr "Mushroom Choir"
+
+msgid "Взрыв спор"
+msgstr "Spore burst"
+
+msgid "Споры ранят отряд. При первом замахе заражённого врага грибы лопаются и обдают ядом его соседей."
+msgstr "Spores wound the squad. When an infected enemy winds up to attack, mushrooms burst and spray poison on nearby foes."
+
+msgid "Зарази врага до первого замаха."
+msgstr "Infect enemies before their first swing."
+
+msgid "Зов павших"
+msgstr "Call of the Fallen"
+
+msgid "Запас душ"
+msgstr "Soul reserve"
+
+msgid "Череп бьёт сгустками душ по трём врагам. Лишний урон от добивающих ударов копится в черепе и усиливает следующий залп."
+msgstr "The skull fires soul bolts at three enemies. Excess damage from killing blows powers up the next volley."
+
+msgid "Добивай раненых перед встречей с вождём."
+msgstr "Finish off wounded enemies before the chief arrives."
+
+msgid "Жаровня мести"
+msgstr "Brazier of Vengeance"
+
+msgid "Ответные угли"
+msgstr "Retaliation"
+
+msgid "Жаровня осыпает строй углями. Каждый удар врагов по укреплениям добавляет уголь к следующему залпу. Жаровня вмещает до четырёх дополнительных углей."
+msgstr "The brazier showers enemies with embers. Each blow against a fortification adds an ember to the next volley, up to four extra embers."
+
+msgid "Прикрой стену, которую часто атакуют."
+msgstr "Cover a wall under frequent attack."
+
+msgid "Камертон"
+msgstr "Tuning Fork"
+
+msgid "Парный разряд"
+msgstr "Twin arcs"
+
+msgid "Камертон выпускает две параллельные дуги. Если враги между ними одновременно замахиваются, дуги смыкаются и бьют повторно."
+msgstr "The fork casts two parallel arcs. When enemies between them wind up together, the arcs close in and strike again."
+
+msgid "Ищи врагов с одинаковым ритмом атак."
+msgstr "Look for enemies that attack in sync."
+
+msgid "Ледяный перезвон"
+msgstr "Frost Chimes"
+
+msgid "Падающий лёд"
+msgstr "Falling ice"
+
+msgid "Над отрядом звенят четыре льдинки. Они по очереди падают, ранят и замедляют врагов. Каждый шаг цели срывает следующую льдинку досрочно."
+msgstr "Four ice shards fall in sequence, hurting and slowing enemies. Each step the target takes brings the next shard down early."
+
+msgid "Движущаяся цель быстрее сбрасывает лёд."
+msgstr "Moving targets release the ice faster."
+
+msgid "Дозорная звонница"
+msgstr "Watch Belfry"
+
+msgid "Отложенный звон"
+msgstr "Delayed toll"
+
+msgid "Малый колокол ударом отмечает врагов в круге. Большой бьёт по меткам через три секунды или при выходе. Чем дольше враг внутри, тем сильнее удар."
+msgstr "The small bell marks enemies inside a circle. The large bell strikes after three seconds or on exit. Time inside increases the damage."
+
+msgid "Задержи врагов в круге."
+msgstr "Keep enemies in the circle."
+
+msgid "Положи молнию снизу."
+msgstr "Place lightning at the bottom."
+
+msgid "Грозовой якорь"
+msgstr "Storm Anchor"
+
+msgid "Цепи молний"
+msgstr "Lightning chains"
+
+msgid "Якорь падает в гущу врагов и выбрасывает три цепи поперёк дороги. По цепям проходит молния. Если задетый враг пересекает цепь, у якоря вспыхивает новый разряд."
+msgstr "The anchor drops three chains across the road. Lightning runs along them. When a struck enemy crosses a chain, another bolt hits the anchor."
+
+msgid "Перекрой путь к воротам."
+msgstr "Block the approach to the gate."
+
+msgid "Положи магию снизу."
+msgstr "Place magic at the bottom."
+
+msgid "Око терновника"
+msgstr "Briar Eye"
+
+msgid "Колючие плети"
+msgstr "Thorn lashes"
+
+msgid "Око прожигает цель и раскрывает под отрядом веер колючих плетей. Плети смыкаются, пронзают врагов и подтягивают их к зрачку."
+msgstr "The eye burns its target. Thorny vines fan out beneath the group, then close in, pierce enemies and pull them towards the pupil."
+
+msgid "Собери врагов под зрачком."
+msgstr "Gather enemies beneath the pupil."
+
+msgid "Положи баллисту снизу."
+msgstr "Place a ballista at the bottom."
+
+msgid "Звёздный лук"
+msgstr "Star Bow"
+
+msgid "Треугольник света"
+msgstr "Starlight triangle"
+
+msgid "Три стрелы чертят над строем треугольник. Сначала вспыхивают его стороны, затем звёздный свет выжигает всю площадь внутри. По одиночной цели сходятся все три стрелы."
+msgstr "Three arrows trace a triangle. Its edges flare, then starlight burns the area inside. All three arrows converge on a lone target."
+
+msgid "Против одиночной цели работают все три стрелы."
+msgstr "All three arrows hit a lone target."
+
+msgid "Положи пушку снизу."
+msgstr "Place a cannon at the bottom."
+
+msgid "Железная комета"
+msgstr "Iron Comet"
+
+msgid "Шипы по флангам"
+msgstr "Flanking spikes"
+
+msgid "Магнит разгоняет шипастое ядро сквозь колонну. При каждом пробитии слетает пара шипов и прошивает соседние ряды слева и справа."
+msgstr "The magnet launches a spiked cannonball through the column. Each enemy pierced sends spikes into both flanks."
+
+msgid "Направь ядро по центральному ряду."
+msgstr "Aim down the middle row."
+
+msgid "Положи огонь снизу."
+msgstr "Place fire at the bottom."
+
+msgid "Маска берсерка"
+msgstr "Berserker Mask"
+
+msgid "Огненный ритм"
+msgstr "Fiery rhythm"
+
+msgid "Три удара барабана поджигают левый фланг, правый фланг и центр отряда. Если герой потерял здоровье, маска повторяет все три удара разом."
+msgstr "Three drumbeats ignite the left flank, right flank and centre. If the hero loses health, the mask repeats all three beats at once."
+
+msgid "Защищайся рядом с маской."
+msgstr "Fight near the mask."
+
+msgid "Положи лёд снизу."
+msgstr "Place ice at the bottom."
+
+msgid "Конунг мёртвых"
+msgstr "King of the Dead"
+
+msgid "Взмах с тыла"
+msgstr "Spectral slash"
+
+msgid "Конунг рассекает строй ледяным клинком и призывает ряд призраков. Они повторяют взмах с тыла. Каждый павший под клинком оставляет ещё одного призрака."
+msgstr "The king cuts through the ranks with an ice blade. Ghosts repeat his swing from behind. Each enemy slain by the blade leaves another ghost."
+
+msgid "Целься в ослабленный отряд."
+msgstr "Aim at a weakened squad."
+
+msgid "Лебединая арфа"
+msgstr "Swan Harp"
+
+msgid "Связанные пары"
+msgstr "Linked pairs"
+
+msgid "Арфа накрывает отряд веером звуковых струн и связывает врагов попарно. Следующий удар по одному ранит и второго. На одинокой цели обе струны звучат вместе."
+msgstr "A fan of strings links enemies in pairs. The next hit on one hurts the other. Both strings strike together against a lone target."
+
+msgid "Своди сильных врагов попарно."
+msgstr "Pair up the toughest enemies."
+
+msgid "Положи магию справа."
+msgstr "Place magic on the right."
+
+msgid "Кит прилива"
+msgstr "Tide Whale"
+
+msgid "Прилив и молния"
+msgstr "Tidal surge"
+
+msgid "Кит протаскивает цепи под всей колонной и подбрасывает передние ряды. Они падают на тех, кто идёт следом. Удар ранит обе группы, а от якоря по всем цепям пробегает молния."
+msgstr "The whale pulls chains beneath the column and tosses the front ranks onto the rear, hurting both. Lightning races from the anchor along every chain."
+
+msgid "Поймай целую колонну над цепями."
+msgstr "Catch a whole column above the chains."
+
+msgid "Положи огонь справа."
+msgstr "Place fire on the right."
+
+msgid "Феникс"
+msgstr "Phoenix"
+
+msgid "Огненное перерождение"
+msgstr "Fiery rebirth"
+
+msgid "Феникс накрывает оба фланга огненными перьями и связывает врагов попарно. Птица сгорает и вспыхивает вновь на месте первого павшего врага или в центре строя. Вспышка выжигает круг вокруг неё."
+msgstr "Burning feathers link enemies in pairs across both flanks. The phoenix burns up and reignites in a blaze at the first fallen enemy or the centre of the group."
+
+msgid "Подготовь место вспышки у раненого врага."
+msgstr "Set up the rebirth near a wounded enemy."
+
+msgid "до %d целей за атаку"
+msgstr "up to %d targets per attack"

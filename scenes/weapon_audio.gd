@@ -68,10 +68,40 @@ const VOICES := {
 	63:["horn","fissure",1.0,1.0],
 	64:["kraken","tentacle",1.0,1.0],
 	65:["wolf","eclipse",1.0,1.0],
+	66:["disc","disc_hit",1.0,1.0],
+	67:["war_bell","war_bell_hit",1.0,1.0],
+	68:["harpoon","harpoon_hit",1.0,1.0],
+	69:["millstone","millstone_hit",1.0,1.0],
+	70:["spike_mine","spike_mine_hit",1.0,1.0],
+	71:["flytrap","flytrap_hit",1.0,1.0],
+	72:["moonblade","moonblade_hit",1.0,1.0],
+	73:["crucible","crucible_hit",1.0,1.0],
+	74:["magnet","magnet_hit",1.0,1.0],
+	75:["ice_star","ice_star_hit",1.0,1.0],
+	76:["twin_saws","twin_saws_hit",1.0,1.0],
+	77:["gong","gong_hit",1.0,1.0],
+	78:["lyre","lyre_hit",1.0,1.0],
+	79:["war_drum","war_drum_hit",1.0,1.0],
+	80:["organ","organ_hit",1.0,1.0],
+	81:["spores","spores_hit",1.0,1.0],
+	82:["souls","souls_hit",1.0,1.0],
+	83:["brazier","brazier_hit",1.0,1.0],
+	84:["tuning_fork","tuning_fork_hit",1.0,1.0],
+	85:["ice_chimes","ice_chimes_hit",1.0,1.0],
+	86:["belfry","belfry_hit",1.0,1.0],
+	87:["storm_anchor","storm_anchor_hit",1.0,1.0],
+	88:["thorn_eye","thorn_eye_hit",1.0,1.0],
+	89:["starbow","starbow_hit",1.0,1.0],
+	90:["iron_comet","iron_comet_hit",1.0,1.0],
+	91:["berserker","berserker_hit",1.0,1.0],
+	92:["dead_king","dead_king_hit",1.0,1.0],
+	93:["swan_harp","swan_harp_hit",1.0,1.0],
+	94:["tide_whale","tide_whale_hit",1.0,1.0],
+	95:["phoenix","phoenix_hit",1.0,1.0],
 }
 
 # Still below the hero's pain, death and important notifications.
-const FEATURED := [19,20,34,41,43,45,47,50,57,58,59,60,61,62,63,64,65]
+const FEATURED := [19,20,34,41,43,45,47,50,57,58,59,60,61,62,63,64,65,94,95]
 const PHASES := {"intercept":"wings","breath":"breath","bite":"bite","broadside":"broadside"}
 const REACTIONS := ["steam","shatter","conduction"]
 const BURSTS := ["ratchet","rotary","stormgun","dartgun"]
@@ -135,7 +165,16 @@ static func cue(ev: Dictionary, g: Node3D) -> Array:
 	if ev.kind=="forgeImpact":
 		# Ground fields tick repeatedly. A bite has its own one-shot event.
 		if mode in ["field","snake_link"]: return []
-		if phase=="return": return ["hammer_return",ev.at,4,rate,-1.0]
+		if phase=="return":
+			if id==61: return ["hammer_return",ev.at,4,rate,-1.0]
+			if id in [66,68,74]: return ["rewind",point,3,rate,-3.0]
+		if phase=="burst":
+			if id==70: return ["mine_burst",point,3,rate,-2.0]
+			if id==95: return ["rebirth",point,4,rate,-1.0]
+		if id==86 and phase=="mark": return ["war_bell_hit",point,2,pitch*1.22,-6.0]
+		if id==94 and phase!="burst": return ["storm_anchor_hit",point,3,pitch*.78,-3.0]
+		if phase=="echo" and id==77: return [voice[1],point,2,pitch*.86,-6.0]
+		if phase=="repeat" and id in [79,91]: return [voice[1],point,3,pitch*1.12,-3.0]
 		if phase=="sheep": return ["sheep",point,4,rate,-3.0]
 		if phase=="aftershock": return [voice[1],point,3,pitch*.78,-5.0]
 		if phase=="primary": return [voice[1],point,4,pitch,-1.5]
@@ -150,4 +189,4 @@ static func cue(ev: Dictionary, g: Node3D) -> Array:
 		"echo_minor": return ["magic_hit",point,2,pitch*1.12,-6.0]
 		"direct","swarm": return [voice[1],point,2,pitch,-5.0]
 		"odin": pitch *= 1.0+.12*int(ev.get("beam_step",0))
-	return [voice[1],point,3 if id in [19,58,61] else 2,pitch,-2.5]
+	return [voice[1],point,3 if id in [19,58,61,86,94] else 2,pitch,-2.5]

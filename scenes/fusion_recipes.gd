@@ -63,8 +63,14 @@ const PAIRS := {
 	65: [58, 11], # Фенрир
 }
 
+static func is_tower(id: int) -> bool:
+	return id in BASES or PAIRS.has(id)
+
+# A drawn tower uses the same chassis as one assembled on the field.
 static func family(card: int) -> String:
-	match card:
+	var path := chain(card)
+	if path.is_empty(): return ""
+	match path.front():
 		1, 4, 5, 51: return "turret"
 		2, 11: return "catapult"
 		3, 14: return "cannon"

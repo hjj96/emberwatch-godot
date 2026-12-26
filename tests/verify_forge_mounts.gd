@@ -82,6 +82,17 @@ func _verify(g: Node3D, fixture: Dictionary, kind: String) -> void:
 	g.battle_forge.clear_hand() # Deliberately test the no-card case.
 	_check(b.stake_blueprint(kind,origin,0)=="","blueprint bypassed the card requirement")
 	_check(b.place(kind,origin,0)=="","mounted without card")
+	# A pre-fused reward seats on a deck just like its starting chassis.
+	var reward: int = {"turret":65,"catapult":55,"cannon":26}[kind]
+	var coins: float = g.progress.coins
+	g.battle_forge.grant_card(reward)
+	var placed: String = g.battle_forge.place_card(reward,origin)
+	if not _check(placed!="" and g.battle_forge.cards.is_empty(),"mount tier reward"): return
+	var drawn: Dictionary = b.records[placed]
+	_check(drawn.type==kind and drawn.forge_id==reward and drawn.mount==deck.id and
+		is_equal_approx(drawn.node.get_node("TimberPlatform").global_position.y,deck.top),"reward chassis and deck")
+	_check(s.dismantle(drawn) and not s.dismantle(drawn) and g.battle_forge.cards.is_empty() and
+		g.progress.coins==coins+g.arcade_horde.PRICES[kind]*.5,"single chassis refund")
 	g.battle_forge.grant_base(kind)
 	var id: String = b.place(kind,origin,0)
 	if not _check(id!="" and g.battle_forge.base_count(kind)==0,"mount using one card"): return

@@ -1,7 +1,7 @@
 extends SceneTree
 ## godot --headless --path . --script res://tests/verify_hero_experience.gd
 ## Use real dispatch, fatal hits, paused scene input and fresh sessions.
-const KEYS := [KEY_1, KEY_2, KEY_3]
+const KEYS := [KEY_1, KEY_2, KEY_3, KEY_4]
 const PREVIOUS_XP := [135, 169, 220, 287, 389, 608]
 const MAP_ID := preload("res://scenes/main_mode.gd").MAP_ID
 const BASE := {"turret":"B", "catapult":"K", "cannon":"P"}
@@ -50,6 +50,13 @@ func _fatal(s: Node3D, foe: Dictionary) -> bool:
 	var sum: int = xp.xp + gain
 	var previous: int = xp.overlay._last_gain if xp.overlay._flash > .65 else 0
 	s._damage(foe, foe.hp, foe.at, false)
+	if not _check(xp.orbs.flights.size()==1 and xp.xp==sum-gain and xp.level==before,"early XP"): return false
+	var flight = xp.orbs.flights.front()
+	if not _check(flight.origin.is_equal_approx(s.arcade_volley.aim_point(foe)) and flight.amount==gain, "orb origin or value"): return false
+	xp.tick(flight.life-.001)
+	if not _check(xp.xp==sum-gain and xp.level==before and xp.pending==pending, "awarded in flight"): return false
+	xp.tick(.002)
+	if not _check(xp.orbs.flights.is_empty() and s.g.camp_life._absorption>0, "missing absorption"): return false
 	if not _check(xp.overlay._last_gain == previous + gain, "wrong XP feedback on multi-kill"): return false
 	if not _check(xp.level == before + int(sum >= cost), "wrong level for threat %d" % foe.threat): return false
 	if not _check(xp.pending == pending + int(sum >= cost), "wrong number of queued rewards"): return false
@@ -79,61 +86,54 @@ func _kill_to_level(s: Node3D, goal: int) -> bool:
 		if s.phase != "wave" or not _advance(s): break
 	return _check(false, "could not reach level %d" % goal)
 
-func _pick(g: Node3D, index: int) -> void:
+func _pick(g: Node3D, round_index: int) -> void:
 	var xp: Node = g.experience
-	if not _check(xp.choices.size()==3,"expected three cards"): return
-	var stats := {}
-	var base := -1
-	var boosts: Array[int] = []
-	for i in 3:
+	if not _check(xp.choices.size()==4, "expected four cards"): return
+	var draft: Array = xp.choices.duplicate(true)
+	for i in 4:
 		var card: Dictionary = xp.choices[i]
-		stats[card.stat] = true
 		if card.stat=="base":
-			if not _check(CARDS.get(card.tower)==card.kind, "wrong family or non-placeable card"): return
-			base = i
+			_check(CARDS.get(card.tower)==card.kind, "wrong family or non-placeable card")
 		else:
-			if not _check(xp.valid_boost(card) and not card.has("kind"),"invalid universal boost"): return
-			boosts.append(i)
 			var visual: Button = xp.overlay.cards[i]
 			_check(visual.reward=="+%d%%"%card.percent and visual.art==null, "card doesn't show its exact bonus")
 			_check(visual.accessibility_name.contains(visual.reward),"missing accessible bonus")
-	if not _check(base>=0 and boosts.size()==2 and stats.size()==3,"expected a tower and two distinct upgrades"): return
-	# Choose the tower once and each of the two upgrade slots in the next drafts.
-	var click_art := index==1
-	index = base if index==0 else boosts[index-1]
-	var selected: Dictionary = xp.choices[index]
 	var pending: int = xp.pending
 	var hand: Dictionary = g.battle_forge.hand.duplicate()
 	var expected: Array = xp.boosts.duplicate(true)
-	if click_art:
-		# The illustration itself is a target, without a separate button.
-		var pos: Vector2 = xp.overlay.cards[index].get_global_rect().get_center()
-		for down in [true,false]:
-			var mouse := InputEventMouseButton.new()
-			mouse.button_index = MOUSE_BUTTON_LEFT
-			mouse.position = pos
-			mouse.pressed = down
-			root.push_input(mouse,true)
-	else:
-		_press(KEYS[index])
-	var until := Time.get_ticks_msec()+3000
-	while xp.overlay._animating_pick and Time.get_ticks_msec()<until: await process_frame
-	_check(xp.pending==pending-1 and paused==(pending>1),"one press must resolve exactly one level")
-	if selected.stat=="base":
-		var key: String = BASE[selected.kind] if selected.tower <= 3 else str(selected.tower)
-		hand[key] = int(hand.get(key,0))+1
-	else:
-		expected.append(selected)
-		_check(not is_same(xp.boosts.back(),selected),"stored boost shares the offered dictionary")
-	_check(xp.boosts==expected,"wrong upgrade inventory")
-	_check(g.battle_forge.hand==hand,"wrong tower inventory")
-	if pending>1:
-		_press(KEYS[index])
-		_check(paused and xp.pending==pending-1 and not xp.overlay._animating_pick,"rapid second press took the next reward")
+	for step in 2:
+		var index := (round_index+step)%4
+		var selected: Dictionary = xp.choices[index]
+		if round_index==1:
+			# The illustration itself is a target, without a separate button.
+			var pos: Vector2 = xp.overlay.cards[index].get_global_rect().get_center()
+			for down in [true,false]:
+				var mouse := InputEventMouseButton.new()
+				mouse.button_index = MOUSE_BUTTON_LEFT
+				mouse.position = pos
+				mouse.pressed = down
+				root.push_input(mouse,true)
+		else:
+			_press(KEYS[index])
+		var until := Time.get_ticks_msec()+3000
+		while xp.overlay._animating_pick and Time.get_ticks_msec()<until: await process_frame
+		if not _check(xp.pending==pending-step and paused==(pending>step),"pause or queue changed at the wrong pick"): return
+		if selected.stat=="base":
+			var key: String = BASE[selected.kind] if selected.tower <= 3 else str(selected.tower)
+			hand[key] = int(hand.get(key,0))+1
+		else:
+			expected.append(selected)
+			_check(not is_same(xp.boosts.back(),selected),"stored boost shares the offered dictionary")
+		_check(xp.boosts==expected and g.battle_forge.hand==hand,"wrong inventory")
+		if step==0:
+			_check(xp.choices==draft and xp.picked==[index] and not xp.choose(index),"first reward lost or duplicated")
+		if paused:
+			_press(KEYS[index])
+			_check(xp.pending==pending-step and not xp.overlay._animating_pick,"repeat press took another reward")
 
 func _fresh(g: Node3D) -> void:
 	var xp: Node = g.experience
-	_check(xp.level==1 and xp.xp==0 and xp.pending==0 and xp.boosts.is_empty(),"progress carried across sessions")
+	_check(xp.level==1 and xp.xp==0 and xp.pending==0 and xp.boosts.is_empty() and xp.orbs.flights.is_empty(),"progress carried across sessions")
 	var forge: Node = g.battle_forge
 	_check(forge.starter_id in [1,2,3] and forge.hand.size()==1 and forge.card_count(forge.starter_id)==1,"invalid starting hand")
 
@@ -147,7 +147,7 @@ func _combat(fort: Node3D) -> void:
 	if not _check(g.engineering.lab.spawn(0,0,1)==1,"lab spawn"): return
 	var dummy: Dictionary = s.enemies.back()
 	s._damage(dummy,dummy.hp,dummy.at,false)
-	_check(dummy.hp==0 and s.kills==0 and xp.xp==0 and xp.pending==0,"lab death gave XP")
+	_check(dummy.hp==0 and s.kills==0 and xp.xp==0 and xp.pending==0 and xp.orbs.flights.is_empty(),"lab death gave XP")
 	g.engineering.spawn_switch.button_pressed = true
 	if not _dispatch(s): return
 	# Let the lab actor's death animation finish before capturing the live HUD.
@@ -162,7 +162,7 @@ func _combat(fort: Node3D) -> void:
 	_check(xp.xp==0,"nonlethal hit gave XP")
 	if not _fatal(s, first): return
 	s._damage(first,100,first.at,false)
-	_check(xp.xp==xp.reward_for(first.threat) and xp.level==1 and s.kills==1 and not paused,"duplicate kill or early pause")
+	_check(xp.xp==xp.reward_for(first.threat) and xp.level==1 and s.kills==1 and not paused and xp.orbs.flights.is_empty(),"duplicate kill or early pause")
 	await _capture("experience-gain.png")
 	g._set_play_focus(true)
 	for i in 3:
@@ -177,7 +177,7 @@ func _combat(fort: Node3D) -> void:
 	if not _check(paused and xp.overlay.is_visible_in_tree() and not g.field_hud.visible and Input.mouse_mode==Input.MOUSE_MODE_VISIBLE,"missing pause or cursor"): return
 	var clock: float = g.now
 	var battle: float = s.elapsed
-	for key in [KEY_F3,KEY_TAB,KEY_C,KEY_F,KEY_E,KEY_Q,KEY_4,KEY_5,KEY_ESCAPE]:
+	for key in [KEY_F3,KEY_TAB,KEY_C,KEY_F,KEY_E,KEY_Q,KEY_5,KEY_ESCAPE]:
 		_press(key)
 		if not _check(fort.session==g and paused and xp.pending==3,"escaped reward screen"): return
 		_check(not g.engineering.opened and not g.pause_menu.opened and not is_instance_valid(g.battle_forge.workbench),"another menu opened")
@@ -194,7 +194,7 @@ func _combat(fort: Node3D) -> void:
 	_check(Input.mouse_mode==mouse and g.build.selected=="","mouse or construction state changed")
 
 func _next_wave(g: Node3D) -> void:
-	# Finish the current roster after the first three choices, keeping any new drafts.
+	# Finish the current roster after the first three drafts, keeping any new drafts.
 	var s: Node3D = g.siege
 	var xp: Node = g.experience
 	var wave: int = s.wave
@@ -207,7 +207,7 @@ func _next_wave(g: Node3D) -> void:
 		if not _advance(s): return
 		if s.wave!=wave or s.phase!="wave": break
 	if not _check(s.wave==wave+1 and s.phase=="wave","next stage did not start"): return
-	_check(earned.size()==2 and xp.boosts==earned and g.battle_forge.hand==hand,"inventory reset with wave")
+	_check(g.battle_forge.cards.size()==7 and xp.boosts==earned and g.battle_forge.hand==hand,"inventory reset with wave")
 	var next_level: int = xp.level + 1
 	if not _kill_to_level(s, next_level): return
 	_check(xp.level==next_level and xp.pending==next_level-level,"rewards lost across waves")
@@ -234,88 +234,107 @@ func _curve() -> void:
 	var spent := 0
 	for kills in range(1,1001):
 		xp.award_kill()
-		if xp.pending:
+		if xp.required()!=cost:
 			_check(xp.required()==cost+10, "level threshold increment")
 			spent += cost
 			cost = xp.required()
-			var upgrades := xp.choices.filter(func(card): return xp.valid_boost(card))
-			_check(xp.choices.size()==3 and xp.choices.any(func(card): return card.stat=="base")
-				and upgrades.size()==2 and upgrades[0].stat!=upgrades[1].stat,"invalid draft at level %d" % xp.level)
-			var slot := xp.choices.find_custom(func(card): return card.stat != "base")
-			_check(not xp.choose(-1) and not xp.choose(3), "invalid index accepted")
-			_check(xp.choose(slot) and not xp.choose(slot), "reward duplicated or lost")
+			_check(xp.pending==xp.level-1,"lost a queued level")
 		_check(spent + xp.xp == kills*220 and xp.xp < cost, "incorrect XP carry")
 		if milestones.has(kills):
 			_check(xp.level == milestones[kills], "wrong level after %d kills" % kills)
 			print("HERO XP ",tag," kills=",kills," level=",xp.level," xp=",xp.xp,"/",cost)
 	xp.free()
 
-func _boosts(g: Node3D) -> void:
-	var xp := preload("res://scenes/hero_experience.gd").new()
-	xp.setup(g,false)
-	xp._rng.seed = 430
+func _drafts(g: Node3D) -> void:
+	var xp: Node = g.experience
 	var stats := ["damage","rate","range"]
-	var intervals := {
-		1:[Vector2i(10,20),Vector2i(20,40),Vector2i(50,80)],
-		3:[Vector2i(18,28),Vector2i(35,55),Vector2i(75,115)],
-		5:[Vector2i(25,35),Vector2i(50,70),Vector2i(100,150)],
-		7:[Vector2i(33,43),Vector2i(65,85),Vector2i(130,175)],
-		9:[Vector2i(40,50),Vector2i(80,100),Vector2i(160,200)],
-	}
+	var intervals := [
+		[Vector2i(10,20),Vector2i(20,40),Vector2i(10,25)],
+		[Vector2i(20,30),Vector2i(40,60),Vector2i(30,45)],
+		[Vector2i(30,40),Vector2i(60,80),Vector2i(50,70)],
+		[Vector2i(40,50),Vector2i(80,100),Vector2i(75,100)],
+	]
 	for i in stats.size():
 		var stat: String = stats[i]
-		_check(xp.boost_range(stat,0)==intervals[1][i] and xp.boost_range(stat,99)==intervals[9][i],"wave clamp "+stat)
-		var lo: int = intervals[1][i].x
-		var hi: int = intervals[9][i].y
-		for value in [lo-1,lo,hi,hi+1]:
-			_check(xp.valid_boost({"stat":stat,"percent":value})==(value>=lo and value<=hi), "global limits "+stat)
+		for value in range(0,106):
+			var valid: bool = value%5==0 and value>=intervals[0][i].x and value<=intervals[3][i].y
+			_check(xp.valid_boost({"stat":stat,"percent":value})==valid,"invalid step or limit "+stat)
 	for invalid in [{},{"stat":"damage","percent":12.5},{"stat":"bogus","percent":15},{"stat":"rate","percent":"20"}]:
 		_check(not xp.valid_boost(invalid), "malformed boost")
-	# Queue rewards before choosing any. Later waves cannot change earned values.
+	# Resolve a long queue with the raid clock held on a single late wave.
 	var original_wave: int = g.siege.wave
-	for wave in intervals:
-		g.siege.wave = wave
-		for i in stats.size():
-			_check(xp.boost_range(stats[i],wave)==intervals[wave][i],"wave %d limits for %s" % [wave,stats[i]])
+	g.siege.wave = 99
+	xp._rng.seed = 430
+	var total := 400
+	for i in total:
 		xp.xp = xp.required()-xp.XP_PER_KILL
 		xp.award_kill()
+	var offered := {}
+	var patterns := {}
+	var chosen := {}
+	for earned in range(2,total+2):
+		var tier := 1 if earned<30 else 2 if earned<50 else 3 if earned<80 else 4
+		if earned in [2,29,30,31,49,50,51,79,80,81]:
+			var pool: Array = xp.tower_pool(earned)
+			_check(pool.size()==[8,29,52,65][tier-1],"pool size at level "+str(earned))
+			for id in range(1,66):
+				_check((id in pool)==(xp.RECIPES.chain(id).size()<=tier),"wrong unlock %d at %d"%[id,earned])
+			for i in stats.size():
+				_check(xp.boost_range(stats[i],earned)==intervals[tier-1][i],"boost tier at "+str(earned))
+		if not _check(xp.choices.size()==4 and xp.picked.is_empty(),"incomplete hand"): return
+		var towers := {}
+		var boosts := {}
+		for card in xp.choices:
+			if card.stat=="base":
+				var id: int = card.tower
+				_check(not towers.has(id) and xp.RECIPES.chain(id).size()<=tier and card.kind==xp.RECIPES.family(id), "duplicate or locked tower")
+				offered[id]=true
+				towers[id]=true
+			else:
+				var bounds: Vector2i = intervals[tier-1][stats.find(card.stat)]
+				_check(not boosts.has(card.stat) and xp.valid_boost(card) and card.percent>=bounds.x and card.percent<=bounds.y, "boost at wrong level")
+				boosts[card.stat]=true
+		patterns[boosts.size()]=true
+		_check(towers.size()>=2 and boosts.size()<=2 and towers.size()+boosts.size()==4,"wrong composition")
+		_check(not xp.choose(-1) and not xp.choose(4), "invalid index accepted")
+		var types := 0
+		for slot in [0,3]:
+			var card: Dictionary = xp.choices[slot]
+			if card.stat!="base": types+=1
+			if not _check(xp.choose(slot), "cannot pick slot"): return
+			if slot==0: _check(not xp.choose(slot),"repeat pick accepted")
+			if card.stat=="base":
+				_check(g.battle_forge.cards.back()==card.tower,"wrong tower")
+			else:
+				_check(xp.boosts.back()==card and not is_same(xp.boosts.back(),card),"lost or shared bonus")
+		chosen[types]=true
 	g.siege.wave = original_wave
-	for wave in intervals:
-		var slot := -1
-		for i in xp.choices.size():
-			var offer := xp.choices[i]
-			if offer.stat=="base": continue
-			if not _check(xp.valid_boost(offer),"unexpected non-tower reward in queue"): continue
-			var limits: Vector2i = intervals[wave][stats.find(offer.stat)]
-			_check(offer.percent>=limits.x and offer.percent<=limits.y,"wrong wave for queued boost")
-			slot = i
-		var chosen := xp.choices[slot]
-		_check(xp.choose(slot) and xp.boosts.back()==chosen,"value changed on selection")
-		chosen.percent = -1
-		_check(xp.boosts.back().percent>0,"stored card mutated with offer")
-	_check(xp.pending==0 and xp.boosts.size()==intervals.size(),"queued boosts lost")
-	xp.free()
+	_check(patterns.has_all([0,1,2]) and chosen.has_all([0,1,2]) and offered.size()==65, "unreachable rewards")
+	_check(xp.pending==0 and xp.choices.is_empty() and g.battle_forge.cards.size()==1+2*total, "lost rewards in queue")
+	print("DRAFTS levels=",total," towers=",offered.size()," boosts=",patterns.keys())
 
-func _earn_every_base(g: Node3D) -> void:
+func _simultaneous(g: Node3D) -> void:
 	var xp: Node = g.experience
-	xp._rng.seed = 430
-	var missing := CARDS.duplicate()
-	var earned: Dictionary = g.battle_forge.hand.duplicate()
-	for i in 200:
-		xp.xp = xp.required() - xp.XP_PER_KILL
-		xp.award_kill()
-		var slot: int = xp.choices.find_custom(func(card): return card.stat=="base")
-		if not _check(slot>=0, "missing tower in draft"): return
-		var reward: Dictionary = xp.choices[slot]
-		if not _check(CARDS.get(reward.tower)==reward.kind, "unknown tower or wrong family"): return
-		if i==0: _check(reward.tower<=3,"first reward must be a basic chassis")
-		var key: String = BASE[reward.kind] if reward.tower<=3 else str(reward.tower)
-		earned[key] = int(earned.get(key,0))+1
-		xp.choose(slot)
-		_check(g.battle_forge.hand==earned and xp.boosts.is_empty(),"tower reward mismatch")
-		missing.erase(reward.tower)
-		if missing.is_empty(): break
-	_check(missing.is_empty(),"unobtainable tower cards %s" % str(missing.keys()))
+	var total := 0
+	for i in 300:
+		var threat := 1+i%6
+		xp.launch(Vector3(2+i%40,1.3,3),threat)
+		total += xp.reward_for(threat)
+	g.tick(.1,Vector2.ZERO)
+	_check(xp.xp==0 and xp.orbs.flights.size()==300,"lost or rushed orb")
+	var age: float = xp.orbs.flights.front().age
+	paused = true
+	await physics_frame
+	await physics_frame
+	_check(xp.orbs.flights.front().age==age and xp.xp==0,"orbs moved while paused")
+	paused = false
+	g.siege.wave += 1
+	xp.tick(1.0)
+	var remaining := total
+	for i in range(1,xp.level): remaining-=1800+10*(i-1)
+	_check(xp.pending==xp.level-1 and xp.xp==remaining and xp.orbs.flights.is_empty(),"simultaneous arrival")
+	xp.tick(1.0)
+	_check(xp.xp==remaining, "duplicate absorption")
 
 func _run() -> void:
 	_curve()
@@ -334,8 +353,11 @@ func _run() -> void:
 	fort._open_live(MAP_ID,"arcade_horde")
 	g = fort.session
 	_fresh(g)
-	_boosts(g)
-	_earn_every_base(g)
+	_drafts(g)
+	fort._leave_live()
+	await process_frame
+	fort._open_live(MAP_ID,"arcade_horde")
+	await _simultaneous(fort.session)
 	fort._leave_live()
 	print("HERO XP ",tag," ok=",failures.is_empty())
 	await process_frame

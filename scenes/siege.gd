@@ -1792,7 +1792,7 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 		if g.battle_forge: g.battle_forge.combat.foe_down(foe)
 		if not foe.get("lab",false):
 			kills+=1
-			if g.experience: g.experience.award_kill(foe.threat)
+			if g.experience: g.experience.launch(arcade_volley.aim_point(foe),foe.threat)
 			g.arcade_horde.award(foe)
 		g.events.append({"kind":"foeDown","id":foe.id,"threat":foe.threat,"at":foe.at,"family":foe.family,"bestiary":foe.get("bestiary","")})
 		if foe.has("bestiary"):
@@ -1967,7 +1967,7 @@ func tick(dt: float) -> void:
 	if fire<=0:
 		phase="lose"
 		g.arcade_horde.targets.reset()
-		g.arcade_horde.collect()
+		g.experience.orbs.clear_flights()
 		_clear_raid_fx()
 		rifts.reset()
 		heavy.reset()

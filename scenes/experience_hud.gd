@@ -6,7 +6,7 @@ const UI = preload("res://scenes/ember_ui.gd")
 const GAUGE_SIZE := UI.GAUGE_SIZE
 const CARD_SIZE := CARD.FACE
 const CARD_OFFSET := 21.0
-const WINDOW_SIZE := Vector2(2*CARD.STRIDE+CARD_SIZE.x+72,CARD_SIZE.y+166)
+const WINDOW_SIZE := Vector2(3*CARD.STRIDE+CARD_SIZE.x+72,CARD_SIZE.y+166)
 const PICK_SECONDS := .32
 const ARM_MS := 180
 
@@ -22,6 +22,8 @@ var _backdrop := 0.0
 var _board := UI.oak_box()
 var _animating_pick := false
 var _pick_time := 0.0
+var _draft_scale := 1.0
+var _first_reward := ""
 var _feedback: Tween
 var _last_gain := 0
 var _flash := 0.0
@@ -35,7 +37,7 @@ func setup(live: Node3D, experience: Node) -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_process_input(false)
 	set_process(false)
-	for i in 3:
+	for i in track.CARD_COUNT:
 		var b := CARD.new()
 		b.name = "Reward%d" % (i+1)
 		b.size = CARD_SIZE
@@ -83,16 +85,23 @@ func _deal() -> void:
 	_selected = -1
 	_animating_pick = false
 	_pick_time = 0.0
+	_first_reward = ""
 	_age = 0.0
 	_layout()
 	for i in cards.size():
 		cards[i].configure(i, track)
+		if i in track.picked:
+			_first_reward = _reward_name(track.choices[i])
+			cards[i].mark_taken()
 		cards[i].show()
 	queue_redraw()
 
 func _layout() -> void:
+	_draft_scale = minf(1.0,minf(size.x/(WINDOW_SIZE.x+32),size.y/(WINDOW_SIZE.y+32)))
 	for i in cards.size():
-		cards[i].position = ((size-CARD_SIZE)*.5+Vector2((i-1)*CARD.STRIDE, CARD_OFFSET)).round()
+		var offset := Vector2((i-(cards.size()-1)*.5)*CARD.STRIDE, CARD_OFFSET)
+		cards[i].scale = Vector2.ONE*_draft_scale
+		cards[i].position = (size*.5+(offset-CARD_SIZE*.5)*_draft_scale).round()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED and opened: _layout()
@@ -106,6 +115,7 @@ func _leave(slot: int) -> void:
 
 func _select(slot: int, pointer := Vector2.ZERO) -> void:
 	if _animating_pick or not opened: return
+	if slot in track.picked: slot = -1
 	_selected = slot
 	for i in cards.size(): cards[i].select(i == slot,pointer if i==slot else Vector2.ZERO)
 
@@ -115,7 +125,7 @@ func _armed() -> bool:
 
 func _pick(slot: int) -> void:
 	if not opened or _animating_pick or not game.play_focused or not _armed(): return
-	if slot<0 or slot>=track.choices.size(): return
+	if slot<0 or slot>=track.choices.size() or slot in track.picked: return
 	_select(slot)
 	_animating_pick = true
 
@@ -128,15 +138,27 @@ func _process(dt: float) -> void:
 			# Resolving the card can immediately deal the next queued level.
 			if not track.choose(_selected): _deal()
 			return
-	for card in cards: card.animate(dt,_selected,_pick_time/PICK_SECONDS)
+	for card in cards: card.animate(dt,_selected,_pick_time/PICK_SECONDS,not track.picked.is_empty())
 	queue_redraw()
+
+func _reward_name(item: Dictionary) -> String:
+	if item.stat == "base": return game.battle_forge.combat.rules.catalog[item.tower].name
+	return "%s +%d%%" % [LANG.t(CARD.TRAIT[item.stat]), item.percent]
 
 func after_choice(item: Dictionary) -> void:
 	if not opened: return
+	_animating_pick = false
+	_pick_time = 0.0
+	if not track.picked.is_empty():
+		# Leave the other three targets in place, including their hover animations.
+		_first_reward = _reward_name(item)
+		cards[track.picked.front()].mark_taken()
+		_select(-1)
+		queue_redraw()
+		return
 	if track.pending:
 		_deal()
 		return
-	_animating_pick = false
 	for card in cards: card.hide()
 	opened = false
 	set_process_input(false)
@@ -144,12 +166,7 @@ func after_choice(item: Dictionary) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	game.cancel_melee_input()
 	game.prompt.show()
-	if item.stat == "base":
-		var id: int = item.get("tower", game.battle_forge.CHASSIS[item.kind])
-		var title: String = game.battle_forge.combat.rules.catalog[id].name
-		game._say(LANG.t("В запасе   ·   %s") % title)
-	else:
-		game._say(LANG.t("В запасе   ·   %s +%d%%") % [LANG.t(CARD.TRAIT[item.stat]), item.percent])
+	game._say(LANG.t("В запасе   ·   %s") % (_first_reward + "   ·   " + _reward_name(item)))
 	Input.mouse_mode = _old_mouse
 	get_tree().paused = false
 	queue_redraw()
@@ -174,7 +191,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key: Key = event.physical_keycode if event.physical_keycode else event.keycode
 		match key:
-			KEY_1, KEY_2, KEY_3: _pick(key - KEY_1)
+			KEY_1, KEY_2, KEY_3, KEY_4: _pick(key - KEY_1)
 			KEY_LEFT: step = -1
 			KEY_RIGHT: step = 1
 			KEY_ENTER, KEY_KP_ENTER: _pick(_selected)
@@ -183,7 +200,14 @@ func _input(event: InputEvent) -> void:
 			JOY_BUTTON_DPAD_LEFT: step = -1
 			JOY_BUTTON_DPAD_RIGHT: step = 1
 			JOY_BUTTON_A: _pick(_selected)
-	if step: _select(posmod(_selected+step,3) if _selected >= 0 else (0 if step>0 else 2))
+	if step:
+		var slot := _selected
+		if slot < 0: slot = track.picked.front() if not track.picked.is_empty() else (-1 if step>0 else 0)
+		for i in cards.size():
+			slot = posmod(slot+step,cards.size())
+			if slot not in track.picked:
+				_select(slot)
+				break
 
 func _text(label: String, center: Vector2, width: float, px: int, ink: Color, font: Font = null) -> void:
 	if not font: font = UI.body()
@@ -224,20 +248,32 @@ func _draw_draft() -> void:
 	var mid := size * .5
 	var earning: int = track.level - track.pending + 1
 	var progress := _pick_time/PICK_SECONDS
-	var alpha := smoothstep(0,.15,_age)*(1.0-smoothstep(.45,1.0,progress))
-	var veil := _backdrop if track.pending>1 else _backdrop*(1.0-smoothstep(.57,1.0,progress))
+	var second: bool = not track.picked.is_empty()
+	var exit_progress := progress if second else 0.0
+	var alpha := smoothstep(0,.15,_age)*(1.0-smoothstep(.45,1.0,exit_progress))
+	var veil := _backdrop if track.pending>1 else _backdrop*(1.0-smoothstep(.57,1.0,exit_progress))
 	draw_rect(Rect2(Vector2.ZERO,size),Color(Color("#140c08"),.76*veil))
+	draw_set_transform(mid*(1.0-_draft_scale),0.0,Vector2.ONE*_draft_scale)
 	var frame := Rect2((mid-WINDOW_SIZE*.5).round(),WINDOW_SIZE)
 	_board.modulate_color = Color(Color.WHITE,veil)
 	draw_style_box(_board,frame)
 	var top := frame.position+Vector2(32,40)
 	draw_texture_rect(UI.HELM,Rect2(top-Vector2(0,19),Vector2(60,36)),false,Color(Color.WHITE,alpha))
-	_text(LANG.t("Выбери награду").to_upper(),top+Vector2(214,0),308,31,Color(UI.GOLD,alpha),UI.heading())
+	var title := LANG.t("Выбери ещё одну") if second else LANG.t("Выбери две карты")
+	_text(title.to_upper(),top+Vector2(232,0),338,31,Color(UI.GOLD,alpha),UI.heading())
+	for i in track.PICK_COUNT:
+		var p := Vector2(mid.x+(i*2-1)*18,top.y)
+		var diamond := PackedVector2Array([p+Vector2.UP*12,p+Vector2.RIGHT*12,p+Vector2.DOWN*12,p+Vector2.LEFT*12])
+		var lit: bool = i<track.picked.size() or (i==track.picked.size() and progress>.4)
+		if lit: CARD.glow(self,p,Vector2(70,70),Color(UI.GOLD,alpha*.65))
+		draw_colored_polygon(diamond,Color(UI.GOLD if lit else UI.INK,alpha))
+		diamond.append(diamond[0])
+		draw_polyline(diamond,Color(UI.MINT if lit else UI.LINE,alpha),2,true)
 	_text(LANG.t("УРОВЕНЬ  %d") % earning,top+Vector2(WINDOW_SIZE.x-136,0),172,23,Color(UI.TEXT,alpha),UI.heading())
 	draw_line(frame.position+Vector2(25,72),frame.position+Vector2(WINDOW_SIZE.x-25,72),Color(UI.LINE,veil),1)
-	_text(LANG.t("Нажми на карту или используй клавиши 1–3"),mid+Vector2(0,WINDOW_SIZE.y*.5-34),665,18,Color(UI.MUTED,alpha))
+	_text(LANG.t("Нажми на карту или используй клавиши 1–4"),mid+Vector2(0,WINDOW_SIZE.y*.5-34),665,18,Color(UI.MUTED,alpha))
 	if _animating_pick:
-		var hit := cards[_selected].get_rect().get_center()
+		var hit := mid+(cards[_selected].get_rect().get_center()-mid)/_draft_scale
 		var wave := 1.0-pow(1.0-progress,3.0)
 		CARD.glow(self,hit,Vector2(650,650),Color(UI.GOLD,sin(PI*progress)*.76))
 		for i in 24:

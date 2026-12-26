@@ -128,7 +128,9 @@ func _slots() -> void:
 	for i in 200:
 		g.experience.xp = g.experience.required() - g.experience.XP_PER_KILL
 		g.experience.award_kill()
-		g.experience.choose(g.experience.choices.find_custom(func(card): return card.stat=="base"))
+		for slot in g.experience.choices.size():
+			if g.experience.choices[slot].stat=="base": g.experience.choose(slot)
+			if not g.experience.pending: break
 		if g.battle_forge.hand.has_all(["B","K","P"]): break
 	_check(g.battle_forge.hand.has_all(["B","K","P"]), "missing earned bases")
 	var hand: Dictionary = g.battle_forge.hand.duplicate()

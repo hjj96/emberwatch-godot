@@ -72,9 +72,8 @@ func _victim(kind: String, at: Vector2) -> Dictionary:
 
 func _frozen(tag: String) -> void:
 	var stamp: float = g.now
-	var count: int = mode.drops.size()
-	var expiry: float = mode.drops[0].expires
-	var coin_at: Vector2 = mode.drops[0].at
+	var wallet: float = g.progress.coins
+	var level: int = g.experience.level
 	# Temporarily let the engine drive physics, so only the real pause can stop it.
 	g.set_physics_process(true)
 	# Card input is armed by the monotonic clock, even on a long map-load frame.
@@ -82,15 +81,27 @@ func _frozen(tag: String) -> void:
 	while Time.get_ticks_msec()<until: await process_frame
 	if g.experience.overlay.opened: await create_timer(.25).timeout
 	g.set_physics_process(false)
-	_check(paused and g.now==stamp and mode.drops.size()==count and mode.drops[0].expires==expiry
-		and mode.drops[0].at==coin_at,
-		tag+" advanced coin clock")
+	_check(paused and g.now==stamp and g.progress.coins==wallet and g.experience.level==level,
+		tag+" advanced simulation or changed rewards")
 
-func _axe_and_pickup() -> void:
+func _take_pair(first: int, second: int) -> void:
+	var xp: Node = g.experience
+	var count: int = g.battle_forge.cards.size()
+	var keys := [KEY_1,KEY_2,KEY_3,KEY_4]
+	_key(keys[first])
+	await create_timer(.65).timeout
+	_check(paused and xp.overlay.opened and xp.picked==[first] and g.battle_forge.cards.size()==count+1,
+		"first reward leaves draft open")
+	_key(keys[second])
+	await create_timer(.45).timeout
+	_check(not paused and xp.pending==0 and g.battle_forge.cards.size()==count+2 and g.build.selected=="",
+		"second reward closes draft without selecting a building")
+
+func _axe_rewards() -> void:
 	g.position_xz = SITE + Vector2.DOWN*2
 	var xp: Node = g.experience
-	# Stage a nearly full bar so the third kill and a level coincide.
-	xp._rng.seed = 7 # Third reward is the ballista used in the forge below.
+	# Stage a nearly full bar so the third sphere completes the level.
+	xp._rng.seed = 7
 	# Keep all three orcs on the ordinary skin so none becomes a Crest archer.
 	var expected_gain := 0
 	for i in 3:
@@ -99,34 +110,34 @@ func _axe_and_pickup() -> void:
 		expected_gain += xp.reward_for(foe.threat)
 	xp.xp = xp.required() - expected_gain
 	raid.axe(0.0)
-	if not _check(raid.kills==3 and mode.drops.size()==3 and g.progress.coins==18,"three orcs / deferred credit"): return
-	for drop in mode.drops:
-		_check(drop.at==SITE and drop.value==1 and is_equal_approx(drop.expires-g.now,20.0),"position, value and lifetime")
-		if DisplayServer.get_name()!="headless":
-			_check(is_instance_valid(drop.get("node")) and drop.node.is_visible_in_tree(),"visible coin")
-	_check(xp.level==2 and xp.xp==0 and xp.pending==1 and xp.overlay._last_gain==expected_gain,"immediate XP from axe")
+	if not _check(raid.kills==3 and g.progress.coins==21,"three orcs / immediate credit"): return
+	_check(xp.level==1 and xp.pending==0 and xp.xp==xp.required()-expected_gain,"no XP before arrival")
+	xp.tick(2.0)
+	_check(xp.level==2 and xp.xp==0 and xp.pending==1 and xp.overlay._last_gain==expected_gain,"XP after arrival")
 	g._physics_process(STEP)
 	if not _check(paused and xp.overlay.opened,"level draft"): return
 	await _frozen("XP")
-	_key(KEY_3)
-	await create_timer(.4).timeout
-	_check(not paused and xp.pending==0 and g.build.selected=="","3 selected reward, not ballista: %s %d %s focus=%s"%[paused,xp.pending,g.build.selected,g.play_focused])
-	_check(g.battle_forge.base_count("turret")==1,"ballista from first level reward")
+	var towers: Array = []
+	for i in xp.choices.size():
+		if xp.choices[i].stat=="base": towers.append(i)
+	if not _check(towers.size()>=2,"two tower rewards"): return
+	var first: int = xp.choices[towers[0]].tower
+	var second: int = xp.choices[towers[1]].tower
+	await _take_pair(towers[0],towers[1])
+	_check(g.battle_forge.cards==[first,second],"tower cards from first level reward")
 	_key(KEY_F3)
 	await _frozen("F3")
 	_key(KEY_F3)
 	_check(not paused and g.cam.projection==Camera3D.PROJECTION_ORTHOGONAL,"return from F3")
-	await _show("drop")
 	_key(KEY_TAB)
 	if not _check(is_instance_valid(g.battle_forge.workbench),"Tab open"): return
 	await _frozen("Tab")
 	_key(KEY_TAB)
-	_check(not paused and g.progress.coins==18,"no credit on pause")
+	_check(not paused and g.progress.coins==21,"rewards survive pause")
 	g.position_xz = SITE
 	g.tick(STEP,Vector2.ZERO)
-	mode.collect()
-	_check(g.progress.coins==21 and mode.drops.is_empty(),"one coin per orc, each collected once")
-	await _show("pickup")
+	_check(g.progress.coins==21,"walking over the corpses pays nothing extra")
+	await _show("wallet")
 
 func _repair(row: Dictionary, label: String) -> void:
 	g.position_xz = Vector2(row.x,row.z)+Vector2.DOWN*1.7
@@ -264,15 +275,17 @@ func _barrier_chain(map_id: String, kind: String, key: Key, price: int) -> void:
 	_check(fort.session==g and not paused and b.selected=="" and is_equal_approx(g.distance,distance),"right click cancels and restores zoom")
 
 func _forge() -> void:
-	# Fuse the XP ballista with lightning for a lethal hit. Fire only marks.
+	# Fuse a ballista with lightning for a lethal hit. Fire only marks.
 	var forge: Node = g.battle_forge
+	forge.clear_hand()
+	forge.grant_card(1)
 	forge.grant_card(14)
 	g.position_xz = SITE + Vector2.DOWN*5.3
 	g.yaw = 0.0
 	g.pitch = .43
 	g._update_view(STEP,true)
 	_use_card(1)
-	if not _check(not paused and forge.pending.get("id",0)==1,"preview XP ballista"): return
+	if not _check(not paused and forge.pending.get("id",0)==1,"preview ballista"): return
 	var zoom: float = g.distance
 	_quarter_scroll("turret",MOUSE_BUTTON_WHEEL_UP)
 	g.build.preview()
@@ -281,7 +294,7 @@ func _forge() -> void:
 	var facing: float = g.build.ghost.rotation.y
 	_mouse(MOUSE_BUTTON_LEFT)
 	if not _check(forge.pending.is_empty() and g.build.records.size()==2 and g.progress.coins==10
-		and forge.base_count("turret")==0 and forge.card_count(14)==1,"placement spends only the XP card"): return
+		and forge.base_count("turret")==0 and forge.card_count(14)==1,"placement spends only the tower card"): return
 	var row: Dictionary = g.build.records.values().back()
 	g.position_xz = Vector2(row.x,row.z) + Vector2.DOWN*2
 	g.yaw = 0.0
@@ -304,7 +317,7 @@ func _forge() -> void:
 	_check(row.forge_id==6 and row.fusion_depth==1 and row.branch=="power" and
 		not row.forge_alternate and hand==forge.hand and boosts==g.experience.boosts,"forge loadout changed")
 	var balance: float = g.progress.coins
-	g.experience._rng.seed = 7 # Two tower upgrades followed by a tower.
+	g.experience._rng.seed = 7
 	var mage := _victim("mage",SITE+Vector2.RIGHT*3)
 	g.experience.xp = g.experience.required() - g.experience.reward_for(mage.threat)
 	_check(AIM.face(row,mage),"aim before forged tower kill")
@@ -312,31 +325,26 @@ func _forge() -> void:
 	for i in 12:
 		raid.elapsed += STEP
 		forge.combat.tick()
-	if not _check(mage.hp==0 and mode.drops.size()==1 and mode.drops[0].value==3
-		and mode.drops[0].at==mage.at and g.progress.coins==balance,"forge mage reward"): return
-	_check(mage.threat==3 and g.experience.level==3 and g.experience.xp==0,"forge instant XP")
+	if not _check(mage.hp==0 and g.progress.coins==balance+3,"forge mage reward"): return
+	_check(mage.threat==3 and g.experience.level==2,"forge XP in flight")
 	await _show("forge-kill")
+	g.experience.tick(2.0)
+	_check(g.experience.level==3 and g.experience.xp==0,"forge XP absorbed")
 	g._physics_process(STEP)
 	await _frozen("forge kill level")
-	var reward: Dictionary = g.experience.choices[1]
-	_check(g.experience.valid_boost(reward) and g.experience.valid_boost(g.experience.choices[0])
-		and reward.stat!=g.experience.choices[0].stat and g.experience.choices[2].stat=="base",
-		"second draft offers two distinct upgrades and a tower")
-	_key(KEY_2)
-	await create_timer(.4).timeout
-	boosts.append(reward)
-	_check(g.experience.boosts==boosts and g.progress.coins==balance and forge.hand==hand,
-		"upgrade reward must only add its card to inventory")
-	_check(not paused and g.build.selected=="","2 selected reward, not wall: %s %d %s focus=%s"%[paused,g.experience.pending,g.build.selected,g.play_focused])
-	# Expiry wins even when the hero reaches the coin on its last tick.
-	var expiry: float = mode.drops[0].expires
-	g.now = expiry-.01
-	mode.collect()
-	_check(mode.drops.size()==1,"coin expired early")
-	g.position_xz = mage.at
-	g.now = expiry
-	mode.collect()
-	_check(mode.drops.is_empty() and g.progress.coins==balance,"expired coin paid")
+	var rewards: Array = g.experience.choices
+	for i in [1,3]:
+		var reward: Dictionary = rewards[i]
+		if reward.stat=="base":
+			var key: String = forge.card_key(reward.tower)
+			hand[key] = hand.get(key,0)+1
+		else:
+			_check(g.experience.valid_boost(reward),"valid upgrade")
+			boosts.append(reward)
+	await _take_pair(1,3)
+	_check(g.experience.boosts==boosts and g.progress.coins==balance+3 and forge.hand==hand,
+		"both rewards in inventory and mage coins credited once")
+	forge.clear_hand()
 
 func _ordinary_tower() -> void:
 	var pos := Vector2(-4,4)
@@ -375,16 +383,13 @@ func _ordinary_tower() -> void:
 	for i in 30: raid.arcade_volley.tick(STEP)
 	if not _check(enemy.hp==0,"ordinary ballista failed to land the killing blow"): return
 	raid._damage(enemy,9,pos,false)
-	if not _check(enemy.hp==0 and mode.drops.size()==1 and mode.drops[0].value==4 and
-		mode.drops[0].at==enemy.at and g.progress.coins==balance,"champion drop"): return
+	if not _check(g.progress.coins==balance+4,"champion paid once despite late hit"): return
+	g.experience.tick(2.0)
 	_check(enemy.threat==4 and g.experience.level==3 and g.experience.xp==expected_xp,"ordinary tower XP once")
 	raid.elapsed=mode.PRESSURE.ACTIVE_SECONDS-.01
 	raid.tick(STEP)
-	_check(raid.phase=="wave" and raid.wave==1 and mode.last_bonus==7 and g.progress.coins==balance+7,"separate bonus on entering the break")
-	g.position_xz = enemy.at
-	mode.collect()
-	mode.collect()
-	_check(mode.drops.is_empty() and g.progress.coins==balance+11,"single pickup after wave")
+	_check(raid.phase=="wave" and raid.wave==1 and mode.last_bonus==7 and g.progress.coins==balance+4+7,
+		"separate bonus on entering the break")
 
 func _mouse(button: MouseButton, hold:=0.0) -> void:
 	var click := InputEventMouseButton.new()
@@ -412,21 +417,22 @@ func _reward_towers(map_id: String) -> void:
 	var placed := 0
 	for i in 200:
 		if bases.is_empty(): break
+		forge.clear_hand()
 		xp.xp = xp.required() - xp.XP_PER_KILL
 		xp.award_kill()
-		var slot: int = xp.choices.find_custom(func(card): return card.stat=="base")
-		var kind: String = xp.choices[slot].kind
-		if not bases.has(kind) or xp.choices[slot].tower!=forge.CHASSIS[kind]:
-			xp.choose((slot+1)%3)
+		var slot: int = xp.choices.find_custom(func(card): return card.stat=="base" and card.tower<=3 and bases.has(card.kind))
+		if slot<0:
+			xp.choose(0)
+			xp.choose(1)
 			continue
+		var kind: String = xp.choices[slot].kind
 		var card: String = forge.BASES.find_key(kind)
 		var build_slot: int = g.BUILD_SLOTS.find(kind)
 		g._physics_process(STEP)
 		await create_timer(.48).timeout
 		if not _check(paused and xp.overlay.opened,"reward modal for "+kind): return
 		if placed==0: await _show("base-card")
-		_key([KEY_1,KEY_2,KEY_3][slot])
-		await create_timer(.4).timeout
+		await _take_pair(slot,(slot+1)%xp.choices.size())
 		if not _check(not paused and forge.hand.get(card,0)==1,"collect "+kind): return
 		_check(g.build.selected=="" and forge.pending.is_empty() and g.build_slot_price(g.BUILD_SLOTS.find(kind))=="Карта ×1","card choice leaked into construction or missed HUD")
 		g.position_xz = Vector2([4,-4,8][placed],9.3)
@@ -516,10 +522,7 @@ func _infinite_gold(map_id: String) -> void:
 	# Real credits must still be there after disabling the expenditure override.
 	var foe := _victim("champion",SITE+Vector2.DOWN*4)
 	raid._damage(foe,5,Vector2.ZERO,false)
-	_check(mode.drops.size()==1 and g.progress.coins==0,"gold override credited a kill directly")
-	g.position_xz = foe.at
-	mode.collect()
-	_check(mode.drops.is_empty() and g.progress.coins==4,"pickup under infinite gold")
+	_check(g.progress.coins==4,"kill credits real wallet under infinite gold")
 	_key(KEY_F3)
 	_check(toggle.button_pressed,"gold toggle lost across panel openings")
 	_check(g.engineering.lab.grant("coins",2)==2 and g.progress.coins==6,"F3 credit under infinite gold")
@@ -545,104 +548,59 @@ func _infinite_gold(map_id: String) -> void:
 	_key(KEY_E,5.0)
 	_check(rig.hp==rig.max_hp and g.progress.coins==0,"free repair without infinite gold")
 
-func _magnet(map_id: String) -> void:
+func _distant_kills(map_id: String) -> void:
 	_open(map_id)
-	var gold: float = g.progress.coins
-	g.position_xz = SITE + Vector2.DOWN*5.01
-	mode.award({"id":"magnet","type":"champion","family":"champion","at":SITE})
-	g.tick(STEP,Vector2.ZERO)
-	if not _check(mode.drops.size()==1 and mode.drops[0].at==SITE,"outside magnet range"): return
-	g.position_xz = SITE + Vector2.DOWN*5.0
-	var drop: Dictionary = mode.drops[0]
+	var wallet: float = g.progress.coins
+	g.position_xz = SITE + Vector2.DOWN*25
 	g.air = 1.0
-	mode.collect(STEP)
+	var enemy := _victim("champion",SITE)
+	raid._damage(enemy,5,Vector2.ZERO,false)
+	_check(g.progress.coins==wallet+4,"distant kill pays immediately while airborne")
+	g._update_hud()
+	_check(g.readout.text==UI.coins(wallet+4),"immediate wallet feedback")
+	g.now += 30.0
 	g.air = 0.0
-	_check(drop.at==SITE and g.progress.coins==gold,"coin pulled while airborne")
-	var distance := 5.0
-	for i in 6:
-		g.tick(STEP,Vector2.ZERO)
-		var gap: float = g.position_xz.distance_to(drop.at)
-		_check(gap<distance and gap>mode.PICKUP_RADIUS and g.progress.coins==gold,"gradual pull before contact")
-		distance = gap
-	if drop.has("node"):
-		var p: Vector3 = drop.node.position
-		_check(Vector2(p.x,p.z).is_equal_approx(drop.at) and p.y>g.ground(drop.at)+.49,"visible coin follows pull")
-	await _show("magnet")
-	_key(KEY_F3)
-	await _frozen("magnet")
-	_key(KEY_F3)
-	# Sprint across the pickup path. The original coin stays well off the route.
-	var from: Vector2 = g.position_xz
-	for i in 32:
-		g.tick(STEP,Vector2.RIGHT,true)
-		_check(g.position_xz.distance_to(SITE)>mode.PICKUP_RADIUS,"hero stepped on original drop")
-		if mode.drops.is_empty(): break
-		_check(g.progress.coins==gold,"premature credit")
-	mode.collect()
-	_check(g.position_xz.distance_to(from)>1.0 and mode.drops.is_empty() and g.progress.coins==gold+4,
-		"moving hero collected exactly once")
-	_check(g.position_xz.distance_to(drop.at)<=mode.PICKUP_RADIUS,"credit on contact")
-
-	# An expiring coin must not pay even after attraction has started.
-	var start: Vector2 = g.position_xz + Vector2.UP*2.5
-	mode.award({"id":"expiry","type":"orc","family":"orc","at":start})
-	mode.collect(STEP)
-	if not _check(mode.drops.size()==1 and mode.drops[0].at!=start,"expiry during pull"): return
-	g.now = mode.drops[0].expires
-	mode.collect(1.0)
-	_check(mode.drops.is_empty() and g.progress.coins==gold+4,"expired magnet paid")
-
 	g.position_xz = SITE
-	for fps in [30,60,120]:
-		var before: float = g.progress.coins
-		var at: Vector2 = g.position_xz + Vector2.RIGHT*3.0
-		mode.award({"id":"three-metres","type":"orc","family":"orc","at":at})
-		var elapsed := 0.0
-		while not mode.drops.is_empty() and elapsed<.5:
-			mode.collect(1.0/fps)
-			elapsed += 1.0/fps
-		_check(elapsed>=.26 and elapsed<.30 and g.progress.coins==before+1,
-			"pickup time at %d Hz was %.3f" % [fps,elapsed])
+	g.tick(STEP,Vector2.ZERO)
+	_check(g.progress.coins==wallet+4,"no pickup or expiry after waiting")
+	var payouts: Array = g.events.filter(func(e): return e.kind=="arcadeCoin")
+	_check(payouts.size()==1 and payouts[0].source==enemy.id and payouts[0].cash==wallet+4,
+		"one wallet event per enemy")
 
 func _roster_loot(map_id: String) -> void:
 	_open(map_id)
 	var balance: float = g.progress.coins
 	var runner := _victim("runner",SITE)
 	raid._damage(runner,5,Vector2.ZERO,false)
-	_check(mode.drops.size()==1 and mode.drops[0].value==1,"one coin for an ordinary runner")
+	_check(g.progress.coins==balance+1,"one coin for an ordinary runner")
 	var total := 1
 	# Bestiary enemies reuse orc and runner bodies but have their own threat.
 	var roster: Dictionary = mode.PRESSURE.THREATS.UNITS
 	for skin in roster:
 		var unit: Dictionary = roster[skin]
 		var value := clampi(unit.threat,1,5)
-		var before: int = mode.drops.size()
 		mode.award({"id":skin,"type":unit.type,"family":unit.type,"bestiary":skin,"threat":unit.threat,"at":SITE})
-		_check(mode.drops.size()==before+1 and mode.drops.back().value==value,"loot for "+skin)
 		total += value
-	_check(g.progress.coins==balance,"roster loot credited before collection")
-	g.position_xz = SITE
-	mode.collect()
-	_check(mode.drops.is_empty() and g.progress.coins==balance+total,"roster loot collected once")
+		_check(g.progress.coins==balance+total,"immediate reward for "+skin)
 
 func _cleanup(map_id: String, outcome: String) -> void:
 	_open(map_id)
 	var enemy := _victim("champion",SITE)
 	raid._damage(enemy,5,Vector2.ZERO,false)
-	if not _check(mode.drops.size()==1,"missing coin before "+outcome): return
-	var coin: Node = mode.drops[0].get("node")
+	if not _check(g.progress.coins==22 and g.experience.orbs.flights.size()==1,"missing payment or orb before "+outcome): return
 	if outcome=="restart":
 		_key(KEY_BACKSPACE)
 		await process_frame
 		await process_frame
-		_check(fort.session!=g and fort.session.arcade_horde.drops.is_empty() and
-			fort.session.progress.coins==18 and fort.session.experience.level==1,"restart")
+		_check(fort.session!=g and fort.session.arcade_horde.total_kills==0 and
+			fort.session.progress.coins==18 and fort.session.experience.level==1 and
+			fort.session.experience.orbs.flights.is_empty(),"restart")
 	else:
 		raid.fire = 0
 		raid.tick(STEP)
-		_check(raid.phase==outcome and mode.drops.is_empty() and g.progress.coins==18,outcome+" cleanup")
+		_check(raid.phase==outcome and g.progress.coins==22,outcome+" retains earned gold")
+		_check(g.experience.xp==0 and g.experience.orbs.flights.is_empty(),"orbs after defeat")
 		await process_frame
-	_check(not is_instance_valid(coin) or not coin.is_inside_tree(),"lingering coin after "+outcome)
 
 func _run() -> void:
 	fort = load("res://scenes/fort.tscn").instantiate()
@@ -653,7 +611,7 @@ func _run() -> void:
 		current_map = map_id
 		var before := errors
 		_open(map_id,true)
-		await _axe_and_pickup()
+		await _axe_rewards()
 		if errors==before: await _wall()
 		if errors==before: await _forge()
 		if errors==before: await _ordinary_tower()
@@ -661,7 +619,7 @@ func _run() -> void:
 		await _barrier_chain(map_id,"wall",KEY_2,9)
 		await _barrier_chain(map_id,"fence",KEY_1,5)
 		await _infinite_gold(map_id)
-		await _magnet(map_id)
+		_distant_kills(map_id)
 		_roster_loot(map_id)
 		for result in ["lose","restart"]: await _cleanup(map_id,result)
 		fort._leave_live()

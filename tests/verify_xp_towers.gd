@@ -3,7 +3,7 @@ extends SceneTree
 const AIM = preload("res://tests/aim_fixture.gd")
 const MAIN := preload("res://scenes/main_mode.gd")
 const AT := Vector2(4,4)
-const BONUS := {"damage":50,"range":200,"rate":100}
+const BONUS := {"damage":50,"range":100,"rate":100}
 var g: Node3D
 var siege: Node3D
 var combat: Node3D
@@ -88,12 +88,12 @@ func _compare() -> void:
 	_reset()
 	check(is_equal_approx(_cycle(),cycle/2.0),"rate")
 	if rig.forge_id > 3:
-		check(is_equal_approx(combat.reach(rig,rig.forge_id),combat.ATTACKS[rig.forge_id][3]*3.0),"range")
+		check(is_equal_approx(combat.reach(rig,rig.forge_id),combat.ATTACKS[rig.forge_id][3]*2.0),"range")
 	if rig.forge_id in [1,2,3,4,8,12]:
 		_check_reach()
 	if rig.forge_id == 57:
 		_reset()
-		_spawn(AT+Vector2(19,0))
+		_spawn(AT+Vector2(13,0))
 		check(AIM.wait_for_shot(siege,rig),"volcano did not acquire distant target")
 		for i in 16:
 			siege.elapsed += .1
@@ -116,7 +116,9 @@ func _check_kill() -> void:
 	rig.erase("boosts")
 	if siege.arcade_volley:
 		for i in 12: siege.arcade_volley.tick(.025)
-	check(enemy.hp == 0 and g.experience.xp == g.experience.XP_PER_KILL,"tower kill did not grant XP")
+	check(enemy.hp == 0 and g.experience.xp == 0,"tower kill paid XP before arrival")
+	g.experience.tick(2.0)
+	check(g.experience.xp == g.experience.XP_PER_KILL,"tower kill did not grant XP")
 	rig.erase("branch")
 
 func _check_rewards() -> void:
@@ -124,8 +126,7 @@ func _check_rewards() -> void:
 	var xp: int = g.experience.xp
 	var index: int = siege.spawn_index
 	var kills: int = siege.kills
-	var drops: int = g.arcade_horde.drops.size()
-	var gold: int = g.progress.coins
+	var gold: float = g.progress.coins
 	_fire(true)
 	var dead := 0
 	var earned := 0
@@ -136,8 +137,10 @@ func _check_rewards() -> void:
 		siege._damage(foe,1,foe.at,false) # A late hit must not pay twice.
 	kills_by_tower[rig.forge_id] = dead
 	check((dead==0)==(not _status_key(rig.forge_id).is_empty()),"unexpected lethal volley result")
+	check(g.progress.coins==gold+dead and g.experience.xp==xp,"instant gold and deferred XP")
+	g.experience.tick(2.0)
 	check(siege.kills-kills==dead and g.experience.xp-xp==earned,"one XP reward per kill")
-	check(g.arcade_horde.drops.size()-drops==dead and g.progress.coins==gold,"one ground drop per kill")
+	check(g.progress.coins==gold+dead,"XP absorption paid twice")
 	g.experience.xp = xp # Keep each sample below the level-up threshold.
 	siege.spawn_index = index # Preserve the normal samples' palette sequence.
 

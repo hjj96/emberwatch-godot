@@ -5,10 +5,6 @@ const UI = preload("res://scenes/ember_ui.gd")
 const PRESSURE = preload("res://scenes/arcade_pressure.gd")
 const SCOUT = preload("res://scenes/wave_scout.gd")
 const PRICES := {"fence": 5, "wall": 9, "turret": 12, "catapult": 19, "cannon": 26}
-const PICKUP_RADIUS:=.95
-const MAGNET_RADIUS := 5.0
-const MAGNET_ACCELERATION := 60.0
-const MAGNET_SPEED := 18.0
 const SPEED := 1.28
 const CAMP_MAX := 420
 const UPGRADE := {"turret": 14, "catapult": 18, "cannon": 22}
@@ -33,9 +29,6 @@ var defeat_shown := false
 var updated := -10.0
 var light_backup: Dictionary={}
 var scrap: Dictionary={}
-var coin_lifetime:=20.0
-var drops:Array[Dictionary]=[]
-var coin_mesh:CylinderMesh
 
 func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) -> void:
 	g=live
@@ -92,7 +85,7 @@ func refresh_language() -> void:
 		LANG.t("V   Вид камеры     F2   Второй игрок     F5   Звук"),
 		LANG.t("Backspace   Начать заново     Esc   Пауза"),
 		LANG.t("Enter   Начать волну досрочно и получить монеты"),
-		LANG.t("Монеты притягиваются с %d м и исчезают через %s") % [int(MAGNET_RADIUS),UI.seconds(int(coin_lifetime))],
+		LANG.t("Монеты за победу над врагом начисляются сразу"),
 	])
 
 func restore_light() -> void:
@@ -281,81 +274,14 @@ func award(foe: Dictionary) -> void:
 	total_kills+=1
 	if foe.get("arcade_elite",false) and warlord.defeat(g,foe,CAMP_MAX):
 		if break_left>0: _prepare_next()
-		updated=-10.0
 	# Some bestiary enemies use the orc rig. Only plain infantry gets the orc price.
 	var threat: int = foe.threat if foe.has("threat") else PRESSURE.THREATS.level(foe)
 	var plain_orc: bool = not foe.has("bestiary") and foe.family in ["orc","runner"] and threat<=2
 	var value := 1 if plain_orc else clampi(threat,1,5)
-	var at:Vector2=foe.at
-	var drop:={"at":at,"value":value,"expires":g.now+coin_lifetime}
-	if DisplayServer.get_name()!="headless":
-		drop.node=_coin(at,value)
-	drops.append(drop)
-	g.events.append({"kind":"arcadeDrop","value":value,"at":at,"source":foe.id})
-
-func _coin(at:Vector2,value:int) -> MeshInstance3D:
-	if not coin_mesh:
-		coin_mesh=CylinderMesh.new()
-		coin_mesh.top_radius=.24
-		coin_mesh.bottom_radius=.24
-		coin_mesh.height=.09
-		coin_mesh.radial_segments=16
-		var gold:=StandardMaterial3D.new()
-		gold.albedo_color=Color("#ffe278")
-		gold.metallic=.55
-		gold.emission_enabled=true
-		gold.emission=Color("#ffb01d")
-		coin_mesh.material=gold
-	var coin:=MeshInstance3D.new()
-	coin.mesh=coin_mesh
-	coin.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	g.add_child(coin)
-	coin.position=Vector3(at.x,g.ground(at)+.49,at.y)
-	coin.rotation.x=1.05
-	coin.scale*=1.0+.12*(value-1)
-	return coin
-
-# Keep following a sprinting hero once in range. Only moving coins need a
-# terrain sample. Integrate their speed on the same clock as expiration.
-func _pull_coin(drop: Dictionary, hero: Vector2, dt: float, can_collect: bool) -> bool:
-	var at: Vector2 = drop.at
-	var distance_sq := at.distance_squared_to(hero)
-	if distance_sq>MAGNET_RADIUS*MAGNET_RADIUS and not drop.has("pull_speed"): return false
-	# Release after a jump, death or teleport instead of chasing across the map.
-	if not can_collect or distance_sq>4.0*MAGNET_RADIUS*MAGNET_RADIUS:
-		if drop.erase("pull_speed") and drop.has("node"):
-			drop.node.position.y = g.ground(at)+.49
-		return false
-	if distance_sq <= PICKUP_RADIUS*PICKUP_RADIUS: return true
-	if dt<=0.0: return false
-	var speed: float = drop.get("pull_speed",0.0)
-	var next := minf(speed+MAGNET_ACCELERATION*dt,MAGNET_SPEED)
-	at = at.move_toward(hero,(speed+next)*.5*dt)
-	drop.at = at
-	drop.pull_speed = next
-	if drop.has("node"):
-		var lift := .32*smoothstep(0.0,MAGNET_SPEED,next)
-		drop.node.position = Vector3(at.x,g.ground(at)+.49+lift,at.y)
-	return at.distance_squared_to(hero)<=PICKUP_RADIUS*PICKUP_RADIUS
-
-func collect(dt := 0.0) -> void:
-	var ended:bool=g.siege.phase=="lose" or g.siege.fire<=0
-	var can_collect: bool = g.hp>0 and g.air<.85
-	for i in range(drops.size()-1,-1,-1):
-		var drop:=drops[i]
-		if not ended and g.now<drop.expires:
-			if not _pull_coin(drop,g.position_xz,dt,can_collect):
-				if drop.has("node"):
-					drop.node.rotation.y=g.now*3.0
-					drop.node.visible=drop.has("pull_speed") or drop.expires-g.now>3.0 or fmod(g.now,.4)<.28
-				continue
-			g.progress.coins+=drop.value
-			updated=-10.0
-			g.events.append({"kind":"arcadeCoin","value":drop.value,"cash":g.progress.coins,"at":drop.at})
-		if drop.has("node"):
-			drop.node.hide()
-			drop.node.queue_free()
-		drops.remove_at(i)
+	g.progress.coins+=value
+	updated=-10.0
+	g.events.append({"kind":"arcadeCoin","value":value,"cash":g.progress.coins,
+		"at":g.position_xz,"source":foe.id})
 
 func coin_cost(price: int) -> int:
 	return 0 if infinite_gold else price

@@ -23,14 +23,15 @@ func profile(kind: String,path := "") -> Dictionary:
 	return config[kind].get(path,config[kind].base)
 
 const TOWER_DAMAGE_SCALE := 1.20
-const BOOST_CAP := {"damage":500,"rate":300,"range":200}
+const BOOST_CAP := {"damage":500,"rate":300,"range":100}
 
 # Full value on the first card. Each later card scales with the remaining
 # headroom, with a quarter-value floor so the last few points are reachable.
 static func boost_gain(current: int, card: Dictionary) -> int:
 	var cap: int = BOOST_CAP[card.stat]
 	var room := maxi(0,cap-current)
-	return mini(room,roundi(int(card.percent)*maxf(.25,float(room)/cap)))
+	var gain := int(card.percent)*maxf(.25,float(room)/cap)
+	return mini(room, maxi(5, 5*roundi(gain/5.0)))
 
 # Percentages belong to one installed weapon, never to its shared profile.
 func run_multiplier(row: Dictionary, stat: String) -> float:

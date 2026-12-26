@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled;
 uniform float fire_clock = 0.0;
 uniform float vitality = 1.0;
+uniform float absorption = 0.0;
 uniform vec4 coal : source_color = vec4(0.83, 0.17, 0.036, 1.0);
 uniform vec4 amber : source_color = vec4(1.0, 0.52, 0.075, 1.0);
 uniform vec4 honey : source_color = vec4(1.0, 0.78, 0.22, 1.0);
@@ -38,7 +39,7 @@ void vertex() {
 		vec2 peel = vec2(sin(yaw) * 0.31 + 0.17, cos(yaw * 0.84) * 0.19 + 0.06);
 		VERTEX.xz += peel * h * h * y_strength;
 		VERTEX.xz *= mix(1.0, 0.83 + pulse * 0.19, h);
-		VERTEX.y = 0.26 + (VERTEX.y - 0.26) * pulse * y_strength;
+		VERTEX.y = 0.26 + (VERTEX.y - 0.26) * pulse * y_strength * (1.0 + 0.28 * absorption);
 		float band = clamp(h + 0.07 * sin(clock * 9.0 - h * 8.6 + phase), 0.0, 1.0);
 		// Golden ribs stream from inside the burning wood along the facet,
 		// leaving a red-orange edge instead of uniformly orange plastic.
@@ -54,5 +55,5 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = fire_tone;
+	ALBEDO = mix(fire_tone, core.rgb, 0.55 * absorption);
 }

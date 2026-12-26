@@ -63,16 +63,22 @@ func _place_reward() -> Dictionary:
 	for i in 8: xp.award_kill()
 	if not _check(xp.xp == 1760 and xp.pending == 0, "early level reward"): return {}
 	xp.award_kill()
-	if not _check(xp.xp == 180 and xp.pending == 1 and xp.choices.size() == 3, "three level-up choices"): return {}
+	if not _check(xp.xp == 180 and xp.pending == 1 and xp.choices.size() == 4, "four level-up choices"): return {}
 	# Fix the offered tower so the input test is independent of draft RNG.
 	var slot: int = xp.choices.find_custom(func(card): return card.stat == "base")
 	if not _check(slot >= 0, "missing tower choice"): return {}
 	xp.choices[slot].kind = "turret"
 	xp.choices[slot].tower = 1
+	var other := (slot+1)%4
+	xp.choices[other] = {"stat":"base","kind":"catapult","tower":2}
 	g._offer_level_reward()
 	await create_timer(.48).timeout
-	_key([KEY_1, KEY_2, KEY_3][slot])
-	await create_timer(.4).timeout
+	var keys := [KEY_1, KEY_2, KEY_3, KEY_4]
+	_key(keys[slot])
+	await create_timer(.5).timeout
+	if not _check(paused and xp.picked==[slot],"first pick"): return {}
+	_key(keys[other])
+	await create_timer(.5).timeout
 	var forge: Node = g.battle_forge
 	if not _check(not paused and forge.base_count("turret") == 1 and g.build.selected == "", "XP reward"): return {}
 	_view(AT + Vector2.DOWN*3)
@@ -86,7 +92,7 @@ func _place_reward() -> Dictionary:
 
 func _ground() -> Dictionary:
 	var forge: Node = g.battle_forge
-	forge.grant_base("catapult")
+	_check(forge.cards==[2],"second reward in stock")
 	var camp: Dictionary = g.data.meta.camp
 	_view(Vector2(camp.x, camp.z) + Vector2.DOWN*3)
 	_key(KEY_F)

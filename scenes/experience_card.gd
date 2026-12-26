@@ -2,6 +2,8 @@ extends Button
 ## Input stays on a stable button. Only the painted face moves during a deal.
 const LANG = preload("res://scenes/language.gd")
 const UI = preload("res://scenes/ember_ui.gd")
+const RECIPES = preload("res://scenes/fusion_recipes.gd")
+const TIER_TONES := {1:UI.MUTED,2:Color("#98dcff"),3:Color("#ddafff"),4:UI.GOLD}
 const ICONS := {
 	"damage":preload("res://assets/rewards/axe.svg"),
 	"rate":preload("res://assets/rewards/rate.svg"),
@@ -40,6 +42,9 @@ var reward: String
 var title: String
 var art: Texture2D
 var _tower := 0
+var _tier := 0
+var _side := 0.0
+var _departing := false
 var tone: Color
 var _pointer := Vector2.ZERO
 var _lean := Vector2.ZERO
@@ -58,12 +63,16 @@ func _ready() -> void:
 
 func configure(slot: int, track: Node) -> void:
 	slot_number = slot + 1
+	_side = slot-(track.CARD_COUNT-1)*.5
+	disabled = false
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	var item: Dictionary = track.choices[slot]
 	kind = item.get("kind", "")
 	stat = item.stat
 	tone = TONES[stat]
 	if stat == "base":
 		_tower = item.tower
+		_tier = RECIPES.chain(_tower).size()
 		var row: Dictionary = track._forge.combat.rules.catalog[_tower]
 		title = row.name
 		art = load("res://assets/forge/%d.webp" % _tower)
@@ -71,16 +80,25 @@ func configure(slot: int, track: Node) -> void:
 		tone = ELEMENTS.get(_tower, UI.GOLD)
 	else:
 		art = null
+		_tier = 0
 		title = LANG.t(TRAIT[stat])
 		reward = "+%d%%" % item.percent
 	accessibility_name = "%d. %s. %s" % [slot_number, title, reward]
+	if art: accessibility_name += ". " + LANG.t("УРОВЕНЬ  %d") % _tier
 	_age = -.065*slot
 	_choice = 0.0
 	_muted = 0.0
 	focus_amount = 0.0
 	_lean = Vector2.ZERO
 	select(false)
-	animate(0.0,-1,0.0)
+	animate(0.0,-1,0.0,false)
+
+func mark_taken() -> void:
+	disabled = true
+	mouse_default_cursor_shape = Control.CURSOR_ARROW
+	accessibility_name += ". " + LANG.t("В запасе")
+	select(false)
+	animate(0.0,-1,0.0,false)
 
 func select(active: bool, pointer := Vector2.ZERO) -> void:
 	_pointer = pointer.clamp(Vector2(-1,-1),Vector2.ONE)
@@ -89,16 +107,17 @@ func select(active: bool, pointer := Vector2.ZERO) -> void:
 	if active: _hover_age = 0.0
 	z_index = 1 if active else 0
 
-func animate(dt: float, selected: int, progress: float) -> void:
+func animate(dt: float, selected: int, progress: float, finishing: bool) -> void:
 	_age += dt
 	_hover_age += dt
-	_choice = progress if selected == slot_number-1 else 0.0
+	_choice = progress if highlight or disabled else 0.0
+	_departing = finishing
 	var dim := .08 if selected>=0 and not highlight else 0.0
 	_muted = lerpf(_muted,dim,1.0-exp(-11.0*dt))
 	focus_amount = lerpf(focus_amount,1.0 if highlight else 0.0,1.0-exp(-16.0*dt))
 	_lean = _lean.lerp(_pointer*focus_amount,1.0-exp(-14.0*dt))
-	_discard = 0.0 if highlight else smoothstep(0,.68,progress)
-	var fade := smoothstep(.40,1.0,_choice) if highlight else _discard
+	_discard = smoothstep(0,.68,progress) if finishing and not highlight and not disabled else 0.0
+	var fade := maxf(smoothstep(.40,1.0,_choice),_discard) if finishing else 0.0
 	self_modulate = Color.WHITE.darkened(_muted)
 	self_modulate.a = smoothstep(0.0,.16,_age)*(1.0-fade)
 	queue_redraw()
@@ -158,14 +177,33 @@ func _face(t: float, lift: float) -> void:
 		var phase := fposmod(t*(.14+.025*(i%4))+i*.618,1.0)
 		var p := Vector2(30+fmod(i*113.3,247)+sin(t+i)*4,219-170*phase)
 		draw_circle(p,1.2+(i%3)*.36,Color(UI.MINT,sin(phase*PI)*(.24+.54*lift)),true,-1,true)
-	var key := Rect2(20,20,34,32)
-	draw_style_box(_key_on if highlight else _key,key)
-	var font := UI.heading()
-	var baseline := key.get_center().y+(font.get_ascent(22)-font.get_descent(22))*.5
-	draw_string(font,Vector2(key.position.x,baseline),str(slot_number),HORIZONTAL_ALIGNMENT_CENTER,key.size.x,22,UI.INK if highlight else UI.TEXT)
 	_line(title,261,27,UI.TEXT,size.x-35)
 	_line(reward,302,20 if art else 43,UI.MINT if art else UI.GOLD,size.x-36,art!=null)
-	_line(LANG.t("Построй или объедини") if art else LANG.t("Усиление одной башни"),345,18,UI.MUTED,249,true)
+	if disabled:
+		draw_style_box(_key_on,Rect2(53,328,size.x-106,32))
+		var title_font := UI.heading()
+		var y := 344+(title_font.get_ascent(20)-title_font.get_descent(20))*.5
+		draw_string(title_font,Vector2(53,y),LANG.t("В запасе").to_upper(),HORIZONTAL_ALIGNMENT_CENTER,size.x-106,20,UI.INK)
+	else:
+		var use := LANG.t("Усиление одной башни")
+		if art: use = LANG.t("Построй или объедини") if _tier==1 else LANG.t("Готовая башня")
+		_line(use,345,18,UI.MUTED,249,true)
+
+# Draw the key and tier above the illustration, even during a tilt.
+func _badges() -> void:
+	var key := Rect2(20,20,34,32)
+	draw_style_box(_key_on if highlight or disabled else _key,key)
+	var font := UI.heading()
+	if disabled:
+		draw_polyline(PackedVector2Array([Vector2(28,36),Vector2(35,43),Vector2(47,29)]),UI.INK,4,true)
+	else:
+		var y := key.get_center().y+(font.get_ascent(22)-font.get_descent(22))*.5
+		draw_string(font,Vector2(key.position.x,y),str(slot_number),HORIZONTAL_ALIGNMENT_CENTER,key.size.x,22,UI.INK if highlight else UI.TEXT)
+	if art:
+		var badge := Rect2(size.x-86,20,66,32)
+		draw_style_box(_key,badge)
+		var y := badge.get_center().y+(font.get_ascent(18)-font.get_descent(18))*.5
+		draw_string(font,Vector2(badge.position.x,y),LANG.t("УР. %d") % _tier,HORIZONTAL_ALIGNMENT_CENTER,badge.size.x,18,TIER_TONES[_tier])
 
 # Let the art demonstrate the reward on hover. All motion is local to the
 # illustration, independent of the paused battle and its random streams.
@@ -216,11 +254,11 @@ func _power(center: Vector2, lift: float) -> void:
 func _draw() -> void:
 	if stat.is_empty() or _age<=0: return
 	var t := _age
-	var side := slot_number-2
+	var side := _side
 	var fall := 1.0-clampf(t/.42,0,1)
 	var deal := fall*fall*(2.6*fall-1.6)
 	var lift := focus_amount
-	var fly := smoothstep(.4,1.0,_choice)
+	var fly := smoothstep(.4,1.0,_choice) if _departing else 0.0
 	var pop := sin(PI*smoothstep(0,.65,_choice))
 	var lean := _lean.x*.044+side*(deal*.15+_discard*.12)
 	var scale_up := 1.0+.04*lift-.12*deal+.068*pop-.8*fly-.15*_discard
@@ -243,8 +281,9 @@ func _draw() -> void:
 	var icon := art if art else ICONS[stat] as Texture2D
 	draw_set_transform_matrix(face*Transform2D(angle,center))
 	draw_texture_rect(icon,Rect2(-extent*.5+Vector2(0,7),extent),false,Color(0,0,0,.49))
-	draw_texture_rect(icon,Rect2(-extent*.5,extent),false)
+	draw_texture_rect(icon,Rect2(-extent*.5,extent),false,Color.WHITE.darkened(.44) if disabled else Color.WHITE)
 	draw_set_transform_matrix(face)
+	_badges()
 	# Only the raised card catches the moving glint.
 	var sweep := _hover_age/.53 if highlight else -1.0
 	if sweep>0 and sweep<1:

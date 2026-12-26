@@ -2,31 +2,37 @@ extends Node
 ## One shared progression track for the current run. It survives wave changes.
 const XP_PER_KILL := 220 # Base reward for an ordinary orc (threat 2).
 const XP_BY_THREAT := [176, XP_PER_KILL, 286, 373, 506, 790]
-const BASE_KINDS := ["turret", "catapult", "cannon"]
 const RECIPES = preload("res://scenes/fusion_recipes.gd")
-# Inclusive percentage intervals on waves 1, 5 and 9.
+const CARD_COUNT := 4
+const PICK_COUNT := 2
+const MILESTONES := [30, 50, 80]
+# Inclusive steps at the level milestones, independent of the wave clock.
 const BOOST_RANGES := {
-	"damage":[Vector2(10,20), Vector2(25,35), Vector2(40,50)],
-	"rate":[Vector2(20,40), Vector2(50,70), Vector2(80,100)],
-	"range":[Vector2(50,80), Vector2(100,150), Vector2(160,200)],
+	"damage":[Vector2i(10,20), Vector2i(20,30), Vector2i(30,40), Vector2i(40,50)],
+	"rate":[Vector2i(20,40), Vector2i(40,60), Vector2i(60,80), Vector2i(80,100)],
+	"range":[Vector2i(10,25), Vector2i(30,45), Vector2i(50,70), Vector2i(75,100)],
 }
 
 var level := 1
 var xp := 0
-var _earned_waves: Array[int] = []
-var pending: int:
-	get: return _earned_waves.size()
+var pending := 0
 var choices: Array[Dictionary] = []
+var picked: Array[int] = []
 var boosts: Array[Dictionary] = []
 var overlay: Control
+var orbs := preload("res://scenes/experience_orbs.gd").new()
 var _forge: Node
 var _game: Node3D
 var _rng := RandomNumberGenerator.new()
+
+func _init() -> void:
+	add_child(orbs)
 
 func setup(game: Node3D, ui: bool) -> void:
 	_forge = game.battle_forge
 	_game = game
 	_rng.randomize() # Do not consume the seeded wave or combat RNG.
+	orbs.setup(game)
 	if ui:
 		overlay = preload("res://scenes/experience_hud.gd").new()
 		game.canvas.add_child(overlay)
@@ -38,70 +44,82 @@ func required() -> int:
 static func reward_for(threat: int) -> int:
 	return XP_BY_THREAT[clampi(threat, 1, XP_BY_THREAT.size()) - 1]
 
+func launch(origin: Vector3, threat: int) -> void:
+	orbs.launch(origin, reward_for(threat))
+
+func tick(dt: float) -> void:
+	var gain := orbs.advance(dt)
+	if gain > 0:
+		_game.camp_life.absorb()
+		_credit(gain)
+
 func award_kill(threat := 2) -> void:
-	var gain := reward_for(threat)
+	_credit(reward_for(threat))
+
+func _credit(gain: int) -> void:
 	xp += gain
-	var cost := required()
-	while xp >= cost:
-		xp -= cost
+	while xp >= required():
+		xp -= required()
 		level += 1
-		# A last kill can finish the wave before the next queued draft opens.
-		_earned_waves.append(_game.siege.wave if _game else 1)
+		pending += 1
 		if _game: _game.events.append({"kind":"levelUp","level":level})
 		if pending == 1: _deal()
-		cost = required()
 	if overlay: overlay.gain(gain)
 
-static func boost_range(stat: String, wave: int) -> Vector2i:
-	var limits: Array = BOOST_RANGES[stat]
-	var step := 0 if wave < 5 else 1
-	var weight := clampf((wave - 1 - step*4) / 4.0, 0.0, 1.0)
-	var low: Vector2 = limits[step]
-	return Vector2i(low.lerp(limits[step+1], weight).round())
+static func tower_tier(earned_level: int) -> int:
+	# Both towers and boosts unlock on the milestone level itself.
+	return 1 + MILESTONES.bsearch(earned_level, false)
+
+static func boost_range(stat: String, earned_level: int) -> Vector2i:
+	return BOOST_RANGES[stat][tower_tier(earned_level)-1]
 
 static func valid_boost(card: Dictionary) -> bool:
 	if card.size()!=2 or not card.get("stat") is String or not card.get("percent") is int: return false
-	if not BOOST_RANGES.has(card.stat): return false
+	if not BOOST_RANGES.has(card.stat) or card.percent % 5 != 0: return false
 	var limits: Array = BOOST_RANGES[card.stat]
-	return card.percent >= limits[0].x and card.percent <= limits[2].y
+	return card.percent >= limits.front().x and card.percent <= limits.back().y
 
-func _take(pool: Array) -> String:
-	return pool.pop_at(_rng.randi_range(0, pool.size() - 1))
+static func tower_pool(earned_level: int) -> Array:
+	var tier := tower_tier(earned_level)
+	var pool := RECIPES.BASES.duplicate()
+	if tier > 1:
+		for id in RECIPES.PAIRS:
+			if RECIPES.chain(id).size() <= tier: pool.append(id)
+	return pool
 
 func _deal() -> void:
-	# Draw one tower and two distinct tower upgrades before rolling their values.
-	var kinds := BASE_KINDS.duplicate()
+	# Consecutive level rewards retain the level at which each one was earned.
+	var earned_level := level - pending + 1
+	var towers := tower_pool(earned_level)
 	var stats := BOOST_RANGES.keys()
-	var base_slot := _rng.randi_range(0, 2)
-	for slot in 3:
-		var kind := _take(kinds)
-		if slot != base_slot:
-			choices.append({"stat":_take(stats)})
-			continue
-		# The first draft offers one of the three ordinary weapons.
-		var tower := BASE_KINDS.find(kind) + 1
-		if level > 2 and _rng.randf() < .5:
-			var variants := RECIPES.BASES.filter(func(id): return id > 3 and RECIPES.family(id) == kind)
-			tower = variants[_rng.randi_range(0, variants.size()-1)]
-		choices.append({"kind":kind, "stat":"base", "tower":tower})
-	for card in choices:
-		if card.stat == "base": continue
-		var limits := boost_range(card.stat, _earned_waves.front())
-		card.percent = _rng.randi_range(limits.x, limits.y)
+	var upgrades := _rng.randi_range(0, 2)
+	for slot in CARD_COUNT:
+		if _rng.randi_range(0, CARD_COUNT-slot-1) < upgrades:
+			upgrades -= 1
+			var stat: String = stats.pop_at(_rng.randi_range(0, stats.size()-1))
+			var bounds := boost_range(stat, earned_level)
+			var percent := 5 * _rng.randi_range(bounds.x / 5, bounds.y / 5)
+			choices.append({"stat":stat, "percent":percent})
+		else:
+			var id: int = towers.pop_at(_rng.randi_range(0, towers.size()-1))
+			choices.append({"kind":RECIPES.family(id), "stat":"base", "tower":id})
 
 func choose(index: int) -> bool:
-	if pending == 0 or index < 0 or index >= choices.size(): return false
+	if pending == 0 or index < 0 or index >= choices.size() or index in picked: return false
 	var card := choices[index]
 	if card.stat == "base":
-		if not _forge: return false
+		if not _forge or not RECIPES.is_tower(card.tower): return false
 		_forge.grant_card(card.tower)
 	else:
 		if not valid_boost(card): return false
 		if _game and _game.experience == self: _forge.grant_boost(card.duplicate())
 		else: boosts.append(card.duplicate())
-	choices.clear()
-	_earned_waves.pop_front()
+	picked.append(index)
 	if _game: _game.events.append({"kind":"rewardChosen","stat":card.stat})
-	if pending > 0: _deal()
+	if picked.size() == PICK_COUNT:
+		choices.clear()
+		picked.clear()
+		pending -= 1
+		if pending > 0: _deal()
 	if overlay: overlay.after_choice(card)
 	return true

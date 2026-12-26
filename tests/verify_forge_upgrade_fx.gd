@@ -87,7 +87,7 @@ func _run() -> void:
 	var model: Node3D = rig.node
 	var material: Material = model.find_children("*","MeshInstance3D",true,false)[0].get_active_material(0)
 	for stat: String in ["damage","rate","range"]:
-		var card := {"stat":stat,"percent":200 if stat=="range" else 25}
+		var card := {"stat":stat,"percent":100 if stat=="range" else 25}
 		game.experience.boosts.append(card)
 		_check(not forge.apply_boost(tower,card.duplicate()) and not fx.is_processing(),"stale card flashed")
 		_check(forge.apply_boost(tower,card),"valid boost rejected")

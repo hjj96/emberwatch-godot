@@ -58,8 +58,8 @@ msgstr "Backspace   Restart     Esc   Pause"
 msgid "Enter   Начать волну досрочно и получить монеты"
 msgstr "Enter   Start the wave early for bonus coins"
 
-msgid "Монеты притягиваются с %d м и исчезают через %s"
-msgstr "Coins are drawn in within %d m and expire after %s"
+msgid "Монеты за победу над врагом начисляются сразу"
+msgstr "Defeating enemies earns you coins instantly"
 
 msgid "Досрочный старт   +"
 msgstr "Early start   +"
@@ -2824,11 +2824,23 @@ msgstr "Boost for one tower"
 msgid "Построй или объедини"
 msgstr "Build or fuse"
 
-msgid "Выбери награду"
-msgstr "Choose a reward"
+msgid "Выбери две карты"
+msgstr "Choose two cards"
 
-msgid "Нажми на карту или используй клавиши 1–3"
-msgstr "Click a card or press 1, 2, 3"
+msgid "Выбери ещё одну"
+msgstr "Choose one more"
+
+msgid "В запасе"
+msgstr "In hand"
+
+msgid "Готовая башня"
+msgstr "Ready to build"
+
+msgid "УР. %d"
+msgstr "LV. %d"
+
+msgid "Нажми на карту или используй клавиши 1–4"
+msgstr "Click a card or press 1, 2, 3 or 4"
 
 msgid "Стреляет по одной цели"
 msgstr "Fires at one enemy"

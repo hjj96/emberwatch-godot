@@ -103,6 +103,8 @@ func settle(raid: Node3D, xp: Node, foe: Dictionary) -> void:
 	raid._damage(foe, 20, foe.at, false)
 	if foe.has("bestiary"):
 		check(foe.node.player.current_animation == "Death", "death " + foe.bestiary)
+	check(xp.xp == before and xp.level == level and xp.orbs.flights.size()==1, "one pending orb per death")
+	xp.tick(1.0)
 	check(xp.xp == (before + reward) % cost and xp.level == level + int(before + reward >= cost),
 			"kill reward " + str(foe.id))
 

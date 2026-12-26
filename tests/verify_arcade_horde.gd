@@ -162,9 +162,6 @@ func _check_map(fort: Node3D) -> void:
 		if g.siege.enemies.size() >= 5 or g.siege.spawn_index == first_count:
 			killed += g.siege.enemies.size()
 			_kill_current(g)
-			for drop in g.arcade_horde.drops.duplicate():
-				g.position_xz=drop.at
-				g.arcade_horde.collect()
 		if g.progress.coins >= 24 and killed >= 3: break
 		if i%30 == 29: await process_frame
 	_check(killed >= 3 and g.progress.coins > earned_from, label+"live kills yielded no purchasing power")
@@ -238,7 +235,7 @@ func _check_map(fort: Node3D) -> void:
 	if not _check(is_instance_valid(g) and g.map_id==MAP_ID, label+"menu re-entry changed the map"): return
 	g.updating = false
 	_check(g.siege.phase=="prep" and g.siege.opening.queue.size()==first_count and g.progress.coins==18, label+"wrong run after re-entry")
-	_check(g.experience.level==1 and g.experience.pending==0 and g.arcade_horde.drops.is_empty(), label+"re-entry retained old rewards")
+	_check(g.experience.level==1 and g.experience.pending==0 and g.arcade_horde.total_kills==0, label+"re-entry retained old rewards")
 	_starter(g.battle_forge,label+"re-entry ")
 	_check(is_equal_approx(arcade_speed,_early_speed(g)), label+"movement speed changed after re-entry")
 	fort._leave_live()

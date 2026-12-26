@@ -95,9 +95,8 @@ func _tower() -> void:
 	_expect("boost_rate",at)
 	_check(g.siege.dismantle(g.build.records[id]),"dismantle")
 	_expect("dismantle",at)
-	# All eight inventory cards install a model. Even an elemental model
-	# must emit a build cue, never a fusion cue, on its first placement.
-	for base: int in forge.RECIPES.BASES:
+	# Direct placement has one build cue, even for a ready-made tier IV tower.
+	for base: int in forge.RECIPES.BASES + [65]:
 		if base==1: continue
 		forge.grant_card(base)
 		id = forge.place_card(base,at)
@@ -140,19 +139,11 @@ func _orc() -> void:
 	rocks.clear()
 
 func _rewards() -> void:
-	var at := Vector2(2,2)
+	var at: Vector2 = g.position_xz + Vector2.RIGHT*45
 	g.arcade_horde.award({"id":"orc","type":"orc","family":"orc","at":at})
-	_expect()
-	g.position_xz = at+Vector2.RIGHT*.5
-	g.arcade_horde.collect()
-	_expect("coin",at)
-	g.arcade_horde.collect()
-	_expect()
+	_expect("coin",g.position_xz)
 	g.arcade_horde.award({"id":"mage","type":"mage","family":"mage","at":at})
-	g.now += g.arcade_horde.coin_lifetime
-	g.arcade_horde.collect()
-	_check(g.arcade_horde.drops.is_empty(),"expired coin")
-	_expect()
+	_expect("coin",g.position_xz)
 	g.progress._pickup({"at":at,"value":2,"node":null})
 	_expect("coin",at)
 	var xp: Node = g.experience
@@ -165,6 +156,8 @@ func _rewards() -> void:
 	_expect("card")
 	_check(not xp.choose(1),"repeated choice")
 	_expect()
+	_check(xp.choose(3),"choose second card")
+	_expect("card")
 
 func _run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()

@@ -36,13 +36,6 @@ func setup(game: Node3D) -> void:
 	name = "FieldHUD"
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for id in RECIPES.BASES:
-		var icon: Texture2D = load("res://assets/forge/%d.webp" % id)
-		_icons[id] = icon
-		# Keep the original art for construction and the recipe book.
-		var gray := icon.get_image()
-		gray.convert(Image.FORMAT_LA8)
-		_gray_icons[id] = ImageTexture.create_from_image(gray)
 	for label: Label in [g.readout, g.prompt, g.preview]:
 		label.reparent(self, false)
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -200,8 +193,15 @@ func _badge(p: Vector2, text: String, tint: Color, width: float) -> void:
 
 func _tower_icon(index: int) -> Texture2D:
 	var id: int = inventory[index]
-	if _targeting_tower and not matches[index]: return _gray_icons[id]
-	return _icons[id]
+	# Don't load the entire catalogue at the start of each run.
+	if not _icons.has(id): _icons[id] = load("res://assets/forge/%d.webp" % id)
+	if not _targeting_tower or matches[index]: return _icons[id]
+	if not _gray_icons.has(id):
+		var gray: Image = _icons[id].get_image()
+		gray.resize(112,112)
+		gray.convert(Image.FORMAT_LA8)
+		_gray_icons[id] = ImageTexture.create_from_image(gray)
+	return _gray_icons[id]
 
 func _ribbon() -> void:
 	# Two permanent barrier keys plus at most eight separate rewards.
@@ -233,6 +233,10 @@ func _ribbon() -> void:
 			if card is int:
 				var icon := Vector2.ONE * (tile.y-6)
 				draw_texture_rect(_tower_icon(slot-2),Rect2(center+Vector2(2,0)-icon*.5,icon),false)
+				if RECIPES.PAIRS.has(card):
+					var tier := RECIPES.chain(card).size()
+					var ink: Color = UI.MUTED if _targeting_tower and not ready else CARD.TIER_TONES[tier]
+					_badge(rect.end-Vector2(22,18),["II","III","IV"][tier-2],ink,20)
 			else:
 				CARD.draw_boost(self,card.stat,center+Vector2(4,-7),25+extra)
 				_badge(pos+Vector2(2+extra*.5,tile.y-18),"+%d%%"%card.percent,CARD.TONES[card.stat],44)

@@ -2,8 +2,8 @@ extends SceneTree
 ## Exercise starter ownership, diminishing returns, and the real axe contact frame.
 const SITE := Vector2(-4,4)
 const SECOND := Vector2(0,6)
-const VALUES := {"damage":50,"rate":100,"range":100}
-const LIMITS := {"damage":500,"rate":300,"range":200}
+const VALUES := {"damage":50,"rate":100,"range":50}
+const LIMITS := {"damage":500,"rate":300,"range":100}
 var errors := 0
 var checks := 0
 
@@ -38,7 +38,7 @@ func _boosts(g: Node3D) -> void:
 			stock.append(card)
 			if not _check(forge.apply_boost(key,card) and stock.is_empty(),"apply "+stat): return
 			var gain: int = rig.boosts[stat]-total
-			_check(gain > 0 and gain <= previous and rig.boosts[stat] <= limit,"monotone "+stat)
+			_check(gain > 0 and gain%5==0 and gain <= previous and rig.boosts[stat] <= limit,"monotone "+stat)
 			if index == 0: _check(gain==VALUES[stat],"full first "+stat)
 			if index == 1: _check(gain<previous,"diminishing "+stat)
 			previous = gain

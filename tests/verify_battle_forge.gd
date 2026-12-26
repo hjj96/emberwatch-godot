@@ -30,11 +30,15 @@ func _run() -> void:
 	for i in 200:
 		xp.xp = xp.required() - xp.XP_PER_KILL
 		xp.award_kill()
-		var choice: int = xp.choices.find_custom(func(card): return card.stat=="base")
-		var tower: int = xp.choices[choice].tower
-		var count: int = forge.card_count(tower)
-		xp.choose(choice)
-		check(forge.card_count(tower)==count+1,"earned the selected tower")
+		var picks := 0
+		for slot in xp.choices.size():
+			if xp.choices[slot].stat!="base": continue
+			var tower: int = xp.choices[slot].tower
+			var count: int = forge.card_count(tower)
+			check(xp.choose(slot) and forge.card_count(tower)==count+1,"earned the selected tower")
+			picks += 1
+			if picks==2: break
+		check(picks==2 and xp.pending==0,"two tower picks per level")
 		if forge.card_count(1)>0 and forge.card_count(11)>0: break
 	check(forge.card_count(1)>0 and forge.card_count(11)>0,"earn ballista and fire catapult from level-ups")
 	check(siege.begin(),"start wave")

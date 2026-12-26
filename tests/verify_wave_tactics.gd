@@ -123,15 +123,15 @@ func controls() -> void:
 	g.tick(STEP,Vector2.ZERO)
 	g._update_hud()
 	check(mode.scout.visible and mode.scout.bonus==5,"resume")
-	mode.award({"id":"test-drop","type":"champion","family":"champion","at":Vector2(12,9)})
-	var due: float=mode.drops.back().expires
+	mode.award({"id":"champion","type":"champion","family":"champion","at":Vector2(12,9)})
+	check(g.progress.coins==before+4,"kill paid during break")
 	var t: float=g.now
 	var live: float=raid.elapsed
 	key(KEY_ENTER)
 	key(KEY_ENTER)
 	check(raid.wave==3 and is_same(pending,raid.opening) and raid.opening.event=="bats","consume preview")
-	check(g.now==t and raid.elapsed==live and mode.drops.back().expires==due,"live clocks")
-	check(g.progress.coins==before+5 and not mode.scout.visible and mode.break_left==0,"one bonus")
+	check(g.now==t and raid.elapsed==live,"live clocks")
+	check(g.progress.coins==before+4+5 and not mode.scout.visible and mode.break_left==0,"one bonus")
 	g.tick(STEP,Vector2.ZERO)
 	check(raid.spawn_index>0 and raid.assault_time()<raid.opening.started_at,"immediate dispatch")
 	advance_to_rest(10.0)

@@ -6,7 +6,7 @@ const PREVIOUS_XP := [135, 169, 220, 287, 389, 608]
 const MAP_ID := preload("res://scenes/main_mode.gd").MAP_ID
 const BASE := {"turret":"B", "catapult":"K", "cannon":"P"}
 const CARDS := {1:"turret",2:"catapult",3:"cannon",4:"turret",5:"turret",
-	11:"catapult",14:"cannon",51:"turret"}
+	11:"catapult",14:"cannon",51:"turret",66:"turret",67:"cannon"}
 var failures := PackedStringArray()
 var tag := ""
 
@@ -276,8 +276,8 @@ func _drafts(g: Node3D) -> void:
 		var tier := 1 if earned<30 else 2 if earned<50 else 3 if earned<80 else 4
 		if earned in [2,29,30,31,49,50,51,79,80,81]:
 			var pool: Array = xp.tower_pool(earned)
-			_check(pool.size()==[8,29,52,65][tier-1],"pool size at level "+str(earned))
-			for id in range(1,66):
+			_check(pool.size()==[10,50,80,95][tier-1],"pool size at level "+str(earned))
+			for id in range(1,96):
 				_check((id in pool)==(xp.RECIPES.chain(id).size()<=tier),"wrong unlock %d at %d"%[id,earned])
 			for i in stats.size():
 				_check(xp.boost_range(stats[i],earned)==intervals[tier-1][i],"boost tier at "+str(earned))
@@ -309,7 +309,7 @@ func _drafts(g: Node3D) -> void:
 				_check(xp.boosts.back()==card and not is_same(xp.boosts.back(),card),"lost or shared bonus")
 		chosen[types]=true
 	g.siege.wave = original_wave
-	_check(patterns.has_all([0,1,2]) and chosen.has_all([0,1,2]) and offered.size()==65, "unreachable rewards")
+	_check(patterns.has_all([0,1,2]) and chosen.has_all([0,1,2]) and offered.size()==95, "unreachable rewards")
 	_check(xp.pending==0 and xp.choices.is_empty() and g.battle_forge.cards.size()==1+2*total, "lost rewards in queue")
 	print("DRAFTS levels=",total," towers=",offered.size()," boosts=",patterns.keys())
 

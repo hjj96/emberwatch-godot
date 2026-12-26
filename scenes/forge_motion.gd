@@ -9,6 +9,9 @@ const KEY := &"forge_motion"
 const STANDARD := {"turret":1,"catapult":2,"cannon":3}
 const TURN_RATE := PI # radians per second
 const TURN_ACCEL := TURN_RATE * 8.0
+const MYTHIC_FLIGHT := .62
+const WHALE_DIVE := .57
+const PHOENIX_BURST := .65
 const AIM_EPSILON := .000002 # only absorb the Node3D float round trip
 const ROTATING := [17,19,32,34,44,57]
 const HOLD_BEARING := {29:.4,50:1.45,61:1.06,63:.58,64:.58,65:1.58}
@@ -29,7 +32,17 @@ const PORTS := {
 	43:Vector3(.03,2.24,-.86), 44:Vector3(0,2.15,0), 47:Vector3(0,2.03,-1.12),
 	48:Vector3(0,1.39,-1.24), 49:Vector3(0,2.66,0), 50:Vector3(0,2.5,-.4),
 	57:Vector3(0,2.03,0), 58:Vector3(.2,2.69,-.14), 59:Vector3(0,2.3,-.28),
-	60:Vector3(0,1.37,-1.06), 63:Vector3(.08,2.47,-1.21), 65:Vector3(.87,1.91,-.685)
+	60:Vector3(0,1.37,-1.06), 63:Vector3(.08,2.47,-1.21), 65:Vector3(.87,1.91,-.685),
+	66:Vector3(0,2.11,-.23), 67:Vector3(-.09,1.62,-.54), 68:Vector3(.58,2.86,-1.08),
+	69:Vector3(0,2.52,-.26), 70:Vector3(0,2.20,-.68), 71:Vector3(.26,2.43,-.51),
+	72:Vector3(-.11,2.33,-.12), 73:Vector3(.12,2.23,-1), 74:Vector3(0,2.80,.13),
+	75:Vector3(0,2.29,-.36), 76:Vector3(0,2.14,-.27), 77:Vector3(0,2.14,-.35),
+	78:Vector3(0,2.08,-.09), 79:Vector3(-.05,2.35,-.19), 80:Vector3(0,2.25,.07),
+	81:Vector3(0,2.71,-.10), 82:Vector3(-.14,2.42,-.34), 83:Vector3(0,2.61,-.18),
+	84:Vector3(0,2.59,-.11), 85:Vector3(-.02,2.12,-.16), 86:Vector3(0,1.83,-.27),
+	87:Vector3(-.08,2.53,-.23), 88:Vector3(-.04,2.54,-.54), 89:Vector3(-.15,2.60,-.89),
+	90:Vector3(0,2.46,-.61), 91:Vector3(-.03,1.82,-.57), 92:Vector3(-.04,2.43,-.51),
+	93:Vector3(0,2.30,-.10), 94:Vector3(1.37,2.85,-.54), 95:Vector3(-.04,2.95,-.84)
 }
 
 static func _id(row: Dictionary) -> int:
@@ -44,7 +57,7 @@ static func fit(row: Dictionary) -> Dictionary:
 		if existing.id in [2,3]: row.head = existing.head
 		return existing
 	var id := _id(row)
-	if id < 1 or id > 65: return {}
+	if id < 1 or id > PARTS.LAST_TOWER: return {}
 	var rig := PARTS.install(model,id)
 	if rig.is_empty(): return rig
 	if id in [2,3]: row.head = rig.head
@@ -79,7 +92,7 @@ static func _bias(id: int) -> float:
 		32: axis = WHEEL_AXIS
 		44: axis = PORTAL_AXIS
 		43: axis = Vector3(.74,0,-.67) # bent neck, eyes offset from the tongue
-		58,63,65: axis = PORTS[id]
+		58,63,65,68,71,82,89,94: axis = PORTS[id]
 	return atan2(axis.x,-axis.z)
 
 static func _yaw(model: Node3D, rig: Dictionary, heading: Vector2) -> float:
@@ -135,6 +148,8 @@ static func fire(row: Dictionary, heading: Vector2, now: float, cooldown: float)
 	var rig := fit(row)
 	var source: Vector3 = row.node.to_global(Basis(Vector3.UP,rig.head.rotation.y) * rig.port)
 	rig.shot = now
+	if rig.id == 94: rig.flight = MYTHIC_FLIGHT + WHALE_DIVE
+	if rig.id == 95: rig.flight = MYTHIC_FLIGHT + PHOENIX_BURST*2
 	rig.turn_rate = 0.0
 	rig.step = .16 if rig.id == 40 else .12 - .02*int(row.get("forge_heat",0))
 	rig.cycle = maxf(.2,cooldown)
@@ -159,7 +174,9 @@ static func tick(row: Dictionary, now: float) -> void:
 	r.loaded = loaded
 	r.done = u >= 1.0
 	TRIM.charge(r,age,u)
-	if id in PARTS.BOWS:
+	if id >= PARTS.FIRST_JOINTED:
+		_jointed(r,age,u)
+	elif id in PARTS.BOWS:
 		_bow(r,age,u)
 	elif id in PARTS.SLINGS:
 		_sling(r,age,u)
@@ -345,3 +362,110 @@ static func _special(r: Dictionary, age: float, u: float, now: float) -> void:
 				r.Cradle.position.y -= .085*bounce
 		65:
 			r.Wolf.transform = _pivot(Vector3(0,1.3,0),Vector3(-r.port.z,0,r.port.x),.20*lift)
+
+# Rigid joints use the handoff coordinates baked into each GLB. The spindle
+# always stays on the deck. Apply an absolute pose for pause and replay.
+static func _jointed(r: Dictionary, age: float, u: float) -> void:
+	var kick := _pulse(age,minf(.43,r.cycle*.76))
+	var sway := sin(17.0*age)*(1.0-smoothstep(0,.84,u))*(1.0-smoothstep(.12,1.1,age))
+	var spin := TAU*smoothstep(0,.79,u) if u<.79 else 0.0
+	match r.id:
+		66:
+			r.Saw.transform = _pivot(Vector3(0,2.112,0),Vector3(.129,.14,-.982),spin*2.0)
+		67:
+			r.Bell.transform = _pivot(Vector3(0,2.55,0),Vector3(.978,0,-.208),.42*sway)
+		68:
+			r.Winch.transform = _pivot(Vector3(0,1.808,.27),Vector3.RIGHT,spin*2.0)
+			_feed(r.Hook,r.loaded,u,Vector3.UP*.29)
+		69:
+			r.Mill.transform = _pivot(Vector3(0,2.29,0),Vector3(-.101,.738,-.667),spin)
+		70,90:
+			var center := Vector3(0,2.193,0) if r.id==70 else Vector3(.04,2.442,.05)
+			r.Mine.transform = _pivot(center,Vector3.UP,spin*2.0)
+			r.Mine.position.y += .14*kick
+		71:
+			var root := Vector3(0,2.266,.32)
+			var axle := Vector3(.921,0,.391)
+			r.Upper.transform = _pivot(root,axle,-.34*kick)
+			r.Lower.transform = _pivot(root,axle,.34*kick)
+		72:
+			r.Moon.transform = _pivot(Vector3(-.107,2.328,0),Vector3(-.03,.16,-.987),spin)
+		73:
+			r.Bowl.transform = _pivot(Vector3(0,2.205,0),Vector3.RIGHT,-.31*kick)
+		74:
+			r.Arc.position.y = .17*kick
+			r.Arc.position.z = .09*sway
+		75:
+			r.Blade.transform = _pivot(Vector3(0,2.245,0),Vector3(-.158,.288,-.945),spin*2.0)
+		76:
+			r.Saw.transform = _pivot(Vector3(.489,2.033,.088),Vector3(-.148,.223,-.964),spin)
+			r.Twin.transform = _pivot(Vector3(-.489,2.246,-.088),Vector3(-.316,.223,-.922),-spin)
+		77:
+			r.Mallet.transform = _pivot(Vector3(-.68,1.615,-.59),Vector3.RIGHT,.29*kick)
+			r.Gong.transform = _pivot(Vector3(0,2.61,-.10),Vector3.RIGHT,.12*sway)
+		78:
+			r.Strings.position.z = .048*sway
+		79:
+			r.Stick.transform = _pivot(Vector3(.93,2.14,-.17),Vector3.BACK,.36*kick)
+			r.Twin.transform = _pivot(Vector3(-.87,2.14,.36),Vector3.BACK,-.36*_pulse(age-.14,.31)*(1.0-u))
+		80:
+			r.Pipes.position.y = -.13*kick
+		81:
+			r.Spores.position.y = .35*kick
+		82:
+			r.Skull.transform = _pivot(Vector3(0,2.38,0),Vector3.RIGHT,-.26*kick)
+			r.Skull.position.y += .16*kick
+		83:
+			r.Flame.position.y = .22*kick
+		84:
+			r.Fork.transform = _pivot(Vector3(.32,1.78,-.08),Vector3.BACK,.075*sway)
+			r.Twin.transform = _pivot(Vector3(-.32,1.78,.08),Vector3.BACK,-.075*sway)
+		85:
+			r.Chimes.transform = _pivot(Vector3(0,2.49,-.06),Vector3(.97,0,-.24),.32*sway)
+		86:
+			r.Bell.transform = _pivot(Vector3(.393,2.21,-.069),Vector3.RIGHT,.38*sway)
+			r.Twin.transform = _pivot(Vector3(-.393,2.21,.069),Vector3.RIGHT,-.31*sway)
+		87:
+			r.Anchor.position.y = .42*kick
+		88:
+			r.Bloom.transform = _pivot(Vector3(.10,2.345,.05),Vector3(-.262,.326,-.909),.34*sway)
+		89:
+			r.Head.transform = _pivot(Vector3(0,1.35,0),Vector3.RIGHT,.064*kick)
+			_feed(r.Star,r.loaded,u,Vector3(.06,.17,.37))
+		91:
+			r.Mask.transform = _pivot(Vector3(0,1.57,-.16),Vector3.RIGHT,-.18*sway)
+		92:
+			r.King.position.y = .27*kick
+		93:
+			var center := Vector3(.46,1.80,-.04)
+			var axis := Vector3(-.21,.28,-.94)
+			r.Wing.transform = _pivot(center,axis,.34*sway)
+			r.Twin.transform = _pivot(center*Vector3(-1,1,1),axis,-.34*sway)
+		94,95:
+			# The world and journal projectiles own the creature in flight.
+			# Leave the socket in place and bring back the full assembly together.
+			var flight := minf(float(r.get("flight",0.0)),r.cycle*.7)
+			var active: bool = r.loaded and age>=flight
+			var settle := _pulse(age-flight,minf(.40,r.cycle*.29))
+			r.Head.position.y = -.072*kick
+			if r.id==94:
+				r.Whale.visible = active
+				r.Whale.transform = _pivot(Vector3(0,2.59,0),Vector3(.37,0,.93),.23*settle)
+				r.Whale.position.y += .28*settle
+			else:
+				var spread := phoenix_wings(.34*settle)
+				r.Phoenix.visible = active
+				r.Wing.visible = active
+				r.Twin.visible = active
+				r.Wing.transform = spread[0]
+				r.Twin.transform = spread[1]
+
+# Shared with the travelling bird. Each wing has an independent shoulder.
+static func phoenix_wings(angle: float) -> Array[Transform3D]:
+	var axis := Vector3(-.284,.242,-.928)
+	return [_pivot(Vector3(.316,2.224,-.217),axis,angle),
+		_pivot(Vector3(-.257,2.224,-.04),axis,-angle)]
+
+static func _feed(part: Node3D, loaded: bool, u: float, offset: Vector3) -> void:
+	part.visible = loaded and u>.54
+	part.position = offset * (1.0-smoothstep(.54,.91,u))

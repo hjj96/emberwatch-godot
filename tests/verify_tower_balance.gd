@@ -28,7 +28,7 @@ func _run() -> void:
 	_opening()
 	_pool()
 	var reports := {}
-	for id in range(1,66):
+	for id in range(1,96):
 		_equip(id)
 		for branch in ["","power","control"]:
 			var base := _power(id,branch)
@@ -59,7 +59,7 @@ func _run() -> void:
 	_reset()
 	fort._leave_live()
 	await process_frame
-	print("TOWER BALANCE 65 towers, 57 fusions, base/power/control, opening hits, projectile pool, DPS profiles=",reports.size()," errors=",failures.size())
+	print("TOWER BALANCE 95 towers, 85 fusions, base/power/control, opening hits, projectile pool, DPS profiles=",reports.size()," errors=",failures.size())
 	quit(0 if failures.is_empty() else 1)
 
 # Compare against each recipe's own starting tower. The median prevents
@@ -72,7 +72,13 @@ func _tiers(reports: Dictionary) -> void:
 			var path := RECIPES.chain(id)
 			if path.size()!=depth+1 or not _status_key(id).is_empty(): continue
 			var opening: float = reports[path.front()][1]
-			if opening>0: ratios.append(reports[id][1]/opening)
+			if opening>0:
+				var ratio: float = reports[id][1]/opening
+				ratios.append(ratio)
+				if id>=68:
+					check(ratio>=targets[depth-1],"weak damage for tower %d" % id)
+					var limits := preload("res://scenes/forge_resonance.gd").LIMIT
+					check(limits[id]>limits[path[-2]],"fusion did not increase target count %d" % id)
 		if ratios.is_empty():
 			check(false,"no measurements for tier %d" % depth)
 			continue

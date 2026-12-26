@@ -35,11 +35,11 @@ func _book() -> void:
 	_key(KEY_TAB)
 	var book: Control = forge.workbench
 	if not _check(paused and is_instance_valid(book),"open book"): return
-	_check(book._visible_ids.size()==65 and book._tiles.size()==65,"all recipes available in empty run")
-	for id in range(1,66):
+	_check(book._visible_ids.size()==95 and book._tiles.size()==95,"all recipes available in empty run")
+	for id in range(1,96):
 		book.select_tower(id)
 		_check(book.active==id and book._icons[id] is Texture2D, "book illustration %d" % id)
-		if id in [16,32,45,48,52,64,65]:
+		if id in [16,32,45,48,52,64,65,66,67,86,94,95]:
 			await process_frame
 			await _capture(str(id))
 	book._preview.pressed.emit()
@@ -50,11 +50,11 @@ func _book() -> void:
 	_check(paused and book.visible and not is_instance_valid(book._stage),"return to book")
 	for depth in 4:
 		book._filters[depth+1].pressed.emit()
-		_check(book._visible_ids.size()==[8,21,23,13][depth], "depth filter %d" % depth)
+		_check(book._visible_ids.size()==[10,40,30,15][depth], "depth filter %d" % depth)
 		for id in book._visible_ids:
 			_check(RECIPES.chain(id).size()==depth+1, "wrong depth %d" % id)
 	book.select_tower(1)
-	_check(book.active==1 and book._visible_ids.size()==65,"follow link across filters")
+	_check(book.active==1 and book._visible_ids.size()==95,"follow link across filters")
 	_key(KEY_ESCAPE)
 	_check(not paused and not is_instance_valid(forge.workbench) and forge.hand==opening and not g.pause_menu.opened,"close book without spending")
 	await process_frame
@@ -64,7 +64,7 @@ func _all_pairs() -> void:
 	var rejected := 0
 	var counts := {}
 	var coins: float = g.progress.coins
-	for id in range(1,66):
+	for id in range(1,96):
 		var path := RECIPES.chain(id)
 		if not _check(not path.is_empty() and path.front() in RECIPES.BASES and path.back()==id and path.size()<=4, "unreachable %d" % id): continue
 		var token: String = forge.place_card(path.front(), SITE)
@@ -80,7 +80,7 @@ func _all_pairs() -> void:
 			_check(forge.fuse(token,donor) and rig.node!=model and rig.forge_id==next and rig.hp==hp and forge.hand==before, "live recipe %d" % next)
 		_check(rig.forge_id==id and rig.fusion_depth==path.size()-1 and rig.forge_spares=="", "loadout %d" % id)
 		_check(id<=3 or forge.combat.ATTACKS.has(id),"missing attack %d" % id)
-		for card in range(1,66):
+		for card in range(1,96):
 			var result := RECIPES.result(id,card)
 			_check(forge.compatible(rig,card)==(result!=0),"hotbar compatibility %d + %d"%[id,card])
 			if result:
@@ -97,8 +97,8 @@ func _all_pairs() -> void:
 		rig.node.queue_free()
 		if id%8==0: await process_frame
 	for id in RECIPES.BASES: _check(counts.has(id),"unusable base %d" % id)
-	_check(accepted==57 and rejected==4168 and g.progress.coins==coins,"pair coverage or wallet changed")
-	print("RECIPES live results=65 allowed=",accepted," denied=",rejected)
+	_check(accepted==85 and rejected==8940 and g.progress.coins==coins,"pair coverage or wallet changed")
+	print("RECIPES live results=95 allowed=",accepted," denied=",rejected)
 
 func _run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
@@ -118,19 +118,19 @@ func _run() -> void:
 	g._update_hud()
 	await _book()
 	forge.clear_hand()
-	for id in range(1,66): forge.grant_card(id,100)
+	for id in range(1,96): forge.grant_card(id,100)
 	_check(g.build_slot_price(2)=="Карта ×99+" and forge.base_count("turret")==100,"large hand")
 	await _all_pairs()
 	var token: String = forge.place_card(1,SITE)
 	g.message_until = g.now
 	g._update_hud()
-	var index: int = forge.cards.rfind(65)
+	var index: int = forge.cards.rfind(95)
 	forge.turn_page(floori(float(index)/8))
-	_check(g.field_hud.inventory[index%8]==65 and g.build.focused_id==token,"full field inventory")
+	_check(g.field_hud.inventory[index%8]==95 and g.build.focused_id==token,"full field inventory")
 	await _capture("inventory")
-	var wolves: int = forge.card_count(65)
+	var phoenixes: int = forge.card_count(95)
 	_key(forge.HOTKEYS[index%8])
-	_check(g.build.records[token].forge_id==1 and forge.card_count(65)==wolves and g.message==forge.NO_FUSION,"unlisted pair on last page")
+	_check(g.build.records[token].forge_id==1 and forge.card_count(95)==phoenixes and g.message==forge.NO_FUSION,"unlisted pair on last page")
 	_key(KEY_TAB)
 	_check(paused and forge.workbench.active==1 and not forge.fuse(token,1),"book isolates field actions")
 	_key(KEY_TAB)

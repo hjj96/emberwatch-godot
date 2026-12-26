@@ -24,7 +24,7 @@ func _bake() -> void:
 	var folder := ProjectSettings.globalize_path("user://forge-icons" if args.is_empty() else args[0])
 	# Refuse the entire batch before writing a single file if a previous
 	# set, even an incomplete one, exists in the destination.
-	for id in range(1,66):
+	for id in range(1,MOTION.PARTS.LAST_TOWER+1):
 		var path := folder.path_join("%d.webp"%id)
 		if FileAccess.file_exists(path):
 			push_error("Output already exists. Choose a new folder to keep " + path)
@@ -35,7 +35,7 @@ func _bake() -> void:
 		_finish(1)
 		return
 	_studio()
-	for id in range(1,66):
+	for id in range(1,MOTION.PARTS.LAST_TOWER+1):
 		var tower := _mount(id)
 		stage.render_target_update_mode = SubViewport.UPDATE_ONCE
 		await RenderingServer.frame_post_draw
@@ -59,7 +59,7 @@ func _bake() -> void:
 			push_error("Could not save icon #%d" % id)
 			_finish(1)
 			return
-	print("Rendered 65 forge icons in ",folder)
+	print("Rendered ",MOTION.PARTS.LAST_TOWER," forge icons in ",folder)
 	_finish(0)
 
 func _finish(code: int) -> void:
@@ -119,7 +119,7 @@ func _mount(id: int) -> Node3D:
 		tower.scale = Vector3.ONE*.88
 	stage.add_child(tower)
 	tower.position.y = PLATFORM.HEIGHT
-	tower.rotation.y = -2.14
+	tower.rotation.y = PI-.56 if id >= MOTION.PARTS.FIRST_JOINTED else -2.14
 	PLATFORM.attach(tower)
 	row.node = tower
 	MOTION.fit(row)

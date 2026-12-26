@@ -103,7 +103,7 @@ func _field() -> void:
 
 func _all() -> void:
 	var ring: Node3D=g.build.tower_range
-	for id in range(1,66):
+	for id in range(1,96):
 		reset(id)
 		ring.present(g.build,rig,rig.node)
 		check(ring.visible and ring.reach>ring.minimum and ring.indirect==(id in c.INDIRECT),"live targeting profile")

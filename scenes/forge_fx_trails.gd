@@ -6,14 +6,14 @@ enum Wake { BRASS, DUST, TOXIN, RUNE, STORM, FIRE, ICE, RAINBOW, SAND }
 
 func _wake_kind(id: int) -> Wake:
 	match id:
-		4,8,12,18,23,28,33,36,40: return Wake.TOXIN
-		5,9,13,20,34,38,45,59: return Wake.RUNE
-		6,10,14,31,39,48,61: return Wake.STORM
-		7,11,15,22,25,29,35,37,50,62: return Wake.FIRE
-		51,52,53,54,55: return Wake.ICE
+		4,8,12,18,23,28,33,36,40,71,81,88: return Wake.TOXIN
+		5,9,13,20,34,38,45,59,72,82,89: return Wake.RUNE
+		6,10,14,31,39,48,61,74,84,87,90,94: return Wake.STORM
+		7,11,15,22,25,29,35,37,50,62,70,73,79,83,91,95: return Wake.FIRE
+		51,52,53,54,55,75,85,92: return Wake.ICE
 		44: return Wake.RAINBOW
 		60: return Wake.SAND
-		21,49: return Wake.DUST
+		21,49,69: return Wake.DUST
 		_: return Wake.BRASS
 
 func _flight_trail(c: Dictionary,b: Vector3,p: Vector3,side: Vector3,t: float,sec: float) -> void:
@@ -35,7 +35,7 @@ func _flight_trail(c: Dictionary,b: Vector3,p: Vector3,side: Vector3,t: float,se
 		Wake.RUNE: tone = MAGIC
 		Wake.SAND: tone = GOLD
 		Wake.DUST: tone = Color("d9b07f")
-	var heavy := id in [21,22,35,36,38,45,55,61]
+	var heavy := id in [21,22,35,36,38,45,55,61,87,90,94,95]
 	# Keep the bright centre narrow at horde density. The tinted outer wake
 	# expands in clear air and carries the element across long sight lines.
 	var width := 1.85 if heavy else .73 if id in [16,18,23,26,39,40] else 1.17

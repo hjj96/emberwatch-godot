@@ -56,7 +56,7 @@ func _capture(tag: String) -> void:
 
 func _ground() -> bool:
 	forge.grant_card(1,3)
-	for id in RECIPES.BASES:
+	for id in RECIPES.BASES.slice(0,8):
 		if id!=1: forge.grant_card(id)
 	for pair in [["damage",15],["damage",15],["rate",35],["range",65],
 			["damage",20],["rate",100],["range",100]]:
@@ -83,7 +83,7 @@ func _pages() -> void:
 	_view()
 	_check(g.siege.elapsed>elapsed and not paused,"ribbon froze the wave")
 	_check(forge.cards.size()==15 and forge.page_count()==2 and
-		g.field_hud.inventory==RECIPES.BASES,"all eight tower types on first page")
+		g.field_hud.inventory==RECIPES.BASES.slice(0,8),"eight tower types on first page")
 	await _capture("first")
 	_mouse(MOUSE_BUTTON_WHEEL_UP)
 	_check(forge.page==1 and g.distance==zoom and g.field_hud.inventory==stock and

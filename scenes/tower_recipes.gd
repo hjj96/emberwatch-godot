@@ -2,14 +2,21 @@ extends RefCounted
 ## Rules shared by the workbench, placement hints and the book.
 ## "." is unused by a recipe. A spare card never blocks a shorter recipe.
 const LANG = preload("res://scenes/language.gd")
-const WEAPONS := "BKP"
-const DECK := "BKPYMLFI"
+const WILDCARD := "BKP"
+const WEAPONS := WILDCARD + "DC"
+const CENTER_IDS := {"B":1, "K":2, "P":3, "D":66, "C":67}
+const DECK := "BKPYMLFIDC"
 const LIMIT := 5
 const FIRST_LEGEND := 61
+const LAST_LEGEND := 65
+const LEGEND_COUNT := LAST_LEGEND-FIRST_LEGEND+1
 const ROTATE := [6,3,0,7,4,1,8,5,2]
 const MIRROR := [2,1,0,5,4,3,8,7,6]
 var catalog: Dictionary = {}
 var patterns: Array[Dictionary] = []
+
+static func is_legend(id: int) -> bool:
+	return id >= FIRST_LEGEND and id <= LAST_LEGEND
 
 func _init() -> void:
 	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/tower_forge.json"))
@@ -56,6 +63,8 @@ func legal(board: String) -> bool:
 	return true
 
 func _fits(board: String, pattern: String) -> bool:
+	# A legacy wildcard means one of the original three centre cards.
+	if pattern[4] == "*" and not WILDCARD.contains(board[4]): return false
 	for i in 9:
 		if pattern[i] != "." and pattern[i] != "*" and board[i] != pattern[i]:
 			return false

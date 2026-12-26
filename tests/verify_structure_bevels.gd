@@ -121,7 +121,7 @@ func run() -> void:
 		var c := points[ix[i+2]]
 		check((c-a).cross(b-a).dot(a) > 0.0, "back-facing bevel")
 	var artillery := preload("res://assets/artillery-v430.glb").instantiate()
-	for id in range(1,66):
+	for id in range(1,MOTION.PARTS.LAST_TOWER+1):
 		var row := {"forge_id":id,"ammo":6}
 		var model: Node3D
 		if id <= 3:
@@ -143,6 +143,6 @@ func run() -> void:
 		model.free()
 		rigs += 1
 	artillery.free()
-	check(rigs == 65 and after < before, "coverage or geometry budget")
+	check(rigs == MOTION.PARTS.LAST_TOWER and after < before, "coverage or geometry budget")
 	print("STRUCTURE BEVELS rigs=",rigs," source=",before," finished=",after," max inset=",max_inset," failures=",failures.size())
 	quit(0 if failures.is_empty() else 1)

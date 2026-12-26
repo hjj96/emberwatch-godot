@@ -52,7 +52,7 @@ func setup(id: int) -> void:
 	tower.rotation.y = -2.54 if kind in [19,57,58,59] else -1.99
 	tower.scale = Vector3.ONE * 1.18
 	PLATFORM.attach(tower)
-	preload("res://scenes/forge_trim.gd").preview(tower,kind)
+	_mount()
 	if tower.has_node("Payload"):
 		# Carry the original mesh from its mount through the entire shot.
 		_payload = tower.get_node("Payload")
@@ -75,6 +75,9 @@ func setup(id: int) -> void:
 		actors.append({"root":pivot,"body":actor,"shadow":shadow,"base":shadow.transform,"joints":joints})
 	cast.free()
 	pose(0.0)
+
+func _mount() -> void:
+	preload("res://scenes/forge_trim.gd").preview(tower,kind)
 
 func _cast_skins() -> Array:
 	return VARIANTS

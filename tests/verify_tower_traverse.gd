@@ -120,7 +120,7 @@ func run() -> void:
 	raid = g.siege
 	c = g.battle_forge.combat
 	raid.begin()
-	for id in range(1,66):
+	for id in range(1,96):
 		_behind(id)
 		if id in [18,22,28]: _behind(id,true)
 		if id%12==0: await process_frame

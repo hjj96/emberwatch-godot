@@ -131,7 +131,7 @@ func run() -> void:
 	c = g.battle_forge.combat
 	raid.begin()
 	axis = Vector2(1,1).normalized()
-	for id in range(1,66):
+	for id in range(1,96):
 		_catalogue(id)
 		if id in [18,22,28]: _catalogue(id,true)
 		if id%12==0: await process_frame

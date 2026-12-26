@@ -23,7 +23,7 @@ func capture(tag: String) -> void:
 
 func _tier_rewards(g: Node3D, forge: Node) -> void:
 	forge.clear_hand()
-	for id in [0,66]:
+	for id in [0,96]:
 		forge.grant_card(id)
 		check(forge.cards.is_empty() and forge.place_card(id,Vector2.ZERO)=="","invalid tower")
 	# All tiers of the same chain must remain separate cards in the same hand.
@@ -105,12 +105,12 @@ func run() -> void:
 	check(is_same(hud.snapshot,stable),"unchanged refresh rebuilds the ribbon")
 	await capture("full")
 	forge.turn_page(1)
-	check(hud.inventory==[5,11,14,51],"second page")
-	for i in 4: check(hud._tower_icon(i) is Texture2D,"tower %d"%hud.inventory[i])
+	check(hud.inventory==[5,11,14,51,66,67],"second page")
+	for i in hud.inventory.size(): check(hud._tower_icon(i) is Texture2D,"tower %d"%hud.inventory[i])
 	await capture("next")
 	forge.grant_card(14,123)
 	hud.refresh()
-	check(forge.card_count(14)==124 and forge.page_count()==17,"large engineering grant")
+	check(forge.card_count(14)==124 and forge.page_count()==18,"large engineering grant")
 	forge.clear_hand()
 	forge.grant_card(1,8)
 	forge.grant_card(51)

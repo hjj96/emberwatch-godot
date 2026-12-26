@@ -578,6 +578,7 @@ func _structure_hit(row: Dictionary, foe: Dictionary, spell := 0) -> void:
 	if spell<=0 and foe.has("bestiary"): raw=roundi(raw*float(foe.stats.get("siege",1.0)))
 	if spell<=0 and elapsed<float(foe.get("embers_until",0.0)): raw=roundi(raw*1.30)
 	row.hp=maxi(0,int(row.hp)-incoming_damage(foe.id,"building:"+str(row.id),raw))
+	if g.battle_forge: g.battle_forge.combat.resonance.structure_hits += 1
 	g.events.append({"kind":"raidHit","target":row.id,"source":foe.id,"hp":row.hp,"type":row.type,"at":_point(row)})
 	if row.hp==0:
 		g.events.append({"kind":"breach","target":row.id,"type":row.type,"at":_point(row)})
@@ -1730,6 +1731,7 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 	foe.hp=maxi(0,before-amount)
 	if foe.has("plate_floor"): g.arcade_horde.PRESSURE.EVENTS.check_plate(foe)
 	RALLY.revive(foe,elapsed)
+	if g.battle_forge: g.battle_forge.combat.resonance.received(foe,before,amount)
 	if foe.hp>0 and direct: g.siege_audio.actors.enemy("hurt",foe)
 	if foe.get("arcade_elite",false):
 		g.arcade_horde.warlord.check_fury(g)

@@ -8,6 +8,9 @@ extends RefCounted
 
 static var _cache := {}
 
+# The disc and bell families have named rigid joints in the GLB itself.
+const FIRST_JOINTED := 66
+const LAST_TOWER := 95
 const BOWS := [1,4,5,6,7,16,18,20,31,33,51,54]
 const SLINGS := [2,8,9,10,11,21,22,23,24,25,35,36,37,38,45,46,52,55]
 const AXLE := Vector3(0,.88,.22)
@@ -197,6 +200,19 @@ static func install(model: Node3D, id: int) -> Dictionary:
 		else:
 			rig.Barrel = head.get_child(0)
 			rig.Charge = model.find_child("Loaded ember heart*",true,false)
+	elif id >= FIRST_JOINTED:
+		# Keep the post and separately attached deck fixed. All exposed pieces
+		# share model-space coordinates, including the pivots used at release.
+		var swivel := model.get_node_or_null("Forge_%d" % id) as Node3D
+		if not swivel or not swivel.has_node("Head"): return {}
+		var base := swivel.get_node_or_null("Chassis") as MeshInstance3D
+		if not base: return {}
+		base.owner = null
+		base.reparent(model,false)
+		rig.head = swivel
+		rig.Base = base
+		for part in swivel.get_children():
+			rig[String(part.name)] = part
 	else:
 		var payload := model.get_node_or_null("Payload") as Node3D
 		var source := model.get_child(0) as MeshInstance3D

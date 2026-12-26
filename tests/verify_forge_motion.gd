@@ -35,7 +35,7 @@ func _sample(rig: Dictionary) -> Array:
 
 func _run() -> void:
 	var artillery := preload("res://assets/artillery-v430.glb").instantiate()
-	for id in range(1,66):
+	for id in range(1,PARTS.LAST_TOWER+1):
 		var model: Node3D
 		var row := {"ammo":6}
 		if id<=3:
@@ -49,6 +49,8 @@ func _run() -> void:
 		row.node = model
 		model.position = Vector3(3.2,2.4,-5.7)
 		model.rotation.y = .81
+		if id >= PARTS.FIRST_JOINTED:
+			_check(not model.has_node("TimberPlatform"),id,"duplicated platform in preview GLB")
 		var installed := model.transform
 		var faces := _faces(model,id)
 		var rig := MOTION.fit(row)
@@ -58,6 +60,10 @@ func _run() -> void:
 			continue
 		_check(MOTION.fit(row).head == rig.head,id,"not idempotent")
 		_check(faces == _faces(model,id),id,"lost or duplicated faces")
+		if id >= PARTS.FIRST_JOINTED:
+			_check(rig.Base.get_parent()==model and rig.Head.get_parent()==rig.head,id,"bad attachment")
+			_check(rig.fittings.instance_count==2,id,"missing shield pair")
+			_check(rig.seal_light.g>.99,id,"initial rune dark")
 		if id<=3:
 			for branch in ["power","control"]:
 				_check(model.find_child("Upgrade_"+branch+"*",true,false)!=null,id,"lost upgrade")
@@ -89,6 +95,15 @@ func _run() -> void:
 			_check(Vector2(forward.x,forward.z).normalized().dot(heading)>.999,id,"wrong orientation")
 			if id in [51,52,53,54,55,56,61,62,64]:
 				_check(not rig.Round.visible and rig.Round.global_position.is_equal_approx(shot),id,"detached payload")
+			if id >= PARTS.FIRST_JOINTED:
+				var flash: Color = rig.seal_light
+				_check(flash.r>.99 and flash.g<.01,id,"missing rune flash")
+				if id==68: _check(not rig.Hook.visible,id,"harpoon stayed on rail")
+				if id==89: _check(not rig.Star.visible,id,"star stayed on bow")
+				if id==94: _check(not rig.Whale.visible,id,"whale left on socket")
+				if id==95:
+					_check(not rig.Phoenix.visible and not rig.Wing.visible and not rig.Twin.visible,
+						id,"phoenix left on socket")
 			var released := _sample(rig)
 			MOTION.tick(row,2.09)
 			var moving := _sample(rig)
@@ -113,6 +128,12 @@ func _run() -> void:
 			if id in PARTS.SLINGS: _check(rig.Arm.rotation.x>.6,id,"arm not lifting")
 			_check(base.global_transform.is_equal_approx(fixed) and model.transform == installed,id,"base moved")
 			MOTION.tick(row,4.5)
+			if id >= PARTS.FIRST_JOINTED:
+				var charged: Color = rig.seal_light
+				_check(charged.r<.01 and charged.g>.99,id,"rune did not refill")
+				for node in rig.head.get_children():
+					_check(node.visible and node.transform.is_equal_approx(Transform3D.IDENTITY),id,
+						"joint did not return to rest: "+node.name)
 			if id == 50:
 				for i in 5: _check(rig["Rocket%d" % i].visible,id,"empty rocket rack after reload")
 			if rig.has("Round"):
@@ -129,5 +150,5 @@ func _run() -> void:
 			_check(not before.is_equal_approx(rig.Rotor.transform),id,"stalled wheel")
 		model.free()
 	artillery.free()
-	print("Forge motion | towers=65 directions=4 failures=",failures.size())
+	print("Forge motion | towers=",PARTS.LAST_TOWER," directions=4 failures=",failures.size())
 	quit(0 if failures.is_empty() else 1)

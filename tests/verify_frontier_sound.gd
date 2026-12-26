@@ -44,7 +44,7 @@ func _bank() -> void:
 		expected.append_array(row.slice(0,2))
 	expected.append_array(sound.WEAPON.PHASES.values())
 	expected.append_array(sound.WEAPON.REACTIONS)
-	expected.append_array(["flyby","capacitor","gravity","suction","sheep","hammer_return"])
+	expected.append_array(["flyby","capacitor","gravity","suction","sheep","hammer_return","rewind","mine_burst","rebirth"])
 	for pair in sound.ENEMY_SHOTS.values(): expected.append_array(pair)
 	for key in expected: _check(sound.samples.has(key),"missing "+key)
 	var count := 0
@@ -144,7 +144,7 @@ func _burst(at: Vector2,step: int) -> void:
 	for i in 300:
 		var p := at+Vector2.RIGHT.rotated(i*.27)*float(3+i%15)
 		g.events.append({"kind":"forgeLaunch" if i%2==0 else "forgeImpact",
-			"at":p,"hits":1,"tower":1+(i+step)%65})
+			"at":p,"hits":1,"tower":1+(i+step)%sound.WEAPON.VOICES.size()})
 		sound.actor_cue(REACTIONS[i%3],p,families[(i+step)%families.size()])
 
 func _total() -> int:

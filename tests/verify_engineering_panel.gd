@@ -54,14 +54,14 @@ func tower_cards(fort:Node3D)->void:
 	await process_frame
 	click(p.tower_cards)
 	ok(paused and p.opened and p.lab.edited and not g.arcade_horde.infinite_gold,"grant preserves pause and gold mode")
-	ok(forge.hand.size()==8,"all eight deployable towers")
-	ok(forge.cards.size()==82 and forge.cards.slice(2,10)==forge.RECIPES.BASES,"F3 delivers complete sets in order")
-	for id in [1,2,3,4,5,11,14,51]:
+	ok(forge.hand.size()==10,"all ten deployable towers")
+	ok(forge.cards.size()==102 and forge.cards.slice(2,12)==forge.RECIPES.BASES,"F3 delivers complete sets in order")
+	for id in forge.RECIPES.BASES:
 		ok(forge.card_count(id)==(12 if id==11 else 10),"all bases +10, preserve prior cards")
 	ok(g.build_slot_price(4)=="Карта ×10","tower grant updates HUD")
 	await capture("engineering-cards")
 	click(p.tower_cards)
-	for id in [1,2,3,4,5,11,14,51]:
+	for id in forge.RECIPES.BASES:
 		ok(forge.card_count(id)==(22 if id==11 else 20),"repeat grant is additive")
 	press(KEY_F3)
 	for slot in [4,3,2]:
@@ -83,7 +83,7 @@ func tower_cards(fort:Node3D)->void:
 			g.select_build_slot(2+count%3)
 			forge.place(at,0)
 	ok(g.build.records.size()==30 and g.progress.coins==0,"30 rigs without a quantity cap or extra payment")
-	for id in [1,2,3,4,5,11,14,51]:
+	for id in forge.RECIPES.BASES:
 		ok(forge.card_count(id)==(10 if id<=3 else 22 if id==11 else 20),"spent only the 30 selected cards")
 	fort._leave_live()
 	await process_frame

@@ -5,7 +5,7 @@ const BOOK = preload("res://scenes/recipe_book.gd")
 const RECIPES = preload("res://scenes/fusion_recipes.gd")
 const BEVELS = preload("res://scenes/structure_bevels.gd")
 const COMBAT = preload("res://scenes/forge_combat.gd")
-const BASES := {"B":"turret", "K":"catapult", "P":"cannon"}
+const BASES := {"B":"turret", "K":"catapult", "P":"cannon", "D":"turret", "C":"cannon"}
 const UPGRADES = preload("res://scenes/rig_upgrades.gd")
 var NO_CARD: String:
 	get: return LANG.t("Нет карты · Выбери это орудие при повышении уровня")
@@ -23,7 +23,10 @@ const SWEEP_CM := [
 	136,119,115,104,108,141,110,108,128,135,
 	121,128,107,104,151,167,141,121,118,159,
 	147,110,119,157,139,133,108,118,141,115,
-	119,163,168,108,114
+	119,163,168,108,114,
+	104,104,108,104,104,104,104,104,104,104,
+	104,104,104,104,104,104,104,104,104,104,
+	109,107,129,127,113,130,108,136,162,190
 ]
 const CHASSIS := {"turret":1,"catapult":2,"cannon":3}
 const HOTKEYS := [KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_9,KEY_0]

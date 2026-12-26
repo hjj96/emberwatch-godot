@@ -49,11 +49,11 @@ func _run() -> void:
 		tested += 1
 		if tested % 10 == 0: await process_frame
 	var support := kills_by_tower.values().count(0)
-	check(kills_by_tower.size()==65 and support==14,"expected 51 damaging and 14 support towers")
+	check(kills_by_tower.size()==95 and support==14,"expected 81 damaging and 14 support towers")
 	fort._leave_live()
 	await process_frame
 	print("XP TOWERS patterns=",tested," towers=",kills_by_tower.size()," support=",support," failures=",failures.size())
-	quit(0 if failures.is_empty() and tested == 68 else 1)
+	quit(0 if failures.is_empty() and tested == 98 else 1)
 
 func _status_key(id: int) -> String:
 	if id in combat.ICE_TOWERS: return "forge_ice"

@@ -56,7 +56,7 @@ func _screen(parent: Node, tag: String) -> void:
 
 func _recipes(book: Control, en: bool) -> void:
 	var rules: RefCounted = game.battle_forge.combat.rules
-	_check(book._visible_ids.size() == 65 and rules.patterns.size() == 68, "65 recipes and 3 variants")
+	_check(book._visible_ids.size() == 95 and rules.patterns.size() == 98, "95 recipes and 3 variants")
 	for pattern in rules.patterns:
 		var row: Dictionary = pattern.row
 		for field in ["name","role","effect","detail","clue"]:

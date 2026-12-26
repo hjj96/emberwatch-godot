@@ -1541,13 +1541,18 @@ func _line_clear(from: Vector2,to: Vector2, ignore: String, height: float, tower
 # resolver may spend a point of durability. All other sight checks stay pure.
 func tower_blocked(start: Vector3,finish: Vector3,source: String,mount: String,shot: Dictionary) -> bool:
 	var hit := {}
-	if projectile_clear(start,finish,source,mount,0.0,false,hit): return false
+	if tower_clear(start,finish,source,mount,0.0,false,hit): return false
 	if not hit.is_empty():
 		shot.stopped_at = hit.point
 		g.scenery.hit(hit.row,source)
 	return true
 
-func projectile_clear(start: Vector3,finish: Vector3,ignore: String,own_deck := "",arc := 0.0,tower_aim := false,contact: Variant = null) -> bool:
+# Only tower fire passes through the hearth. The ignored ID alone cannot
+# identify it: hostile projectiles also ignore the tower they are targeting.
+func tower_clear(start: Vector3,finish: Vector3,ignore: String,own_deck := "",arc := 0.0,tower_aim := false,contact: Variant = null) -> bool:
+	return projectile_clear(start,finish,ignore,own_deck,arc,tower_aim,contact,true)
+
+func projectile_clear(start: Vector3,finish: Vector3,ignore: String,own_deck := "",arc := 0.0,tower_aim := false,contact: Variant = null,tower_shot := false) -> bool:
 	var steps:=maxi(2,ceili(start.distance_to(finish)/.24))
 	var from:=Vector2(start.x,start.z)
 	var to:=Vector2(finish.x,finish.z)
@@ -1571,6 +1576,7 @@ func projectile_clear(start: Vector3,finish: Vector3,ignore: String,own_deck := 
 		var at:=Vector2(point.x,point.z)
 		var tile:=Vector2i(floori(at.x/5),floori(at.y/5))
 		for s in g.buckets.get(tile,[]):
+			if tower_shot and s.size()>7 and s[7]=="campfire": continue
 			var obstacle: Variant = g.resources[s[6]] if s[6]!=null else null
 			if obstacle!=null and (obstacle.hp<=0 or (tower_aim and obstacle.has("hit_height"))): continue
 			if g._gap(at,s)>=float(s[4])+.04: continue
@@ -1604,7 +1610,7 @@ func _can_shoot(row: Dictionary,at: Vector2,foe: Dictionary) -> bool:
 	# A raised ballista can clear a nearby wall while the descending bolt
 	# still hits an identical wall closer to its target.
 	var source := ForgeMotion.muzzle(row,at.direction_to(foe.at))
-	return projectile_clear(source,arcade_volley.aim_point(foe),row.id,row.get("mount",""),0.0,true)
+	return tower_clear(source,arcade_volley.aim_point(foe),row.id,row.get("mount",""),0.0,true)
 
 func _target(row: Dictionary) -> Dictionary:
 	var cycle: Dictionary=g.build.upgrades.profile("turret",row.get("branch",""))

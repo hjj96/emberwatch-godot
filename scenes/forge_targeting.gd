@@ -9,7 +9,7 @@ const FOCUSED := [4,5,6,7,16,19,20,23,26,33,39,40,51,54,58]
 
 func clear_shot(s: Dictionary,from: Vector3,foe: Dictionary) -> bool:
 	var mount: String = c.g.build.records.get(s.source,{}).get("mount","")
-	return c.battle.projectile_clear(from,c.battle.arcade_volley.aim_point(foe,.78),s.source,mount)
+	return c.battle.tower_clear(from,c.battle.arcade_volley.aim_point(foe,.78),s.source,mount)
 
 func redirect(s: Dictionary,leg: Dictionary) -> Dictionary:
 	var next := {}
@@ -29,7 +29,7 @@ func _visible(row: Dictionary, foe: Dictionary, id: int) -> bool:
 	var arc := 2.8 if row.type == "catapult" or id in [25,28,50] else 0.0
 	# Non-projectile effects still require their original line of sight.
 	var round_in_flight := id not in [17,24,27,31,41,42,43,47]
-	return c.battle.projectile_clear(source,c.battle.arcade_volley.aim_point(foe,.8),row.id,row.get("mount",""),arc,round_in_flight)
+	return c.battle.tower_clear(source,c.battle.arcade_volley.aim_point(foe,.8),row.id,row.get("mount",""),arc,round_in_flight)
 
 func in_range(row: Dictionary, foe: Dictionary, id: int) -> bool:
 	if foe.hp<=0 or not is_instance_valid(foe.node): return false

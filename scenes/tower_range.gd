@@ -155,7 +155,7 @@ func _cover(b: Node3D,row: Dictionary) -> void:
 	for z in range(lo.y,hi.y+1):
 		for x in range(lo.x,hi.x+1):
 			for s: Array in g.buckets.get(Vector2i(x,z),[]):
-				if seen.has(s): continue
+				if seen.has(s) or (s.size()>7 and s[7]=="campfire"): continue
 				seen[s]=true
 				if g._gap(center,s)>reach+float(s[4]): continue
 				var prop: Dictionary=g.resources[s[6]] if s[6]!=null else {}

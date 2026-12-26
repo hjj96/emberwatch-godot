@@ -60,6 +60,7 @@ func _field() -> void:
 	rig=b.records[key]
 	_view(2)
 	check(b.focused_id==key and ring.visible and ring.center==HOME and ring.reach==18.,"center focus")
+	check(_cover_at(Vector2.ZERO)==0.,"campfire masks the firing range")
 	_view(2,PI*.5)
 	check(not ring.visible,"looking away")
 	_view(2)
@@ -112,6 +113,22 @@ func _all() -> void:
 		check((ring.global_position+ring.muzzle).distance_to(muzzle)<.001,"muzzle matches combat")
 		if id%12==0: await process_frame
 
+func _across_camp() -> void:
+	axis = -HOME.normalized()
+	check(not raid.projectile_clear(raid._world(HOME,1.),raid._world(-HOME,1.),""),"ordinary sight crosses campfire")
+	for id in [1,2,3,4,26,31]:
+		reset(id)
+		rig.last_shot = -100.
+		var target := enemy(HOME.length()*2.)
+		enemy(HOME.length()*2.,.5) # Catapults need a group.
+		check(AIM.wait_for_shot(raid,rig),"no shot across campfire")
+		for i in 40:
+			raid.elapsed += STEP
+			raid.arcade_volley.tick(STEP)
+			raid.heavy.tick(STEP)
+			c.tick()
+		check(target.hp<HP,"shot stopped at campfire")
+
 func run() -> void:
 	fort=load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
@@ -126,6 +143,7 @@ func run() -> void:
 	c=g.battle_forge.combat
 	await _field()
 	await _all()
+	_across_camp()
 	fort._leave_live()
 	fort.queue_free()
 	await process_frame

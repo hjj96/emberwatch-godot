@@ -36,7 +36,7 @@ func closest_target(row: Dictionary) -> Dictionary:
 		if foe.family=="flyer":
 			if gap>=air_gap or battle.arcade_volley.covered(foe): continue
 			var candidate := plan(row,point,foe)
-			if battle.projectile_clear(candidate.src,candidate.dst,row.id,row.get("mount",""),profile.arc,true):
+			if battle.tower_clear(candidate.src,candidate.dst,row.id,row.get("mount",""),profile.arc,true):
 				air_shot=candidate
 				air_gap=gap
 			continue
@@ -49,7 +49,7 @@ func closest_target(row: Dictionary) -> Dictionary:
 		var ranked: PackedVector2Array=battle.horde_kernel.ranked_aims(PackedVector2Array(points),from,profile.min,radius_squared,area)
 		for aim in ranked:
 			var shot := plan(row,aim)
-			if battle.projectile_clear(shot.src,shot.dst,row.id,row.get("mount",""),profile.arc,true):
+			if battle.tower_clear(shot.src,shot.dst,row.id,row.get("mount",""),profile.arc,true):
 				return air_shot if air_gap<from.distance_to(aim) else shot
 		return air_shot
 	var best := air_shot
@@ -70,7 +70,7 @@ func closest_target(row: Dictionary) -> Dictionary:
 			weight=count-aim.distance_to(from)*.006
 		if weight<=score: continue
 		var shot := plan(row,aim)
-		if not battle.projectile_clear(shot.src,shot.dst,row.id,row.get("mount",""),profile.arc,true): continue
+		if not battle.tower_clear(shot.src,shot.dst,row.id,row.get("mount",""),profile.arc,true): continue
 		score=weight
 		best=shot
 	return air_shot if not best.is_empty() and air_gap<from.distance_to(best.aim) else best
@@ -119,7 +119,7 @@ func impact(shot: Dictionary,p: Vector3,covered: bool) -> void:
 			if foe.family=="flyer" or shot.has("flyer"):
 				distance=p.distance_to(contact)
 				if distance>radius: continue
-			if not battle.projectile_clear(p,contact,shot.rig,shot.get("mount","")): continue
+			if not battle.tower_clear(p,contact,shot.rig,shot.get("mount","")): continue
 			var weight := 1.0-distance/radius
 			var is_catapult: bool=shot.type=="catapult"
 			var slow: float=branch.get("slow",0)
@@ -231,7 +231,7 @@ func tick(dt: float) -> void:
 			# Check cover again before releasing even when the lock survives.
 			if row.ammo>0 and point.is_finite():
 				shot=plan(row,point,group[0] if group[0].family=="flyer" else {})
-				if not battle.projectile_clear(shot.src,shot.dst,row.id,row.get("mount",""),CONFIG[row.type].arc,true):
+				if not battle.tower_clear(shot.src,shot.dst,row.id,row.get("mount",""),CONFIG[row.type].arc,true):
 					shot={}
 			if shot.is_empty():
 				shot=closest_target(row) if row.ammo>0 else {}

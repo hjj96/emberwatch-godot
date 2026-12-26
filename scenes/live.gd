@@ -427,6 +427,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 		input=Vector2.ZERO
 		pace=Vector2.ZERO
 	if siege.phase=="lose": return
+	experience.tick(dt)
 	var old := position_xz
 	var magnitude := input.length()
 	var steps := ceili(dt/.025)
@@ -502,7 +503,6 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 		if crew.local_player: crew.tick(slice)
 		contacts.solve(self)
 		rune_hammer.tick(slice)
-	arcade_horde.collect(dt)
 	raid_forest.renew()
 	field_stones.tick(dt)
 	progress.tick(dt)

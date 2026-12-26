@@ -23,6 +23,7 @@ var glow: OmniLight3D
 var ember_material: ShaderMaterial
 var clock := 0.0
 var strength := 1.0
+var _absorption := 0.0
 var old_fire: Node3D
 var local_world: Environment
 var last_dark := -1.0
@@ -53,6 +54,10 @@ func setup(live: Node3D) -> void:
 	add_child(glow)
 	_process(0.0)
 
+func absorb() -> void:
+	# A simultaneous group of arrivals gives one pulse, without stacking lights.
+	_absorption = 1.0
+
 func _process(dt: float) -> void:
 	if not is_instance_valid(fire): return
 	clock+=dt
@@ -72,7 +77,10 @@ func _process(dt: float) -> void:
 	glow.visible=fire.visible
 	ember_material.set_shader_parameter("fire_clock",clock)
 	ember_material.set_shader_parameter("vitality",strength)
-	glow.light_energy=light_beat*strength*lerpf(1.10,2.38,dark)
+	glow.light_energy=(light_beat+.85*_absorption)*strength*lerpf(1.10,2.38,dark)
+	if _absorption>0.0:
+		_absorption=maxf(0.0,_absorption-dt*3.6)
+		ember_material.set_shader_parameter("absorption",_absorption)
 
 func _flames() -> ArrayMesh:
 	# Baked geometry; packed channels carry GPU phase/seed/kind/height.

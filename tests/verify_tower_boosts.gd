@@ -59,7 +59,7 @@ func _ground() -> bool:
 	for id in RECIPES.BASES:
 		if id!=1: forge.grant_card(id)
 	for pair in [["damage",15],["damage",15],["rate",35],["range",65],
-			["damage",12],["rate",100],["range",200]]:
+			["damage",20],["rate",100],["range",100]]:
 		forge.grant_boost({"stat":pair[0],"percent":pair[1]})
 	_view()
 	var token: String = forge.place_card(1,SITE)
@@ -90,10 +90,10 @@ func _pages() -> void:
 		is_same(g.field_hud.inventory[0],stock[0]) and is_same(g.field_hud.inventory[1],stock[1]),"wrap to partial last page with equal cards")
 	_check(g.field_hud.matches==[true,true,true,true,true,true,true],"universal boost halos")
 	await _capture("next")
-	rig.boosts = {"range":200}
+	rig.boosts = {"range":100}
 	g.field_hud.refresh()
 	_key(KEY_6)
-	_check(g.field_hud.matches==[true,true,true,false,true,true,false] and stock.size()==7 and rig.boosts.range==200,
+	_check(g.field_hud.matches==[true,true,true,false,true,true,false] and stock.size()==7 and rig.boosts.range==100,
 		"capped modifier highlighted or consumed")
 	rig.erase("boosts")
 	g.field_hud.refresh()
@@ -141,7 +141,7 @@ func _apply() -> void:
 		_check(not paused and rig.boosts.has(stat),"select "+stat)
 	await _capture("after")
 	_key(KEY_4)
-	var expected := {"damage":27,"rate":35,"range":65}
+	var expected := {"damage":35,"rate":35,"range":65}
 	_check(stock.size()==3 and rig.boosts==expected and forge.hand==hand and
 		neighbor.get("boosts",{}).is_empty(),"boosts must accumulate on one ballista only")
 	for stat in expected:

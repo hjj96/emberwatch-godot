@@ -80,7 +80,7 @@ func _all_pairs() -> void:
 			_check(forge.fuse(token,donor) and rig.node!=model and rig.forge_id==next and rig.hp==hp and forge.hand==before, "live recipe %d" % next)
 		_check(rig.forge_id==id and rig.fusion_depth==path.size()-1 and rig.forge_spares=="", "loadout %d" % id)
 		_check(id<=3 or forge.combat.ATTACKS.has(id),"missing attack %d" % id)
-		for card in RECIPES.BASES:
+		for card in range(1,66):
 			var result := RECIPES.result(id,card)
 			_check(forge.compatible(rig,card)==(result!=0),"hotbar compatibility %d + %d"%[id,card])
 			if result:
@@ -97,7 +97,7 @@ func _all_pairs() -> void:
 		rig.node.queue_free()
 		if id%8==0: await process_frame
 	for id in RECIPES.BASES: _check(counts.has(id),"unusable base %d" % id)
-	_check(accepted==57 and rejected==463 and g.progress.coins==coins,"pair coverage or wallet changed")
+	_check(accepted==57 and rejected==4168 and g.progress.coins==coins,"pair coverage or wallet changed")
 	print("RECIPES live results=65 allowed=",accepted," denied=",rejected)
 
 func _run() -> void:
@@ -118,19 +118,19 @@ func _run() -> void:
 	g._update_hud()
 	await _book()
 	forge.clear_hand()
-	for id in RECIPES.BASES: forge.grant_card(id,100)
+	for id in range(1,66): forge.grant_card(id,100)
 	_check(g.build_slot_price(2)=="Карта ×99+" and forge.base_count("turret")==100,"large hand")
 	await _all_pairs()
 	var token: String = forge.place_card(1,SITE)
 	g.message_until = g.now
 	g._update_hud()
-	var index: int = forge.cards.rfind(51)
+	var index: int = forge.cards.rfind(65)
 	forge.turn_page(floori(float(index)/8))
-	_check(g.field_hud.inventory[index%8]==51 and g.build.focused_id==token,"full field inventory")
+	_check(g.field_hud.inventory[index%8]==65 and g.build.focused_id==token,"full field inventory")
 	await _capture("inventory")
-	var cold: int = forge.card_count(51)
+	var wolves: int = forge.card_count(65)
 	_key(forge.HOTKEYS[index%8])
-	_check(g.build.records[token].forge_id==1 and forge.card_count(51)==cold and g.message==forge.NO_FUSION,"unlisted pair on last page")
+	_check(g.build.records[token].forge_id==1 and forge.card_count(65)==wolves and g.message==forge.NO_FUSION,"unlisted pair on last page")
 	_key(KEY_TAB)
 	_check(paused and forge.workbench.active==1 and not forge.fuse(token,1),"book isolates field actions")
 	_key(KEY_TAB)

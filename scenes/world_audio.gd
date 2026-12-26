@@ -1,7 +1,5 @@
 extends RefCounted
-## World cues follow committed actions. A build preview, a refused purchase
-## and a coin still lying on the ground have no corresponding sound.
-const RECIPES = preload("res://scenes/fusion_recipes.gd")
+## World cues follow committed actions. Build previews and refused purchases stay silent.
 const MASONRY := ["wall","edge_wall","parapet","rollstone","gustplate","cannon"]
 
 static func _building(g: Node3D, id: String, sample: String, pitch := 1.0) -> Array:
@@ -37,12 +35,15 @@ static func cue(ev: Dictionary, g: Node3D) -> Array:
 				return ["tree_fall",ev.at,4,1.0,0.0] if ev.hp<=0 else ["wood_hit",ev.at,2,1.09,-1.0]
 			return ["rock_break",ev.at,4,1.0,0.0] if ev.hp<=0 else ["stone_hit",ev.at,2,1.13,-1.0]
 		"forgeInstalled":
-			if RECIPES.PAIRS.has(ev.tower): return _building(g,ev.source,"fuse")
+			if ev.fusion: return _building(g,ev.source,"fuse")
 		"towerBoost":
 			if ev.stat in ["damage","rate","range"]: return _building(g,ev.source,"boost_"+ev.stat)
 		"arcadeUpgrade","rigUpgrade":
 			return _building(g,ev.target,"boost_damage" if ev.branch=="power" else "boost_rate",.92)
-		"arcadeCoin","coinPickup":
+		"arcadeCoin":
+			# Frequent kill payouts share the coin cooldown and yield to weapons.
+			return ["coin",ev.at,2,1.0 if ev.value==1 else 1.12,-6.0]
+		"coinPickup":
 			return ["coin",ev.at,3,1.0 if ev.value==1 else 1.12,-1.0]
 		"treasure_claim":
 			if ev.reward.get("coins",0)>0: return ["coin",ev.at,4,.9,0.0]

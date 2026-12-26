@@ -21,6 +21,42 @@ func capture(tag: String) -> void:
 	check(image.save_png(dir.path_join("ribbon-"+tag+".png"))==OK,"save "+tag)
 	print("RIBBON ",tag," ",image.get_size())
 
+func _tier_rewards(g: Node3D, forge: Node) -> void:
+	forge.clear_hand()
+	for id in [0,66]:
+		forge.grant_card(id)
+		check(forge.cards.is_empty() and forge.place_card(id,Vector2.ZERO)=="","invalid tower")
+	# All tiers of the same chain must remain separate cards in the same hand.
+	for id in [34,58,65,5,11]: forge.grant_card(id)
+	hud.refresh()
+	check(hud.inventory==[34,58,65,5,11],"higher-tier cards")
+	for i in 3:
+		check(hud._tower_icon(i)==load("res://assets/forge/%d.webp"%hud.inventory[i]),"tier icon")
+		forge.use_slot(i)
+		check(g.build.ghost_key.ends_with("/forge/%d"%hud.inventory[i]),"preview exact model")
+		g.build.hide_selection()
+		check(forge.card_count(hud.inventory[i])==1,"cancelled preview spent a card")
+	await capture("tiers")
+	var at := Vector2(0,6)
+	var coins: float = g.progress.coins
+	forge.select_card(34)
+	forge.place(at,0.0)
+	var row: Dictionary = g.build.records.values().back()
+	check(row.forge_id==34 and row.fusion_depth==1 and forge.card_count(34)==0,"direct tier two")
+	g.position_xz = at + Vector2.DOWN*2
+	var boost := {"stat":"damage","percent":15}
+	forge.grant_boost(boost)
+	check(forge.apply_boost(row.id,boost),"boost drawn tower")
+	check(not forge.fuse(row.id,58) and forge.card_count(58)==1,"invalid donor preserved")
+	check(forge.fuse(row.id,5) and row.forge_id==58 and row.fusion_depth==2,"continue tier three")
+	check(forge.fuse(row.id,11) and row.forge_id==65 and row.fusion_depth==3,"continue tier four")
+	check(row.boosts.damage==15 and forge.cards==[58,65] and g.progress.coins==coins,"only ingredients spent")
+	g.pitch = .68
+	g._update_view(.016,true)
+	g._update_hud()
+	hud.refresh()
+	check(hud._tower_icon(0) is ImageTexture and not hud.matches.has(true),"tier four has no further recipe")
+
 func run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
@@ -45,10 +81,10 @@ func run() -> void:
 	check(hud.inventory.is_empty() and forge.page_count()==1,"only the two barriers remain")
 	await capture("empty")
 	forge.grant_card(2)
-	forge.grant_boost({"stat":"rate","percent":24})
+	forge.grant_boost({"stat":"rate","percent":25})
 	forge.grant_card(2)
 	forge.grant_card(51)
-	forge.grant_boost({"stat":"rate","percent":39})
+	forge.grant_boost({"stat":"rate","percent":40})
 	var stock: Array = g.experience.boosts
 	forge.use_slot(2)
 	check(hud.inventory==[2,stock[0],2,51,stock[1]] and hud._active_slot==4,"preserve mixed order and exact duplicate")
@@ -60,8 +96,8 @@ func run() -> void:
 		g.build.records.size()==1,"remove selected copy, compact other slots")
 	for id in RECIPES.BASES:
 		forge.grant_card(id)
-		check(hud._icons[id] is Texture2D,"tower %d"%id)
 	hud.refresh()
+	for i in range(4,8): check(hud._tower_icon(i) is Texture2D,"tower %d"%hud.inventory[i])
 	check(hud.inventory.size()==8 and forge.page_count()==2,"first page")
 	check((hud.SLOT.x+hud.GAP)*10-hud.GAP+66<=hud.UI.RIBBON_WIDTH,"compact layout")
 	var stable: Array = hud.snapshot
@@ -70,6 +106,7 @@ func run() -> void:
 	await capture("full")
 	forge.turn_page(1)
 	check(hud.inventory==[5,11,14,51],"second page")
+	for i in 4: check(hud._tower_icon(i) is Texture2D,"tower %d"%hud.inventory[i])
 	await capture("next")
 	forge.grant_card(14,123)
 	hud.refresh()
@@ -83,6 +120,7 @@ func run() -> void:
 	forge.place(Vector2(-4,4),0.0)
 	hud.refresh()
 	check(forge.page==0 and forge.page_count()==1 and hud.inventory.size()==8,"last page removed without a gap")
+	await _tier_rewards(g,forge)
 	fort._leave_live()
 	await process_frame
 	await fort.menu.stop_music_for_exit()

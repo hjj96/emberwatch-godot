@@ -331,7 +331,7 @@ func wave_pressure(fort:Node3D,capture:bool)->void:
 			for foe in raid.enemies:
 				if foe.hp>0: raid._damage(foe,foe.hp if clear_wave else 1,g.position_xz,false)
 			while g.experience.pending>0:
-				if not g.experience.choose(0):
+				if not g.experience.choose(0) or not g.experience.choose(1):
 					fail(map+" could not accept level reward")
 					return
 		if i%2==0 or capture: g._update_view(.05)

@@ -216,7 +216,8 @@ func run()->void:
 	var hp:int=foe.hp;g.siege._damage(foe,1,foe.at-Vector2.RIGHT)
 	ok(foe.hp==hp-1 and is_equal_approx(foe.push.length(),3.9*1.5),id+" actual shove obeys scale/mass")
 	g.siege._damage(foe,foe.hp,foe.at)
-	ok(g.siege.kills==0 and g.experience.xp==0 and g.arcade_horde.drops.is_empty() and g.progress.coins==old_coins,id+" test kills produce no progress")
+	ok(g.siege.kills==0 and g.experience.xp==0 and g.experience.orbs.flights.is_empty() and
+		g.arcade_horde.total_kills==0 and g.progress.coins==old_coins,id+" test kills produce no progress")
 	p.spawn_switch.button_pressed=true
 	for step in 120:
 		g.siege.tick(.025)

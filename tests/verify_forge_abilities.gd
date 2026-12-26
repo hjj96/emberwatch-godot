@@ -168,6 +168,7 @@ func damage_over_time() -> void:
 	advance(.18)
 	check(foe.hp == 0 and raid.kills == kills+1,"second poison tick kills")
 	advance(2.0)
+	g.experience.tick(2.0)
 	check(c.dots.is_empty() and raid.kills == kills+1 and
 		g.experience.xp == xp+g.experience.reward_for(foe.threat),"dead target gives XP once")
 

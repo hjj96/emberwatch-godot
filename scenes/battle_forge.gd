@@ -109,7 +109,7 @@ func card_count(id: int) -> int:
 	return int(hand.get(card_key(id), 0))
 
 func grant_card(id: int, count := 1) -> void:
-	if count <= 0 or id not in RECIPES.BASES: return
+	if count <= 0 or not RECIPES.is_tower(id): return
 	hand[card_key(id)] = card_count(id) + count
 	for _copy in count: cards.append(id)
 	game.arcade_horde.updated = -10.0
@@ -193,11 +193,11 @@ func select_arcade_rig(kind: String) -> void:
 
 func select_card(id: int, index := -1) -> void:
 	game.build.last_hint = ""
-	if id not in RECIPES.BASES or card_count(id) <= 0:
+	if not RECIPES.is_tower(id) or card_count(id) <= 0:
 		game.build.hide_selection()
 		game._say(NO_CARD)
 		return
-	# choose() clears the previous kit. Keep the exact elemental card for
+	# choose() clears the previous kit. Keep the exact tower card for
 	# both the preview model and the eventual debit in _deploy().
 	var kit := _kit(id)
 	kit.slot = index if index >= 0 else cards.find(id)
@@ -227,7 +227,7 @@ func _rig_name(rig: Dictionary) -> String:
 func _kit(id: int) -> Dictionary:
 	# Keep the catalogue loadout metadata for existing models and combat FX.
 	# It never determines a recipe, inventory price or refund.
-	var kind := RECIPES.family(RECIPES.chain(id).front())
+	var kind := RECIPES.family(id)
 	var layout: String = combat.rules.catalog[id].grid.replace("*", str(BASES.find_key(kind)))
 	return {"id":id, "type":kind, "layout":layout, "alternate":false}
 
@@ -275,7 +275,7 @@ func fuse(target: String, card: int, index := -1) -> bool:
 	if not swing_clear(rig, id):
 		game._say(NO_ROOM)
 		return false
-	_install(rig, _kit(id))
+	_install(rig, _kit(id), true)
 	_spend_tower(card,index)
 	upgrade_fx.play(rig,"fusion")
 	return true
@@ -310,7 +310,7 @@ func bolt_contact(extra: String, victim: Dictionary, from: Vector2, damage: int)
 
 func deployment_reason(row: Dictionary, kit: Dictionary = pending) -> String:
 	if game.hp <= 0 or game.siege.phase not in ["prep","wave"]: return LANG.t("Забег окончен")
-	if kit.is_empty() or kit.id not in RECIPES.BASES or card_count(kit.id) <= 0: return NO_CARD
+	if kit.is_empty() or not RECIPES.is_tower(kit.id) or card_count(kit.id) <= 0: return NO_CARD
 	if kit.has("slot") and (kit.slot < 0 or kit.slot >= cards.size() or not is_same(cards[kit.slot],kit.id)): return NO_CARD
 	row.planned_mount = game.build.mounts.enabled
 	row.forge_id = kit.id
@@ -324,7 +324,7 @@ func place_base(kind: String, at: Vector2, turns := 0.0) -> String:
 	return place_card(CHASSIS.get(kind, 0), at, turns)
 
 func place_card(id: int, at: Vector2, turns := 0.0) -> String:
-	if id not in RECIPES.BASES or get_tree().paused: return ""
+	if not RECIPES.is_tower(id) or get_tree().paused: return ""
 	return _deploy(_kit(id), at, turns)
 
 func place(at: Vector2, turns: float) -> bool:
@@ -347,7 +347,7 @@ func _deploy(kit: Dictionary, at: Vector2, turns: float) -> String:
 		_spend_tower(kit.id,kit.get("slot",-1))
 	return id
 
-func _install(rig: Dictionary, kit: Dictionary) -> void:
+func _install(rig: Dictionary, kit: Dictionary, fusion := false) -> void:
 	rig.forge_id = kit.id
 	rig.fusion_depth = RECIPES.chain(kit.id).size() - 1
 	rig.forge_board = kit.layout
@@ -363,5 +363,5 @@ func _install(rig: Dictionary, kit: Dictionary) -> void:
 	# ForgeParts must split the original vertex stream before changing the profile.
 	BEVELS.apply(rig.node)
 	game.build.upgrades.set_visual(rig)
-	game.events.append({"kind":"forgeInstalled","source":rig.id,"tower":kit.id,"layout":kit.layout,"alternate":kit.alternate})
+	game.events.append({"kind":"forgeInstalled","source":rig.id,"tower":kit.id,"layout":kit.layout,"alternate":kit.alternate,"fusion":fusion})
 	game._say(LANG.t("Готово · ") + combat.rules.catalog[kit.id].name)

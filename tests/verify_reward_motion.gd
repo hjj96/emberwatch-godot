@@ -1,6 +1,7 @@
 extends SceneTree
 ## Real GUI input while combat is paused, including two levels earned at once.
 var errors := 0
+var completed := false
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -39,6 +40,17 @@ func _click(point: Vector2) -> void:
 		event.pressed = down
 		root.push_input(event, true)
 
+func _expect(expected: Array, card: Dictionary) -> void:
+	expected.append(card.tower if card.stat=="base" else card.duplicate())
+
+func _bounds(hud: Control) -> void:
+	var panel := hud.get_global_rect()
+	var previous := Rect2()
+	for button in hud.cards:
+		var bounds: Rect2 = button.get_global_rect()
+		_check(panel.encloses(bounds) and not bounds.intersects(previous), "overlapping or clipped card")
+		previous = bounds
+
 func _exercise(g: Node3D) -> void:
 	var xp: Node = g.experience
 	var hud: Control = xp.overlay
@@ -50,6 +62,12 @@ func _exercise(g: Node3D) -> void:
 		xp.award_kill()
 	g._offer_level_reward()
 	if not _check(paused and hud.opened and xp.pending == 2, "missing queued drafts"): return
+	if not _check(hud.cards.size()==4 and xp.choices.size()==4, "expected four cards"): return
+	hud.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	hud.size = Vector2(1024,576)
+	_bounds(hud)
+	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_bounds(hud)
 	_key(KEY_1)
 	_check(not hud._animating_pick and xp.pending == 2, "opening input chose a card")
 	await create_timer(.65).timeout
@@ -57,7 +75,8 @@ func _exercise(g: Node3D) -> void:
 	var slot: int = xp.choices.find_custom(func(card): return card.stat == "base")
 	if not _check(slot >= 0, "missing tower"): return
 	var tower: Button = hud.cards[slot]
-	var other: Button = hud.cards[(slot+1)%3]
+	var other: Button = hud.cards[(slot+1)%4]
+	var draft: Array = xp.choices.duplicate(true)
 	var bounds := tower.get_global_rect()
 	var point := bounds.get_center()
 	expected.append(xp.choices[slot].tower)
@@ -85,21 +104,37 @@ func _exercise(g: Node3D) -> void:
 	_key(KEY_2)
 	_key(KEY_ESCAPE)
 	await create_timer(.8).timeout
-	if not _check(paused and hud.opened and not hud._animating_pick and xp.pending == 1
-		and g.battle_forge.cards == expected, "repeated input changed the queued reward"): return
-
-	# Select the next upgrade by arrow and Enter, regardless of the initial focus.
+	if not _check(paused and hud.opened and not hud._animating_pick and xp.pending == 2
+		and xp.choices==draft and xp.picked==[slot] and g.battle_forge.cards == expected,
+		"first pick changed the draft or granted another card"): return
+	_check(tower.disabled and tower.visible and not tower.highlight and other.visible and not other.disabled,
+		"first pick is not marked or other cards disappeared")
+	_click(point)
+	_key([KEY_1,KEY_2,KEY_3,KEY_4][slot])
+	_check(not hud._animating_pick and xp.picked==[slot],"same slot selected twice")
+	# Keyboard focus must cycle around the three remaining cards.
 	g._set_play_focus(true)
-	var boost: int = xp.choices.find_custom(func(card): return card.stat != "base")
-	expected.append(xp.choices[boost].duplicate())
-	for i in 3:
-		_key(KEY_RIGHT)
-		if hud._selected == boost: break
-	_check(hud._selected == boost and hud.cards[boost].highlight, "keyboard did not move focus")
+	_key(KEY_LEFT)
+	_check(hud._selected==posmod(slot-1,4), "keyboard moved to the wrong neighbour")
+	_key(KEY_RIGHT)
+	var second := (slot+1)%4
+	_check(hud._selected==second and hud.cards[second].highlight, "keyboard did not skip the taken slot")
+	_expect(expected,xp.choices[second])
 	_key(KEY_ENTER)
 	_check(hud._animating_pick and paused, "keyboard skipped confirmation")
 	_key(KEY_3)
-	await create_timer(.6).timeout
+	await create_timer(.9).timeout
+	if not _check(paused and hud.opened and xp.pending==1 and xp.picked.is_empty()
+		and g.battle_forge.cards==expected and not tower.disabled, "next level lost or not reset"): return
+
+	# All four hotkeys, including the last one, are owned by the overlay.
+	_expect(expected,xp.choices[3])
+	_key(KEY_4)
+	await create_timer(.55).timeout
+	_check(xp.picked==[3] and paused and g.battle_forge.cards==expected,"fourth card hotkey")
+	_expect(expected,xp.choices[1])
+	_key(KEY_2)
+	await create_timer(.55).timeout
 	_check(not paused and not hud.opened and xp.pending == 0 and g.battle_forge.cards == expected,
 		"final reward missing or duplicated")
 	_check(Input.mouse_mode == mouse and g.build.selected == "", "mouse state or building hotkey leaked")
@@ -107,18 +142,32 @@ func _exercise(g: Node3D) -> void:
 	# Reopen after combat has resumed, then navigate and accept via the D-pad.
 	xp.xp = xp.required() - xp.XP_PER_KILL
 	xp.award_kill()
+	# Exercise the artwork, level indicators and accessible names together.
+	var tiers := [1,16,31,65]
+	for i in 4:
+		var id: int = tiers[i]
+		xp.choices[i] = {"stat":"base","kind":xp.RECIPES.family(id),"tower":id}
 	g._offer_level_reward()
 	await create_timer(.55).timeout
+	for i in 4:
+		var b: Button = hud.cards[i]
+		var rank: String = b.LANG.t("УРОВЕНЬ  %d") % (i+1)
+		_check(b._tier==i+1 and b.art!=null and b.accessibility_name.ends_with(rank), "tower tier")
 	var before: int = hud._selected
 	_pad(JOY_BUTTON_DPAD_LEFT)
-	var next := posmod(before-1,3) if before>=0 else 2
+	var next := posmod(before-1,4) if before>=0 else 3
 	_check(hud._selected==next and hud.cards[next].highlight, "gamepad selection")
-	var card: Dictionary = xp.choices[next]
-	expected.append(card.tower if card.stat=="base" else card.duplicate())
+	_expect(expected,xp.choices[next])
 	g._set_play_focus(true)
 	_pad(JOY_BUTTON_A)
 	await create_timer(.55).timeout
-	_check(not paused and g.battle_forge.cards==expected, "gamepad reward")
+	_check(paused and xp.picked==[next] and g.battle_forge.cards==expected, "gamepad first reward")
+	_pad(JOY_BUTTON_DPAD_RIGHT)
+	_expect(expected,xp.choices[(next+1)%4])
+	_pad(JOY_BUTTON_A)
+	await create_timer(.55).timeout
+	_check(not paused and g.battle_forge.cards==expected, "gamepad second reward")
+	completed = true
 
 func _run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
@@ -128,6 +177,7 @@ func _run() -> void:
 	fort.session.set_physics_process(false)
 	fort.session._set_play_focus(true)
 	await _exercise(fort.session)
+	_check(completed, "reward input scenario interrupted")
 	fort._leave_live()
 	await process_frame
 	await fort.menu.stop_music_for_exit()

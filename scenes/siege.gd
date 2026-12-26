@@ -117,6 +117,7 @@ func setup(live: Node3D) -> void:
 		var key:=String(node.name).trim_prefix("Foe_")
 		LegacyGaze.mount_glow(node,key)
 		if key==SkeletonRig.KEY: SkeletonRig.prepare(node)
+		else: EnemyMelee.fit_grip(node,key)
 		cast[key]=node
 	if not ClassDB.class_exists("EmberCrowd") and FileAccess.file_exists(HORDE_EXTENSION):
 		GDExtensionManager.load_extension(HORDE_EXTENSION)
@@ -1402,6 +1403,7 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 	var stance: OrcStance=foe.get("orc_stance")
 	var range2: float=g.position_xz.distance_squared_to(foe.at)
 	if g.crew.local_player: range2=minf(range2,g.crew.at.distance_squared_to(foe.at))
+	var nearest2:=range2
 	if planning_steps and foe.family in ["runner","orc"] and not foe.carries_bow and not foe.thrower:
 		range2*=_detail_scale2
 	if stance:
@@ -1417,10 +1419,13 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 	if not stance and range2<OrcStance.FAR2 and OrcPerformance.orc(foe) and foe.parts.has_all(OrcStance.JOINTS):
 		stance=OrcStance.new(foe)
 		foe.orc_stance=stance
+	if stance:
+		forward=stance.steer(foe,forward,dist,dt,elapsed,sqrt(nearest2))
 	if foe.has("native_gait"):
 		_native_pose(foe,forward,dist,dt,passage,bounce,not recoil.is_empty(),stance,range2)
 		if foe.carries_bow: archers.pose(foe)
 		if foe.family=="brute": heavy_attacks.spider_pose(foe,dist,dt)
+		elif foe.family=="flyer": heavy_attacks.bat_pose(foe,dist,dt)
 		if foe.has("skeleton_rig"): foe.skeleton_rig.pose(foe,g,elapsed,dist,dt)
 		if hurt and hurt.active: hurt.sample(elapsed)
 		return
@@ -1473,7 +1478,8 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 				swing=0.0
 				melee_wind=0.0
 	for name in foe.parts:
-		if String(name).begins_with("Eye"): continue
+		# The bat and spider solvers own their joints in both render paths.
+		if name.begins_with("Eye") or name.contains("Wing") or name.begins_with("Leg"): continue
 		var base: Array=foe.parts[name]
 		if true_orc and (String(name).begins_with("Hand") or name in ["BodyPivot","HeadPivot"]):
 			OrcPerformance.pose(name,base,beats,false,dt)
@@ -1484,22 +1490,7 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 		var pulse := float(foe.stride)+phase_offset
 		var desired: Vector3=base[1]
 		var rot: Vector3=base[2]
-		if name.contains("Wing"):
-			var sign_side:=1.0 if name.ends_with("L") else -1.0
-			if foe.has("bat_hunt") and not foe.bat_hunt.done:
-				var age:=elapsed-float(foe.bat_hunt.start)
-				var stack:=smoothstep(0.0,BAT_TELEGRAPH,age)
-				rot.z+=sign_side*(lerpf(.86,.14,stack)+sin(elapsed*16.0)*.20*(1.0-stack))
-				rot.x+=.48*stack
-			else:
-				rot.z+=sin(elapsed*23.0+float(foe.stride)*.23)*.68*sign_side
-		elif name.begins_with("Leg"):
-			var leg := int(String(name).trim_prefix("Leg"))
-			var beat := pulse+float(leg%4)*PI+.54*float(leg/4)
-			var sign := -1.0 if desired.x<0 else 1.0
-			rot.y+=cos(beat)*.15*run*sign
-			rot.z-=maxf(0.0,sin(beat))*.19*run*sign
-		elif name.begins_with("Foot"):
+		if name.begins_with("Foot"):
 			if not grounding.is_empty(): continue
 			if not recoil.is_empty():
 				var back:=1.0 if name.ends_with("R") else -1.0
@@ -1535,6 +1526,7 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 
 	if foe.carries_bow: archers.pose(foe)
 	if foe.family=="brute": heavy_attacks.spider_pose(foe,dist,dt)
+	elif foe.family=="flyer": heavy_attacks.bat_pose(foe,dist,dt)
 	if foe.has("skeleton_rig"): foe.skeleton_rig.pose(foe,g,elapsed,dist,dt)
 	if hurt and hurt.active: hurt.sample(elapsed)
 

@@ -26,6 +26,13 @@ var drag := 0.0
 var role: String
 var strength := 1.0
 
+var last_pose:=-INF
+var last_speed:=0.0
+var travel:=Vector2.ZERO
+var inside:=0.0
+var brace:=0.0
+var ready:=0.0
+
 func _init(foe: Dictionary) -> void:
 	var parts: Dictionary=foe.parts
 	chest=parts.BodyPivot[0]
@@ -52,6 +59,56 @@ func restore() -> void:
 	tool.rotation=tool_angles
 	tool.position=tool_point
 	applied=false
+
+## Visual bearing only. A single blocked frame can point sideways while
+## the following frame points down the lane. Let the feet make that step
+## without swinging the face and the entire weapon through 90 degrees.
+func steer(foe:Dictionary, forward:Vector2, dist:float, dt:float, now:float, nearest:float) -> Vector2:
+	var speed:=dist/maxf(.001,dt)
+	var yaw:float=foe.node.rotation.y
+	var heavy:=role=="champion"
+	var locked:bool=foe.stun>0 or foe.has("actor_attack") or foe.has("hero_swing") or foe.has("wall_order") or foe.has("bow_order") or foe.has("hex_order") or foe.has("throw_order") or foe.has("gust")
+	if now-last_pose>.15 or now<last_pose:
+		travel=forward
+		inside=0.0
+		brace=0.0
+		ready=0.0
+		last_speed=speed
+	last_pose=now
+	if dt<=0: return forward
+	if locked or forward.is_zero_approx():
+		travel=forward
+		var recover:=exp(-dt*22.0)
+		inside*=recover
+		brace*=recover
+		ready*=recover
+		last_speed=speed
+		return forward
+	var moving:=smoothstep(.10,.65,speed)
+	var aim:=forward
+	# A visible corner gets a look ahead before the leading foot rotates.
+	var route:PackedVector2Array=foe.route
+	var index:int=foe.point
+	if index+1<route.size():
+		var corner:=route[index]
+		var preview:=1.0-smoothstep(.57,1.56,corner.distance_to(foe.at))
+		aim=forward.lerp(corner.direction_to(route[index+1]),preview*.60)
+	var turn:=clampf(angle_difference(yaw,-atan2(aim.x,-aim.y)),-1.0,1.0)
+	inside=lerpf(inside,turn*moving,1.0-exp(-dt*17.0))
+	# A checked step keeps the body moving into the stop. A chief catches
+	# considerably later than a runner. Do not trigger on the initial spawn.
+	var stop:=smoothstep(.45,1.52,last_speed-speed)
+	brace=maxf(stop,brace*exp(-dt*(6.6 if heavy else 10.0)))
+	last_speed=lerpf(last_speed,speed,1.0-exp(-dt*12.0))
+	var alarm:=1.0-smoothstep(2.6,5.6+strength,nearest)
+	ready=lerpf(ready,alarm*moving,1.0-exp(-dt*9.0))
+	if moving<.01:
+		travel=forward
+		return forward
+	var response:=14.0 if heavy else 22.0 if role=="runner" else 17.0
+	travel=travel.lerp(forward,1.0-exp(-dt*response))
+	if travel.length_squared()<.065: travel=forward
+	return travel.normalized()
 
 func sample(foe: Dictionary, dist: float, dt: float, now: float, range2: float) -> void:
 	if range2>=FAR2 or foe.has("axe_recoil") or foe.has("gust") or foe.stun>0:
@@ -165,6 +222,30 @@ func sample(foe: Dictionary, dist: float, dt: float, now: float, range2: float) 
 			guard=Vector3(-.37-.24*swing,-.19,-.12)
 			held+=Vector3(-.076,.125,-.16*drag)
 			wrist=Vector3(-.23+.32*drag,-.24,.16)
+	# Pivot into the bend. The inside shoulder dips while the outside arm
+	# balances and the weapon follows. The feet remain on their world pins.
+	var lean:=inside*(.74 if heavy else 1.0)
+	hips+=Vector3(lean*.119,-absf(lean)*.058-brace*.129,brace*.113)
+	tilt+=Vector3(brace*.18,lean*.215,-lean*.306)
+	head.rotation+=Vector3(-brace*.17,inside*.472,lean*.092)*gain
+	free+=Vector3(.158*lean,.19*brace+.163*maxf(0,-lean),-.217*lean)
+	held+=Vector3(.132*lean,.15*brace+.18*maxf(0,lean),.218*lean+.14*brace)
+	wrist+=Vector3(.51*brace,-lean*.28,lean*.36)
+	# Close ranks before a blow. The runner presents a low knife, the
+	# shield hand leads the guard and the chief hoists a heavy weapon.
+	if role=="runner":
+		tilt.x+=ready*.171
+		hips.y-=ready*.105
+		held+=Vector3(-.12,-.086,.242)*ready
+		wrist+=Vector3(.73,.39,.255)*ready
+	elif heavy:
+		held+=Vector3(-.15,.282,-.135)*ready
+		wrist+=Vector3(-.49,-.16,-.28)*ready
+		tilt.z-=.127*ready
+	elif role=="orc":
+		free+=Vector3(-.118,.202,.176)*ready
+		guard.x-=.36*ready
+		tilt.y-=.162*ready
 	chest.position+=hips*gain
 	chest.rotation+=tilt*gain
 	head.rotation+=(Vector3(-.044*rest,.06*lag,0)-tilt*.76)*gain

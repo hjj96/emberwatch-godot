@@ -175,41 +175,139 @@ class SpiderSteps:
 			var frame: Transform3D=inv*(planted if stance else takeoff)
 			# Limit reach on sharp turns, where a spider should pivot.
 			var yaw:=clampf(frame.basis.get_euler().y,-.20,.20)
-			var offset:=frame.origin.limit_length(.165)
+			var offset:=frame.origin.limit_length(.195)
 			var lift:=0.0
 			if not stance:
-				var ease:=smoothstep(0.0,1.0,phase)
+				var step:=clampf((phase-.105)/.865,0.0,1.0)
+				var ease:=smoothstep(0.0,1.0,step)
 				yaw*=1.0-ease
 				offset=offset.lerp(Vector3.FORWARD*((1.5-phase)*LENGTH),ease)
-				lift=sin(phase*PI)*.145*weight
+				lift=sin(step*PI)*weight
 			var pivot:=Basis(Vector3.UP,yaw*weight)
 			if not stance: landing=root*Transform3D(pivot,offset*weight)
 			for row: Array in feet[side]:
 				var leg: Node3D=row[0]
-				leg.transform=Transform3D(pivot*Basis(Vector3.BACK,signf(row[1].x)*lift),pivot*row[1]+offset*weight)
+				var base: Vector3=row[1]
+				var at:=pivot*base+offset*weight
+				var facing:=pivot
+				if not stance:
+					# Front claws reach first, back legs drag then flick. No
+					# offset survives touchdown on the supporting diagonal.
+					var front:=.5-base.z
+					var hand:=signf(base.x)
+					var arc:=lift*(.72+front*.46)
+					var rake:=arc*(.50-phase)*.33
+					at.z-=rake*front
+					at.x+=hand*arc*.041
+					facing*=Basis.from_euler(Vector3(0,hand*rake,hand*arc*.245))
+				leg.transform=Transform3D(facing,at)
 
 func spider_pose(foe: Dictionary, travel: float, dt: float) -> void:
 	var order: Dictionary=foe.get("heavy_order",{})
 	var time: float=battle.elapsed
-	var draw:=0.0
-	if not order.is_empty():
-		draw=smoothstep(float(order.start),float(order.contact),time)
-	else:
-		var age := time-float(foe.strike)
-		if age<.31: draw=-sin(PI*smoothstep(0,.31,age))
-	if is_zero_approx(draw) and order.is_empty() and foe.stun<=0 and not foe.has("gust") and not foe.has("axe_recoil"):
+	var age:=time-float(foe.strike)
+	var free:bool=foe.stun<=0 and not foe.has("gust") and not foe.has("axe_recoil")
+	if free and order.is_empty() and age>=.31:
 		if not foe.has("spider_steps"): foe.spider_steps=SpiderSteps.new(foe)
 		foe.spider_steps.apply(foe,travel,dt)
 		return
 	foe.erase("spider_steps")
-	if is_zero_approx(draw): return
-	var node: Node3D=foe.node
-	node.position.y+=draw*.19
-	node.rotation.x=lerpf(node.rotation.x,-.44*signf(draw),absf(draw))
+	# Coil, rear up, hang for a beat, then scissor both front claws
+	# inward. Time comes from the actual order, including frost delays.
+	var coil:=0.0
+	var rear:=0.0
+	var snap:=0.0
+	if not order.is_empty():
+		var u:=clampf(inverse_lerp(order.start,order.contact,time),0.0,1.0)
+		coil=smoothstep(.0,.21,u)*(1.0-smoothstep(.22,.47,u))
+		rear=smoothstep(.18,.66,u)*(1.0-smoothstep(.78,1.0,u))
+		snap=smoothstep(.78,1.0,u)
+	elif free and age<.31:
+		snap=1.0-smoothstep(.024,.31,age)
+		rear=.14*sin(PI*smoothstep(.046,.31,age))
+	var node:Node3D=foe.node
+	var pitch:=.40*rear-.14*coil-.155*snap
+	var rise:=.128*rear-.061*coil-.043*snap
+	if free:
+		node.position.y+=rise
+		node.rotation.x=pitch
+	var unpitch:=Basis(Vector3.RIGHT,-pitch)
 	for i in 8:
-		var data: Array=foe.parts.get("Leg%d"%i,[])
-		if data.is_empty(): continue
-		var leg: Node3D=data[0]
-		var side := signf(leg.position.x)
-		leg.rotation.y+=side*.22*draw
-		leg.rotation.z+=side*.45*draw*(1.0 if i%4<2 else -.65)
+		var data: Array=foe.parts["Leg%d"%i]
+		var leg:Node3D=data[0]
+		var rest:Vector3=data[1]
+		var side:=signf(rest.x)
+		# Undo only the thorax tilt for grounded pairs. Both rear pairs
+		# brace the body while the forelegs fan out and reach the marker.
+		var mount:=unpitch*(rest-Vector3.UP*rise)
+		var claw:=1.0 if i%4==0 else .44 if i%4==1 else 0.0
+		var sweep:=claw*(.72*snap+.15*rear-.17*coil)
+		var lift:=claw*(.94*rear+.08*coil+.07*snap)
+		mount+=Vector3(side*.06*rear,.34*rear,-.37*snap+.21*coil-.095*rear)*claw
+		leg.transform=Transform3D(unpitch*Basis.from_euler(Vector3(0,side*sweep,side*lift)),mount)
+
+class Flight:
+	var phase:float
+	var rate:float
+	var last_yaw:float
+	var bank:=0.0
+	var pitch:=0.0
+
+	func _init(id:int,yaw:float)->void:
+		phase=fposmod(id*2.39996,TAU)
+		rate=18.0+float((id*7)%11)*.53
+		last_yaw=yaw
+
+# The same wing hinges feed the individual mesh and the crowd renderer.
+# Flight only turns the silhouette. Lift and the committed target stay in Siege.
+func bat_pose(foe: Dictionary, travel: float, dt: float) -> void:
+	var node:Node3D=foe.node
+	var yaw:=node.rotation.y
+	var flight:Flight=foe.get("flight")
+	if not flight:
+		flight=Flight.new(foe.march_id,yaw)
+		foe.flight=flight
+	var time:float=battle.elapsed
+	var order:Dictionary=foe.get("bat_hunt",{})
+	var flare:=0.0
+	var tuck:=0.0
+	var rise:=0.0
+	if not order.is_empty():
+		if order.done:
+			var u:=clampf((time-float(order.climb))/battle.BAT_CLIMB,0.0,1.0)
+			tuck=1.0-smoothstep(.0,.18,u)
+			rise=sin(PI*smoothstep(0,.92,u))
+		else:
+			var age:=time-float(order.start)
+			var dive:=clampf((age-battle.BAT_TELEGRAPH)/battle.BAT_SWEEP,0.0,1.0)
+			flare=smoothstep(.35,.91,age/battle.BAT_TELEGRAPH)*(1.0-smoothstep(.0,.38,dive))
+			tuck=smoothstep(.0,.49,dive)
+	else:
+		var age:=time-float(foe.dive)
+		tuck=smoothstep(0,.16,age)*(1.0-smoothstep(.35,.68,age))
+		rise=sin(PI*smoothstep(.72,1.38,age))
+	var step:=maxf(.001,dt)
+	var turn:=clampf(angle_difference(flight.last_yaw,yaw)*.085/step,-.57,.57)
+	flight.last_yaw=yaw
+	flight.bank=lerpf(flight.bank,turn,1.0-exp(-dt*12.0))
+	flight.pitch=lerpf(flight.pitch,-.084+.32*flare-.46*tuck+.44*rise,1.0-exp(-dt*25.0))
+	var glide:=smoothstep(.77,1.0,sin(time*3.1+float(foe.march_id)*1.3))*(1.0-rise) if order.is_empty() else 0.0
+	var burst:=smoothstep(.2,3.8,travel/step)
+	flight.phase=fposmod(flight.phase+dt*flight.rate*(.90+.18*burst+.38*rise-.48*glide),TAU)
+	var beat:=sin(flight.phase+.27*cos(flight.phase))
+	var fold:=maxf(tuck,flare)
+	var flap:=lerpf(.15+.73*beat,.11,glide)
+	# Keep low passes from driving a wingtip into the ground.
+	flap=maxf(flap,-.015-.58*smoothstep(.45,1.25,foe.lift))
+	var sweep:=lerpf(.22*(1.0-beat),.075,glide)
+	flap=flap*(1.0-fold)+1.08*flare+.30*tuck
+	sweep=sweep*(1.0-fold)+.87*tuck
+	if not foe.has("gust") and not foe.has("axe_recoil"):
+		node.rotation.z=flight.bank
+		node.rotation.x=flight.pitch+.083*beat*(1.0-fold)*(1.0-glide)
+	for key in ["WingL","WingR"]:
+		var data:Array=foe.parts[key]
+		var wing:Node3D=data[0]
+		var side:float=signf(data[1].x)
+		var feather:=.19*cos(flight.phase)*(1.0-fold)*(1.0-glide)
+		wing.rotation=data[2]+Vector3(feather+.28*tuck,-side*sweep,side*flap-.38*flight.bank)

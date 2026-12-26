@@ -11,6 +11,24 @@ func check(ok: bool, why: String) -> void:
 		errors+=1
 		push_error(why)
 
+func turns(foe:Dictionary)->void:
+	var stance=foe.orc_stance
+	var start:Vector2=foe.at
+	foe.node.rotation.y=0.0
+	foe.route=PackedVector2Array([start+Vector2.UP*.71,start+Vector2.UP*.71+Vector2.LEFT*2.0])
+	foe.point=0
+	for i in 12:
+		stance.steer(foe,Vector2.UP,STEP*1.6,STEP,4.0+STEP*i,3.0)
+	check(stance.inside>.40 and stance.ready>.62,"No look ahead at a corner near the hero")
+	var glance:Vector2=stance.steer(foe,Vector2.RIGHT,.02,STEP,4.2,2.0)
+	check(glance.dot(Vector2.UP)>.80,"Side contact spun the entire fighter in one frame")
+	stance.steer(foe,Vector2.UP,0.0,STEP,4.2+STEP,2.0)
+	check(stance.brace>.5 and foe.at==start,"Brake did not load the stance in place")
+	foe.hero_swing={"aim":Vector2.LEFT}
+	check(stance.steer(foe,Vector2.LEFT,.025,STEP,4.2+2*STEP,1.0)==Vector2.LEFT,"Attack aim inherited turn smoothing")
+	foe.erase("hero_swing")
+	foe.route=PackedVector2Array()
+
 func run() -> void:
 	var fort: Node3D=load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
@@ -74,6 +92,10 @@ func run() -> void:
 	s._pose(runner,Vector2.UP,0,STEP)
 	check(not runner.orc_stance.applied,"off-screen gesture still active")
 	s.planning_steps=false
+	turns(runner)
 	g.crew.set_local(false)
 	print("ORC STANCES ",poses," errors=",errors)
+	fort._leave_live()
+	await process_frame
+	await fort.menu.stop_music_for_exit()
 	quit(int(errors>0))

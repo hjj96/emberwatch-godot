@@ -136,7 +136,7 @@ func _sample(clip: StringName, moment: float, now := 0.0) -> void:
 	if previous!=clip: player.play(clip, 0.0)
 	player.seek(moment, true)
 	match clip:
-		&"Move": _gait.apply(rig,moment)
+		&"Move": _gait.apply(rig,moment,now)
 		&"Attack": _acting.strike(rig,moment,_impact)
 		&"Hurt": _acting.recoil(rig,moment)
 	if _acting and _acting.blending() and clip!=&"Skill":
@@ -279,7 +279,9 @@ func pose(foe: Dictionary, forward: Vector2, distance: float, dt: float, now: fl
 			_period = .1 if range_sq > 2304.0 else .05 if range_sq > 625.0 else 0.0
 		_next_lod = now + .25 + _stride * .1
 	_next_sample = now + _period
+	if dt>0.0:
+		_gait.balance.steer(facing.y,distance/dt,now,forward.length_squared()>.001,_period>=.1)
 	if player.current_animation!=&"Move" or player.current_animation_position!=_stride or (_acting and _acting.blending()):
 		_sample(&"Move", _stride, now)
 	elif dt>0.0:
-		_gait.rest_pose(rig,now)
+		_gait.rest_pose(rig,now,forward.length_squared()>.001)

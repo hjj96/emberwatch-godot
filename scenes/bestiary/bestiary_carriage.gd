@@ -114,6 +114,8 @@ var _breathe := 0.0
 var _idle_origin := Vector3.ZERO
 var _wing_angle := Vector3.ZERO
 var _wing_rate := 0.0
+var _hover_at := -5.0
+var _hover_offset := Vector3.ZERO
 var _wing_l := Quaternion.IDENTITY
 var _wing_r := Quaternion.IDENTITY
 
@@ -152,7 +154,13 @@ func _tilt(rig: Skeleton3D, joint: int, turn: Vector3) -> void:
 func _shift(rig: Skeleton3D, joint: int, step: Vector3) -> void:
 	rig.set_bone_pose_position(joint,rig.get_bone_pose_position(joint)+step*_span)
 
-func apply(rig: Skeleton3D, angle: float) -> void:
+func apply(rig: Skeleton3D, angle: float, now:=0.0) -> void:
+	# Return from hovering to the travelling wing beat without snapping
+	# the two tips to the frozen distance sample in a single frame.
+	if _wing_rate>0 and now>=_hover_at and now-_hover_at<.12:
+		var carry:=_hover_offset*(1.0-smoothstep(0,.12,now-_hover_at))
+		_tilt(rig,_left,carry)
+		_tilt(rig,_right,-carry)
 	if _stance>=0:
 		# Two families of glTF clips. Zero = left heel contact, not mid-stance.
 		_walk(rig,angle if _grip else angle+PI*.5)
@@ -225,7 +233,7 @@ func _beat(rig: Skeleton3D, joint: int, side: float, phase: float) -> void:
 
 # Allow a short collision pause without twitching or stepping in place.
 # A held pose then breathes and scans, using the last sample as its baseline.
-func rest_pose(rig: Skeleton3D, now: float) -> void:
+func rest_pose(rig: Skeleton3D, now: float, hovering:=false) -> void:
 	if _idle_joint<0: return
 	if _idle_at<0.0:
 		_idle_at=now
@@ -235,6 +243,14 @@ func rest_pose(rig: Skeleton3D, now: float) -> void:
 			_wing_l=rig.get_bone_pose_rotation(_left)
 			_wing_r=rig.get_bone_pose_rotation(_right)
 	var age:=now-_idle_at
+	# A flyer waiting in attack range must keep generating lift. A zero
+	# heading still keeps the common brief hold used by paused formations.
+	if _wing_rate>0 and (hovering or age>=.26):
+		var gain:=smoothstep(0,.085,age) if hovering else smoothstep(.26,.58,age)
+		_hover_at=now
+		_hover_offset=_wing_angle*(sin(age*_wing_rate)*gain)
+		rig.set_bone_pose_rotation(_left,Quaternion.from_euler(_hover_offset)*_wing_l)
+		rig.set_bone_pose_rotation(_right,Quaternion.from_euler(-_hover_offset)*_wing_r)
 	if age<.26: return
 	var breath:=age*_breathe
 	var offset:=Vector3(.053*sin(breath),.107*sin(.63*breath+_favour),.042*sin(breath-.7))
@@ -243,10 +259,6 @@ func rest_pose(rig: Skeleton3D, now: float) -> void:
 	if _body>=0:
 		var air:=Vector3(.017*sin(.63*breath),.021*sin(breath-.51),-.012*sin(breath))
 		rig.set_bone_pose_position(_body,_idle_origin+air*(_span*weight))
-	if _wing_rate>0:
-		var flap:=_wing_angle*(sin(age*_wing_rate)*weight)
-		rig.set_bone_pose_rotation(_left,Quaternion.from_euler(flap)*_wing_l)
-		rig.set_bone_pose_rotation(_right,Quaternion.from_euler(-flap)*_wing_r)
 
 func release(rig: Skeleton3D) -> void:
 	if _idle_at>=0.0:

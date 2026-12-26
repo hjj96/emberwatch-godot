@@ -2,6 +2,7 @@ extends RefCounted
 ## Each Move clip is 0.8 s long, but the soles travel very different distances.
 ## Lengths are in unscaled model metres per cycle. A phase marks the middle
 ## of a planted step, measured at the lowest vertices of each supporting bone.
+const Balance = preload("res://scenes/bestiary/bestiary_balance.gd")
 const Carriage = preload("res://scenes/bestiary/bestiary_carriage.gd")
 const CYCLE := .8
 const FEET := ["FootL","FootR"]
@@ -9,6 +10,7 @@ const ALTERNATE := [0.0,.5]
 const QUARTERS := [.375,.125,.875,.625]
 
 var _carriage: Carriage
+var balance: Balance
 var metres := 0.0
 var length := 0.0
 var _bones := PackedInt32Array()
@@ -21,6 +23,7 @@ var _articulated := false
 
 func _init(id: String, rig: Skeleton3D, scale: float, serial := 0) -> void:
 	_carriage=Carriage.new(id,rig,serial)
+	balance=Balance.new(id,rig,_carriage._body,_carriage._head)
 	# Several rigs already have linear contact tracks. Leave the authored
 	# joints alone and match their exact travel, including the eight legs.
 	match id:
@@ -96,6 +99,7 @@ func _shift(x: float, z: float) -> void:
 # Reset the cauldron sockets and the knees of the articulated legs so
 # repeated world/local conversions cannot change their length over time.
 func release(rig: Skeleton3D) -> void:
+	balance.release(rig)
 	_carriage.release(rig)
 	if _fixed_sockets or _articulated:
 		for b in _bones: rig.set_bone_pose_position(b,rig.get_bone_rest(b).origin)
@@ -103,9 +107,10 @@ func release(rig: Skeleton3D) -> void:
 # In model space the planted foot must move one metre back per metre
 # travelled. Match that velocity on both sides of the swing using a cubic.
 # The upper-body layer never alters authored vertical foot travel or roll.
-func apply(rig: Skeleton3D, moment: float) -> void:
+func apply(rig: Skeleton3D, moment: float, now:=0.0) -> void:
 	var phase:=moment/CYCLE
-	_carriage.apply(rig,phase*TAU)
+	_carriage.apply(rig,phase*TAU,now)
+	balance.apply(rig)
 	for i in _bones.size():
 		var b:=_bones[i]
 		var u:=fposmod(phase-_centres[i],1.0)
@@ -149,5 +154,7 @@ func _aim_leg(rig: Skeleton3D, b: int, knee: Transform3D, toe: Vector3, anchor: 
 	rig.set_bone_global_pose(hip,root)
 	rig.set_bone_global_pose(b,knee)
 
-func rest_pose(rig: Skeleton3D, now: float) -> void:
-	_carriage.rest_pose(rig,now)
+func rest_pose(rig: Skeleton3D, now: float, hovering:=false) -> void:
+	balance.release(rig)
+	_carriage.rest_pose(rig,now,hovering)
+	balance.apply(rig)

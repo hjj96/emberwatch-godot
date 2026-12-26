@@ -32,7 +32,7 @@ func track(foe: Dictionary, order: Dictionary, key: String, hero: Vector2) -> vo
 	var pair: bool = not skin and (foe.family == "brute" or (foe.family == "guardian" and order.get("slam",false)))
 	var size := SOCKET.size_factor(foe) if skin else clampf(float(foe.stats.radius)*2.1,.72,1.55)
 	var lead := .165 if foe.family == "guardian" or key == "hammer" else .11
-	if blade: lead = (float(order.contact)-float(order.start))*.16
+	if blade: lead = (float(order.contact)-float(order.start))*(.31 if foe.family=="champion" else .21)
 	var paths := [PackedVector3Array()]
 	if pair: paths.append(PackedVector3Array())
 	pending.insert(index,{"foe":foe,"order":order,"key":key,"distance":distance,"paths":paths,
@@ -69,6 +69,12 @@ func update(time: float, camera: Camera3D) -> void:
 			s.last = s.age
 		if s.paths[0].size() >= 2: visible.append(s)
 
+static func blade_edge(f: Dictionary) -> Vector3:
+	if f.get("short_blade",false): return Vector3(-.323,.749,.405)
+	if f.family=="champion": return Vector3(-.198,.482,1.069)
+	if f.family=="bone": return Vector3(-.818,-.331,-.955)
+	return Vector3(-.177,.423,.983)
+
 # Use the exact wrist curve between displayed frames, including a fast first
 # blow on a structure that has no separate wind-up. The local offsets are the
 # outer blade vertices of the original HandR rigs.
@@ -76,10 +82,7 @@ func _blade(s: Dictionary, points: PackedVector3Array) -> void:
 	var f: Dictionary = s.foe
 	var rest: Array = f.parts.HandR
 	var hand: Node3D = rest[0]
-	var edge := Vector3(-.177,.423,.983)
-	if f.get("short_blade",false): edge = Vector3(-.323,.749,.405)
-	elif f.family == "champion": edge = Vector3(-.198,.482,1.069)
-	elif f.family == "bone": edge = Vector3(-.818,-.331,-.955)
+	var edge:=blade_edge(f)
 	var stop := .24*(float(s.order.end)-float(s.order.contact))
 	var a := maxf(-s.lead,s.last)
 	var b := minf(s.age,stop)
@@ -88,9 +91,12 @@ func _blade(s: Dictionary, points: PackedVector3Array) -> void:
 	var parent := hand.get_parent_node_3d().global_transform
 	for i in range(0 if points.is_empty() else 1,count+1):
 		var t := lerpf(a,b,float(i)/float(count))
+		if i==count and s.age<=stop:
+			_append(points,hand.to_global(edge))
+			continue
 		var pose := MELEE.sample(f,s.order,float(s.order.contact)+t)
 		if pose.is_empty(): continue
-		var rot := Basis.from_euler(rest[2]+pose.wrist,hand.rotation_order)
+		var rot := Basis.from_euler(pose.wrist)*Basis.from_euler(rest[2],hand.rotation_order)
 		_append(points,parent*(rest[1]+pose.hand+rot*(edge*hand.scale)))
 
 func _append(path: PackedVector3Array, point: Vector3) -> void:

@@ -5,8 +5,8 @@ const CARD = preload("res://scenes/experience_card.gd")
 const UI = preload("res://scenes/ember_ui.gd")
 const GAUGE_SIZE := UI.GAUGE_SIZE
 const CARD_SIZE := CARD.FACE
-const CARD_OFFSET := 25.0
-const GAP := 42.0
+const CARD_OFFSET := 21.0
+const WINDOW_SIZE := Vector2(2*CARD.STRIDE+CARD_SIZE.x+72,CARD_SIZE.y+166)
 const PICK_SECONDS := .32
 const ARM_MS := 180
 
@@ -19,6 +19,7 @@ var _armed_at := 0
 var _old_mouse: Input.MouseMode
 var _age := 0.0
 var _backdrop := 0.0
+var _board := UI.oak_box()
 var _animating_pick := false
 var _pick_time := 0.0
 var _feedback: Tween
@@ -91,7 +92,7 @@ func _deal() -> void:
 
 func _layout() -> void:
 	for i in cards.size():
-		cards[i].position = ((size-CARD_SIZE)*.5+Vector2((i-1)*(CARD_SIZE.x+GAP), CARD_OFFSET)).round()
+		cards[i].position = ((size-CARD_SIZE)*.5+Vector2((i-1)*CARD.STRIDE, CARD_OFFSET)).round()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED and opened: _layout()
@@ -225,34 +226,20 @@ func _draw_draft() -> void:
 	var progress := _pick_time/PICK_SECONDS
 	var alpha := smoothstep(0,.15,_age)*(1.0-smoothstep(.45,1.0,progress))
 	var veil := _backdrop if track.pending>1 else _backdrop*(1.0-smoothstep(.57,1.0,progress))
-	draw_rect(Rect2(Vector2.ZERO,size),Color(Color("#100d19"),.82*veil))
-	var shine := Color("#ffe2a0")
-	var gold := Color("#ffb444")
-	var top := mid+Vector2(0,-318.0-16.0*(1.0-alpha))
-	var tint: Color = cards[_selected].tone if _selected>=0 else gold
-	CARD.glow(self,top,Vector2(805,300),Color(Color("#f38a27"),.16*alpha))
-	for i in 45:
-		var cycle := fposmod(_age*(.095+.019*(i%4))+.81*i,1.0)
-		var point := Vector2(fposmod(i*558.6+sin(_age+i)*15,size.x),size.y*(1.0-cycle))
-		var strength := sin(cycle*PI)*alpha
-		draw_circle(point,1.5+(i%3)*.65,Color(gold,strength*.83),true,-1,true)
-		if i%4==0: CARD.star(self,point,6*strength,Color(shine,strength))
-	for side in [-1,1]:
-		var axis := Vector2(side,0)
-		for j in 3:
-			var start := top+axis*(170+j*22)
-			draw_polyline(PackedVector2Array([start+Vector2(0,-11),start+axis*11,start+Vector2(0,11)]),Color(gold,alpha),3,true)
-		var base := top+axis*230
-		draw_colored_polygon(PackedVector2Array([base+Vector2(0,-2),base+axis*153,base+Vector2(0,2)]),Color(shine,.85*alpha))
-		CARD.star(self,base+axis*165,6,Color(gold,alpha))
-	_text(LANG.t("УРОВЕНЬ  %d") % earning,top+Vector2.DOWN*4,327,52,Color(Color("#6d2e16"),alpha),UI.heading())
-	_text(LANG.t("УРОВЕНЬ  %d") % earning,top,327,52,Color(shine,alpha),UI.heading())
-	_text(LANG.t("Выбери награду"),top+Vector2(0,51),480,26,Color(UI.TEXT,alpha))
-	_text(LANG.t("Нажми на карту или используй клавиши 1–3"),mid+Vector2(0,310),755,21,Color(UI.TEXT,alpha))
+	draw_rect(Rect2(Vector2.ZERO,size),Color(Color("#140c08"),.76*veil))
+	var frame := Rect2((mid-WINDOW_SIZE*.5).round(),WINDOW_SIZE)
+	_board.modulate_color = Color(Color.WHITE,veil)
+	draw_style_box(_board,frame)
+	var top := frame.position+Vector2(32,40)
+	draw_texture_rect(UI.HELM,Rect2(top-Vector2(0,19),Vector2(60,36)),false,Color(Color.WHITE,alpha))
+	_text(LANG.t("Выбери награду").to_upper(),top+Vector2(214,0),308,31,Color(UI.GOLD,alpha),UI.heading())
+	_text(LANG.t("УРОВЕНЬ  %d") % earning,top+Vector2(WINDOW_SIZE.x-136,0),172,23,Color(UI.TEXT,alpha),UI.heading())
+	draw_line(frame.position+Vector2(25,72),frame.position+Vector2(WINDOW_SIZE.x-25,72),Color(UI.LINE,veil),1)
+	_text(LANG.t("Нажми на карту или используй клавиши 1–3"),mid+Vector2(0,WINDOW_SIZE.y*.5-34),665,18,Color(UI.MUTED,alpha))
 	if _animating_pick:
 		var hit := cards[_selected].get_rect().get_center()
 		var wave := 1.0-pow(1.0-progress,3.0)
-		CARD.glow(self,hit,Vector2(750,750),Color(tint,sin(PI*progress)))
-		for i in 32:
-			var point := hit+Vector2.from_angle(i*TAU/32)*(159.0+wave*(133+(i%5)*16))
-			CARD.star(self,point,(6+i%7)*sin(PI*progress),tint.lightened(.55))
+		CARD.glow(self,hit,Vector2(650,650),Color(UI.GOLD,sin(PI*progress)*.76))
+		for i in 24:
+			var point := hit+Vector2.from_angle(i*TAU/24)*(125.0+wave*(112+(i%5)*13))
+			CARD.star(self,point,(5+i%6)*sin(PI*progress),UI.MINT)

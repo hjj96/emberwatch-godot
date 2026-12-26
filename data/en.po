@@ -2818,8 +2818,8 @@ msgstr "The longer the column, the stronger the blast. The beam pierces every en
 msgid "У Воронов Одина и Огненной мельницы одна основа. Совмести обе схемы крестом."
 msgstr "Odin's Ravens and the Fire Mill share a base. Overlap the two patterns to form a cross."
 
-msgid "Для одной башни"
-msgstr "For one tower"
+msgid "Усиление одной башни"
+msgstr "Boost for one tower"
 
 msgid "Построй или объедини"
 msgstr "Build or fuse"
@@ -2829,3 +2829,27 @@ msgstr "Choose a reward"
 
 msgid "Нажми на карту или используй клавиши 1–3"
 msgstr "Click a card or press 1, 2, 3"
+
+msgid "Стреляет по одной цели"
+msgstr "Fires at one enemy"
+
+msgid "Бьёт по группе врагов"
+msgstr "Hits a group of enemies"
+
+msgid "Ядро взрывается при ударе"
+msgstr "Cannonballs explode on impact"
+
+msgid "Отравляет цель"
+msgstr "Poisons its target"
+
+msgid "Иногда стреляет дважды"
+msgstr "Sometimes fires twice"
+
+msgid "Усиливает урон по врагам"
+msgstr "Makes enemies take more damage"
+
+msgid "После взрыва бьёт молния"
+msgstr "Lightning strikes after the blast"
+
+msgid "Замедляет врага вдвое"
+msgstr "Halves enemy speed"

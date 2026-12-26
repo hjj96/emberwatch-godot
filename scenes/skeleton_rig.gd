@@ -2,6 +2,7 @@ extends RefCounted
 ## The forest skeleton GLB retains the joints, but packs the hands, boots,
 ## ribs and skull in one rigid surface. Bind these pieces once on the hidden
 ## cast template, before either duplicating it or preparing the MultiMeshes.
+const Melee = preload("res://scenes/enemy_melee.gd")
 const KEY := "forest_skeleton_orc___"
 const JOINTS := ["FootL","FootR","HandL","HandR","Head","Chest"]
 
@@ -96,6 +97,11 @@ static func prepare(model: Node3D) -> void:
 		piece.mesh=pieces[i]
 		piece.transform=joints[i].global_transform.affine_inverse()*body.global_transform
 		joints[i].add_child(piece)
+	# The baked hands have no visible arm links. Put their translation axes
+	# in chest space once, preserving both the grip and its imported rotation.
+	# In forearm space an upward chop actually pushed the sword down and back.
+	for hand in ["HandL","HandR"]:
+		joints[JOINTS.find(hand)].reparent(joints[JOINTS.find("Chest")],true)
 	eyes.reparent(joints[JOINTS.find("Head")],true)
 	body.free()
 	model.set_meta(&"articulated_skeleton",true)
@@ -114,7 +120,6 @@ var head_rest: Transform3D
 var bind_to_body: Transform3D
 var feet: Array[Node3D]=[]
 var hands: Array[Node3D]=[]
-var arm_axes: Array[Basis]=[]
 var forward_scale: float
 var weight := 0.0
 
@@ -129,7 +134,6 @@ func _init(model: Node3D, parts: Dictionary) -> void:
 	for side in ["L","R"]:
 		feet.append(parts["Foot"+side][0])
 		hands.append(parts["Hand"+side][0])
-		arm_axes.append(hands[-1].get_parent_node_3d().global_basis.inverse()*chest.global_basis)
 	forward_scale=feet[0].get_parent_node_3d().global_basis.get_scale().z
 
 # Use the same physical footprints as the grounded orcs. The visible stride
@@ -149,13 +153,21 @@ func pose(foe: Dictionary, game: Node3D, now: float, travel: float, dt: float) -
 	var body:=chest_rest
 	body.origin+=Vector3(-rock*.041,absf(rock)*.058,0)
 	body.basis*=Basis.from_euler(Vector3(-.064*weight,-twist*.10,rock*.061))
-	chest.transform=body
 	var head:=head_rest
 	head.basis*=Basis.from_euler(Vector3(.047*weight,-.018*rock+.075*twist,-.049*rock))
+	var order:Dictionary=foe.get("actor_attack",{})
+	if not stagger and order.get("armed",false):
+		var strike:=Melee.sample(foe,order,now)
+		if not strike.is_empty():
+			var coil:Vector3=strike.chest*strike.layer
+			body.origin+=strike.load*strike.layer*.78
+			body.basis*=Basis.from_euler(coil*.51)
+			head.basis*=Basis.from_euler(-coil*.42+strike.nod*strike.layer)
+	chest.transform=body
 	skull.transform=head
 	if stagger or weight==0.0 or foe.has("actor_attack") or foe.has("hero_swing"): return
 	for i in 2:
 		var foot: Array=foe.parts.FootL if i==0 else foe.parts.FootR
 		var forward:=clampf((feet[i].position.z-float(foot[1].z))*forward_scale,-.36,.36)*weight
 		var hand: Array=foe.parts.HandL if i==0 else foe.parts.HandR
-		hands[i].position=hand[1]+arm_axes[i]*Vector3(0,absf(forward)*.20,-forward*.78)
+		hands[i].position=hand[1]+Vector3(0,absf(forward)*.20,-forward*.78)

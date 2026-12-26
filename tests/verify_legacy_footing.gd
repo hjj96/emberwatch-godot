@@ -62,5 +62,6 @@ func _run() -> void:
 	_clear_actors()
 	fort._leave_live()
 	await process_frame
+	await fort.menu.stop_music_for_exit()
 	print("LEGACY FOOTING errors=",errors.size())
 	quit(0 if errors.is_empty() else 1)

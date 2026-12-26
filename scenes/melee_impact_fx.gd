@@ -22,9 +22,11 @@ var incoming: Array[Dictionary]=[]
 var dust: Array[Dictionary]=[]
 var swings := preload("res://scenes/enemy_swing_trails.gd").new()
 var renderer: MeshInstance3D
+var axe := preload("res://scenes/axe_trail.gd").new()
 var visible_last := false
 
-func setup() -> void:
+func setup(actor: Node3D = null) -> void:
+	if actor: axe.setup(actor)
 	renderer=MeshInstance3D.new()
 	renderer.mesh=geometry
 	renderer.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -38,6 +40,7 @@ func setup() -> void:
 
 func clear_impact() -> void:
 	swings.clear()
+	axe.clear()
 	hits.clear()
 	incoming.clear()
 	dust.clear()
@@ -61,7 +64,7 @@ func recovery_contact(at: Vector3, away: Vector2, style: StringName, phase: Stri
 	if dust.size()>=MAX_DUST: dust.pop_front()
 	dust.append({"at":at,"away":away,"style":style,"phase":phase,"strength":clampf(strength,0,1),"time":time})
 
-func draw_tick(time: float, at: Vector3, motion: RefCounted, camera: Camera3D, siege_time := 0.0) -> void:
+func draw_tick(time: float, _at: Vector3, motion: RefCounted, camera: Camera3D, siege_time := 0.0) -> void:
 	if not renderer: return
 	swings.update(siege_time, camera)
 	for i in range(hits.size()-1,-1,-1):
@@ -76,7 +79,11 @@ func draw_tick(time: float, at: Vector3, motion: RefCounted, camera: Camera3D, s
 	var style:=StringName(kind) if kind!=null else &""
 	var cross: float=motion.strike_contact
 	var age: float=(time-cross)*preload("res://scenes/hero_motion.gd").MELEE_RATE
-	var trail: bool=style in STYLES and motion.strike_from>=0 and age>=-.06 and age<=.19
+	var trail:=false
+	if style in STYLES and motion.strike_from>=0 and age<axe.LIFE:
+		trail=axe.sample(time,motion,style)
+	elif axe.started!=-INF:
+		axe.clear()
 	if not trail and hits.is_empty() and incoming.is_empty() and dust.is_empty() and swings.visible.is_empty():
 		if visible_last:
 			geometry.clear_surfaces()
@@ -90,7 +97,7 @@ func draw_tick(time: float, at: Vector3, motion: RefCounted, camera: Camera3D, s
 		var life:=time-float(step.time)
 		if life>=0.0: _recovery_dust(step,life,camera)
 	swings.draw(self,camera)
-	if trail: _trail(at,motion.strike_yaw,style,age)
+	if trail: axe.draw(self,camera,style,age)
 	for hit in hits:
 		var life:=time-float(hit.time)
 		if life<0.0 or life>=.46: continue
@@ -102,43 +109,15 @@ func draw_tick(time: float, at: Vector3, motion: RefCounted, camera: Camera3D, s
 	renderer.show()
 	visible_last=true
 
-func _tip(style: StringName, angle: float, u: float, blend: float) -> Vector3:
-	var ahead:=Vector3(-sin(angle),0,-cos(angle))
-	var right:=Vector3(cos(angle),0,-sin(angle))
-	match style:
-		&"overhead":
-			var elev:=lerpf(1.40,-.81,u)
-			return Vector3.UP*1.04+ahead*(cos(elev)*2.12*blend)+Vector3.UP*(sin(elev)*1.32*blend)+right*(.38-u*.72)
-		&"rising":
-			var sweep:=lerpf(-1.12,1.22,u)
-			return ahead*(cos(sweep)*2.20*blend)+right*(sin(sweep)*1.80*blend)+Vector3.UP*(.40+1.93*u)
-		_:
-			var sweep:=lerpf(1.62,-1.35,u)
-			return ahead*(cos(sweep)*2.22*blend)+right*(sin(sweep)*1.85*blend)+Vector3.UP*(1.15-.25*u)
-
-func _trail(at: Vector3, angle: float, style: StringName, age: float) -> void:
-	var head:=clampf(inverse_lerp(-.06,.107,age),.025,1.0)
-	var tail:=maxf(0.0,head-.53+smoothstep(.090,.20,age)*.49)
-	var fade:=smoothstep(-.06,-.018,age)*(1.0-smoothstep(.082,.19,age))
-	for i in range(12):
-		var a:=float(i)/12.0
-		var b:=float(i+1)/12.0
-		var lo:=lerpf(tail,head,a)
-		var hi:=lerpf(tail,head,b)
-		var f:=sin(PI*(a*.91+.08))
-		var e:=sin(PI*(b*.91+.08))
-		var inner_a:=at+_tip(style,angle,lo,1.0-f*.16)
-		var outer_a:=at+_tip(style,angle,lo,1.0)
-		var inner_b:=at+_tip(style,angle,hi,1.0-e*.16)
-		var outer_b:=at+_tip(style,angle,hi,1.0)
-		_quad(inner_a,outer_a,outer_b,inner_b,Color(INK,fade*f*.45),Color(CORE,fade*f*.85),Color(CORE,fade*e*.85),Color(INK,fade*e*.45))
-
 func _sparks(hit: Dictionary, age: float, camera: Camera3D) -> void:
 	var style: StringName=hit.style
 	var origin: Vector3=hit.at
 	var tow: Vector2=hit.toward
 	var dir:=Vector3(tow.x,0,tow.y)
 	var side:=Vector3(-tow.y,0,tow.x)
+	# Bring contact to the struck surface instead of burying it in the
+	# centre of the model. Keep the floor wave centred under the target.
+	var spark:=origin-dir*.39+origin.direction_to(camera.global_position)*.28
 	var strength:=1.00 if hit.primary else .66
 	var span:=0.41 if style==&"overhead" else .32
 	var t:=clampf(age/span,0.0,1.0)
@@ -149,12 +128,13 @@ func _sparks(hit: Dictionary, age: float, camera: Camera3D) -> void:
 		for i in range(saw):
 			var phase:=float(i)*2.39996
 			var sideways:=cos(phase)*lerpf(1.6,4.6,float((i*3)%11)/10.0)
-			var forward:=1.55+sin(phase)*2.9
+			var forward:=.42+sin(phase)*3.20
 			var rise:=lerpf(.40,3.8,float((i*5)%11)/10.0)
+			if style==&"side": sideways-=1.46
 			if style==&"rising": rise+=2.35
-			if style==&"overhead": forward+=1.25; rise+=.56
+			if style==&"overhead": rise-=1.42
 			var vel: Vector3=(side*sideways+dir*forward+Vector3.UP*rise)*strength
-			var point:=origin+vel*(age+.025)-Vector3.UP*age*age*5.2
+			var point:=spark+vel*(age+.035)-Vector3.UP*age*age*5.2
 			var speed_dir: Vector3=(vel-Vector3.UP*age*10.4).normalized()
 			var view:=point.direction_to(camera.global_position)
 			var wing:=speed_dir.cross(view).normalized()
@@ -164,11 +144,20 @@ func _sparks(hit: Dictionary, age: float, camera: Camera3D) -> void:
 			var hot:=Color(CORE if i%3!=1 else GOLD,alpha)
 			_quad(point-speed_dir*length,point+wing*width,point+speed_dir*length*.68,point-wing*width,
 				Color(INK,0),hot,Color(GOLD,alpha*.20),hot)
-		if age<.10 and hit.primary:
-			var spread:=.46*(1.0-smoothstep(.01,.105,age))
-			var up:=camera.global_basis.y*spread
-			var right:=camera.global_basis.x*spread
-			_quad(origin-up,origin+right,origin+up,origin-right,Color(GOLD,0),Color(GOLD,.61*alpha),Color(CORE,.72*alpha),Color(GOLD,.38*alpha))
+		if age<.12 and hit.primary:
+			var flash:=1.0-smoothstep(.018,.12,age)
+			var cut:=-side+dir*.24
+			if style==&"rising": cut=side*.52+Vector3.UP
+			if style==&"overhead": cut=Vector3.DOWN+dir*.32
+			var view:=spark.direction_to(camera.global_position)
+			var wing:=cut.cross(view).normalized()
+			if wing.length_squared()<.01: wing=camera.global_basis.x
+			var edge:=view.cross(wing)*(.72 if style==&"overhead" else .62)*flash
+			var cross:=wing*.40*flash
+			_quad(spark-edge*.58,spark+cross*.30,spark+edge,spark-cross*.30,
+				Color(INK,0),Color(CORE,flash),Color(GOLD,.47*flash),Color(CORE,flash))
+			_quad(spark-cross,spark-edge*.14,spark+cross*.88,spark+edge*.14,
+				Color(GOLD,0),Color(GOLD,.92*flash),Color(GOLD,.28*flash),Color(CORE,flash))
 	if style==&"overhead" and hit.primary and float(hit.ground)>origin.y-2.0:
 		var wave_f:=clampf(age/.42,0.0,1.0)
 		var wave_alpha:=smoothstep(0.0,.07,age)*(1.0-smoothstep(.10,.42,age))*.59

@@ -64,7 +64,7 @@ func limb(i:int,offset:Vector3,angle:Vector3)->void:
 	j.position+=offset
 	j.rotation+=angle
 
-func sample(time:float)->void:
+func sample(time:float, falling:=false)->void:
 	if not active: return
 	var t:=maxf(time-start,0)
 	unapply()
@@ -96,7 +96,7 @@ func sample(time:float)->void:
 		# Squash the authored eye socket, including white, pupil and glint.
 		# No screen-space black slash or permanent edit to the source face.
 		var age:=maxf(0,t-(.012 if k==1 else 0.0))
-		var close:= (.38+.62*smoothstep(0,.040,age))*(1-smoothstep(.11,.23,age))
+		var close:= (.38+.62*smoothstep(0,.040,age))*(1.0 if falling else 1.0-smoothstep(.11,.23,age))
 		var e:=joints[6+k]
 		if e: e.scale*=Vector3(1+.065*close,1-.89*close,1)
 		limb(8+k,Vector3(0,-.071*close,0),Vector3(0,0,(.19 if k==0 else -.19)*close))

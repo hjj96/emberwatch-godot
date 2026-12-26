@@ -45,6 +45,13 @@ func step(at: Vector3,forward: Vector2,heavy: bool) -> void:
 	var v:=Vector3(-forward.x,.16,-forward.y)
 	_smoke(at,v,1.06 if heavy else .66, .35 if heavy else .27, .61)
 
+# Burst from the supporting boot once, even at very high frame rates.
+func land(at: Vector3,forward: Vector2) -> void:
+	var direction:=Vector3(forward.x,0,forward.y)
+	for side in [-1.0,1.0]:
+		var drift:Vector3=direction.cross(Vector3.UP)*side*1.52-direction*.88
+		_smoke(at,drift+Vector3.UP*.13,1.24,.49,.43)
+
 func _smoke(at: Vector3,drift: Vector3,diameter: float,opacity: float,life: float) -> void:
 	var i := dust_id%DUST
 	var plume := {"i":i,"p":at,"v":drift,"s":diameter,"alpha":opacity,"life":life,"born":time,"tone":palette[i%palette.size()]}

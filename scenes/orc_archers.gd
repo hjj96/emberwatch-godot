@@ -99,19 +99,31 @@ func pose(foe: Dictionary) -> void:
 	if not foe.parts.has_all(["HandL","HandR"]): return
 	var order: Dictionary=foe.get("bow_order",{})
 	var time: float=battle.elapsed
+	var lift := 0.0
 	var draw := 0.0
+	var flick := 0.0
 	if not order.is_empty():
-		draw=smoothstep(float(order.start),float(order.contact)-.06,time)
+		var span:=float(order.contact)-float(order.start)
+		var t:=(time-float(order.start))/maxf(.001,span)
+		lift=smoothstep(.0,.44,t)
+		draw=smoothstep(.23,.89,t)
 	else:
 		var age := time-float(foe.get("bow_release",-20.0))
-		if age<.22: draw=1.0-smoothstep(0,.22,age)
-	if draw<=0.0: return
+		if age<.30:
+			lift=1.0-smoothstep(.055,.30,age)
+			draw=1.0-smoothstep(.10,.27,age)
+			flick=smoothstep(0,.04,age)*(1.0-smoothstep(.058,.17,age))
+	if lift<=0.0: return
 	var bow: Node3D=foe.parts.HandL[0]
 	var string_hand: Node3D=foe.parts.HandR[0]
-	bow.rotation.x-=.93*draw
-	bow.position=bow.position.lerp(Vector3(foe.parts.HandL[1])+Vector3(-.06,.22,-.38),draw)
-	string_hand.position=string_hand.position.lerp(Vector3(foe.parts.HandR[1])+Vector3(-.32,.24,.14),draw)
-	string_hand.rotation.x-=.70*draw
+	# PoseRoot faces local +Z, and the bow is slanted across the palm in
+	# the imported rig. Raise it first, draw the string back to the cheek,
+	# then let the fingers slip past the jaw as the arrow leaves.
+	var align:=Basis.looking_at(Vector3(-.724,.257,-.506),Vector3.UP).inverse()
+	bow.position=bow.position.lerp(Vector3(.34-.11*draw,1.26+.034*flick,.48+.21*draw),lift)
+	bow.quaternion=bow.quaternion.slerp((Basis(Vector3.RIGHT,-.135*flick)*align).get_rotation_quaternion(),lift)
+	string_hand.position=string_hand.position.lerp(Vector3(-.15-.21*draw-.14*flick,1.23+.082*draw,.50-.30*draw-.145*flick),lift)
+	string_hand.rotation=string_hand.rotation.lerp(Vector3(-.44,.63,-.35*draw),lift)
 
 func tick() -> void:
 	var center: Vector3=battle._world(g.position_xz,g.air+.96)

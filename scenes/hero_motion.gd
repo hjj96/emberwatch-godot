@@ -13,13 +13,25 @@ var landing_at := -10.0
 var airborne := false
 var lead := 0
 var primed := false
+var launch_at := -10.0
+var launch_pose := {}
+var fall_speed := 0.0
+var landing_force := 0.0
+var turn_look := 0.0
+var turn_drag := 0.0
+var brake_lag := 0.0
 
 var last_speed:=0.0
 var loaded_speed:=0.0
 var push:=0.0
 var brake:=0.0
 var corner:=0.0
-var step_chest:=0.0
+var foot_load:=0.0
+var sprint_blend:=0.0
+var rest_age:=0.0
+var rest_weight:=0.0
+var glance:=0.0
+var grip:=0.0
 var hand_counter:=0.0
 var tool_counter:=0.0
 var weight_side:=0.0
@@ -294,24 +306,38 @@ func facing(aim: float,overhead: bool,locked: bool,stone: bool,stone_yaw: float,
 	if stone: destination=stone_yaw
 	var old:=visual
 	var response:=47.0 if weight>.8 else 36.0 if locked or stone else 34.0 if running and cos(old-destination)<-.5 else 20.0 if running else 24.0
-	visual=wrapf(lerp_angle(old,destination,1.0-exp(-response*dt)),-PI,PI)
+	var delta:=angle_difference(old,destination)*(1.0-exp(-response*dt))
+	# A reversal should cross the camera in several poses even at 30 FPS.
+	# Attack and throw locks retain their exact aiming response.
+	if running and not stone and weight==0.0:
+		delta=clampf(delta,-22.0*dt,22.0*dt)
+	visual=wrapf(old+delta,-PI,PI)
 	if dt>0:
 		var steer:=clampf(angle_difference(old,visual)/dt*.035,-.19,.19) if running else 0.0
 		bank=lerpf(bank,steer,1.0-exp(-10.0*dt))
+		# Eyes and shoulders lead into a cut. Integrate the arc actually
+		# turned for weapon lag, independent of how fast the camera orbits.
+		var arc:=angle_difference(old,visual) if running and not stone and weight<.1 else 0.0
+		turn_look=clampf(turn_look*exp(-dt*17.0)+arc*.58,-.54,.54)
+		turn_drag=clampf(turn_drag*exp(-dt*9.0)+arc*.39,-.56,.56)
 	return visual
 
 ## Body and limbs take their timing from the planted foot. Acceleration is a
 ## visual load only; no movement lock or delayed key input is introduced.
 func weight_pose(step: Dictionary,stride: float,speed: float,flight: float,on_ground: bool,
-		touched_down: bool,time: float,dt: float,tool_mass: float) -> Dictionary:
-	var alpha:=1.0-exp(-dt*20.0)
+		sprint: float,time: float,dt: float,tool_mass: float) -> Dictionary:
+	# Follow the speed change over a few frames so the weapon trails a
+	# sudden stop instead of snapping through its entire arc in one tick.
+	sprint_blend=lerpf(sprint_blend,sprint,1.0-exp(-dt*23.0)) if on_ground else 0.0
+	sprint=sprint_blend
+	var alpha:=1.0-exp(-dt*lerpf(26.0,36.0,sprint))
 	var gain:=maxf(0.0,speed-loaded_speed)
 	var drop:=maxf(0.0,loaded_speed-speed)
 	var start:=smoothstep(.38,2.4,gain)*smoothstep(.5,3.8,speed)
 	var stop:=smoothstep(.38,2.1,drop)*smoothstep(.65,3.8,last_speed)
 	if on_ground:
 		push=maxf(start,push*exp(-dt*12.5))
-		brake=maxf(stop,brake*exp(-dt*14.0))
+		brake=lerpf(brake,stop,1.0-exp(-dt*(34.0 if stop>brake else 12.0)))
 		corner=lerpf(corner,-bank/.19*smoothstep(.72,4.0,speed),1.0-exp(-dt*18.0))
 	else:
 		push*=exp(-dt*20.0)
@@ -320,7 +346,6 @@ func weight_pose(step: Dictionary,stride: float,speed: float,flight: float,on_gr
 	loaded_speed=lerpf(loaded_speed,speed,1.0-exp(-dt*12.2))
 	last_speed=speed
 	var drive:=smoothstep(.22,2.65,speed) if on_ground else 0.0
-	var sprint:=smoothstep(5.5,8.3,speed)
 	var counter:=sin(TAU*stride)
 	var foot_weight:=.0
 	var compression:=.0
@@ -332,34 +357,84 @@ func weight_pose(step: Dictionary,stride: float,speed: float,flight: float,on_gr
 		# change supports without resetting the opposing hand's position.
 		counter=side*(1.0-2.0*smoothstep(.0,.91,u))
 		foot_weight=-side*(1.0-smoothstep(.73,1.0,u))
-		compression=1.0-smoothstep(.0,.43,u)
+		# Begin loading before the sole lands, then release through mid-step.
+		# A hard one-frame dip here aliases at the sprint cadence.
+		compression=1.0-smoothstep(.11,.59,u)+smoothstep(.72,1.0,u)
 	else:
 		foot_weight=-counter
 		compression=absf(counter)
 	hand_counter=lerpf(hand_counter,counter*drive,alpha)
 	# More carried mass trails the free hand, then settles once on release.
-	tool_counter=lerpf(tool_counter,counter*drive,1.0-exp(-dt*(18.0-8.0*tool_mass)))
+	tool_counter=lerpf(tool_counter,counter*drive,1.0-exp(-dt*(23.0+5.0*sprint-9.0*tool_mass)))
 	weight_side=lerpf(weight_side,foot_weight*drive,1.0-exp(-dt*22.0))
-	var land_age:=time-landing_at
-	var land:=0.0
-	if on_ground and land_age>=0 and land_age<.19:
-		land=(.48+.52*smoothstep(0,.034,land_age))*(1.0-smoothstep(.036,.19,land_age))
-	var hit:=0.07 if touched_down and drive>.25 else 0.0
-	step_chest=maxf(step_chest*exp(-dt*23.0),hit)
+	brake_lag=lerpf(brake_lag,brake,1.0-exp(-dt*13.0))
+	# Drop onto the leading boot, compress, then spring past neutral.
+	# Let the gait take over as soon as the front foot has the load.
+	var age:=time-landing_at
+	var force:=landing_force if on_ground and age>=0.0 else 0.0
+	var land:=(.18+.82*smoothstep(.0,.061,age))*(1.0-smoothstep(.071,.181,age))*force
+	var rise:=_window(age,.101,.208,.222,.34)*force
+	var flank:=land if lead==0 else -land
+	foot_load=lerpf(foot_load,compression*drive,1.0-exp(-dt*44.0))
 	var ground_weight:=1.0-flight if on_ground else 0.0
 	return {
 		"free_swing":hand_counter*ground_weight,
 		"tool_swing":tool_counter*ground_weight,
-		"drive":drive,"sprint":sprint,"settle":land,
-		"chest_y":-ground_weight*(compression*drive*.068+push*.077+brake*.083+step_chest)-land*.128,
-		"chest_pitch":ground_weight*(drive*lerpf(.098,.25,sprint)+push*.234-brake*.255)+land*.26,
-		"chest_roll":ground_weight*(corner*.23-weight_side*.103),
-		"chest_yaw":ground_weight*(hand_counter*.122-corner*.065),
-		"chest_shift":ground_weight*(weight_side*.106-corner*.085),
-		"chest_reach":ground_weight*(push*.074-brake*.085),
-		"recoil":ground_weight*(brake*.36-land*.21),
-		"head_pitch":ground_weight*(-drive*.032-push*.099+brake*.112)-land*.132
+		"drive":drive,"sprint":sprint,"settle":land,"rise":rise,
+		"chest_y":-ground_weight*(foot_load*lerpf(.098,.142,sprint)+push*.077+brake*.108+sprint*.052)-land*.216+rise*.063,
+		"chest_pitch":ground_weight*(drive*lerpf(.089,.40,sprint)+push*.234-brake*.405+brake_lag*.19+foot_load*.041)+land*.257-rise*.126,
+		"chest_roll":ground_weight*(corner*.31-weight_side*.138)-flank*.168,
+		"chest_yaw":ground_weight*(-hand_counter*lerpf(.158,.24,sprint)-corner*.095)+turn_look*.33-flank*.142,
+		"chest_shift":ground_weight*(weight_side*.125-corner*.105)+flank*.126,
+		"chest_reach":ground_weight*(push*.074-brake*.138+sprint*.09)+land*.087,
+		"recoil":ground_weight*brake_lag*.49-land*.21,
+		"head_pitch":ground_weight*(-drive*lerpf(.045,.274,sprint)-push*.13+brake*.155)-land*.134+rise*.081
 	}
+
+## Give the Viking something to do after a quiet pause. Drop the gesture
+## immediately into a short blend-out when movement or an action takes over.
+func rest_pose(quiet:bool,dt:float)->float:
+	rest_age=rest_age+dt if quiet else 0.0
+	var t:=fmod(rest_age,12.5)
+	var look:=_window(t,1.45,1.81,2.38,2.98)-_window(t,8.82,9.12,9.61,10.05)
+	var check:=_window(t,4.73,5.25,5.85,6.45)
+	var fade:=1.0-exp(-dt*23.0)
+	glance=lerpf(glance,look,fade)
+	grip=lerpf(grip,check,fade)
+	rest_weight=lerpf(rest_weight,smoothstep(.18,.67,rest_age),fade)
+	return rest_weight
+
+## The hands are siblings of the torso. Trace arcs around the shoulders
+## instead of sliding both wrists on parallel rails.
+func carry(hand:Node3D,weapon:bool,heavy_tool:bool,w:Dictionary,weight:float,idle:float,breath:float)->void:
+	var sprint:float=w.sprint
+	var swing:=float(-w.tool_swing if weapon else w.free_swing)
+	var drive:=float(w.drive)
+	var side:=-1.0 if weapon else 1.0
+	var reach:=maxf(0.0,swing)
+	var height:=swing*swing*(.10 if weapon else .20)+reach*(.035 if weapon else .14)
+	var arc:=swing*(.13 if heavy_tool else .27) if weapon else swing*lerpf(.285,.475,sprint)
+	# Carry the axe trailing behind the hips during a sprint. On braking
+	# it continues forward as the chest rocks back.
+	if weapon:
+		arc+=-.204*sprint+.313*brake_lag+.064*idle+.32*grip
+		height+=.055*drive-.054*idle+.295*grip
+		hand.rotation+=Vector3(.34*swing-.60*sprint+.15*idle-.52*grip,.23*grip,-.24*sprint+.19*idle+.13*grip)*weight
+		# Let the grip follow behind as the shoulders turn.
+		var drag:=turn_drag*(1.0 if heavy_tool else .85)
+		arc-=sin(drag)*.72
+		hand.rotation.y-=drag*1.35*weight
+		hand.rotation.z+=drag*.48*weight
+	else:
+		arc+=.09*sprint-.086*idle-.10*grip+turn_drag*.32-brake*.20
+		height+=.052*drive+.106*sprint+.056*idle
+		hand.rotation+=Vector3(.77*swing-.25*sprint,.27*swing,.14*swing-.17*idle)*weight
+	var lateral:=float(w.chest_shift)*.59+side*(.06*drive-.073*reach)+side*.039*grip
+	lateral+=side*(absf(turn_drag)*.055+float(w.settle)*.077)
+	height+=float(w.rise)*(.08 if weapon else .14)-float(w.settle)*(.052 if weapon else .118)
+	hand.position+=Vector3(lateral,height+breath*.033+float(w.chest_y)*.44,arc)*weight
+	hand.rotation.z+=side*(.07*drive+float(w.settle)*.15)*weight
+	hand.rotation.x+=float(w.recoil)*(.38 if weapon else -.62)*weight
 
 ## Windup phase [0,1], shared impact at exactly 1, recovery (1,2].
 ## Columns: phase, chest yaw, chest pitch, wrist pitch/yaw/roll, weapon-hand
@@ -374,32 +449,34 @@ const TOOL_KEYS := [
 	[1.56,.14,.08,.42,-.22,.14,-.07,.05,-.060,-.065],
 	[2.,0.,0.,0.,0.,0.,0.,0.,0.,0.]
 ]
+# HandR lives under PoseRoot, outside the chest twist. Sweep its local
+# +Z across the aim line so the Stoneborn edge reaches the target at u=1.
 const SIDE_KEYS := [
 	[0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.],
-	[.27,-.16,-.05,-.13,.37,-.34,.08,-.075,-.021,.04,-.146,.035,-.08],
-	[.59,-.41,-.09,-.42,.82,-.63,.19,-.24,-.061,.12,-.25,.04,-.13],
-	[1.,.32,.19,.35,-.62,.24,.14,.43,-.061,-.18,.285,.074,.09],
-	[1.20,.49,.21,.43,-1.02,.37,.11,.29,-.082,-.21,.52,.06,.142],
-	[1.55,.18,.07,.29,-.46,.17,.03,.13,-.034,-.06,.22,.025,.05],
+	[.25,-.16,-.05,-.13,-.54,.35,.08,-.075,-.021,.04,-.146,.035,-.08],
+	[.51,-.41,-.09,-.12,-1.34,.62,.22,-.28,-.061,.12,-.23,.04,-.13],
+	[1.,.32,.19,.12,.75,.85,.26,1.10,-.061,-.18,.66,.074,.09],
+	[1.20,.49,.21,.23,2.24,.70,.18,.89,-.082,-.21,1.25,.06,.142],
+	[1.55,.18,.07,.29,1.04,.24,.05,.48,-.034,-.06,.54,.025,.05],
 	[2.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.],
 ]
 const RISING_KEYS := [
 	[0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.],
-	[.29,.17,.15,.55,-.24,.14,-.098,.018,-.073,-.06,.13,.06,.09],
-	[.62,.30,.23,.90,-.43,.44,-.21,-.105,-.134,-.16,.19,.07,.17],
-	[1.,-.24,-.085,-.52,.40,-.26,.36,.33,-.029,.11,-.16,.12,-.10],
-	[1.21,-.44,-.17,-1.02,.64,-.39,.54,.27,.005,.135,-.19,.11,-.15],
-	[1.60,-.18,-.064,-.45,.33,-.14,.20,.14,-.019,.05,-.08,.04,-.043],
+	[.30,.17,.15,.55,.81,.14,-.098,.55,-.073,-.06,.49,.06,.09],
+	[.58,.30,.23,.90,1.52,.29,-.25,.74,-.134,-.16,1.02,.07,.17],
+	[1.,-.24,-.085,-.055,.46,-.36,.085,1.14,-.029,.11,.60,.12,-.10],
+	[1.21,-.44,-.17,-1.06,-.18,-.34,.62,.49,.005,.135,.04,.11,-.15],
+	[1.60,-.18,-.064,-.45,-.03,-.14,.20,.14,-.019,.05,-.08,.04,-.043],
 	[2.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.],
 ]
 const OVERHEAD_KEYS := [
 	[0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.],
 	[.28,-.12,-.14,-.89,.12,-.21,.23,-.063,-.029,.06,-.022,.18,-.02],
-	[.62,-.09,-.20,-1.82,.13,-.31,.50,-.19,-.054,.155,.091,.33,-.054],
-	[.81,-.055,-.193,-1.69,.13,-.26,.49,-.144,-.061,.17,.12,.32,-.06],
-	[1.,.09,.34,.77,-.085,.10,-.04,.46,-.162,-.06,.15,.09,.04],
-	[1.17,.145,.44,1.34,-.16,.15,-.14,.37,-.211,-.17,.18,-.055,.052],
-	[1.54,.08,.16,.68,-.08,.07,-.038,.12,-.089,-.052,.07,.015,.022],
+	[.62,-.09,-.20,-1.82,.13,-.31,.62,-.19,-.054,.155,.091,.33,-.054],
+	[.74,-.055,-.193,-1.69,.13,-.26,.61,-.144,-.061,.17,.12,.32,-.06],
+	[1.,.09,.34,.39,.66,.05,.02,1.10,-.162,-.06,.54,.09,.04],
+	[1.17,.145,.44,1.05,.72,.15,-.28,.94,-.211,-.17,.51,-.055,.052],
+	[1.54,.08,.16,.68,.32,.07,-.038,.30,-.089,-.052,.19,-.035,.022],
 	[2.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.],
 ]
 
@@ -425,27 +502,58 @@ func strike_pose(time: float) -> Dictionary:
 	var pose:Array[float]=[]
 	for j in range(1,a.size()): pose.append(lerpf(float(a[j]),float(b[j]),t))
 	var mix:=smoothstep(0,.35,u)*(1.0-smoothstep(1.34,2.,u))
-	return {"pose":pose,"mix":mix}
+	# Hips shift into the cut. The spare fist pulls behind the ribs for a
+	# side sweep, extends for balance under a rising cut and braces the slam.
+	var load_up:=_window(u,0.,.56,.64,1.)
+	var through:=_window(u,.69,1.06,1.17,1.81)
+	var hip:=Vector3.ZERO
+	var guard:=Vector3.ZERO
+	match strike_style:
+		&"side":
+			hip.x=-.117*load_up+.148*through
+			guard=Vector3(.122,.14,-.138)*through
+		&"rising":
+			hip.x=.106*load_up-.117*through
+			guard=Vector3(.132,.082,.135)*load_up
+		&"overhead",&"hammer":
+			guard=Vector3(-.263,.113,.176)*load_up+Vector3(.113,-.13,-.073)*through
+	hip.z=.143*through-.069*load_up
+	return {"pose":pose,"mix":mix,"hip":hip,"guard":guard}
 
-## Web hero-jump keys: time follows vertical speed, not an unrelated looping clip.
-## Lead/trailing boots (lift, reach, pitch), chest, free/tool hands (lift, reach,
-## roll), and head counter-tilt. Model-local +Z is the front below PoseRoot.
+## Ascent is driven by actual vertical velocity. On a long fall hold the
+## open pose until the ground approaches. Model-local +Z faces forward.
+## Phase, leading and trailing boots (height, reach, pitch), chest pitch,
+## free and tool hands (height, reach, roll), head counter-pitch.
 const FLIGHT_KEYS := [
-	[0.,.025,.066,-.26,.012,-.19,-.43,.14,.05,-.10,.07,.006,-.08,-.035,-.08],
-	[.20,.340,.295,-.35,.170,-.29,-.71,-.13,.33,.15,-.31,.155,-.15,.17,.10],
-	[.49,.405,.235,-.05,.315,-.04,-.35,-.25,.48,.22,-.42,.25,.08,.23,.22],
-	[.70,.230,.155,.33,.155,.12,.02,.02,.26,.41,-.35,.15,.19,.15,-.04],
-	[.88,.067,.260,.26,.046,.045,.30,.28,.09,.39,-.24,.061,.20,.09,-.145],
-	[1.,.010,.130,.08,.020,-.10,.10,.24,.047,.23,-.09,.033,.13,.06,-.105],
+	[0.,.025,.066,-.26,.012,-.19,-.43,.25,.05,-.10,.07,.006,-.08,-.035,-.08],
+	[.13,.263,.36,-.31,.055,-.43,.63,.079,.26,.23,-.33,.102,-.26,.13,-.218],
+	[.33,.32,.49,-.36,.222,-.538,.91,-.127,.518,.24,-.58,.26,-.23,.29,.056],
+	[.49,.36,.465,-.24,.241,-.49,.75,.117,.582,.139,-.62,.31,-.14,.36,-.071],
+	[.67,.217,.364,-.32,.184,-.28,.42,-.076,.318,.29,-.48,.218,.14,.27,.249],
+	[.83,.078,.304,-.26,.146,-.13,.36,-.094,.208,.44,-.37,.124,.27,.19,.276],
+	[1.,.0,.172,.0,.12,-.151,.215,.094,.084,.307,-.18,.06,.192,.078,-.01],
 ]
 
-func jump_pose(flying: bool,vy: float,gap: float,speed: float,gait_phase: float,time: float) -> Dictionary:
-	if flying and not airborne: lead=0 if gait_phase<.5 else 1
-	elif airborne and not flying: landing_at=time
+func jump_pose(flying: bool,vy: float,gap: float,speed: float,gait_phase: float,time: float,parts: Dictionary={}) -> Dictionary:
+	if flying and not airborne:
+		lead=0 if gait_phase<.5 else 1
+		fall_speed=0.0
+		launch_at=time
+		# The current stride can be at either extreme when Space is pressed.
+		# Start the jump from those exact local transforms.
+		for key in parts:
+			launch_pose[key]=parts[key][0].transform
+	elif airborne and not flying:
+		landing_at=time
+		landing_force=smoothstep(.8,8.85,fall_speed)
 	airborne=flying
-	var strength:=1.0 if flying else 1.0-smoothstep(0,.12,time-landing_at)
+	var strength:=1.0 if flying else (1.0-smoothstep(0,.14,time-landing_at))*landing_force
 	if strength<=0: return {}
-	var phase:= .5*(1.0-clampf(vy/8.6,0,1)) if vy>0 else .5+.5*clampf(-vy/10.1,0,1)
+	fall_speed=maxf(fall_speed,-vy)
+	var phase:=.5*(1.0-clampf(vy/8.6,0,1))
+	if vy<0:
+		# Current speed divided by predicted impact speed (Live gravity 29).
+		phase=.5+.5*absf(vy)/sqrt(vy*vy+2.0*29.0*maxf(gap,0.0))
 	if not flying: phase=1.0
 	var i:=0
 	while i<FLIGHT_KEYS.size()-2 and phase>float(FLIGHT_KEYS[i+1][0]): i+=1
@@ -454,5 +562,47 @@ func jump_pose(flying: bool,vy: float,gap: float,speed: float,gait_phase: float,
 	var t:=smoothstep(float(a[0]),float(b[0]),phase)
 	var v:Array[float]=[]
 	for j in a.size(): v.append(lerpf(float(a[j]),float(b[j]),t)*strength)
-	var approach := 1.0-smoothstep(0,maxf(.35,-vy*.105),gap) if flying and vy<-.6 else 0.0
-	return {"v":v,"lead":lead,"approach":approach,"reach":.66+.34*smoothstep(0,6.4,speed),"phase":phase,"strength":strength}
+	var tuck:=_window(phase,.04,.32,.50,.84)*strength
+	var open:=_window(phase,.44,.69,.79,1.)*strength
+	var side:=1.0 if lead==0 else -1.0
+	return {"v":v,"lead":lead,"reach":.66+.34*smoothstep(0,6.4,speed),"phase":phase,"strength":strength,
+		"twist":side*(.29*tuck-.19*open),"tilt":side*(.135*tuck+.066*open),
+		"stretch":_window(phase,0.,.13,.17,.37)*.104-tuck*.047,
+		"spread":.056*strength+.097*open,"look":.91*open-.47*tuck,
+		"axe":-.875*tuck+.145*open,"tuck":tuck}
+
+func blend_launch(parts:Dictionary,time:float,hands_busy:bool)->void:
+	if launch_pose.is_empty(): return
+	var t:=smoothstep(0,.102,time-launch_at)
+	if t>=1.0 or not airborne:
+		launch_pose.clear()
+		return
+	for key in launch_pose:
+		if hands_busy and key not in REPLANT_KEYS: continue
+		var part:Node3D=parts[key][0]
+		part.transform=(launch_pose[key] as Transform3D).interpolate_with(part.transform,t)
+
+## Start the shared walk on one support. The airborne rear boot completes
+## a short settling step or pushes off into a new stride if the run continues.
+func land_feet(game:Node3D,parts:Dictionary,walk:Dictionary)->void:
+	var back:=1-lead
+	var row:Array=parts[REPLANT_KEYS[lead]]
+	var front:Node3D=row[0]
+	var dir:=Vector2.UP.rotated(-visual)
+	var scale_y:=front.get_parent_node_3d().global_basis.get_scale().y
+	var reach:=dir*scale_y*landing_force
+	front.global_position=_landing_point(game,front,row[1],front.global_position,reach*.16)
+	walk.stamp[lead]=front.global_position
+	row=parts[REPLANT_KEYS[back]]
+	var rear:Node3D=row[0]
+	var target:=rear.global_position
+	walk.next=back
+	walk.swing=back
+	walk.u=.5
+	walk.starting=false
+	walk.settling=true
+	walk.from_yaw=visual
+	walk.from=_landing_point(game,rear,row[1],target,-reach*.28)
+	walk.target=target
+	walk.height=.123*scale_y*landing_force
+	rear.global_position=target.lerp(walk.from,.5)+Vector3.UP*walk.height

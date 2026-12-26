@@ -7,8 +7,11 @@ render_mode unshaded, fog_disabled;
 void fragment() {
 	// Keep the outer facets visible when several silhouettes overlap.
 	float facing = max(dot(NORMAL,VIEW),0.0);
-	float white = smoothstep(.04,.62,facing + NORMAL.y*.13);
-	ALBEDO = mix(vec3(.47,.57,.65),vec3(1.),white);
+	float sun = dot(NORMAL, normalize(vec3(-.44,.68,.59)));
+	float light = smoothstep(-.49,.94,sun);
+	float edge = 1.0-smoothstep(.02,.31,facing);
+	vec3 chalk = mix(vec3(.32,.23,.27),vec3(1.,.96,.79),light);
+	ALBEDO = mix(chalk,vec3(1.,.82,.50),edge*.74);
 }
 "
 

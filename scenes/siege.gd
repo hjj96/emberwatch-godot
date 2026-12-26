@@ -3,6 +3,8 @@ extends Node3D
 const LANG = preload("res://scenes/language.gd")
 const TideLocomotion = preload("res://scenes/orc_tide_locomotion.gd")
 const OrcPerformance = preload("res://scenes/orc_performance.gd")
+const OrcStance = preload("res://scenes/orc_stance.gd")
+const EnemyFall = preload("res://scenes/enemy_fall.gd")
 const EnemyMelee = preload("res://scenes/enemy_melee.gd")
 const DamageType = preload("res://scenes/damage_type.gd")
 const ForgeMotion = preload("res://scenes/forge_motion.gd")
@@ -56,6 +58,9 @@ const CrowdSpawn = preload("res://scenes/crowd_spawn.gd")
 const CrowdMotion = preload("res://scenes/crowd_motion.gd")
 var motion: RefCounted=CrowdMotion.new()
 var planning_steps:=false
+var _view_space: Transform3D
+var _detail_edge := Vector2.ZERO
+var _detail_scale2 := 1.0
 var crowd := {}
 var raid_leads := {}
 var raid_path_budget := 3
@@ -112,6 +117,7 @@ func setup(live: Node3D) -> void:
 		var key:=String(node.name).trim_prefix("Foe_")
 		LegacyGaze.mount_glow(node,key)
 		if key==SkeletonRig.KEY: SkeletonRig.prepare(node)
+		else: EnemyMelee.fit_grip(node,key)
 		cast[key]=node
 	if not ClassDB.class_exists("EmberCrowd") and FileAccess.file_exists(HORDE_EXTENSION):
 		GDExtensionManager.load_extension(HORDE_EXTENSION)
@@ -1343,7 +1349,7 @@ func _step_fx(foe: Dictionary, stamp: Vector3, forward: Vector2) -> void:
 		stamp.y=g.ground(Vector2(stamp.x,stamp.z))+.045
 		tide_fx.step(stamp,forward,foe.family=="champion" or foe.thrower)
 
-func _native_pose(foe: Dictionary, forward: Vector2, dist: float, dt: float, passage: WoodlandMotion, bounce: Vector4, recoil: bool) -> void:
+func _native_pose(foe: Dictionary, forward: Vector2, dist: float, dt: float, passage: WoodlandMotion, bounce: Vector4, recoil: bool, stance: OrcStance, range2: float) -> void:
 	var pose: Dictionary
 	var armed:=false
 	var order: Dictionary
@@ -1357,6 +1363,7 @@ func _native_pose(foe: Dictionary, forward: Vector2, dist: float, dt: float, pas
 	if overlay:
 		for key in foe.parts: EnemyMelee.apply(key,foe.parts[key],pose,false)
 	if not OrcPerformance.orc(foe): return
+	if stance: stance.sample(foe,dist,dt,elapsed,range2)
 	if foe.has("raid") and is_finite(contact.x):
 		_step_fx(foe,Vector3(contact.x,contact.y,contact.z),forward)
 	var swing := sin(PI*clampf((elapsed-float(foe.strike))/.31,0.0,1.0))
@@ -1393,10 +1400,32 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 	var bounce:=EnemyMelee.recoil_pose(recoil,elapsed) if not recoil.is_empty() else Vector4.ZERO
 	var passage: WoodlandMotion=foe.get("woodland")
 	if is_instance_valid(passage): passage.unapply_position()
+	var stance: OrcStance=foe.get("orc_stance")
+	var range2: float=g.position_xz.distance_squared_to(foe.at)
+	if g.crew.local_player: range2=minf(range2,g.crew.at.distance_squared_to(foe.at))
+	var nearest2:=range2
+	if planning_steps and foe.family in ["runner","orc"] and not foe.carries_bow and not foe.thrower:
+		range2*=_detail_scale2
+	if stance:
+		stance.restore()
+		if range2>=OrcStance.FAR2: stance=null
+	# Only skip the extra hand and shoulder accents, outside the overhead
+	# view plus a weapon-length margin. Gait and combat keep ticking.
+	if range2<OrcStance.FAR2 and planning_steps and _detail_edge.x>0.0:
+		var centre:=_view_space*(node.global_position+Vector3.UP)
+		if absf(centre.x)>_detail_edge.x or absf(centre.y)>_detail_edge.y:
+			stance=null
+			range2=INF
+	if not stance and range2<OrcStance.FAR2 and OrcPerformance.orc(foe) and foe.parts.has_all(OrcStance.JOINTS):
+		stance=OrcStance.new(foe)
+		foe.orc_stance=stance
+	if stance:
+		forward=stance.steer(foe,forward,dist,dt,elapsed,sqrt(nearest2))
 	if foe.has("native_gait"):
-		_native_pose(foe,forward,dist,dt,passage,bounce,not recoil.is_empty())
+		_native_pose(foe,forward,dist,dt,passage,bounce,not recoil.is_empty(),stance,range2)
 		if foe.carries_bow: archers.pose(foe)
 		if foe.family=="brute": heavy_attacks.spider_pose(foe,dist,dt)
+		elif foe.family=="flyer": heavy_attacks.bat_pose(foe,dist,dt)
 		if foe.has("skeleton_rig"): foe.skeleton_rig.pose(foe,g,elapsed,dist,dt)
 		if hurt and hurt.active: hurt.sample(elapsed)
 		return
@@ -1449,7 +1478,8 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 				swing=0.0
 				melee_wind=0.0
 	for name in foe.parts:
-		if String(name).begins_with("Eye"): continue
+		# The bat and spider solvers own their joints in both render paths.
+		if name.begins_with("Eye") or name.contains("Wing") or name.begins_with("Leg"): continue
 		var base: Array=foe.parts[name]
 		if true_orc and (String(name).begins_with("Hand") or name in ["BodyPivot","HeadPivot"]):
 			OrcPerformance.pose(name,base,beats,false,dt)
@@ -1460,22 +1490,7 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 		var pulse := float(foe.stride)+phase_offset
 		var desired: Vector3=base[1]
 		var rot: Vector3=base[2]
-		if name.contains("Wing"):
-			var sign_side:=1.0 if name.ends_with("L") else -1.0
-			if foe.has("bat_hunt") and not foe.bat_hunt.done:
-				var age:=elapsed-float(foe.bat_hunt.start)
-				var stack:=smoothstep(0.0,BAT_TELEGRAPH,age)
-				rot.z+=sign_side*(lerpf(.86,.14,stack)+sin(elapsed*16.0)*.20*(1.0-stack))
-				rot.x+=.48*stack
-			else:
-				rot.z+=sin(elapsed*23.0+float(foe.stride)*.23)*.68*sign_side
-		elif name.begins_with("Leg"):
-			var leg := int(String(name).trim_prefix("Leg"))
-			var beat := pulse+float(leg%4)*PI+.54*float(leg/4)
-			var sign := -1.0 if desired.x<0 else 1.0
-			rot.y+=cos(beat)*.15*run*sign
-			rot.z-=maxf(0.0,sin(beat))*.19*run*sign
-		elif name.begins_with("Foot"):
+		if name.begins_with("Foot"):
 			if not grounding.is_empty(): continue
 			if not recoil.is_empty():
 				var back:=1.0 if name.ends_with("R") else -1.0
@@ -1504,12 +1519,14 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 		if not attack_pose.is_empty(): EnemyMelee.apply(name,base,attack_pose,false)
 
 	if true_orc:
+		if stance: stance.sample(foe,dist,dt,elapsed,range2)
 		var relaxed: bool=(recoil.is_empty() and attack_pose.is_empty() and swing<.04 and melee_wind<.04 and
 			float(beats.get("impact",0.0))<.035 and released<.02 and float(beats.get("cast",0.0))<.02)
 		_woodland_pose(foe,passage,dist,dt,false,relaxed)
 
 	if foe.carries_bow: archers.pose(foe)
 	if foe.family=="brute": heavy_attacks.spider_pose(foe,dist,dt)
+	elif foe.family=="flyer": heavy_attacks.bat_pose(foe,dist,dt)
 	if foe.has("skeleton_rig"): foe.skeleton_rig.pose(foe,g,elapsed,dist,dt)
 	if hurt and hurt.active: hurt.sample(elapsed)
 
@@ -1788,7 +1805,9 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 		g.events.append({"kind":"batHuntInterrupted","source":foe.id})
 	if foe.has("throw_order"): throwers.abort(foe,"hit")
 	interrupt_hex(foe)
-	if foe.has("bestiary") and foe.hp>0: foe.node.hurt(elapsed)
+	if foe.has("bestiary") and foe.hp>0:
+		var strength := clampf(amount/42.0,.32,1.0)*(1.0 if shove else .72)
+		foe.node.hurt(elapsed,from.direction_to(foe.at),strength)
 	if foe.hp==0:
 		if foe.has("siege_target"): g.arcade_horde.targets.release(foe)
 		if g.battle_forge: g.battle_forge.combat.foe_down(foe)
@@ -1797,55 +1816,28 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 			if g.experience: g.experience.launch(arcade_volley.aim_point(foe),foe.threat)
 			g.arcade_horde.award(foe)
 		g.events.append({"kind":"foeDown","id":foe.id,"threat":foe.threat,"at":foe.at,"family":foe.family,"bestiary":foe.get("bestiary","")})
+		var node: Node3D=foe.node
+		var fall: EnemyFall
+		if DisplayServer.get_name()!="headless" and foe.family!="guardian":
+			var energy:=clampf(amount/95.0,.37,1.45)*(1.0 if shove else .58 if direct else .0)
+			fall=EnemyFall.new(g,foe,from.direction_to(foe.at),energy,axe_recoil,elapsed)
 		if foe.has("bestiary"):
-			foe.node.die(_body_landed.bind(foe.node,foe.family,foe.bestiary))
+			node.die(_body_landed.bind(node,foe.family,foe.bestiary),fall)
 			return
-		if DisplayServer.get_name()!="headless":
-			var node: Node3D=foe.node
-			var landed := _body_landed.bind(node,foe.family,"")
-			node.set_meta("trial_effect",true)
-			if foe.family=="guardian":
-				var collapse := node.create_tween()
-				collapse.tween_interval(node.player.current_animation_length+.10)
-				# BodyPivot reaches the ground on frame 27 of Collapse, before it settles.
-				collapse.parallel().tween_callback(landed).set_delay(27.0/30.0)
-				collapse.tween_callback(node.queue_free)
-				return
-			var away := from.direction_to(foe.at)
-			var tween := node.create_tween().set_parallel(true)
-			var acting: OrcHitActing=foe.get("hurt_acting")
-			if acting and acting.active:
-				var span:float=float(axe_recoil.duration)+.13 if not axe_recoil.is_empty() else .44
-				tween.tween_method(acting.sample,elapsed,elapsed+span,span)
-			if not axe_recoil.is_empty():
-				var start: Vector3=node.position
-				var projected: Vector2=foe.at
-				var direction: Vector2=axe_recoil.away
-				var radius: float=foe.stats.radius
-				var distance: float=float(axe_recoil.speed)*float(axe_recoil.duration)*.94
-				var edge:=float(g.data.meta.limit)-radius
-				for i in range(1,9):
-					var mark: Vector2=(foe.at+direction*(distance*float(i)/8.0)).clamp(Vector2.ONE*-edge,Vector2.ONE*edge)
-					if g._blocked(projected,mark,0.0,radius): break
-					projected=mark
-				var end:=_world(projected,.04)
-				var h: float=axe_recoil.height
-				var vanish:=float(axe_recoil.duration)+.13
-				tween.tween_method(func(t:float): node.position=start.lerp(end,1.0-pow(1.0-t,1.32))+Vector3.UP*(4.0*t*(1.0-t))*h,0.0,1.0,vanish)
-				tween.tween_property(node,"rotation:x",1.58 if axe_style!=&"overhead" else -1.30,vanish)
-				tween.tween_property(node,"rotation:z",float(axe_recoil.bank)*(.68 if axe_style==&"rising" else .41),vanish)
-			else:
-				var hard:=clampf(amount/95.0,.37,1.45)
-				if away.is_zero_approx(): away=Vector2.DOWN
-				var start: Vector3=node.position
-				var end:=start+Vector3(away.x,0,away.y)*1.65*hard
-				end.y=g.ground(Vector2(end.x,end.z))+.045
-				tween.tween_method(func(t:float): node.position=start.lerp(end,t)+Vector3.UP*sin(t*PI)*.78*hard,0.0,1.0,.44)
-				tween.tween_property(node,"rotation:x",node.rotation.x+(2.2+hard)*(-1 if foe.march_id%2==0 else 1),.43)
-				tween.tween_property(node,"rotation:z",node.rotation.z+.72*cos(float(foe.march_id)),.41)
-			tween.chain().tween_callback(landed)
-			tween.tween_callback(node.queue_free)
-		else: foe.node.queue_free()
+		if DisplayServer.get_name()=="headless":
+			node.queue_free()
+			return
+		var landed := _body_landed.bind(node,foe.family,"")
+		node.set_meta("trial_effect",true)
+		var collapse := node.create_tween()
+		if foe.family=="guardian":
+			collapse.tween_interval(node.player.current_animation_length+.10)
+			# BodyPivot reaches the ground on frame 27 of Collapse, before it settles.
+			collapse.parallel().tween_callback(landed).set_delay(27.0/30.0)
+		else:
+			collapse.tween_method(fall.sample,0.0,1.0,fall.duration)
+			collapse.tween_callback(landed)
+		collapse.tween_callback(node.queue_free)
 	else:
 		if not axe_recoil.is_empty():
 			foe.erase("actor_attack")
@@ -1936,6 +1928,16 @@ func tick(dt: float) -> void:
 	_sample_crowd()
 	motion.begin(enemies)
 	planning_steps=true
+	# In a packed wave concentrate the common infantry's secondary motion
+	# around each player (full to 8 m, fade by 11 m). Keep ranged cues.
+	_detail_scale2=lerpf(1.0,7.5,smoothstep(55,145,enemies.size()))
+	_detail_edge=Vector2.ZERO
+	var camera: Camera3D=g.cam
+	if camera and camera.projection==Camera3D.PROJECTION_ORTHOGONAL:
+		var screen:=camera.get_viewport().get_visible_rect().size
+		var extent:=screen.y if camera.keep_aspect==Camera3D.KEEP_HEIGHT else screen.x
+		_view_space=camera.get_camera_transform().affine_inverse()
+		_detail_edge=screen*(camera.size*.5/maxf(extent,1.0))+Vector2(1.7,1.7)
 	raid_path_budget=3
 	if horde_kernel:
 		horde_kernel.obstacles(g.build.records,g.position_xz,not g.crew.local_player and g.build.storeys.slots.is_empty())

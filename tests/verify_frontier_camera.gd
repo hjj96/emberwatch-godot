@@ -65,6 +65,29 @@ func _check_jump(g: Node3D) -> void:
 		rise=maxf(rise,absf(g.cam.position.y-at_rest))
 	_check(jump>1.5 and rise<.28 and is_zero_approx(g.air),"camera followed the full jump arc")
 
+func _check_partner_disconnect(g: Node3D) -> void:
+	g.yaw = 0.0
+	g.pitch = 1.15
+	g.distance = 5.75
+	_key(KEY_F2)
+	g.crew.at = g.position_xz+Vector2.UP*11.0
+	g._update_view(.025,true)
+	_key(KEY_1)
+	var selected: String = g.build.selected
+	var frame := root.get_visible_rect()
+	var hero: Vector3 = g.actor.global_position
+	_check(g.crew.local_player and selected=="fence" and frame.has_point(g.cam.unproject_position(hero)),
+		"disconnect check must start with the hero in frame and a fence selected")
+
+	_key(KEY_F2)
+	var hero_stayed_in_frame := true
+	for i in 80:
+		g._update_camera(.025,false)
+		hero_stayed_in_frame = hero_stayed_in_frame and frame.has_point(g.cam.unproject_position(hero))
+	_check(not g.crew.local_player and g.build.selected==selected,"disconnect cancelled construction")
+	_check(hero_stayed_in_frame,"disconnect during construction moved the hero out of frame")
+	_mouse(MOUSE_BUTTON_RIGHT)
+
 func _run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
@@ -149,6 +172,7 @@ func _run() -> void:
 	g.distance = 4.5
 	g._update_view(.025,true)
 	_check(distant.distance_to(g.build.aim_point(center,true))<.01,"ground aim changed between scale limits")
+	_check_partner_disconnect(g)
 	fort._leave_live()
 	await process_frame
 	await fort.menu.stop_music_for_exit()

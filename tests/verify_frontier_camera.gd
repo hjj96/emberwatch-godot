@@ -28,6 +28,43 @@ func _mouse(code: MouseButton, shift := false) -> void:
 	event.pressed = false
 	root.push_input(event,true)
 
+func _zoom_after(g: Node3D, frames: int) -> float:
+	for i in frames: g._update_camera(.025,false)
+	return g.cam.size
+
+func _check_encounter(g: Node3D, initial: float) -> void:
+	# Only advance the camera. The encounter must not feed back into combat.
+	var enemies: Array = g.siege.enemies
+	var count := enemies.size()
+	var aim: Vector2 = g.build.aim_point()
+	for i in 6:
+		enemies.append({"hp":10,"at":g.position_xz+Vector2(30,i)})
+	_check(is_equal_approx(_zoom_after(g,10),initial),"distant spawns widened the camera")
+	for i in 6: enemies[count+i].at=g.position_xz+Vector2(4,i)
+	_check(_zoom_after(g,4)<initial*1.08,"threat zoom snapped on")
+	var crowd := _zoom_after(g,55)
+	_check(crowd>initial*1.18,"close pack did not widen the camera")
+	enemies.resize(count)
+	g.arcade_horde.warlord.boss={"at":g.position_xz+Vector2.UP*8.0,"hp":1000}
+	var boss := _zoom_after(g,55)
+	_check(boss>crowd+.5 and boss<initial*1.31,"warlord framing")
+	g.arcade_horde.warlord.boss={}
+	_check(aim.distance_to(g.build.aim_point())<.01,"encounter zoom shifted aim")
+	_check(_zoom_after(g,10)>initial*1.12,"camera snapped in after combat")
+	_check(absf(_zoom_after(g,130)-initial)<.01,"camera did not settle after combat")
+
+func _check_jump(g: Node3D) -> void:
+	var at_rest: float = g.cam.position.y
+	var rise := 0.0
+	var jump := 0.0
+	g.jump()
+	for i in 36:
+		g.tick(.025,Vector2.ZERO)
+		g._update_view(.025)
+		jump=maxf(jump,g.air)
+		rise=maxf(rise,absf(g.cam.position.y-at_rest))
+	_check(jump>1.5 and rise<.28 and is_zero_approx(g.air),"camera followed the full jump arc")
+
 func _run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
@@ -41,12 +78,28 @@ func _run() -> void:
 	var center: Vector2 = g.aim_pixel()
 	_check(cam.projection==Camera3D.PROJECTION_ORTHOGONAL and is_equal_approx(initial,10.9),"default scale")
 	_check(is_equal_approx(rad_to_deg(g.pitch),32.0),"default tilt")
-	var before := cam.unproject_position(g.actor.global_position)
+	_check_encounter(g,initial)
+	_check_jump(g)
+	var before := (cam.unproject_position(g.actor.global_position)-center)*cam.size
 	var start: Vector2 = g.position_xz
 	for i in 20:
 		g.tick(.025,Vector2.LEFT)
 		g._update_view(.025)
-	_check(start.distance_to(g.position_xz)>2.0 and before.distance_to(cam.unproject_position(g.actor.global_position))<.5,"camera lost the walking hero")
+	var walking := cam.size
+	var after := (cam.unproject_position(g.actor.global_position)-center)*walking
+	_check(start.distance_to(g.position_xz)>2.0 and before.distance_to(after)/walking<.5,"camera lost the walking hero")
+	_check(walking>initial*1.06,"walking zoom")
+	for i in 26:
+		g.tick(.025,Vector2.RIGHT,true)
+		g._update_view(.025)
+	var sprint := cam.size
+	_check(sprint>walking+.45 and sprint<initial*1.23,"sprint zoom")
+	for i in 16:
+		g.tick(.025,Vector2.ZERO)
+		g._update_view(.025)
+	_check(cam.size<sprint and cam.size>initial*1.06,"stop should ease the zoom in")
+	_check(absf(_zoom_after(g,120)-initial)<.01,"resting zoom")
+	print("CAMERA idle=%.2f walk=%.2f sprint=%.2f" % [initial,walking,sprint])
 	g.position_xz = Vector2(-4,7.8)
 	g.yaw = .035
 	g._update_view(.025,true)
@@ -61,6 +114,14 @@ func _run() -> void:
 	var zoom: float = g.distance
 	_mouse(MOUSE_BUTTON_WHEEL_UP,true)
 	_check(not selected.is_empty() and g.build.rotation_index!=old_rotation and g.distance==zoom,"wheel priority during placement")
+	var settled := _zoom_after(g,24)
+	g.stride_speed=12.0
+	_check(absf(_zoom_after(g,40)-settled)<.01 and aim.distance_to(g.build.aim_point())<.01,"build preview zoomed with movement")
+	g.stride_speed=0.0
+	_key(KEY_F2)
+	g.crew.at=g.position_xz+Vector2.RIGHT*7.0
+	_check(_zoom_after(g,40)>settled+1.5 and aim.distance_to(g.build.aim_point())<.01,"partner steered the build ghost")
+	_key(KEY_F2)
 	_key(KEY_V)
 	_check(cam.projection==Camera3D.PROJECTION_PERSPECTIVE and g.build.selected==selected,"switch lost the construction preview")
 	g.pitch = .45

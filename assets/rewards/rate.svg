@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 256 256">
+<defs>
+ <linearGradient id="light" x2=".3" y2="1"><stop stop-color="#fffde1"/><stop offset=".54" stop-color="#8cfff3"/><stop offset="1" stop-color="#03aa88"/></linearGradient>
+ <linearGradient id="streak" x2="0" y2="1"><stop stop-color="#eaffc6"/><stop offset=".17" stop-color="#28fcd3"/><stop offset="1" stop-color="#23eccd" stop-opacity="0"/></linearGradient>
+</defs>
+<g transform="rotate(39 128 128)" stroke-linejoin="round">
+ <path d="M56 96H86L71 280Z M101 51H155L128 306Z M170 96H200L185 280Z M93 122L99 115L96 228Z M158 95L164 117L162 238Z" fill="url(#streak)"/>
+ <path d="M64 112V201L71 216L78 201V112Z M178 112V201L185 216L192 201V112Z M118 69V196L128 217L138 196V69Z" fill="#ac5921" stroke="#113038" stroke-width="5"/>
+ <path d="M69 118V202M183 118V202M125 86V202" stroke="#ffe884" stroke-width="6"/>
+ <path d="M71 50L42 123L71 111L100 123Z M185 50L156 123L185 111L214 123Z M128-9L86 91L128 76L170 91Z" fill="#0b957f" stroke="#113038" stroke-width="6"/>
+ <path d="M71 53L45 119L71 106L97 119Z M185 53L159 119L185 106L211 119Z M128-6L89 88L128 70L167 88Z" fill="url(#light)"/>
+ <path d="M71 54L48 115L71 101Z M185 54L162 115L185 101Z M128-4L90 87L128 64Z" fill="#fffdef"/>
+ <path d="M71 86L59 112L71 106L83 112Z M185 86L173 112L185 106L197 112Z M128 39L108 79L128 70L148 79Z" fill="#087975"/>
+ <path d="M56 126L71 119L86 126L71 141Z M170 126L185 119L200 126L185 141Z M106 92L128 81L150 92L128 113Z" fill="#ffbf3b" stroke="#173033" stroke-width="4"/>
+ <path d="M58 127L71 121L71 137Z M172 127L185 121L185 137Z M110 92L128 84L128 108Z" fill="#fff9cd"/>
+ <path d="M114 123L128 136L142 123M114 176L128 189L142 176M61 176L71 186L81 176M175 176L185 186L195 176" fill="none" stroke="#fffbc4" stroke-width="6"/>
+</g>
+</svg>

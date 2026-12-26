@@ -116,6 +116,8 @@ func _pick(g: Node3D, index: int) -> void:
 			root.push_input(mouse,true)
 	else:
 		_press(KEYS[index])
+	var until := Time.get_ticks_msec()+3000
+	while xp.overlay._animating_pick and Time.get_ticks_msec()<until: await process_frame
 	_check(xp.pending==pending-1 and paused==(pending>1),"one press must resolve exactly one level")
 	if selected.stat=="base":
 		var key: String = BASE[selected.kind] if selected.tower <= 3 else str(selected.tower)
@@ -127,7 +129,7 @@ func _pick(g: Node3D, index: int) -> void:
 	_check(g.battle_forge.hand==hand,"wrong tower inventory")
 	if pending>1:
 		_press(KEYS[index])
-		_check(paused and xp.pending==pending-1,"rapid second press took the next reward")
+		_check(paused and xp.pending==pending-1 and not xp.overlay._animating_pick,"rapid second press took the next reward")
 
 func _fresh(g: Node3D) -> void:
 	var xp: Node = g.experience
@@ -182,11 +184,10 @@ func _combat(fort: Node3D) -> void:
 	_check(g.build.selected=="" and g.battle_forge.pending.is_empty() and not g.field_hud.journal.is_visible_in_tree(),
 		"build input leaked through")
 	for i in 3:
-		var armed := Time.get_ticks_msec()+350
-		while Time.get_ticks_msec()<armed: await process_frame
+		await create_timer(.66).timeout
 		_check(g.now==clock and s.elapsed==battle,"player or combat clock ran during selection")
 		await _capture("level-rewards.png" if i==0 else "level-rewards-%d.png" % (i+1))
-		_pick(g,i)
+		await _pick(g,i)
 	await physics_frame
 	await physics_frame
 	_check(not paused and g.now>clock and s.elapsed>battle and xp.pending==0,"battle did not resume")

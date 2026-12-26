@@ -80,6 +80,7 @@ func _frozen(tag: String) -> void:
 	# Card input is armed by the monotonic clock, even on a long map-load frame.
 	var until := Time.get_ticks_msec()+330
 	while Time.get_ticks_msec()<until: await process_frame
+	if g.experience.overlay.opened: await create_timer(.25).timeout
 	g.set_physics_process(false)
 	_check(paused and g.now==stamp and mode.drops.size()==count and mode.drops[0].expires==expiry
 		and mode.drops[0].at==coin_at,
@@ -108,6 +109,7 @@ func _axe_and_pickup() -> void:
 	if not _check(paused and xp.overlay.opened,"level draft"): return
 	await _frozen("XP")
 	_key(KEY_3)
+	await create_timer(.4).timeout
 	_check(not paused and xp.pending==0 and g.build.selected=="","3 selected reward, not ballista: %s %d %s focus=%s"%[paused,xp.pending,g.build.selected,g.play_focused])
 	_check(g.battle_forge.base_count("turret")==1,"ballista from first level reward")
 	_key(KEY_F3)
@@ -321,6 +323,7 @@ func _forge() -> void:
 		and reward.stat!=g.experience.choices[0].stat and g.experience.choices[2].stat=="base",
 		"second draft offers two distinct upgrades and a tower")
 	_key(KEY_2)
+	await create_timer(.4).timeout
 	boosts.append(reward)
 	_check(g.experience.boosts==boosts and g.progress.coins==balance and forge.hand==hand,
 		"upgrade reward must only add its card to inventory")
@@ -419,11 +422,11 @@ func _reward_towers(map_id: String) -> void:
 		var card: String = forge.BASES.find_key(kind)
 		var build_slot: int = g.BUILD_SLOTS.find(kind)
 		g._physics_process(STEP)
-		var until := Time.get_ticks_msec()+330
-		while Time.get_ticks_msec()<until: await process_frame
+		await create_timer(.48).timeout
 		if not _check(paused and xp.overlay.opened,"reward modal for "+kind): return
 		if placed==0: await _show("base-card")
 		_key([KEY_1,KEY_2,KEY_3][slot])
+		await create_timer(.4).timeout
 		if not _check(not paused and forge.hand.get(card,0)==1,"collect "+kind): return
 		_check(g.build.selected=="" and forge.pending.is_empty() and g.build_slot_price(g.BUILD_SLOTS.find(kind))=="Карта ×1","card choice leaked into construction or missed HUD")
 		g.position_xz = Vector2([4,-4,8][placed],9.3)

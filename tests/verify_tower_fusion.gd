@@ -70,8 +70,9 @@ func _place_reward() -> Dictionary:
 	xp.choices[slot].kind = "turret"
 	xp.choices[slot].tower = 1
 	g._offer_level_reward()
-	xp.overlay._armed_at = 0
+	await create_timer(.48).timeout
 	_key([KEY_1, KEY_2, KEY_3][slot])
+	await create_timer(.4).timeout
 	var forge: Node = g.battle_forge
 	if not _check(not paused and forge.base_count("turret") == 1 and g.build.selected == "", "XP reward"): return {}
 	_view(AT + Vector2.DOWN*3)
@@ -216,7 +217,7 @@ func _run() -> void:
 	g.distance = 5.2
 	_key(KEY_C)
 	_check(not paused and g.build.selected=="" and not is_instance_valid(g.battle_forge.workbench), "retired C shortcut")
-	var row := _place_reward()
+	var row := await _place_reward()
 	if not row.is_empty() and _check(g.siege.begin(), "start wave"):
 		var other := await _ground()
 		if not other.is_empty():

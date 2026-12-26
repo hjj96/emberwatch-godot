@@ -2817,3 +2817,15 @@ msgstr "The longer the column, the stronger the blast. The beam pierces every en
 
 msgid "У Воронов Одина и Огненной мельницы одна основа. Совмести обе схемы крестом."
 msgstr "Odin's Ravens and the Fire Mill share a base. Overlap the two patterns to form a cross."
+
+msgid "Для одной башни"
+msgstr "For one tower"
+
+msgid "Построй или объедини"
+msgstr "Build or fuse"
+
+msgid "Выбери награду"
+msgstr "Choose a reward"
+
+msgid "Нажми на карту или используй клавиши 1–3"
+msgstr "Click a card or press 1, 2, 3"

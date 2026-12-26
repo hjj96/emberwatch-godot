@@ -22,6 +22,7 @@ var contacts := preload("res://scenes/body_contacts.gd").new()
 var build: Node3D
 var watchtower: Node3D
 const HERO_MAX_HP := 100
+const HERO_RUN_SPEED := 8.7
 const RESCUE_DISTANCE := 1.9
 const RESCUE_SECONDS := .96
 var hp := HERO_MAX_HP
@@ -73,6 +74,10 @@ var _other_pitch := .38
 var distance := DEFAULT_DISTANCE
 var local_framing := Vector2.ZERO
 var local_zoom := 0.0
+var _auto_zoom := 0.0
+var _threat_zoom := 0.0
+var _threat_timer := 0.0
+var _camera_floor := 0.0
 var stride := 0.0
 var stride_speed := 0.0
 var stride_vector := Vector2.ZERO
@@ -436,7 +441,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 			lift_velocity = 8.6
 			grounded=false
 			floor_id=""
-		var speed := (8.7 if run else 6.1)*float(rune_hammer.speed())*(1.0-.28*_surface(position_xz,data.wet) if grounded and floor_id=="" else 1.0)
+		var speed := (HERO_RUN_SPEED if run else 6.1)*float(rune_hammer.speed())*(1.0-.28*_surface(position_xz,data.wet) if grounded and floor_id=="" else 1.0)
 		if engineering: speed*=float(engineering.lab.hero_speed)
 		var aim := input.limit_length(1.0)*speed*float(arcade_horde.SPEED)
 		var alignment := input.dot(pace)/maxf(.001,magnitude*pace.length())
@@ -840,17 +845,55 @@ func _update_view(dt: float,snap := false) -> void:
 	_update_camera(dt,snap)
 	if is_instance_valid(damage_type): damage_type.draw_at(now,cam)
 
+func _nearby_threat_zoom() -> float:
+	# Distant spawns should not pull the camera back for an entire wave.
+	# Weight the edge of the encounter so circling a pack has no hard cutoff.
+	var pressure := 0.0
+	for foe: Dictionary in siege.enemies:
+		if foe.hp<=0: continue
+		var gap := position_xz.distance_squared_to(foe.at)
+		if gap<14.0*14.0:
+			pressure += 1.0-smoothstep(7.0*7.0,14.0*14.0,gap)
+			if pressure>=6.0: break
+	var crowd := .22*smoothstep(0.0,6.0,pressure)
+	var boss: Dictionary = arcade_horde.warlord.boss
+	if boss.is_empty() or boss.hp<=0: return crowd
+	return maxf(crowd,.30*(1.0-smoothstep(10.0,18.0,position_xz.distance_to(boss.at))))
+
+func _overhead_height(dt: float) -> float:
+	# Zoom around the existing aim ray. Hold the adaptive part still while
+	# placing a piece. Manual wheel zoom and the second player remain independent.
+	if build.selected=="":
+		_threat_timer-=dt
+		if _threat_timer<=0.0:
+			_threat_timer=.125
+			_threat_zoom=_nearby_threat_zoom()
+		# Measure actual travel, not the run key (also used for wheel zoom).
+		var travel := .22*smoothstep(1.0,HERO_RUN_SPEED*arcade_horde.SPEED,stride_speed)
+		var wanted := maxf(travel,_threat_zoom)
+		# Open quickly for a charge, ease back slowly between small steps.
+		var rate := 4.0 if wanted>_auto_zoom else 2.1
+		_auto_zoom=lerpf(_auto_zoom,wanted,1.0-exp(-rate*dt))
+	var manual := distance/DEFAULT_DISTANCE
+	return OVERHEAD_HEIGHT*(manual+minf(manual,1.0)*_auto_zoom)+local_zoom
+
 func _update_camera(dt: float,snap: bool) -> void:
 	var spread: Vector2=crew.at-position_xz if crew.local_player else Vector2.ZERO
 	var smoothing:=1.0 if snap else 1.0-exp(-6.0*dt)
-	local_framing=local_framing.lerp((spread*.48).limit_length(5.2),smoothing)
+	# A moving partner can widen the view without steering the build ghost.
+	if build.selected=="":
+		local_framing=local_framing.lerp((spread*.48).limit_length(5.2),smoothing)
 	local_zoom=lerpf(local_zoom,clampf((spread.length()-2.5)*.51,0.0,5.3),smoothing)
 	# Both views aim through the same point above the helmet. Changing the
 	# orthographic scale must not shift the build ghost under the reticle.
-	var target := Vector3(position_xz.x+local_framing.x,ground(position_xz)+2.35+air*(1.0 if floor_id!="" or air>1.92 else .32),position_xz.y+local_framing.y)
+	var target := Vector3(position_xz.x+local_framing.x,ground(position_xz)+2.35,position_xz.y+local_framing.y)
 	var axis := Basis(Vector3.UP,yaw)*Vector3(0,sin(pitch),cos(pitch))
+	# Track a climb or a raised deck fully, but only a fraction of a jump
+	# above the takeoff surface. Keep tracking it while in the other view.
+	_camera_floor=air if floor_id!="" or not watchtower.climb.is_empty() else minf(_camera_floor,air)
 	if overhead:
-		var height := OVERHEAD_HEIGHT*(distance/DEFAULT_DISTANCE)+local_zoom
+		target.y+=lerpf(_camera_floor,air,.12)
+		var height := _overhead_height(dt)
 		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 		cam.size = height if snap else lerpf(cam.size,height,1.0-exp(-14.0*dt))
 		# Retreat along the projection axis on shallow inclines. Otherwise
@@ -860,6 +903,7 @@ func _update_camera(dt: float,snap: bool) -> void:
 		cam.look_at(target,Vector3.UP)
 		return
 	cam.projection = Camera3D.PROJECTION_PERSPECTIVE
+	target.y+=air*(1.0 if floor_id!="" or air>1.92 else .32)
 	var boom := axis*(distance+local_zoom)
 	var wanted := target+boom
 	for i in range(1,15):

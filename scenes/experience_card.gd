@@ -2,8 +2,6 @@ extends Button
 ## Input stays on a stable button. Only the painted face moves during a deal.
 const LANG = preload("res://scenes/language.gd")
 const UI = preload("res://scenes/ember_ui.gd")
-const FRAME = preload("res://assets/rewards/frame.svg")
-const FJORD = preload("res://assets/rewards/fjord.svg")
 const ICONS := {
 	"damage":preload("res://assets/rewards/axe.svg"),
 	"rate":preload("res://assets/rewards/rate.svg"),
@@ -13,12 +11,25 @@ const TRAIT := {"damage":"Урон", "rate":"Скорострельность", 
 const TONES := {"base":UI.GOLD, "damage":Color("#ff7247"), "rate":Color("#4effc8"), "range":Color("#c795ff")}
 const ELEMENTS := {4:Color("#b0fd4b"), 5:Color("#e995ff"), 11:Color("#ff963a"),
 	14:Color("#52cfff"), 51:Color("#89faff")}
-const FACE := Vector2(332,444)
-const CENTER := Vector2(166,161)
-const GILT := Color("#ffe4a0")
-const SHADE := Color("#1b0c14")
-static var _cut := PackedVector2Array([Vector2(24,2),Vector2(308,2),Vector2(330,24),Vector2(330,420),
-	Vector2(308,442),Vector2(24,442),Vector2(2,420),Vector2(2,24),Vector2(24,2)])
+const FACE := Vector2(304,376)
+const STRIDE := FACE.x + 30.0
+const CENTER := Vector2(FACE.x*.5,121)
+# Short combat cues fit in the journal-style tiles without shrinking the title.
+const ATTACK := {
+	1:"Стреляет по одной цели",
+	2:"Бьёт по группе врагов",
+	3:"Ядро взрывается при ударе",
+	4:"Отравляет цель",
+	5:"Иногда стреляет дважды",
+	11:"Усиливает урон по врагам",
+	14:"После взрыва бьёт молния",
+	51:"Замедляет врага вдвое",
+}
+var _well := UI.box(UI.INK,UI.LINE,8)
+var _key := UI.box(UI.INK,UI.LINE,5,0,0,2)
+var _key_on := UI.box(UI.GOLD,UI.MINT,5,0,0,2)
+var _focus := UI.box(Color.TRANSPARENT,UI.GOLD,10,0,0,3)
+var _shadow := UI.box(Color("#180c0999"),Color.TRANSPARENT,10,0,0,0)
 
 var highlight := false
 var focus_amount := 0.0
@@ -56,7 +67,7 @@ func configure(slot: int, track: Node) -> void:
 		var row: Dictionary = track._forge.combat.rules.catalog[_tower]
 		title = row.name
 		art = load("res://assets/forge/%d.webp" % _tower)
-		reward = row.role
+		reward = LANG.t(ATTACK.get(_tower,row.role))
 		tone = ELEMENTS.get(_tower, UI.GOLD)
 	else:
 		art = null
@@ -82,7 +93,7 @@ func animate(dt: float, selected: int, progress: float) -> void:
 	_age += dt
 	_hover_age += dt
 	_choice = progress if selected == slot_number-1 else 0.0
-	var dim := .16 if selected>=0 and not highlight else 0.0
+	var dim := .08 if selected>=0 and not highlight else 0.0
 	_muted = lerpf(_muted,dim,1.0-exp(-11.0*dt))
 	focus_amount = lerpf(focus_amount,1.0 if highlight else 0.0,1.0-exp(-16.0*dt))
 	_lean = _lean.lerp(_pointer*focus_amount,1.0-exp(-14.0*dt))
@@ -123,52 +134,38 @@ func _line(value: String, y: float, px: int, ink: Color, width := 282.0, body :=
 	while px > 14 and font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > width:
 		px -= 1
 	var start := Vector2((size.x-width)*.5,roundf(y+(font.get_ascent(px)-font.get_descent(px))*.5))
-	draw_string_outline(font,start,value,HORIZONTAL_ALIGNMENT_CENTER,width,px,3,SHADE)
+	draw_string_outline(font,start,value,HORIZONTAL_ALIGNMENT_CENTER,width,px,3,UI.INK)
 	draw_string(font,start,value,HORIZONTAL_ALIGNMENT_CENTER,width,px,ink)
 
-func _sky(t: float, lift: float) -> void:
-	draw_rect(Rect2(10,48,312,236),SHADE)
-	draw_texture_rect(FJORD,Rect2(12,54,308,226),false,tone.lerp(Color.WHITE,.08+.18*lift))
-	var center := CENTER - _lean*6.0
-	# Rays, moving brass graduation marks and motes behind the artwork.
-	for i in 16:
-		var angle := t*.11+TAU*i/16.0
-		var ray := Vector2.from_angle(angle)*(100.0 if i%2 else 118.0)
-		var side := ray.orthogonal()*(.052 if i%2 else .12)
-		draw_colored_polygon(PackedVector2Array([center,center+ray-side,center+ray+side]),
-			Color(Color.WHITE,.065+.12*lift))
-	var rim := tone.lightened(.7)
-	draw_circle(center,95,Color(rim,.36+.22*lift),false,1.6,true)
-	for i in 8:
-		var angle := -t*.19+TAU*i/8.0
-		draw_arc(center,100,angle+.045,angle+.74,16,Color(rim,.68),2,true)
-		var ray := Vector2.from_angle(angle)
-		draw_line(center+ray*91,center+ray*103,Color(rim,.92),2.5,true)
-	glow(self,center,Vector2(220,195),Color(rim,.55+lift*.4))
-	for i in 24:
-		var phase := fposmod(t*(.14+.025*(i%4))+i*.618,1.0)
-		var p := Vector2(28+fmod(i*113.3,273)+sin(t+i)*6,253-180*phase)
-		var alpha := sin(phase*PI)
-		draw_circle(p,1.1+(i%3)*.52,Color(rim,alpha),true,-1,true)
-
 func _face(t: float, lift: float) -> void:
-	draw_texture_rect(FRAME,Rect2(Vector2.ZERO,size),false)
-	var accent := tone.lightened(.22)
+	var outer := Rect2(Vector2.ZERO,size)
+	# The journal tiles, the inventory and the reward use the same oak and
+	# recessed icon treatment. Only the object carries the element's colour.
+	draw_style_box(_shadow,Rect2(Vector2(0,5+5*lift),size))
+	UI.plank(self,outer,12.0,false)
+	if lift>.01:
+		_focus.border_color = Color(UI.GOLD,lift)
+		_focus.bg_color = Color(UI.GOLD,.1*lift)
+		draw_style_box(_focus,outer.grow(1.0))
+	var well := Rect2(12,12,size.x-24,220)
+	_well.border_color = UI.LINE.lerp(UI.GOLD,lift*.75)
+	draw_style_box(_well,well)
+	var center := CENTER-_lean*5.0
+	glow(self,center,Vector2(292,222),Color(UI.LINE,.59))
+	if lift>.01:
+		glow(self,center,Vector2(216,202),Color(tone,.30*lift))
+	for i in 12:
+		var phase := fposmod(t*(.14+.025*(i%4))+i*.618,1.0)
+		var p := Vector2(30+fmod(i*113.3,247)+sin(t+i)*4,219-170*phase)
+		draw_circle(p,1.2+(i%3)*.36,Color(UI.MINT,sin(phase*PI)*(.24+.54*lift)),true,-1,true)
+	var key := Rect2(20,20,34,32)
+	draw_style_box(_key_on if highlight else _key,key)
 	var font := UI.heading()
-	var baseline := 36.0+(font.get_ascent(23)-font.get_descent(23))*.5
-	draw_string(font,Vector2(15,baseline),str(slot_number),HORIZONTAL_ALIGNMENT_CENTER,40,23,GILT)
-	_line(LANG.t("ОСНОВА БАШНИ") if art else LANG.t("УСИЛЕНИЕ"),34,18,GILT,179)
-	_line(title,309,31,UI.TEXT)
-	_line(reward,352,25 if art else 51,accent,274)
-	_line(LANG.t("Построй или объедини") if art else LANG.t("Для одной башни"),399,19,Color("#ebcfb0"),235,true)
-	for side in [-1,1]:
-		var edge := Vector2(side*70,0)
-		draw_line(Vector2(166,382)+edge*.18,Vector2(166,382)+edge,Color(tone,.46),1.4,true)
-	star(self,Vector2(166,382),4,accent)
-	var gem := Vector2(166,270)
-	glow(self,gem,Vector2(66,50),Color(tone,.6+.33*lift))
-	draw_colored_polygon(PackedVector2Array([gem+Vector2.UP*12,gem+Vector2.RIGHT*11,gem+Vector2.DOWN*12,gem+Vector2.LEFT*11]),tone)
-	star(self,gem,7,Color(Color.WHITE,.86+sin(t*3)*.14))
+	var baseline := key.get_center().y+(font.get_ascent(22)-font.get_descent(22))*.5
+	draw_string(font,Vector2(key.position.x,baseline),str(slot_number),HORIZONTAL_ALIGNMENT_CENTER,key.size.x,22,UI.INK if highlight else UI.TEXT)
+	_line(title,261,27,UI.TEXT,size.x-35)
+	_line(reward,302,20 if art else 43,UI.MINT if art else UI.GOLD,size.x-36,art!=null)
+	_line(LANG.t("Построй или объедини") if art else LANG.t("Усиление одной башни"),345,18,UI.MUTED,249,true)
 
 # Let the art demonstrate the reward on hover. All motion is local to the
 # illustration, independent of the paused battle and its random streams.
@@ -185,7 +182,7 @@ func _power(center: Vector2, lift: float) -> void:
 					var f := 1.0-i/12.0
 					var end := tip-i*.15
 					draw_arc(center,90,end-.16,end,6,Color(tone,hot*f),14*f,true)
-					draw_arc(center,93,end-.16,end,6,Color(GILT,hot*f),5*f,true)
+					draw_arc(center,93,end-.16,end,6,Color(UI.MINT,hot*f),5*f,true)
 				star(self,center+Vector2.from_angle(tip)*92,13*hot,Color.WHITE)
 		"range":
 			var r := 114.0-27.0*smoothstep(0,.27,t)+sin(t*5)*3
@@ -225,45 +222,41 @@ func _draw() -> void:
 	var lift := focus_amount
 	var fly := smoothstep(.4,1.0,_choice)
 	var pop := sin(PI*smoothstep(0,.65,_choice))
-	var lean := _lean.x*.07+side*(deal*.23+_discard*.12)
-	var scale_up := 1.0+.066*lift-.15*deal+.1*pop-.8*fly-.15*_discard
+	var lean := _lean.x*.044+side*(deal*.15+_discard*.12)
+	var scale_up := 1.0+.04*lift-.12*deal+.068*pop-.8*fly-.15*_discard
 	if is_pressed() and _choice==0: scale_up-=.025
-	var shift := Vector2(-side*(92*deal+374*fly),130*deal-21*lift+290*fly+82*_discard+11*pop)
+	var shift := Vector2(-side*(68*deal+STRIDE*fly),82*deal-10*lift+301*fly+72*_discard+6*pop)
 	var mid := size*.5
-	var face := Transform2D(lean,Vector2(scale_up*(1.0-.17*fall),scale_up),-_lean.y*.023,mid+shift)
+	var face := Transform2D(lean,Vector2(scale_up*(1.0-.10*fall),scale_up),-_lean.y*.023,mid+shift)
 	face = face.translated_local(-mid)
 	draw_set_transform_matrix(face)
-	glow(self,mid+Vector2.DOWN*23,Vector2(570,680),Color(Color.BLACK,.87))
 	if lift>.01:
-		glow(self,mid,Vector2(655,744),Color(tone,.55*lift))
-		draw_polyline(_cut, Color(tone,.2*lift),16,true)
-		draw_polyline(_cut, Color(tone.lightened(.55),lift),7,true)
-	_sky(t,lift)
+		glow(self,mid,Vector2(580,661),Color(UI.GOLD,.38*lift))
 	_face(t,lift)
 
-	var center := CENTER+_lean*Vector2(13,9)+Vector2(0,sin(t*2.35+slot_number)*3.6-3*lift)
+	var center := CENTER+_lean*Vector2(10,5)+Vector2(0,sin(t*2.35+slot_number)*3.2)
 	var kick := sin(PI*smoothstep(0.0,.38,_hover_age))*lift
-	if stat == "rate": center += Vector2(8,-7)*kick
+	if stat == "rate": center += Vector2(7,-4)*kick
 	if lift>.02: _power(center,lift)
 	var angle := .025*sin(t*1.9)+kick*(-.24 if stat=="damage" else .08)
-	var extent := Vector2.ONE*(209.0 if art else 199.0)*(1.0+.087*lift+.05*kick)
+	var extent := Vector2.ONE*(202.0 if art else 185.0)*(1.0+.067*lift+.04*kick)
 	var icon := art if art else ICONS[stat] as Texture2D
 	draw_set_transform_matrix(face*Transform2D(angle,center))
 	draw_texture_rect(icon,Rect2(-extent*.5+Vector2(0,7),extent),false,Color(0,0,0,.49))
 	draw_texture_rect(icon,Rect2(-extent*.5,extent),false)
 	draw_set_transform_matrix(face)
-	# A glint travels around the frame once on entry, again on hover.
-	var sweep := _hover_age/.66 if highlight else (t-.07)/.65
+	# Only the raised card catches the moving glint.
+	var sweep := _hover_age/.53 if highlight else -1.0
 	if sweep>0 and sweep<1:
-		var spot := Vector2(24+284*sweep,6)
-		glow(self,spot,Vector2(125,40),Color(GILT,sin(PI*sweep)))
+		var spot := Vector2(18+(size.x-36)*sweep,2)
+		glow(self,spot,Vector2(125,40),Color(UI.MINT,sin(PI*sweep)))
 		star(self,spot,10*sin(PI*sweep),Color.WHITE)
-	for i in 6:
+	for i in 4:
 		var phase := t*2.65+i*3.43
-		var at := center+Vector2.from_angle(i*TAU/6+t*.16)*Vector2(116,84)
+		var at := center+Vector2.from_angle(i*TAU/4+t*.16)*Vector2(116,84)
 		var sparkle := pow(maxf(0.0,sin(phase)),5.0)
-		if sparkle>.01:
-			glow(self,at,Vector2(38,38),Color(tone,sparkle))
-			star(self,at,(5+5*lift)*sparkle,Color.WHITE)
+		if lift>.02 and sparkle>.01:
+			glow(self,at,Vector2(38,38),Color(tone,sparkle*lift))
+			star(self,at,8*lift*sparkle,Color.WHITE)
 	if _choice>0:
 		glow(self,center,Vector2(530,600),Color(tone.lightened(.6),pop*.88))

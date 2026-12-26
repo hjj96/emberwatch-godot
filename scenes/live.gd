@@ -64,8 +64,13 @@ var melee_fx: Node3D
 var last_enemy_contact: Dictionary={}
 var tide_stride := {}
 const TideLocomotion = preload("res://scenes/orc_tide_locomotion.gd")
-var pitch := 0.38
-var distance := 7.7
+# The angled view starts at the same scale as the wide tower showcases.
+const OVERHEAD_HEIGHT := 10.9
+const DEFAULT_DISTANCE := 7.7
+var overhead := true
+var pitch := deg_to_rad(32.0)
+var _other_pitch := .38
+var distance := DEFAULT_DISTANCE
 var local_framing := Vector2.ZERO
 var local_zoom := 0.0
 var stride := 0.0
@@ -832,16 +837,30 @@ func _update_view(dt: float,snap := false) -> void:
 		melee_fx.draw_tick(now,actor.position,hero_motion,cam,siege.elapsed)
 	rune_hammer.pose()
 	field_stones.pose()
-	cam.projection=Camera3D.PROJECTION_PERSPECTIVE
+	_update_camera(dt,snap)
+	if is_instance_valid(damage_type): damage_type.draw_at(now,cam)
+
+func _update_camera(dt: float,snap: bool) -> void:
 	var spread: Vector2=crew.at-position_xz if crew.local_player else Vector2.ZERO
 	var smoothing:=1.0 if snap else 1.0-exp(-6.0*dt)
 	local_framing=local_framing.lerp((spread*.48).limit_length(5.2),smoothing)
 	local_zoom=lerpf(local_zoom,clampf((spread.length()-2.5)*.51,0.0,5.3),smoothing)
-	var view_distance:=distance+local_zoom
-	var boom := Basis(Vector3.UP,yaw)*Vector3(0,sin(pitch)*view_distance,cos(pitch)*view_distance)
-	var target := Vector3(actor.position.x+local_framing.x,ground(position_xz)+1.2+air*(1.0 if floor_id!="" or air>1.92 else .32),actor.position.z+local_framing.y)
-	# Keep the central placement ray above the helmet when a tree shortens the boom.
-	target.y+=1.15
+	# Both views aim through the same point above the helmet. Changing the
+	# orthographic scale must not shift the build ghost under the reticle.
+	var target := Vector3(position_xz.x+local_framing.x,ground(position_xz)+2.35+air*(1.0 if floor_id!="" or air>1.92 else .32),position_xz.y+local_framing.y)
+	var axis := Basis(Vector3.UP,yaw)*Vector3(0,sin(pitch),cos(pitch))
+	if overhead:
+		var height := OVERHEAD_HEIGHT*(distance/DEFAULT_DISTANCE)+local_zoom
+		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+		cam.size = height if snap else lerpf(cam.size,height,1.0-exp(-14.0*dt))
+		# Retreat along the projection axis on shallow inclines. Otherwise
+		# the lower edge of the near plane can slice through the terrain.
+		var depth := maxf(9.0,cam.size*.5/tan(pitch))
+		cam.position = target+axis*depth
+		cam.look_at(target,Vector3.UP)
+		return
+	cam.projection = Camera3D.PROJECTION_PERSPECTIVE
+	var boom := axis*(distance+local_zoom)
 	var wanted := target+boom
 	for i in range(1,15):
 		var t := float(i)/14.0
@@ -852,7 +871,15 @@ func _update_view(dt: float,snap := false) -> void:
 			break
 	cam.position = wanted if snap else cam.position.lerp(wanted,1-exp(-16.0*dt))
 	cam.look_at(target,Vector3.UP)
-	if is_instance_valid(damage_type): damage_type.draw_at(now,cam)
+
+func _toggle_camera() -> void:
+	overhead = not overhead
+	var previous := pitch
+	pitch = _other_pitch
+	_other_pitch = previous
+	_update_camera(0.0,true)
+	build.preview()
+	_update_hud()
 
 func aim_pixel() -> Vector2:
 	return get_viewport().get_visible_rect().get_center()
@@ -1033,6 +1060,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				crew.set_local(not crew.local_player)
 				_say(LANG.t("Игрок 2 · стрелки и точка или стик и A · помощь / или X") if crew.local_player else LANG.t("Второй игрок отключён"))
 			KEY_F5: siege_audio.toggle()
+			KEY_V: _toggle_camera()
 			KEY_PERIOD: crew.local_key(true)
 			KEY_SLASH: crew.local_key(false)
 			_:
@@ -1071,7 +1099,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					distance=clampf(distance+step*.65,4.5,11.0)
 	if event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
 		yaw-=event.relative.x*.003
-		pitch=clampf(pitch+event.relative.y*.0028,.12,1.15)
+		pitch=clampf(pitch+event.relative.y*.0028,.18 if overhead else .12,1.15)
 
 func confirm_build_selection() -> bool:
 	if battle_forge and not battle_forge.pending.is_empty():

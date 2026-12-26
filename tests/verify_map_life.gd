@@ -1,5 +1,5 @@
 extends SceneTree
-## Enter through the actual menu in third-person view. Optional native screenshots/clips.
+## Enter through the actual menu in overhead view. Optional native screenshots/clips.
 var failures: PackedStringArray=[]
 
 func _initialize() -> void: call_deferred("_run")
@@ -36,6 +36,7 @@ func _capture(g: Node3D, life: Node3D, spot: Dictionary, label: String, clip: bo
 			var p: Vector2=spot.at
 			var y: float=g.ground(p)
 			# Optional close camera is proof only; nobody ships with this view.
+			g.cam.projection=Camera3D.PROJECTION_PERSPECTIVE
 			g.cam.position=Vector3(p.x+.65,y+1.79,p.y+2.55)
 			g.cam.look_at(Vector3(p.x,y+.96,p.y),Vector3.UP)
 		await RenderingServer.frame_post_draw
@@ -45,6 +46,7 @@ func _capture(g: Node3D, life: Node3D, spot: Dictionary, label: String, clip: bo
 		else:
 			require(false,label+": native capture returned no image")
 			break
+	if close: g.cam.projection=Camera3D.PROJECTION_ORTHOGONAL
 
 func _run() -> void:
 	var fort: Node3D=load("res://scenes/fort.tscn").instantiate()
@@ -56,7 +58,7 @@ func _run() -> void:
 	var id:String=g.map_id
 	g.position_xz=Vector2.ZERO
 	g._update_view(.015,true)
-	require(g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE,id+": expected third-person view")
+	require(g.cam.projection==Camera3D.PROJECTION_ORTHOGONAL,id+": expected orthographic view")
 	var life: Node3D=g.get_node_or_null("MapLife")
 	require(life!=null,id+": common ambience missing")
 	if not life:

@@ -1,5 +1,5 @@
 extends SceneTree
-# Third-person controls, modal input and continuous warlord encounters.
+# Overhead controls, modal input and continuous warlord encounters.
 var errors := 0
 var graphical := DisplayServer.get_name() != "headless"
 
@@ -47,7 +47,7 @@ func check_engineering(g:Node3D) -> void:
 	if raid.wave==1 and g.arcade_horde.warlord.boss.is_empty(): await capture(g.map_id+"-panel")
 	key(KEY_F3)
 	check(not paused and not panel.opened and g.crosshair.visible,"camera")
-	check(g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE,"projection")
+	check(g.cam.projection==Camera3D.PROJECTION_ORTHOGONAL,"projection")
 	check(not graphical or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED,"cursor after F3")
 	check(state==[g.now,raid.elapsed,raid.wave,g.hp,raid.fire,raid.enemies.size(),g.build.records.size(),raid.assault_time()],"F3 changed run")
 
@@ -71,10 +71,10 @@ func exercise(g:Node3D) -> void:
 		check(g.aim_pixel()==root.get_visible_rect().get_center() and absf(p.x-x)<.05,"center ray")
 		mouse(g,MOUSE_BUTTON_LEFT)
 		break
-	check(g.build.records.size()==count+1,"third-person placement")
+	check(g.build.records.size()==count+1,"overhead placement")
 	if g.build.selected!="": g.build.hide_selection()
 	g._update_hud()
-	await capture(g.map_id+"-third-person")
+	await capture(g.map_id+"-overhead")
 	var foe:Dictionary=g.siege.enemies[0]
 	var forward:=Vector2.UP.rotated(-g.yaw)
 	foe.at=g.position_xz+forward*1.25
@@ -86,7 +86,7 @@ func exercise(g:Node3D) -> void:
 	g._impact()
 	g.contact_at=-1
 	g.now+=1.0
-	check(foe.hp<200,"third-person axe hit")
+	check(foe.hp<200,"overhead axe hit")
 	key(KEY_F4)
 	check(not paused and not is_instance_valid(g.battle_forge.workbench),"F4 still opens the workbench")
 	key(KEY_TAB)
@@ -142,7 +142,7 @@ func run() -> void:
 	var mode:Node=g.arcade_horde
 	var raid:Node3D=g.siege
 	var cycle: float=mode.PRESSURE.STAGE_SECONDS
-	check(g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE and is_zero_approx(raid.assault_time()) and is_equal_approx(mode.PRESSURE.BOSS_AT,825.0),"initial state")
+	check(g.cam.projection==Camera3D.PROJECTION_ORTHOGONAL and is_zero_approx(raid.assault_time()) and is_equal_approx(mode.PRESSURE.BOSS_AT,825.0),"initial state")
 	check(not graphical or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED,"cursor at game start")
 	check(mode.auto_spawn and g.engineering.spawn_switch.button_pressed,"initial spawn setting")
 	for i in 310: g.tick(.025,Vector2.ZERO)
@@ -232,7 +232,7 @@ func run() -> void:
 	await process_frame
 	g=fort.session
 	check(g.siege.phase=="prep" and g.arcade_horde.warlord.boss.is_empty() and g.arcade_horde.warlord.endless_from==0 and g.progress.coins==18,"restart")
-	check(g.cam.projection==Camera3D.PROJECTION_PERSPECTIVE and g.crosshair.visible,"restart camera")
+	check(g.cam.projection==Camera3D.PROJECTION_ORTHOGONAL and g.crosshair.visible,"restart camera")
 	check(g.arcade_horde.auto_spawn and g.engineering.spawn_switch.button_pressed,"restart spawn setting")
 	check(not graphical or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED,"cursor after restart")
 	var map_id:String=g.map_id

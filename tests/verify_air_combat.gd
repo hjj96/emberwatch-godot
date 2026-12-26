@@ -145,4 +145,5 @@ func run() -> void:
 	print("AIR COMBAT ",g.map_id," checks=",checks," errors=",failures)
 	fort._leave_live()
 	await process_frame
+	await fort.menu.stop_music_for_exit()
 	quit(0 if failures==0 else 1)

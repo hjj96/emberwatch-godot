@@ -176,6 +176,7 @@ func _run() -> void:
 			_stress(b,fx,map,legend)
 		game._leave_live()
 		await process_frame
+	await game.menu.stop_music_for_exit()
 	print("FORGE FX checked=",checked," peak=",peak," failures=",errors.size())
 	quit(0 if errors.is_empty() else 1)
 

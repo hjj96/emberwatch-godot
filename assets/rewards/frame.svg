@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="664" height="888" viewBox="0 0 332 444">
+<defs>
+ <linearGradient id="oak" x2=".04" y2="1">
+  <stop stop-color="#7e4824"/><stop offset=".18" stop-color="#42241d"/><stop offset=".48" stop-color="#63351d"/><stop offset=".64" stop-color="#40221a"/><stop offset="1" stop-color="#271418"/>
+ </linearGradient>
+ <linearGradient id="edge" x2=".1" y2="1">
+  <stop stop-color="#fff5c3"/><stop offset=".12" stop-color="#c88a44"/><stop offset=".27" stop-color="#ffdc83"/><stop offset=".49" stop-color="#98562a"/><stop offset=".7" stop-color="#ffcf6a"/><stop offset=".89" stop-color="#a66026"/><stop offset="1" stop-color="#eaa049"/>
+ </linearGradient>
+ <linearGradient id="gold" x2=".23" y2="1">
+  <stop stop-color="#fffdca"/><stop offset=".43" stop-color="#ffca60"/><stop offset=".75" stop-color="#bd651d"/><stop offset="1" stop-color="#ffe486"/>
+ </linearGradient>
+ <linearGradient id="label" x2="0" y2="1">
+  <stop stop-color="#331c1f"/><stop offset=".4" stop-color="#22151a"/><stop offset="1" stop-color="#160f16"/>
+ </linearGradient>
+</defs>
+<!-- A hammered brass channel around the cut-out for the moving illustration. -->
+<path fill="url(#oak)" fill-rule="evenodd" stroke="#1b1010" stroke-width="4" d="M25 2H307L330 25V419L307 442H25L2 419V25Z M14 55H318V265L291 279H41L14 265Z"/>
+<path fill="none" stroke="url(#edge)" stroke-width="4" d="M25 6H307L326 25V419L307 438H25L6 419V25Z"/>
+<path fill="none" stroke="#b37c41" stroke-width="1.5" d="M29 12H303L320 29V415L303 432H29L12 415V29Z"/>
+<path fill="url(#label)" d="M15 265L125 273H207L317 265V413L301 429H31L15 413Z"/>
+<path fill="none" stroke="url(#edge)" stroke-width="2.5" d="M13 57H319M13 264L125 272L166 286L207 272L319 264"/>
+<path fill="#21131a" stroke="#a66c3a" stroke-width="1.2" d="M44 16H288L306 34L288 52H44L26 34Z"/>
+<path fill="none" stroke="url(#gold)" stroke-width="2.6" d="M303 23L315 35L303 47M290 23L302 35L290 47M81 22L69 34L81 46M69 22L57 34L69 46"/>
+<g fill="url(#gold)" stroke="#4d291d" stroke-width="1.6" stroke-linejoin="round">
+ <path d="M3 32V22L23 3H47L37 12H27L12 27V49L3 58Z M329 32V22L309 3H285L295 12H305L320 27V49L329 58Z"/>
+ <path d="M1 377L13 394V412L32 431H53L71 442H23L1 420Z M331 377L319 394V412L300 431H279L261 442H309L331 420Z"/>
+ <path d="M13 378L13 364L32 383L32 402L48 418H65L78 431H62L20 389V400L51 431H38L12 406L12 394L20 402L20 398Z"/>
+ <path d="M319 378L319 364L300 383L300 402L284 418H267L254 431H270L312 389V400L281 431H294L320 406L320 394L312 402L312 398Z"/>
+ <path d="M3 222L12 241V261L35 269L12 281V301L3 315Z M329 222L320 241V261L297 269L320 281V301L329 315Z"/>
+ <path d="M114 269H138L153 259L166 271L179 259L194 269H218L166 289Z"/>
+</g>
+<path d="M166 252L184 270L166 288L148 270Z" fill="#572e1f" stroke="url(#gold)" stroke-width="3"/>
+<path d="M35 9L62 36L35 63L8 36Z" fill="#24151a" stroke="url(#gold)" stroke-width="3"/>
+<path d="M35 15L56 36L35 57L14 36Z" fill="none" stroke="#a56c3b" stroke-width="1.4"/>
+</svg>

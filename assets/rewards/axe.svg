@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 256 256">
+<defs>
+ <linearGradient id="fire" x2=".22" y2="1">
+  <stop stop-color="#fffdd5"/><stop offset=".24" stop-color="#ffae49"/><stop offset=".62" stop-color="#fb5134"/><stop offset="1" stop-color="#a41937"/>
+ </linearGradient>
+ <linearGradient id="iron" x2=".3" y2="1">
+  <stop stop-color="#936775"/><stop offset=".4" stop-color="#5a3541"/><stop offset="1" stop-color="#2a1929"/>
+ </linearGradient>
+ <linearGradient id="gold" x2=".2" y2="1">
+  <stop stop-color="#fff4a8"/><stop offset=".43" stop-color="#fdad30"/><stop offset="1" stop-color="#a83814"/>
+ </linearGradient>
+</defs>
+<g transform="rotate(39 128 128) translate(-4 7)" stroke-linejoin="round">
+ <path d="M118 49H138V227L128 245L116 227Z" fill="#522732" stroke="#301320" stroke-width="6"/>
+ <path d="M119 107L136 99V122L119 128Z M119 134L136 127V145L119 151Z M119 157L136 150V168L119 175Z M119 181L136 174V191L119 198Z M119 204L136 198V215L119 221Z" fill="#b9572f"/>
+ <path d="M118 112V214L123 215V111Z" fill="#ffd069" opacity=".55"/>
+ <path d="M113 111L128 120L143 111V125L128 134L113 125Z M113 200L128 209L143 200V215L128 224L113 215Z M115 221L128 228L141 221L128 243Z" fill="url(#gold)" stroke="#401620" stroke-width="3"/>
+ <path d="M114 112L128 120L142 112M114 201L128 209L142 201" fill="none" stroke="#fffacc" stroke-width="4"/>
+ <path d="M112 55V35L128 6L144 35V55Z" fill="url(#gold)" stroke="#471823" stroke-width="5"/>
+ <path d="M128 10L119 34L128 30Z" fill="#fffdf3"/>
+ <g stroke="#381523" stroke-width="5" fill="url(#fire)">
+  <path d="M119 51Q76 55 61 12Q12 67 52 149Q67 110 117 100L128 78Z"/>
+  <path d="M137 51Q180 55 195 12Q244 67 204 149Q189 110 139 100L128 78Z"/>
+ </g>
+ <path d="M62 15Q29 68 52 138Q20 66 62 15 M194 15Q227 68 204 138Q236 66 194 15" fill="#fffde1"/>
+ <path d="M112 58Q80 57 64 35Q45 73 58 116Q77 95 112 90Z M144 58Q176 57 192 35Q211 73 198 116Q179 95 144 90Z" fill="url(#iron)" stroke="#ffb45c" stroke-width="3"/>
+ <path d="M60 59L78 78L68 106L90 91L110 90V63L79 54L65 43Z M196 59L178 78L188 106L166 91L146 90V63L177 54L191 43Z" fill="#422535"/>
+ <path d="M73 87L83 67L96 78L84 85L83 67 M183 87L173 67L160 78L172 85L173 67" stroke="#ffb552" stroke-width="4" fill="none"/>
+ <path d="M100 54L128 30L156 54V94L128 118L100 94Z" fill="url(#gold)" stroke="#4c1b19" stroke-width="4"/>
+ <path d="M102 57L128 33L154 57L128 47Z" fill="#fff7ae"/>
+ <path d="M128 47L148 74L128 103L108 74Z" fill="#fe3027" stroke="#74201f" stroke-width="4"/>
+ <path d="M128 50L144 74L128 70L112 74Z" fill="#ffb74f"/>
+ <path d="M128 52L128 70L112 74Z" fill="#ffffdd"/>
+ <path d="M128 71L128 100L145 74Z" fill="#bc1430"/>
+</g></svg>

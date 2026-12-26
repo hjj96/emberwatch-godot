@@ -96,7 +96,7 @@ func _roll(s:Dictionary,start:Vector2,finish:Vector2,mode:String) -> void:
 	for step in range(1,ceili(start.distance_to(stop)/.55)+1):
 		var p := start.move_toward(stop,step*.55)
 		var before := start+axis*((step-1)*.55)
-		if not c.battle.projectile_clear(c._world(before,.6),c._world(p,.6),s.source,"",0.0,false,contact):
+		if not c.battle.tower_clear(c._world(before,.6),c._world(p,.6),s.source,"",0.0,false,contact):
 			stop = p-axis*.35 if contact.is_empty() else Vector2(contact.point.x,contact.point.z)
 			rebound = true
 			heavy = false

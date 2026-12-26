@@ -83,7 +83,7 @@ static func discharge(c: Node3D, s: Dictionary, struck: Array[Dictionary], origi
 	var amount := maxi(1,roundi(float(s.damage)*float(s.get("damage_scale",1.0))*.35))
 	for other in nearby:
 		var end: Vector3 = c.battle.arcade_volley.aim_point(other,.9)
-		if not c.battle.projectile_clear(start,end,s.source): continue
+		if not c.battle.tower_clear(start,end,s.source): continue
 		c.fx.beam(start,end,Color("65efff"),.115,.32)
 		# Secondary damage bypasses forge hit resolution. It neither consumes
 		# an ice shell nor primes further reactions, even in a fully soaked mob.

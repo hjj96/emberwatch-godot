@@ -569,7 +569,7 @@ func _impact(s: Dictionary) -> void:
 		for i in range(victims.size()-1,-1,-1):
 			var other := victims[i]
 			if aim.distance_squared_to(other.at) < .1: continue
-			if not battle.projectile_clear(start,battle.arcade_volley.aim_point(other,.7),s.source):
+			if not battle.tower_clear(start,battle.arcade_volley.aim_point(other,.7),s.source):
 				victims.remove_at(i)
 	for n in victims.size():
 		var foe: Dictionary = victims[n]

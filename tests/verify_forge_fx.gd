@@ -79,6 +79,7 @@ func _run() -> void:
 			_check(not fx.clips[fx.Layer.DEBRIS].is_empty(),"no release "+key)
 			rig.last_shot = 9999
 			var shown := 0
+			var inscribed := false
 			var detached := id in [51,52,53,54,55,56,61,62]
 			var loaded: Node3D = rig.node.find_child("Payload",true,false)
 			if id == 63:
@@ -103,12 +104,16 @@ func _run() -> void:
 					size += pool.visible_instance_count
 				peak = maxi(peak,size)
 				if size > 0: shown += 1
+				inscribed = inscribed or fx.count[fx.Shape.RUNES] > 0
 				if i == 0:
 					_check(fx.count[fx.Shape.STREAK]>0,"missing light stroke "+key)
+					var flash: OmniLight3D = fx.lights[fx.LightSlot.MUZZLE]
+					_check(flash.visible and flash.light_energy > 0 and not flash.shadow_enabled,"no local flash "+key)
+					var brightness := flash.light_energy
 					var count: PackedInt32Array = fx.count.duplicate()
 					var pose: Transform3D = fx.batches[fx.Shape.STREAK].get_instance_transform(0)
 					fx._process(.5)
-					_check(fx.count==count and pose==fx.batches[fx.Shape.STREAK].get_instance_transform(0),"paused trail drift "+key)
+					_check(flash.light_energy==brightness and fx.count==count and pose==fx.batches[fx.Shape.STREAK].get_instance_transform(0),"paused trail drift "+key)
 				if detached and i == 0:
 					_check(loaded != null and not loaded.visible,"loaded + flying "+key)
 					var copy: MeshInstance3D = fx.get_node_or_null("FlyingPayload")
@@ -130,6 +135,9 @@ func _run() -> void:
 						root.get_texture().get_image().save_jpg(output.path_join(map+key+".jpg"),.93)
 			_check(shown >= 2,"no visible sequence "+key)
 			_check(fx.skipped == 0,"saturated "+key)
+			if id in [44,45,58,60,61]:
+				_check(inscribed,"missing runes "+key)
+			for lamp in fx.lights: _check(not lamp.visible,"stale light "+key)
 			if id == 18:
 				# Missed blades persist until the next volley or dismantling.
 				_check(fx.is_processing(),"blade vanished in a quiet lane "+key)
@@ -185,5 +193,7 @@ func _stress(b: Node3D,fx: Node3D,map: String,legend: int) -> void:
 			fx._process(.5)
 			_check(fx.count == pause,"animated through pause "+map)
 	_check(fx.skipped == 0,"capped 12 shots "+kind)
-	_check(fx.get_child_count() < 15,"unbounded nodes "+map)
+	_check(fx.lights.size()==3 and fx.batches.size()==fx.Shape.size(),"shared effects pool "+map)
+	var expected: int = fx.Shape.size()+3+int(is_instance_valid(fx.shade))
+	_check(fx.get_child_count()==expected,"unbounded nodes "+map)
 	fx.clear()

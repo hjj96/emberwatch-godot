@@ -1,4 +1,4 @@
-extends "res://scenes/forge_fx_strikes.gd"
+extends "res://scenes/forge_fx_magic.gd"
 ## Public VFX entry points for the forge. The siege owns every collision, HP
 ## and expiry decision. Effects read strike records without modifying them.
 
@@ -53,14 +53,21 @@ func _charge(c: Dictionary,t: float,sec: float) -> void:
 	var fade := 1.0-smoothstep(.72,1.0,t)
 	var towards := p.direction_to(_at(s.aim,.8))
 	if c.id == 19:
-		_halo(p,2.1,ICE,.41+.38*t)
-		_ring(p,.42+.17*t,ICE,UP.rotated(view.x,sec*6),2.1)
+		var strength := .44+.56*smoothstep(0,.15,sec)
+		_halo(p,3.64,ICE,.43+.45*strength)
+		_illuminate(LightSlot.SPELL,p,ARC_BLUE,2.41*strength,4.9)
 		for i in 3:
-			_orb(p+_dir(sec*8+TAU*i/3)*.51,.104+.061*t,PEARL)
+			var axis := _dir(i*TAU/3+.88*sec)
+			var ray := UP.rotated(axis,sec*6.7+2.7*i)
+			_ring(p,(.64+.16*i)*strength,ICE,axis,1.77)
+			var tip := p+ray*(.64+.16*i)*strength
+			_orb(tip,.23*strength,PEARL)
+			if not crowded: _arc(p,tip,.074,ICE,sec)
 	elif c.id == 58:
+		_runes(p,1.41,GOLD,fade,sec*1.7)
 		for i in 3:
 			if sec > .41*i:
-				_ring(p+UP*i*.14,.38+.1*i,Color(GOLD,fade))
+				_ring(p+UP*i*.24,.54+.23*i,Color(GOLD,fade))
 	elif not towards.is_zero_approx():
 		var heat := int(s.get("heat",0))
 		var rounds := 3 if c.id == 40 else 5
@@ -72,7 +79,11 @@ func _charge(c: Dictionary,t: float,sec: float) -> void:
 			if sec < i*step: continue
 			var hot := p+side.rotated(towards,i*TAU/rounds)*.29
 			_orb(hot,.12*fade,color)
-			if sec-i*step < .07: _halo(hot,1.38,color,.56)
+			var kick := 1.0-smoothstep(.008,.113,sec-i*step)
+			if kick>0:
+				_halo(hot,2.36*kick,color,.81)
+				_wave(hot+towards*(1.0-kick),.31+.46*(1.0-kick),color,kick,towards)
+				_rod(hot,hot+towards*1.32*kick,.35*kick,PEARL,Shape.CONE)
 
 func hit(s: Dictionary,aim: Vector2,victims: Array[Dictionary]) -> void:
 	if not visible_fx: return
@@ -138,51 +149,28 @@ func _beam(c: Dictionary,t: float,sec: float) -> void:
 		for i in range(1,12):
 			var u := i/11.0
 			var p := a.lerp(b,u)+UP*(sin(PI*u)*.27*sin(u*6+last_frame*7))
-			_rod(prev,p,.23,Color("27715a"))
-			_rod(prev+view.z*.103,p+view.z*.103,.093,VENOM)
+			_rod(prev,p,.36,Color("27715a"))
+			_rod(prev+view.z*.17,p+view.z*.17,.14,VENOM)
+			if not crowded and i%2: _orb(p+UP*.14,.18,GOLD)
 			prev = p
 		for p: Vector3 in [a,b]:
 			_ring(p,.52,VENOM,UP,1.96)
 			_rod(p,p-offset,.136,Color("27715a"))
-		_orb(b,.35,Color("27715a"))
-		for i: int in [-1,1]: _orb(b+view.x*.11*i+UP*.11+view.z*.13,.097,GOLD)
+		_orb(b,.67,Color("27715a"))
+		for i: int in [-1,1]: _orb(b+view.x*.15*i+UP*.12+view.z*.28,.14,GOLD)
 	elif c.id == 28 and c.alternate:
 		_rod(a,b,maxf(.056,w),VENOM)
 		for p: Vector3 in [a,b]: _vial(p+UP*.19,UP,.24)
 	elif c.id == 58:
-		w *= 1.0+.31*int(c.shot.get("beam_step",0))
-		# Three beats. The two arcs of Odin's eye open around the pupil.
-		_rod(a,b,w*1.72,Color(GOLD,.36),Shape.FAINT)
-		_rod(a,b,w*.61,PEARL)
-		_streak(a,b,1.58+2*w,GOLD,.83*(1.0-t))
-		var eye := b+UP*2.7
-		var span := 1.08*(1.0-smoothstep(.71,1,t))
-		for signum in [-1,1]:
-			var edge := eye-view.x*span
-			for i in range(1,7):
-				var u := i/6.0
-				var next: Vector3 = eye+span*(view.x*(2*u-1)+view.y*signum*sin(PI*u)*.53)
-				_streak(edge,next,.41,GOLD)
-				_rod(edge,next,.086*span,GOLD)
-				edge = next
-		_ring(eye,.41*span,Color(PEARL,span),view.z,1.48)
-		_wave(b-UP*.83,.63+1.35*t,GOLD,.94*(1.0-t))
-		_halo(b,2.6,GOLD,.65)
+		_allfather(c,t,sec)
+	elif c.id in [19,61]:
+		_thunder(c,t,sec)
 	else:
-		if c.id == 19 and absf(a.y-b.y)<.5:
-			a += UP*1.16
-			b += UP*1.16
-			var coil: Vector3 = c.shot.get("muzzle",a)
-			_arc(coil,a,.12*(1.0-t),ICE,sec)
-			_streak(coil,a,.79,ARC_BLUE,.91*(1.0-t))
-			for p: Vector3 in [a,b]:
-				_wave(p-UP*1.95,.36+.97*t,ICE,.92*(1.0-t))
-				_arc(p,p-UP*1.05,w,ICE,sec)
-				_halo(p,1.82,ICE,.57)
-		_arc(a,b,minf(w,.17),tone,sec)
-		_rod(a,b,w*2.66,Color(tone,.19),Shape.FAINT)
-		_streak(a,b,w*7.1,tone,.69*(1.0-t))
-		_halo(b,1.49,tone,.68*(1.0-t))
+		var fade := 1.0-smoothstep(.57,1.0,t)
+		_fork(a,b,minf(.21,w*1.67),sec,fade)
+		_rod(a,b,w*3.1,Color(tone,.23),Shape.FAINT)
+		_streak(a,b,w*9.5,tone,.97*(1.0-t))
+		_halo(b,2.38,tone,.68*(1.0-t))
 
 func circle(at: Vector2,radius: float,tone: Color,life: float,s: Dictionary={}) -> void:
 	if not visible_fx: return
@@ -217,6 +205,14 @@ func _field(c: Dictionary,t: float,sec: float) -> void:
 	match c.id:
 		60:
 			fill = Color("43307b70")
+			_runes(p+UP*.11,radius*.79,GOLD,k,-sec*.38)
+			_illuminate(LightSlot.SPELL,p+UP*1.16,MAGIC,1.34*k,radius)
+			if not crowded:
+				for i in 8:
+					var v := fmod(.24*i+sec*.77,1.0)
+					var tip := p+_dir(TAU*i/8)*radius*.97
+					_streak(tip,tip+UP*(1.0+1.94*v),.34,MAGIC,sin(v*PI)*k)
+					_orb(tip+UP*(1.0+1.94*v),.13*sin(v*PI)*k,GOLD)
 			_wave(p+UP*.06,radius*(1.0-.17*fmod(sec/.6,1)),GOLD,.77*k)
 			_ring(p+UP*.06,radius*.85,Color(GOLD,k))
 			for i in 12:
@@ -232,7 +228,12 @@ func _field(c: Dictionary,t: float,sec: float) -> void:
 			_wave(p,radius,ICE,.56*k)
 			for i in 7:
 				var v := _dir(2.4*i)*radius*(.21+.18*(i%4))
-				_rod(p+v+UP*.07,p+v+Vector3(.54,.07,-.24),.041,PEARL)
+				_rod(p+v+UP*.07,p+v+Vector3(.54,.07,-.24),.081,PEARL)
+				if not crowded:
+					var spike := p+_dir(i*TAU/7)*radius*.92
+					var tip := spike+UP*(.67+.26*cos(i*1.75+sec*2.7))*k
+					_rod(spike,tip,.36*k,ICE,Shape.CONE)
+					_streak(spike,tip,.51,PEARL,k)
 		36,22,35:
 			if c.id != 36: fill = Color("5b2b26",.65*k)
 			# A meteor battery can leave three burning areas per catapult.
@@ -241,10 +242,10 @@ func _field(c: Dictionary,t: float,sec: float) -> void:
 				var point := p+_dir(i*2.4)*radius*(.37+(i%3)*.26)
 				if c.id == 36:
 					var v := fmod(.24*i+sec*.92,1.0)
-					_orb(point+UP*(.13+v*.69),.23*(1-v),VENOM)
-					_mist(point+UP*v*.42,.97,VENOM,.64*k*(1-v))
+					_orb(point+UP*(.13+v*1.39),.37*(1-v),VENOM)
+					_mist(point+UP*v*.92,1.63,VENOM,.81*k*(1-v))
 				else:
-					_fire(point,UP,.54+.23*sin(i+sec*8),sec)
+					_fire(point,UP,1.03+.41*sin(i+sec*8),sec)
 					if not crowded:
 						_mist(point+UP*.89,1.41,INK,.47*k)
 						_halo(point+UP*.23,1.51,EMBER,.52*k)
@@ -269,12 +270,22 @@ func burst(at: Vector2,radius: float,tone: Color,major: bool,s: Dictionary={}) -
 		radius = .61
 	_contact(p,id,_tint(id,tone),maxf(.61,radius),major,s.has("stun"))
 
-func _gate(c: Dictionary,t: float,_sec: float) -> void:
+func _gate(c: Dictionary,t: float,sec: float) -> void:
 	var p: Vector3 = c.p
-	var grow := sin(t*PI)
+	var grow := 1.0-pow(2.0*t-1.0,4)
+	p += UP*.63*grow
+	_runes(p,2.48*grow,PEARL,grow,sec*1.35,view.z)
+	_illuminate(LightSlot.SPELL,p,MAGIC,3.8*grow,5.6)
+	_mist(p,4.7*grow,INK,.89)
+	for i in (4 if crowded else 12):
+		var ray := view.x.rotated(view.z,i*TAU/12+sec*3.6)
+		var tail := p+ray*grow*1.98
+		var point := p+ray*grow*.54+view.z*1.27
+		_streak(tail,point,.44,Color.from_hsv(i/12.0,.62,1),grow)
+		_orb(tail,.14*grow,GOLD)
 	for i in 5:
 		var tone := Color.from_hsv(.03+i*.15,.71,1,.84)
-		_ring(p,(1.03+.132*i)*grow,tone,view.z,2.3)
+		_ring(p,(1.34+.16*i)*grow,tone,view.z,2.3)
 	_halo(p,4.35*grow,MAGIC,.68)
 
 func _vortex(c: Dictionary,t: float,sec: float) -> void:
@@ -283,33 +294,6 @@ func _vortex(c: Dictionary,t: float,sec: float) -> void:
 func gravity(at: Vector2,radius: float,tone: Color,s: Dictionary={}) -> void:
 	if not visible_fx: return
 	_cue(Layer.AREA,_gravity,1.0 if s.get("id",59) == 45 else .75,{"p":_at(at,.86),"r":radius,"tone":tone,"id":s.get("id",59)})
-
-func _gravity(c: Dictionary,t: float,sec: float) -> void:
-	var p: Vector3 = c.p
-	var k := 1.0-smoothstep(.78,1,t)
-	var radius := float(c.r)
-	var plane := view.z.rotated(view.x,1.24).rotated(view.z,-.31)
-	var violet := Color("913bff")
-	_mist(p,5.4*k,Color("120934"),.92)
-	_orb(p,1.64*k,Color("0c0622"))
-	_wave(p,.98*k,MAGIC,.98,view.z)
-	_ring(p,.85*k,PEARL,view.z,1.61)
-	_ring(p,1.62*k,violet,plane,2.1)
-	_wave(p,1.78*k,MAGIC,.93*k,plane)
-	if c.id == 45: _helmet(p+UP*.49,view.x)
-	# Tangent streaks curl toward the singularity, then disappear behind it.
-	var arms := 2 if crowded else 3
-	for i in arms:
-		var prev := p
-		for j in range(1,10):
-			var u := j/9.0
-			var axis := _dir(sec*7.2+i*TAU/arms-u*3.9)
-			var v := p+axis*radius*k*u+UP*(.34*sin(u*4.3)-.45*u)
-			_streak(prev,v,.58*(1.0-.66*u),MAGIC if i%2 else violet,k*(1.0-u*.74))
-			if j%3 == 2:
-				_rod(prev,v,.086*k,PEARL if i%2 else MAGIC,Shape.CONE)
-				_draw_part(Shape.BLOCK,v+UP*.34,ONE*.18*k,INK,Basis(axis,sec*6))
-			prev = v
 
 func stone(at: Vector2,tone: Color,s: Dictionary={}) -> void:
 	if not visible_fx: return
@@ -328,24 +312,4 @@ func mushroom(at: Vector2,radius: float,tone: Color,s: Dictionary={}) -> void:
 	if not visible_fx: return
 	burst(at,radius,MAGIC,true,s)
 	var p := _at(at,.18)
-	_cue(Layer.AREA,_mushroom,1.33,{"p":p,"b":s.get("muzzle",p+UP*2.41)})
-
-func _mushroom(c: Dictionary,t: float,_sec: float) -> void:
-	var p: Vector3 = c.p
-	var k := smoothstep(0,.29,t)*(1.0-smoothstep(.57,1,t))
-	var cap := p+UP*k*3.71
-	_rod(p,cap,1.25*k,Color("b658e5"))
-	_streak(p,cap,2.42*k,Color("ff7ec2"),.92)
-	_wave(p,4.1*(1.0-pow(1-t,4)),MAGIC,.98*(1.0-t))
-	_wave(cap,2.91*k,PEARL,.86*k)
-	_halo(cap,5.85*k,Color("ff67ca"),.8*k)
-	_ring(p+UP*1.83*k,1.38*k,PEARL,UP,3.1)
-	for i in 10:
-		var ray := _dir(i*TAU/10)
-		var point := cap+ray*(1.25+.17*sin(i*3.11+t*7))*k
-		var plume := Vector3(1.64,1.46+.33*sin(i*2.86+t*5),1.64)*k
-		_draw_part(Shape.POOL,point,plume,Color("ce56efd8"))
-		_mist(point+UP*.39,1.95*k,Color("ffb1e7"),.92*k)
-		_streak(p+ray*.39,point,.41*k,PEARL,.7*k)
-	_draw_part(Shape.ORB,cap+UP*k*.55,Vector3(3.2,1.82,3.2)*k,Color("ecabff"))
-	_helmet(p.lerp(c.b,t)+UP*6.4*sin(t*PI),view.x)
+	_cue(Layer.AREA,_mushroom,1.52,{"p":p,"r":radius,"b":s.get("muzzle",p+UP*2.41)})

@@ -73,6 +73,11 @@ func _model(c: Dictionary,_u: float,sec: float) -> void:
 	var side := forward.cross(UP).normalized()
 	if side.is_zero_approx(): side = Vector3.RIGHT
 	var axes: Basis = c.axes
+	# Begin at the exact loaded scale. The rune charge swells clear of
+	# the barrel. Keep hero props, rolling and returning pieces one-to-one.
+	if c.id < 56:
+		var boost := .83 if c.id == 22 else .55 if c.id in [21,36,45] else .37
+		axes = axes.scaled_local(ONE*(1.0+boost*smoothstep(.03,.31,t)))
 	var lift := float(c.arc)*4.0*t*(1.0-t)
 	if c.id == 61 and back > 0.0:
 		var v := back/.48
@@ -87,16 +92,17 @@ func _model(c: Dictionary,_u: float,sec: float) -> void:
 			if not tangent.is_zero_approx():
 				axes = Basis(Quaternion(facing,tangent))*axes
 				var tail := p-tangent*.48
-				_fire(tail,-tangent,.79,sec)
-				_halo(tail,1.51,c.shot.tone,.51)
+				_fire(tail,-tangent,1.34,sec)
+				_halo(tail,2.1,c.shot.tone,.61)
 		8,9,10,11,21,22,25,28,36,37,38,45:
 			axes = Basis(side,-TAU*t)*axes
 			var tangent := (b-a+UP*float(c.arc)*4*(1-2*t)).normalized()
 			if c.id in [11,22]:
-				_fire(p-tangent*.26,-tangent,1.42,sec)
-				_halo(p,2.1,EMBER,.49)
+				_fire(p-tangent*.26,-tangent,2.23,sec)
+				_halo(p,2.5,EMBER,.49)
+				if c.id == 22: _bolide(p,sec,1.16)
 			elif c.id == 10:
-				_arc(p-side*.43,p+side*.43,.08,ICE,sec)
+				_arc(p-side*.78,p+side*.78,.11,ICE,sec)
 		51,54:
 			if not forward.is_zero_approx():
 				axes = Basis.looking_at(forward,side.cross(forward).normalized()).scaled_local(axes.get_scale())
@@ -117,8 +123,20 @@ func _model(c: Dictionary,_u: float,sec: float) -> void:
 		61:
 			axes = Basis(side,-TAU*(t+back/.48))*axes
 			# A charged rim catches the turning hammerhead on both passes.
-			_wave(p,1.15+.13*sin(sec*39),ICE,.78,side)
-			_halo(p,2.7,ICE,.59)
+			_wave(p,1.43+.13*sin(sec*39),ICE,.87,side)
+			_halo(p,3.8,ICE,.73)
+			if not crowded:
+				# Spiral arms trace the head's spin. Their shared angle also
+				# keeps the return stroke continuous across the turnaround.
+				var spin := -TAU*(t+back/.48)
+				for signum: int in [-1,1]:
+					var tip := p+UP.rotated(side,spin)*signum*1.12
+					_arc(tip,tip+(UP.rotated(side,spin+1.25)*signum)*1.25,.079,ICE,sec)
+					for i in 7:
+						var u := float(i+1)/7
+						var next := p+UP.rotated(side,spin+u*2.7)*signum*(1.12+.78*u)
+						_streak(tip,next,1.12-.76*u,ICE,1.0-u*.84)
+						tip = next
 		62:
 			axes = Basis(UP,smoothstep(.78,1.0,t)*PI*.5)*axes
 			var melt := 1.0-smoothstep(.43,.64,back)
@@ -141,7 +159,11 @@ func _ice_path(a: Vector3,b: Vector3,side: Vector3,t: float,k: float) -> void:
 		_draw_part(Shape.POOL,point,Vector3(2.4,.15,2.4)*k,Color("81deff81"))
 		for signum: int in [-1,1]:
 			var edge := point+side*signum*.96
-			_rod(edge,edge+UP*(.32+.17*cos(i*4.0))*k+side*signum*.19,.28*k,ICE,Shape.CONE)
+			var crest := edge+UP*(.54+.29*cos(i*4.0))*k+side*signum*.32
+			_rod(edge,crest,.39*k,ICE,Shape.CONE)
+			if not crowded:
+				_streak(edge,crest,.45*k,PEARL)
+				if i%2: _mist(crest,1.31,ICE,.52*k)
 
 # The ship skims over the ice. Two fans of crystals rise from the runners
 # and settle as the hull swings round to fire the broadside.
@@ -156,9 +178,9 @@ func _bow_spray(p: Vector3,dir: Vector3,side: Vector3,sec: float,k: float) -> vo
 			var u := float(i)/n
 			var fade := k*(1-.79*u)
 			var at := base+dir*(.71-2.47*u)+ray*(.47+.71*u)
-			var crest := at+(ray*.57+UP*(.94+.37*sin(u*6.4+sec*27)))*fade
-			_streak(prev,crest,.71*k,ICE,fade)
-			_rod(at,crest,.41*fade,ICE,Shape.GEM)
+			var crest := at+(ray*.94+UP*(1.74+.61*sin(u*6.4+sec*27)))*fade
+			_streak(prev,crest,1.13*k,ICE,fade)
+			_rod(at,crest,.52*fade,ICE,Shape.GEM)
 			if not crowded:
 				_orb(crest+ray*.19,.14*fade,PEARL)
 				_mist(crest,1.52*fade,ICE,.75*fade)
@@ -183,7 +205,7 @@ func _echo(c: Dictionary,t: float,_sec: float) -> void:
 	var side := dir.cross(UP).normalized()
 	if dir.is_zero_approx() or side.is_zero_approx(): return
 	var k := 1.0-smoothstep(.58,1,t)
-	_halo(p,2.3,MAGIC,.42*k)
+	_halo(p,3.3,MAGIC,.59*k)
 	if c.id == 5:
 		for i: int in [-1,1]:
 			var shoulder := p+side*i*.85-dir*.12
@@ -214,43 +236,48 @@ func _flight(c: Dictionary,t: float,sec: float) -> void:
 	var angle := t*TAU
 	var ghost := bool(c.ghost)
 	var trail := true
-	if id == 20 and c.shot.get("mode","") == "intercept":
-		_draw_part(Shape.METAL,p,ONE*.51,Color("716474"))
-		for i: int in [-1,1]:
-			var wing := p+side*i*.53+UP*(.51+.32*sin(sec*39))
-			_rod(p+UP*.2,wing,.26,INK)
-			_rod(wing,wing+side*i*.66-d*.19,.28,INK,Shape.CONE)
+	if id == 20:
+		_raven(p,d,side,sec)
+		if c.shot.get("mode","") != "intercept": _bolt(p,d,side,tone,.92,ghost)
 		_flight_trail(c,b,p,side,t,sec)
 		return
 	match id:
-		4,5,6,7,16,20,31:
-			_bolt(p,d,side,tone,1.28 if id == 31 else .89 if id == 16 else 1.0,ghost)
-			if id == 7: _fire(p,-d,.85,sec)
-			if id == 6 or id == 31: _arc(p+d*.4,p-d*.92,.038,tone,sec)
+		4,5,6,7,16,31:
+			_bolt(p,d,side,tone,1.63 if id == 31 else 1.08 if id == 16 else 1.27,ghost)
+			if id == 7: _fire(p,-d,1.45,sec)
+			if id == 6 or id == 31: _arc(p+d*.59,p-d*1.34,.066,tone,sec)
 		8,28,36:
 			_vial(p,UP.rotated(side,angle),.47 if id == 36 else .32)
 		9,10,11,21,22,35:
 			var fiery := id in [11,22,35]
-			_rock(p,side,angle,.68 if id == 21 else .47,tone,fiery,ghost)
-			if fiery: _fire(p,-d,1.35,sec)
+			_rock(p,side,angle,.88 if id == 21 else .64,tone,fiery,ghost)
+			if fiery: _fire(p,-d,2.23,sec)
+			if id in [22,35]: _bolide(p,sec,.88)
 			if id == 10: _arc(p+side*.46,p-side*.46,.075,ICE,sec)
 		18:
 			_knife(p,d,side,tone)
 		23:
-			var wing := side*.48+UP*(sin(sec*80)*.22)
 			p += side*sin(t*PI)*sin(c.phase)*.98
-			_draw_part(Shape.METAL,p,Vector3(.32,.33,.41),Color("2d4943"))
-			_orb(p+d*.19+UP*.08,.2,VENOM)
-			for i: int in [-1,1]: _rod(p,p+wing*i,.16,Color("eeffaabd"),Shape.FAINT)
+			_beetle(p,d,side,sec,1.26)
+			if not crowded:
+				var spread := sin(t*PI)
+				for i in 3:
+					var spin := i*TAU/3+sec*13+float(c.phase)
+					var escort := p+(side*cos(spin)+UP*sin(spin))*.88*spread-d*(.68+.21*i)
+					_beetle(escort,d,side,sec+i,.69*spread)
 		24,46:
 			_cyclone(_ground(p),1.25 if id == 24 else .85,sec)
 			trail = false
 		25,37,45:
 			_bomb(p,side,angle,id)
 		26,39,40:
-			_rod(p-d*.4,p,.18,INK)
-			_rod(p,p+d*.26,.19,tone,Shape.CONE)
-			_ring(p,.113,PEARL,d,1.22)
+			var gauge := 1.85 if id == 40 else 1.38
+			_rod(p-d*.44*gauge,p,.19*gauge,INK)
+			_rod(p,p+d*.29*gauge,.22*gauge,tone,Shape.CONE)
+			_ring(p,.119*gauge,PEARL,d,1.7)
+			if id == 40:
+				_orb(p+d*.15,.38,VENOM)
+				_ring(p-d*.36,.21,VENOM,d,2.1)
 		29,50:
 			var tangent := (b-a+UP*float(c.arc)*4*(1-2*t)).normalized()
 			if tangent.is_zero_approx(): tangent = d
@@ -267,21 +294,25 @@ func _flight(c: Dictionary,t: float,sec: float) -> void:
 				var spoke := UP.rotated(side,i*TAU/8-t*a.distance_to(b)/.75)
 				_rod(p,p+spoke*.69,.086,GOLD)
 				_rod(p+spoke*.68,p+spoke*1.04-d*.2,.22,EMBER,Shape.CONE)
-			_orb(p,.31,INK)
-			_fire(p-d*.44,-d,1.27,sec)
+			_orb(p,.48,INK)
+			_wave(p,1.03,EMBER,.95,side)
+			_fire(p-d*.44,-d,1.91,sec)
 			_rut(p,d,side,a.distance_to(b)*t,1.0,false)
 			trail = false
 		33,43:
 			var prev := p
 			for j in 10:
-				var v := j*.125
-				var next := p-d*v+side*sin(v*5.0+angle)*v*.24+UP*(v*.15)
-				_rod(prev,next,.27-v*.18,Color("276255"))
-				_rod(prev+view.z*.09,next+view.z*.09,.093-v*.06,VENOM)
+				var v := j*.235
+				var next := p-d*v+side*sin(v*4.8+angle)*v*.31+UP*(v*.15)
+				_rod(prev,next,.39-v*.148,Color("276255"))
+				_rod(prev+view.z*.16,next+view.z*.16,.132-v*.049,VENOM)
 				prev = next
-			_knife(p+d*.49,d,side,VENOM)
-			_orb(p,.34,Color("2c8066"))
-			for i: int in [-1,1]: _orb(p+side*i*.12+UP*.1,.096,GOLD)
+			_orb(p,.54,Color("21584b"))
+			for i: int in [-1,1]:
+				_orb(p+side*i*.21+UP*.14,.143,GOLD)
+				_rod(p+d*.2+side*i*.18,p+d*.49+side*i*.15-UP*.17,.123,PEARL,Shape.CONE)
+				_rod(p+d*.38,p+d*.76+side*i*.15,.082,VENOM,Shape.CONE)
+			_rod(p,p+d*.4,.089,VENOM)
 		38:
 			_monolith(p,Basis(side,angle),.55)
 		42:
@@ -294,15 +325,15 @@ func _flight(c: Dictionary,t: float,sec: float) -> void:
 				_rod(offset,offset+UP*.25,cone*1.55,Color("bf7840") if i%2 else Color("75422a"),Shape.GEM)
 			_orb(p+UP*.34,.17,GOLD)
 		44:
-			_orb(p,.46,PEARL)
+			_orb(p,.72,PEARL)
 			for i in 3:
-				_wave(p-d*.4*i,.35+.1*i,Color.from_hsv(.03+i*.32,.7,1),.83,d)
+				_wave(p-d*.57*i,.48+.17*i,Color.from_hsv(.03+i*.32,.7,1),.83,d)
 		59:
-			_orb(p,.77,Color("160e2a"))
-			_ring(p,.42,MAGIC,view.z,1.5)
+			_orb(p,.99,Color("160e2a"))
+			_ring(p,.55,MAGIC,view.z,1.7)
 			var equator := UP.rotated(view.z,.39)
-			_ring(p,.72,GOLD,equator,1.8)
-			_wave(p,.65,MAGIC,.75,equator)
+			_ring(p,.97,GOLD,equator,2.4)
+			_wave(p,.91,MAGIC,.83,equator)
 		60:
 			_orb(p,.72,INK)
 			_ring(p,.39,GOLD,view.z,2.7)
@@ -313,7 +344,7 @@ func _flight(c: Dictionary,t: float,sec: float) -> void:
 			_rod(p-d*.58,p+d*.45,.32,ICE,Shape.GEM)
 			_rod(p-d*.47+view.z*.08,p+d*.45,.10,PEARL,Shape.CONE)
 		_:
-			var size := maxf(.22,r)
+			var size := maxf(.325,r*1.23)
 			if id in [12,13,14,15,62]:
 				_draw_part(Shape.METAL,p,ONE*size*2.12,Color("413a63") if ghost else INK)
 				_ring(p,size*1.1,tone,d,2.6)
@@ -322,8 +353,56 @@ func _flight(c: Dictionary,t: float,sec: float) -> void:
 				_orb(p,size*1.65,tone)
 				_ring(p,size*1.27,PEARL,UP.rotated(side,angle),1.4)
 				_ring(p,size*1.12,tone,d,1.8)
-			if id == 15: _fire(p,-d,.88,sec)
+			if id == 15: _fire(p,-d,1.46,sec)
 	if trail: _flight_trail(c,b,p,side,t,sec)
+
+# Silhouetted escorts stay tied to the shot so pausing or interception
+# removes the whole flock at once.
+func _raven(p: Vector3,d: Vector3,side: Vector3,sec: float) -> void:
+	var flap := sin(sec*25)
+	_rod(p+d*.28,p-d*.83,.61,INK,Shape.CONE)
+	_orb(p+d*.29,.44,INK)
+	_rod(p+d*.44,p+d*.78,.18,GOLD,Shape.CONE)
+	for i: int in [-1,1]:
+		var shoulder := p+side*i*.64+UP*(.34+.42*flap)
+		var tip := shoulder+side*i*.88-d*.44+UP*.51*flap
+		_rod(p,shoulder,.42,INK)
+		_rod(shoulder,tip,.45,INK,Shape.CONE)
+		_streak(shoulder,tip,.48,MAGIC)
+		if crowded: continue
+		_orb(p+d*.36+side*i*.17+UP*.105,.114,MAGIC)
+		for j in 3:
+			var feather := shoulder.lerp(tip,j*.28)
+			var end := feather-d*(.81-.12*j)-UP*.11
+			_rod(feather,end,.28,Color("3c3057"),Shape.CONE)
+			_streak(end,end-d*.58,.35,MAGIC,.68)
+
+func _beetle(p: Vector3,d: Vector3,side: Vector3,sec: float,k: float) -> void:
+	if k<.04: return
+	var flap := sin(sec*60)
+	_draw_part(Shape.METAL,p,ONE*.48*k,Color("193e38"))
+	_orb(p+(d*.21+UP*.09)*k,.27*k,VENOM)
+	for i: int in [-1,1]:
+		var wing := p+(side*i*.58+UP*(.11+.31*flap)-d*.21)*k
+		_rod(p,wing,.27*k,Color("eeffaabd"),Shape.FAINT)
+		_rod(p,wing,.082*k,Color("fbffd6"),Shape.CONE)
+		if not crowded: _orb(wing,.11*k,VENOM)
+
+# A curtain of detached fragments streams upward in the meteor's wake.
+# The falling core itself remains on the collision-tested path.
+func _bolide(p: Vector3,sec: float,k: float) -> void:
+	_wave(p+UP*.24,1.08*k,GOLD,.86)
+	_halo(p+UP*.61,3.8*k,EMBER,.81)
+	if crowded: return
+	for j in 6:
+		var cycle := fposmod(sec*2.7+j*.39,1)
+		var axis := _dir(j*TAU/6+sec*3.1)
+		var root := p+axis*k*.52
+		var point := root+k*(axis*(.31+.52*cycle)+UP*(.54+2.6*cycle))
+		_rod(root,point,.54*k*(1-.79*cycle),EMBER,Shape.CONE)
+		_streak(root,point,.78*k,GOLD,1-.56*cycle)
+		_draw_part(Shape.BLOCK,point,ONE*k*.27*(1-cycle),Color("5d2425"),Basis(axis,sec*8))
+		_streak(point,point+UP*.84*k,.36,EMBER,1.0-cycle)
 
 func _bolt(p: Vector3,d: Vector3,side: Vector3,tone: Color,k: float,ghost: bool) -> void:
 	var tail := p-d*k*.88
@@ -357,10 +436,10 @@ func _rock(p: Vector3,side: Vector3,angle: float,r: float,tone: Color,fiery: boo
 	_ring(p,r*.99,color,turn*UP,1.62)
 
 func _knife(p: Vector3,d: Vector3,side: Vector3,tone: Color) -> void:
-	_rod(p-d*.4,p,.12,INK)
-	_rod(p-side*.24,p+side*.24,.09,GOLD)
-	_rod(p,p+d*.69,.27,tone,Shape.CONE)
-	_rod(p+view.z*.11,p+d*.69,.1,PEARL,Shape.CONE)
+	_rod(p-d*.53,p,.15,INK)
+	_rod(p-side*.31,p+side*.31,.11,GOLD)
+	_rod(p,p+d*.86,.35,tone,Shape.CONE)
+	_rod(p+view.z*.14,p+d*.86,.13,PEARL,Shape.CONE)
 
 func _bomb(p: Vector3,side: Vector3,angle: float,id: int) -> void:
 	var axis := UP.rotated(side,angle)
@@ -393,25 +472,30 @@ func _fire(p: Vector3,dir: Vector3,length: float,sec: float) -> void:
 			_orb(p+dir*u*length+_dir(2*i)*.24+UP*u*.16,.13*(1-u),GOLD)
 
 func _cyclone(p: Vector3,r: float,sec: float) -> void:
-	var segments := 12 if crowded else 30
+	var segments := 12 if crowded else 39
 	var prev := p
 	var wisp := p
-	var angle := sec*11
+	var angle := sec*13
 	for i in range(1,segments+1):
 		var k := float(i)/segments
-		var center := p+UP*k*r*2.4+_dir(angle*.39+k)*.15
+		var center := p+UP*k*r*3.92+_dir(angle*.39+k)*.57*k*k
 		var radial := _dir(angle-k*TAU*2.46)
-		var point := center+radial*r*(.08+k*.93)
+		var point := center+radial*r*(.12+k*k*1.17+.21*k)
 		var fade := 1.0-smoothstep(.79,1.05,k)
-		_streak(prev,point,.36+.45*k,ICE,.78*fade)
-		_rod(prev,point,.11+k*.21,Color(ICE,.47*fade),Shape.FAINT)
+		_streak(prev,point,.53+.74*k,ICE,.92*fade)
+		_rod(prev,point,.16+k*.27,Color(ICE,.56*fade),Shape.FAINT)
 		if not crowded:
-			var gust := center-radial*r*(.12+k)*1.07
-			_streak(wisp,gust,.28+.16*k,PEARL,sin(k*PI)*.87)
+			var gust := center-radial*r*(.23+1.23*k)*1.12
+			_streak(wisp,gust,.37+.29*k,PEARL,sin(k*PI)*.93)
 			wisp = gust
 		if i%4 == 0:
-			_draw_part(Shape.POOL,center,Vector3(2*k,.69,2*k)*r,Color("8ceaff43"))
-			_draw_part(Shape.BLOCK,point+radial*.28,ONE*(.1+.14*k),Color("815039"),Basis(radial,angle+i))
+			_draw_part(Shape.POOL,center,Vector3(2.49*k,.89,2.49*k)*r,Color("78c4ef52"))
+			var splinter := point+radial*(.28+.47*k)
+			_draw_part(Shape.BLOCK,splinter,Vector3(1,.83,1.54)*(.12+.18*k),Color("815039"),Basis(radial,angle+i))
+			if not crowded:
+				_streak(splinter,splinter+radial.cross(UP)*r*.77,.37,GOLD,.79)
+				_mist(center,r*(1.3+1.36*k),Color("458ac1"),.61*fade)
+				if i%12==0: _arc(center-radial*.7,point+UP*.42,.072,ICE,sec)
 		prev = point
 	_wave(p+UP*.04,r*.85,ICE,.68)
 
@@ -419,15 +503,15 @@ func _tide(p: Vector3,dir: Vector3,side: Vector3,width: float,sec: float) -> voi
 	var prev := Vector3.ZERO
 	for i in range(-4,5):
 		var spot := p+side*width*.23*i
-		var h := 1.12+.32*sin(i*1.27+sec*9)
-		var lip := spot+UP*h+dir*.36
+		var h := 1.83+.58*sin(i*1.27+sec*9)
+		var lip := spot+UP*h+dir*.53
 		_rod(spot-dir*.68,lip-dir*.49,width*.34,Color("479b60ac"),Shape.FAINT)
 		_rod(lip-dir*.52,lip,width*.26,Color("8adf49bd"),Shape.FAINT)
 		if i > -4:
 			_rod(prev,lip,.21,VENOM)
-			_streak(prev,lip,.81,VENOM,.75)
+			_streak(prev,lip,1.12,VENOM,.84)
 		var foam := fposmod(sec*2.9+.38*i,1.0)
-		_orb(lip+dir*.72*foam+UP*.87*foam*(1.7-foam),.27*(1-foam),VENOM)
+		_orb(lip+dir*1.14*foam+UP*1.32*foam*(1.7-foam),.39*(1-foam),VENOM)
 		var spill := lip+dir*.24-UP*h*(.27+.18*sin(i*2.7+sec*11))
 		_rod(lip,spill,.17,VENOM,Shape.CONE)
 		if not crowded:

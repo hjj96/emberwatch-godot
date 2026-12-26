@@ -199,8 +199,11 @@ func _process(_delta: float) -> void:
 	_camera = get_viewport().get_camera_3d()
 	if _camera: view = _camera.global_basis.orthonormalized()
 	night = 0.0
-	var size: int = clips[0].size()+clips[1].size()+clips[2].size()
-	crowded = size > 22 or clips[Layer.FLIGHT].size() >= 8
+	# A volley can end in a single layer (e.g. only lightning or only
+	# eruptions). Keep headroom for every hit as the projectiles expire.
+	crowded = (clips[Layer.FLIGHT].size() >= 8
+		or clips[Layer.AREA].size() >= 7
+		or clips[Layer.DEBRIS].size() >= 8)
 	var any := _standard_rounds()
 	for lane: Array in clips:
 		for i in range(lane.size()-1,-1,-1):

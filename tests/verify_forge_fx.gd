@@ -120,6 +120,8 @@ func _run() -> void:
 					_check(copy != null and copy.visible,"missing payload "+key)
 					if copy and id in [61,62]:
 						_check(copy.global_basis.get_scale().is_equal_approx(loaded.global_basis.get_scale()),"scale "+key)
+				if id == 61 and i == 13:
+					_check(fx.count[fx.Shape.RUNES]>0,"one hammer lost its impact ring "+key)
 				if id == 56 and i == 3:
 					var snow: Dictionary = fx.clips[fx.Layer.FLIGHT][0]
 					var ball: Vector3 = snow.model.position
@@ -169,6 +171,7 @@ func _run() -> void:
 			checked += 1
 			await process_frame
 		_check(checked == 68,"expected 65 rigs plus three alternate attacks")
+		_test_impacts(b,fx)
 		for legend in [63,64,65]:
 			_stress(b,fx,map,legend)
 		game._leave_live()
@@ -196,4 +199,30 @@ func _stress(b: Node3D,fx: Node3D,map: String,legend: int) -> void:
 	_check(fx.lights.size()==3 and fx.batches.size()==fx.Shape.size(),"shared effects pool "+map)
 	var expected: int = fx.Shape.size()+3+int(is_instance_valid(fx.shade))
 	_check(fx.get_child_count()==expected,"unbounded nodes "+map)
+	fx.clear()
+
+# Once the last projectile disappears, a full battery of forked bolts or
+# lingering impact plumes must still fit in the shared geometry pools.
+func _test_impacts(b: Node3D,fx: Node3D) -> void:
+	var p: Vector3 = b._world(Vector2(4,4),2.4)
+	var hit := {"id":48,"air_contact":p}
+	var bat := {"at":Vector2(5,4),"hit_height":0.0,"lift":2.7}
+	var victims: Array[Dictionary] = [bat]
+	fx.hit(hit,Vector2(4,4),victims)
+	var link: Dictionary = fx.clips[fx.Layer.AREA].back()
+	_check(link.a.is_equal_approx(b.arcade_volley.aim_point(bat)) and link.b.is_equal_approx(p),"grounded poison link")
+	_check(link.tone==fx.VENOM,"wrong poison link colour")
+	fx.clear()
+	for i in 12:
+		var coil := p+Vector3.LEFT*6+Vector3.BACK*i
+		fx.beam(p,p+Vector3.RIGHT,fx.ICE,.12,.36,{"id":19,"source":i,"muzzle":coil})
+	b.elapsed += .08
+	fx._process(.08)
+	_check(fx.skipped==0 and fx.count[fx.Shape.ROD]>=12*4,"clipped Tesla volley")
+	fx.clear()
+	for i in 20:
+		fx.burst(Vector2(4,4),2.8,fx.EMBER,true,{"id":57})
+	b.elapsed += .15
+	fx._process(.15)
+	_check(fx.skipped==0 and fx.count[fx.Shape.POOL]>=20,"clipped eruptions")
 	fx.clear()

@@ -51,7 +51,6 @@ func _charge(c: Dictionary,t: float,sec: float) -> void:
 	var p: Vector3 = c.p
 	var s: Dictionary = c.shot
 	var fade := 1.0-smoothstep(.72,1.0,t)
-	var towards := p.direction_to(_at(s.aim,.8))
 	if c.id == 19:
 		var strength := .44+.56*smoothstep(0,.15,sec)
 		_halo(p,3.64,ICE,.43+.45*strength)
@@ -68,7 +67,9 @@ func _charge(c: Dictionary,t: float,sec: float) -> void:
 		for i in 3:
 			if sec > .41*i:
 				_ring(p+UP*i*.24,.54+.23*i,Color(GOLD,fade))
-	elif not towards.is_zero_approx():
+	else:
+		var towards := p.direction_to(combat.battle.arcade_volley.aim_point(s.target,.8))
+		if towards.is_zero_approx(): return
 		var heat := int(s.get("heat",0))
 		var rounds := 3 if c.id == 40 else 5
 		var step := .16 if c.id == 40 else .12-.02*heat
@@ -103,10 +104,11 @@ func hit(s: Dictionary,aim: Vector2,victims: Array[Dictionary]) -> void:
 		for i in mini(victims.size(),4):
 			var a: Vector3 = combat.battle.arcade_volley.aim_point(victims[i],1.04)
 			var b: Vector3 = s.get("muzzle",_at(s.origin,1.92))
-			_cue(Layer.AREA,_axe,.61,{"a":a,"b":b,"i":i})
+			_cue(Layer.DEBRIS,_axe,.61,{"a":a,"b":b,"i":i})
 	if s.id == 48:
+		var contact: Vector3 = s.get("air_contact",_at(aim,.74))
 		for i in mini(victims.size(),5):
-			beam(_at(victims[i].at,1.4),_at(aim,.74),VENOM,.087,.33)
+			beam(combat.battle.arcade_volley.aim_point(victims[i],1.4),contact,VENOM,.087,.33)
 
 func _axe(c: Dictionary,t: float,sec: float) -> void:
 	var a: Vector3 = c.a
@@ -167,7 +169,8 @@ func _beam(c: Dictionary,t: float,sec: float) -> void:
 		_thunder(c,t,sec)
 	else:
 		var fade := 1.0-smoothstep(.57,1.0,t)
-		_fork(a,b,minf(.21,w*1.67),sec,fade)
+		if tone == VENOM: _arc(a,b,w*1.67,tone,sec)
+		else: _fork(a,b,minf(.21,w*1.67),sec,fade)
 		_rod(a,b,w*3.1,Color(tone,.23),Shape.FAINT)
 		_streak(a,b,w*9.5,tone,.97*(1.0-t))
 		_halo(b,2.38,tone,.68*(1.0-t))

@@ -226,7 +226,10 @@ func run() -> void:
 	await capture("victory")
 	key(KEY_F3)
 	check(not g.engineering.opened and paused,"F3 passed through result")
-	g.summary._endless()
+	var follow:=g.summary.find_child("ContinueEndless",true,false) as Button
+	check(is_instance_valid(follow) and follow.is_visible_in_tree(),"missing endless choice")
+	follow.pressed.emit()
+	check(not is_instance_valid(g.summary),"summary reference left after accepting")
 	await process_frame
 	check(not paused and raid.wave==25 and raid.opening.endless and mode.round_clock()=="∞","opt in to endless")
 	for completed in [25,27,30]:
@@ -243,6 +246,7 @@ func run() -> void:
 	check(raid.phase=="lose","hearth loss did not end run")
 	check(g._offer_level_reward() and paused and not g.summary._won,"defeat result")
 	await process_frame
+	check(g.summary.find_child("ContinueEndless",true,false)==null,"defeat cannot continue")
 	await capture("defeat")
 	key(KEY_BACKSPACE)
 	await process_frame
@@ -253,8 +257,16 @@ func run() -> void:
 	check(g.arcade_horde.auto_spawn and g.engineering.spawn_switch.button_pressed,"restart spawn setting")
 	check(not graphical or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED,"cursor after restart")
 	var map_id:String=g.map_id
-	fort._leave_live()
+	g.updating=false
+	g.siege.begin()
+	g.siege.fire=0
+	g.tick(.025,Vector2.ZERO)
+	g._offer_level_reward()
+	var back:=g.summary.find_child("ReturnHome",true,false) as Button
+	check(is_instance_valid(back) and back.is_visible_in_tree(),"defeat menu button")
+	back.pressed.emit()
 	await process_frame
+	check(not paused and not is_instance_valid(fort.session) and fort.menu.visible,"defeat returns to home")
 	await check_boss_approach(fort)
 	print("ENDLESS ",map_id," two opening fronts, breaks, wave 24 climax, fury, 30 min victory, endless through 30 cycles, errors=",errors)
 	quit(1 if errors else 0)

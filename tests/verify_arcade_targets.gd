@@ -133,6 +133,24 @@ func _artillery(kind: String) -> void:
 	_check(fired,"no launch from "+kind)
 	_check(_target(a)==id or _target(b)==id,"no retaliation after "+kind+" shot")
 
+func _shot_memory() -> void:
+	var id: String = g.battle_forge.place_base("cannon",NEAR)
+	if not _check(id!="","splash fixture"): return
+	var tower: Dictionary = g.build.records[id]
+	var center := _spawn(Vector2(4,10))
+	var shoulder := _spawn(Vector2(8,10))
+	var outside := _spawn(Vector2(-2,10))
+	if not _check(AIM.face(tower,center),"splash aim"): return
+	raid.heavy.launch(tower,raid.heavy.plan(tower,center.at))
+	targets.artillery()
+	_check(center.get("attackers",{}).has(id) and not shoulder.has("attackers"),"base splash footprint")
+	raid.elapsed+=4.0
+	tower.boosts={"size":100}
+	raid.heavy.launch(tower,raid.heavy.plan(tower,center.at))
+	tower.erase("boosts")
+	targets.artillery()
+	_check(shoulder.get("attackers",{}).has(id) and not outside.has("attackers"),"splash memory must use launch size")
+
 func _specialists() -> void:
 	var id: String = g.battle_forge.place_base("turret",NEAR)
 	if not _check(id!="","specialist fixture"): return
@@ -217,7 +235,7 @@ func _run() -> void:
 	for map_id in [preload("res://scenes/main_mode.gd").MAP_ID]:
 		var prior := errors
 		for test in [_under_fire,_reservations,_specialists,_forge.bind(7),_forge.bind(6),_artillery.bind("cannon"),_artillery.bind("catapult"),
-				_enclosed,_wall_lane.bind(false),_wall_lane.bind(true)]:
+				_shot_memory,_enclosed,_wall_lane.bind(false),_wall_lane.bind(true)]:
 			_open(map_id)
 			test.call()
 			fort._leave_live()

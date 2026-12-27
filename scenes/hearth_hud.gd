@@ -79,7 +79,10 @@ func _watch(p: Vector2) -> void:
 	draw_texture_rect(UI.HELM, Rect2(p+Vector2(12,13), Vector2(50,30)), false)
 	var wave_text := (LANG.t("Волна %d") % g.siege.wave).to_upper()
 	if g.siege.wave <= PRESSURE.BOSS_WAVE: wave_text += " / %d" % PRESSURE.BOSS_WAVE
-	draw_string(UI.heading(), p+Vector2(68,27), wave_text, HORIZONTAL_ALIGNMENT_LEFT,150,19,accent)
+	var wave_size := 21
+	while wave_size>16 and UI.heading().get_string_size(wave_text,HORIZONTAL_ALIGNMENT_LEFT,-1,wave_size).x>148:
+		wave_size-=1
+	draw_string(UI.heading(), p+Vector2(68,27), wave_text, HORIZONTAL_ALIGNMENT_LEFT,150,wave_size,accent)
 	draw_string(UI.body(), p+Vector2(68,44), text, HORIZONTAL_ALIGNMENT_LEFT,152,14,accent if alarm else UI.TEXT)
 	draw_line(p+Vector2(220,11),p+Vector2(220,43),UI.LINE,1)
 	var left := _seconds_left()

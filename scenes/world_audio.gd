@@ -1,5 +1,5 @@
 extends RefCounted
-## World cues follow committed actions. Build previews and refused purchases stay silent.
+## World cues follow committed actions. Build previews and cancelled placements stay silent.
 const MASONRY := ["wall","edge_wall","parapet","rollstone","gustplate","cannon"]
 
 static func _building(g: Node3D, id: String, sample: String, pitch := 1.0) -> Array:
@@ -18,7 +18,6 @@ static func cue(ev: Dictionary, g: Node3D) -> Array:
 					var pitch := 1.08 if ev.type=="turret" else .94 if ev.type=="catapult" else .83
 					return ["build_rig",at,4,pitch,0.0]
 				_: return ["build_stone" if ev.type in MASONRY else "build_wood",at,4,1.0,0.0]
-		"fortify": return _building(g,ev.id,"build_stone")
 		"rebuildBreach","repairHit": return _building(g,ev.id,"repair")
 		"repaired":
 			# A held repair already sounded on every hammer contact.

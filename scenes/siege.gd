@@ -1112,6 +1112,34 @@ func _clear_blocker(foe: Dictionary, forward: Vector2) -> bool:
 		return true
 	return false
 
+# A clipped step can be shorter than the collision-free route requested
+# by the actor. Sample the result, not its intended speed, to detect a
+# blocked group at a narrow turn. Walk around it with normal collisions.
+# Only apply this outside the fort, never to combat, wall or attack orders.
+func _turn_in_queue(foe: Dictionary, at: Vector2) -> bool:
+	if not foe.get("raid_link",false) or at.length_squared()<225.0: return false
+	if elapsed<float(foe.get("queue_check",0.0)): return false
+	var last: Vector2=foe.get("queue_origin",Vector2.INF)
+	foe.queue_origin=at
+	foe.queue_check=elapsed+1.85
+	if at.distance_squared_to(last)>.36: return false
+	var side: float=-1.0 if int(foe.march_id)%2 else 1.0
+	var turn: int=foe.get("queue_turn",0)
+	foe.queue_turn=turn+1
+	if turn%2: side=-side
+	var ahead := at.direction_to(foe.goal)
+	for angle in [1.25,1.70,2.2,2.62,.77,0.0]:
+		for direction in [side,-side]:
+			var way := ahead.rotated(float(angle)*float(direction))
+			var to := at+way*1.65
+			if not _clear_span(at,to,float(foe.stats.radius)): continue
+			foe.bypass_heading=way
+			foe.bypass_until=elapsed+1.15
+			foe.route=PackedVector2Array()
+			foe.point=0
+			return true
+	return false
+
 func _guide(foe: Dictionary) -> void:
 	if foe.family=="flyer" or foe.has("forest_edge") or foe.stun>0: return
 	if foe.has("attackers") and g.arcade_horde.targets.guide(foe): return
@@ -1119,6 +1147,7 @@ func _guide(foe: Dictionary) -> void:
 	if elapsed<float(foe.probe_at): return
 	foe.probe_at=elapsed+.24
 	var at: Vector2=foe.at
+	if _turn_in_queue(foe,at): return
 	var goal: Vector2=foe.goal
 	var radius:=float(foe.stats.radius)+.03
 	var path: PackedVector2Array=foe.route

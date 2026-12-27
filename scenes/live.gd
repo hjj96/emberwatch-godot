@@ -134,9 +134,6 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 	cam = camera
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/%s-live.json" % id))
 	stock = data.meta.stock.duplicate()
-	# Legacy terrain bundles include a retired kit for both players.
-	for player: Dictionary in data.meta.players.values():
-		player.items.erase("fence")
 	bag = data.meta.players.host.bag.duplicate()
 	var terrain_path := "res://assets/%s-live.gltf" % id
 	if not ResourceLoader.exists(terrain_path):

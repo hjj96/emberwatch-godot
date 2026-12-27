@@ -136,7 +136,7 @@ func _draw(slot: int, from: Vector3, to: Vector3, color: Color, power: bool, fac
 func graze(foe: Dictionary, factor: float) -> Array[Dictionary]:
 	var contacts: Array[Dictionary]=[]
 	var gain: float=factor/g.build.upgrades.PROJECTILE_SCALE-1.0
-	if gain<=0.0: return contacts
+	if gain<=.00001: return contacts
 	var radius:=.72+.78*gain
 	var point:=aim_point(foe)
 	for other: Dictionary in battle.enemies:
@@ -166,9 +166,11 @@ func tick(dt: float) -> void:
 			bolts.remove_at(i)
 			if not blocked and reaches and foe.hp>0:
 				var prior: int=foe.hp
+				var nearby:=graze(foe,shot.projectile_scale)
 				battle._damage(foe,shot.damage,shot.from,true,shot.style,shot.part)
-				for other in graze(foe,shot.projectile_scale):
+				for other in nearby:
 					battle._damage(other,roundi(shot.damage*.5),shot.from,false)
+					if g.arcade_horde: g.arcade_horde.targets.fired(other,shot.rig)
 				if not shot.extra.is_empty() and g.battle_forge:
 					g.battle_forge.bolt_contact(shot.extra,foe,shot.from,shot.damage)
 				g.events.append({"kind":"arcadeBoltHit","source":shot.rig,"target":foe.id,"at":foe.at,

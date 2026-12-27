@@ -1,6 +1,5 @@
 extends Control
 ## A single timed defence, followed by optional endless play in the same fort.
-const LANG = preload("res://scenes/language.gd")
 const UI = preload("res://scenes/ember_ui.gd")
 var game: Node3D
 var _won := false
@@ -12,6 +11,7 @@ func present(live: Node3D) -> void:
 	process_mode=Node.PROCESS_MODE_ALWAYS
 	_won=live.siege.phase=="victory"
 	_mouse=Input.mouse_mode
+	game.prompt.hide()
 	game.cancel_melee_input()
 	game.build.hide_selection()
 	game.build.cancel_repair()
@@ -54,11 +54,13 @@ func present(live: Node3D) -> void:
 	var primary: Button
 	if _won:
 		primary=_button(stack,"Продолжить в бесконечном режиме",_endless,true)
+		primary.name="ContinueEndless"
 	var row:=HBoxContainer.new()
 	row.add_theme_constant_override("separation",12)
 	stack.add_child(row)
 	var restart:=_button(row,"Начать заново",_restart,not _won)
-	_button(row,"Главное меню",_leave)
+	restart.name="PlayAgain"
+	_button(row,"Главное меню",_leave).name="ReturnHome"
 	if not _won: primary=restart
 	primary.grab_focus()
 
@@ -92,19 +94,24 @@ func _input(event: InputEvent) -> void:
 
 func _dismiss() -> void:
 	hide()
+	game.summary=null
 	get_tree().paused=false
 	Input.mouse_mode=_mouse
 	queue_free()
 
 func _endless() -> void:
+	if not visible or not _won: return
 	game.arcade_horde.continue_endless()
 	_dismiss()
+	game._update_hud()
 
 func _restart() -> void:
+	if not visible: return
 	_dismiss()
 	game.restart_fort.emit(false)
 
 func _leave() -> void:
+	if not visible: return
 	_dismiss()
 	game.return_to_menu.emit()
 

@@ -283,6 +283,12 @@ func _rigs() -> void:
 					_check(caption!="" and UI.body().get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x<=105,"bonus label width "+str(caption))
 			_check(UI.body().get_string_size("+500%",HORIZONTAL_ALIGNMENT_RIGHT,-1,14).x<=50,"bonus percentage width")
 			await _capture("bonuses")
+			LANG.select("en")
+			g.refresh_language()
+			_check(g.crosshair.bonuses==row.boosts and g.crosshair.hint.text.contains("Ballista"),"translated bonuses")
+			await _capture("bonuses-en")
+			LANG.select("ru")
+			g.refresh_language()
 		if kind=="forge":
 			_key(KEY_Z)
 			_check(row.get("branch","")=="power","upgrade forged rig")

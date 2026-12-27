@@ -257,7 +257,7 @@ func refresh_language() -> void:
 	message_until = 0.0
 	build.preview()
 	if build.records.has(build.focused_id):
-		crosshair.show_target(build._focus_hint(build.records[build.focused_id]))
+		build.show_focus(build.records[build.focused_id])
 	arcade_horde.refresh_language()
 	arcade_horde.hud()
 	prompt.visible = not prompt.text.is_empty()

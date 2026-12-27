@@ -1272,6 +1272,9 @@ func update_focus() -> void:
 	focused_id = row.get("id","")
 	if focused_id != dismantle_id: cancel_dismantle()
 	if focused_id != repair.id: cancel_repair()
+	show_focus(row)
+
+func show_focus(row: Dictionary) -> void:
 	game.crosshair.show_target(_focus_hint(row),row.get("boosts",{}))
 
 func _selected_target() -> Dictionary:

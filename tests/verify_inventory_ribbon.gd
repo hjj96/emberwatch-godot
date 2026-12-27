@@ -78,7 +78,7 @@ func run() -> void:
 	check(forge.starter_id in [1,2,3] and hud.inventory==[forge.starter_id],"one starter")
 	forge.clear_hand()
 	hud.refresh()
-	check(hud.inventory.is_empty() and forge.page_count()==1,"only the two barriers remain")
+	check(hud.inventory.is_empty() and forge.page_count()==1,"only the wall slot remains")
 	await capture("empty")
 	forge.grant_card(2)
 	forge.grant_boost({"stat":"rate","percent":25})

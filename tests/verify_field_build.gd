@@ -1,5 +1,5 @@
 extends "res://tests/verify_tower_fusion.gd"
-## Hotbar previews, elemental placement and fixed barrier keys.
+## Hotbar previews, opening guidance, elemental placement and the wall key.
 const TOWERS := [1,2,3,4,5,11,14,51]
 const START := Vector2(4,9.3)
 
@@ -32,6 +32,21 @@ func _fine_turn(button: MouseButton) -> void:
 		event.shift_pressed = true
 		event.pressed = down
 		root.push_input(event,true)
+
+func _starter_hint() -> void:
+	var forge: Node = g.battle_forge
+	forge.starter_id = 2
+	forge.grant_card(2)
+	_pick(0)
+	g.build.preview()
+	_mouse(MOUSE_BUTTON_LEFT)
+	g._update_hud()
+	_check(g.build.records.size()==1 and g.prompt.text.contains("Катапульта") and
+		g.prompt.text.contains("4,7 м") and g.prompt.text.contains("топором"),"starter explains minimum range and lone ground targets")
+	await _capture("starter-catapult")
+	for tick in 184: g.tick(.025,Vector2.ZERO)
+	g._update_hud()
+	_check(not g.prompt.text.contains("топором"),"starter hint expired")
 
 func _preview_all() -> void:
 	var forge: Node = g.battle_forge
@@ -219,6 +234,10 @@ func _run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
 	preload("res://scenes/language.gd").select("ru")
+	await process_frame
+	_start(fort,false)
+	await _starter_hint()
+	fort._leave_live()
 	await process_frame
 	_start(fort,false)
 	await _wall_progress()

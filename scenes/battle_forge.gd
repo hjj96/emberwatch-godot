@@ -367,4 +367,8 @@ func _install(rig: Dictionary, kit: Dictionary, fusion := false) -> void:
 	BEVELS.apply(rig.node)
 	game.build.upgrades.set_visual(rig)
 	game.events.append({"kind":"forgeInstalled","source":rig.id,"tower":kit.id,"layout":kit.layout,"alternate":kit.alternate,"fusion":fusion})
-	game._say(LANG.t("Готово · ") + combat.rules.catalog[kit.id].name)
+	var tower: Dictionary = combat.rules.catalog[kit.id]
+	if kit.id == starter_id and game.experience.level == 1:
+		game._say("%s  ·  %s" % [tower.name,tower.detail],4.5)
+	else:
+		game._say(LANG.t("Готово · ") + tower.name)

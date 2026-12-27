@@ -1165,9 +1165,9 @@ func clear_effects() -> void:
 	if is_instance_valid(damage_type): damage_type.clear()
 	if is_instance_valid(debris): debris.clear()
 
-func _say(what: String) -> void:
+func _say(what: String, seconds := 2.4) -> void:
 	message=what
-	message_until=now+2.4
+	message_until=now+seconds
 
 func _update_hud() -> void:
 	preview.visible=shortcuts_open

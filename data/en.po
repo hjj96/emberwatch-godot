@@ -1729,17 +1729,17 @@ msgstr "Single shot"
 msgid "Баллиста бьёт по ближайшему орку на линии огня. Увеличенный болт наносит половину урона соседним целям."
 msgstr "The ballista targets the nearest orc in its line of fire. Larger bolts also deal half damage to nearby enemies."
 
-msgid "Ставь у пролома, где мимо тяжёлых орудий проскальзывают бегуны."
-msgstr "Place it by a breach to catch runners slipping past the heavy guns."
+msgid "Расчисти линию огня от деревьев и валунов."
+msgstr "Clear trees and boulders from its line of fire."
 
 msgid "Удар по группе"
 msgstr "Group attack"
 
-msgid "Катапульта бросает камень в группу из двух и более врагов. Сильнее всего достаётся тем, кто в центре."
-msgstr "Lobs a rock at groups of two or more enemies. Those at the center take the most damage."
+msgid "На земле катапульта бьёт по группам от двух врагов. В воздухе хватает одной летучей мыши. Минимальная дальность — 4,7 м. В центре взрыва урон выше."
+msgstr "Targets groups of at least two ground enemies or a single bat. Minimum range is 4.7 m. The blast deals more damage at the center."
 
-msgid "Оставь 4,7 метра до цели. Вблизи и по одиночке катапульта не стреляет."
-msgstr "Leave at least 4.7 m to the target. Catapults ignore lone enemies and groups that get too close."
+msgid "Бьёт по группам с 4,7 м. Одиночных орков встречай топором."
+msgstr "Hits groups at least 4.7 m away. Use your axe on lone orcs."
 
 msgid "Прямой огонь"
 msgstr "Direct fire"
@@ -1747,8 +1747,8 @@ msgstr "Direct fire"
 msgid "Ядро бьёт по первому врагу и взрывается. Все в радиусе 2,65 метра получают равный урон, если их не прикрывает преграда."
 msgstr "The cannonball explodes on the first enemy it hits. Everyone within 2.65 m takes equal damage unless protected by cover."
 
-msgid "Оставь прямой прострел перед стволом. Для навесного огня выбирай катапульту."
-msgstr "Keep the firing lane clear. Use a Catapult to shoot over obstacles."
+msgid "Заманивай орков в одну точку под взрыв ядра."
+msgstr "Lure orcs together so the blast catches the whole group."
 
 msgid "Баллиста с ядом"
 msgstr "Poison Ballista"

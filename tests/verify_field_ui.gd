@@ -70,7 +70,7 @@ func _hud_layout() -> void:
 	var full: int = g.battle_forge.HOTKEYS.size()+2
 	_check((hud.SLOT.x+hud.GAP)*full-hud.GAP+66 <= UI.GAUGE_SIZE.x,"a full page fits over the gauge")
 	hud.refresh()
-	_check(hud.inventory==[g.battle_forge.starter_id],"starter next to two fixed barriers")
+	_check(hud.inventory==[g.battle_forge.starter_id],"starter next to the wall slot")
 
 func _preview_angle(degrees: int, zoom: float) -> void:
 	var b: Node3D = g.build

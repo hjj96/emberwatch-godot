@@ -88,6 +88,23 @@ func _check_partner_disconnect(g: Node3D) -> void:
 	_check(hero_stayed_in_frame,"disconnect during construction moved the hero out of frame")
 	_mouse(MOUSE_BUTTON_RIGHT)
 
+func _check_wheel(g: Node3D) -> void:
+	var forge: Node = g.battle_forge
+	forge.clear_hand()
+	forge.grant_card(1,forge.HOTKEYS.size())
+	var zoom: float = g.distance
+	_mouse(MOUSE_BUTTON_WHEEL_DOWN)
+	_check(g.distance>zoom and forge.page==0,"one page should allow unmodified zoom out")
+	_mouse(MOUSE_BUTTON_WHEEL_UP)
+	_check(is_equal_approx(g.distance,zoom),"wheel up did not return to the original zoom")
+	forge.grant_card(2)
+	_mouse(MOUSE_BUTTON_WHEEL_DOWN)
+	_check(forge.page==1 and is_equal_approx(g.distance,zoom),"extra cards should take wheel priority")
+	for i in 12: _mouse(MOUSE_BUTTON_WHEEL_DOWN,true)
+	_check(forge.page==1 and is_equal_approx(g.distance,11.0),"Shift + wheel down zoom limit or page leak")
+	for i in 12: _mouse(MOUSE_BUTTON_WHEEL_UP,true)
+	_check(forge.page==1 and is_equal_approx(g.distance,4.5),"Shift + wheel up zoom limit or page leak")
+
 func _run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
@@ -173,6 +190,7 @@ func _run() -> void:
 	g._update_view(.025,true)
 	_check(distant.distance_to(g.build.aim_point(center,true))<.01,"ground aim changed between scale limits")
 	_check_partner_disconnect(g)
+	_check_wheel(g)
 	fort._leave_live()
 	await process_frame
 	await fort.menu.stop_music_for_exit()

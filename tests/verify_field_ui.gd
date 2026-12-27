@@ -324,7 +324,8 @@ func _run() -> void:
 	_hud_layout()
 	await _capture("hud")
 	_key(KEY_F1)
-	_check(g.preview.visible and g.preview.text.contains("Журнал рецептов") and not g.preview.text.contains("Колесо строительства") and
+	_check(g.preview.visible and g.preview.text.contains("Журнал рецептов") and
+		g.preview.text.contains("Shift + колесо   Масштаб") and not g.preview.text.contains("Колесо строительства") and
 		g.preview.text.contains("У (E)") and g.preview.text.contains("ремонта") and g.preview.text.contains("20%") and
 		g.preview.text.contains("Й (Q)   Разобрать · держать 0,5 с") and g.preview.text.contains("Пауза"), "F1 help")
 	await _capture("help")

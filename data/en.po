@@ -3439,8 +3439,11 @@ msgstr "Card pages"
 msgid "Shift + колесо"
 msgstr "Shift + scroll"
 
-msgid "Камера"
+msgid "Масштаб"
 msgstr "Zoom"
+
+msgid "Масштаб вне строительства"
+msgstr "Zoom outside build mode"
 
 msgid "Каменная стена · удерживай левую кнопку 3 секунды"
 msgstr "Stone wall · hold the left mouse button for 3 s"

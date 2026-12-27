@@ -62,7 +62,8 @@ static func crown(foe: Dictionary) -> float:
 		"brute": top = 1.20
 		"flyer": top = .55
 		"bone": top = 2.05
-	return top * (foe.node as Node3D).scale.y
+	var model:=foe.node as Node3D
+	return maxf(top,model.get_meta(&"clan_height",0.)) * model.scale.y
 
 func setup() -> void:
 	for i in LIMIT:

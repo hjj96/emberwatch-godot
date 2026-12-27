@@ -42,6 +42,8 @@
 
 В забеге `frontier_finish.gd` подбирает материал для кожи, шерсти, металла и рога. Сохраняются исходная геометрия, цвета вершин и слой эффектов состояния врагов. У обеих фигур викингов вышивка на плаще и узор на камне показывают заряд очага. Фаска на топоре входит в модель. Для повторной обработки возьмите исходный `assets/frontier-live-heroes.glb` из ревизии `3cc5b92`, затем выполните `node tools/finish-frontier-heroes.mjs original.glb assets/frontier-live-heroes.glb`.
 
+У 11 вариантов орков модуль `scenes/orcs/raider_clans.gd` крепит снаряжение к голове и корпусу до группировки орды. Сетки с уровнями детализации общие для всех бойцов одного вида. Шейдер глаза рисует зрачок и блик на подвижном глазу. Высота шлема учитывается при выводе урона. В отрядах с палитрой `Slate` у мага синий наряд, в остальных — фиолетовый. Оба используют одни и те же заклинания.
+
 У построек модуль `scenes/structure_bevels.gd` скругляет элементы и кэширует сетки. Орудия обрабатываются после разделения на подвижные части. Исходные габариты сохраняются для чертежей и выбора цели. Геометрия постамента создаётся один раз в `scenes/forge_platform.gd`.
 
 ## Проверки
@@ -52,6 +54,8 @@ godot --headless --path . --script res://tests/verify_render_scale.gd
 godot --headless --path . --script res://tests/verify_fort_lighting.gd
 godot --path . --script res://tests/verify_frontier_light.gd
 godot --path . --script res://tests/verify_northern_light.gd
+godot --path . --script res://tests/verify_orc_clans.gd
+godot --path . --script res://tests/verify_orc_clans.gd -- --individual-meshes
 godot --path . --script res://tests/verify_forge_fx.gd
 godot --path . --script res://tests/verify_reward_motion.gd
 godot --path . --script res://tests/verify_camp_life.gd

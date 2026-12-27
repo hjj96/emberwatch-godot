@@ -388,7 +388,7 @@ func _spawn(entry: Dictionary) -> bool:
 		model_key=SkeletonRig.KEY
 		family="bone"
 	elif entry.get("mage",false):
-		model_key="_runner_orc_mage_CreamCrest"
+		model_key="_runner_orc_mage_Slate" if entry.get("palette","")=="Slate" else "_runner_orc_mage_CreamCrest"
 		family="mage"
 	var stats: Dictionary=db.stats.get(family,db.stats.runner)
 	if not skin.is_empty():

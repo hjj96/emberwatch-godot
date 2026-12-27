@@ -1,6 +1,9 @@
 extends SceneTree
 ## Both branches across all catalogue models and field fusions.
 const AIM = preload("res://tests/aim_fixture.gd")
+const MAIN = preload("res://scenes/main_mode.gd")
+const PATTERNS := 98 # 95 towers and three alternate attacks
+const BRANCHES := ["control","power"]
 var errors:=PackedStringArray()
 var contexts:=0
 var count:=0
@@ -23,8 +26,8 @@ func _run() -> void:
 	root.add_child(game)
 	preload("res://scenes/language.gd").select("ru")
 	await process_frame
-	for map in [preload("res://scenes/main_mode.gd").MAP_ID]:
-		for mode in ["arcade_horde"]:
+	for map in [MAIN.MAP_ID]:
+		for mode in [MAIN.ID]:
 			game._open_live(map,mode)
 			g=game.session
 			g.updating=false
@@ -34,11 +37,14 @@ func _run() -> void:
 			g.siege.wave=4
 			g.progress.camp_level=3
 			g.stock.merge({"wood":10000,"stone":10000,"shard":10000},true)
+			var start:=count
+			_check(forge.combat.rules.patterns.size()==PATTERNS,"incomplete recipe catalogue")
 			for pattern in forge.combat.rules.patterns:
 				var layout:String=pattern.row.grid.replace("*","P")
-				for branch in ["control","power"]:
+				for branch in BRANCHES:
 					_try_branch(layout,pattern.row.id,pattern.alternate,branch)
 				if count%16==0:await process_frame
+			_check(count-start==PATTERNS*BRANCHES.size(),"missing upgrade branches")
 			_spacing()
 			_adjacent_upgrades(game)
 			_base_cards()
@@ -46,7 +52,7 @@ func _run() -> void:
 			game._leave_live()
 			await process_frame
 	print("FORGE ECONOMY contexts=",contexts," upgrades=",count," errors=",errors.size())
-	quit(0 if errors.is_empty() and count==136 else 1)
+	quit(0 if errors.is_empty() and contexts==1 else 1)
 
 func _deploy(layout:String,id:int,alt:=false) -> bool:
 	var key := preload("res://tests/fusion_fixture.gd").deploy(forge,id,location,alt)

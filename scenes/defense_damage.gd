@@ -68,20 +68,19 @@ func sample() -> void:
 		set_process(true)
 
 func _finish(kind: String, stage: int) -> ShaderMaterial:
-	var key := Vector2i(1 if kind=="wall" else 3,stage)
+	var key := Vector2i(int(kind!="wall"),stage)
 	if not _materials.has(key):
 		var mat := ShaderMaterial.new()
 		mat.shader=WEAR
 		mat.set_shader_parameter("severity",stage)
-		mat.set_shader_parameter("timber",key.x==2)
-		mat.set_shader_parameter("platform",key.x==3)
+		mat.set_shader_parameter("platform",key.x==1)
 		_materials[key]=mat
 	return _materials[key]
 
 func _dress(row: Dictionary, stage: int) -> void:
 	var model: Node3D=row.node
 	var paint := _finish(row.type,stage) if stage>0 else null
-	# All 65 mounted weapons share a stationary, full-scale plinth.
+	# All mounted weapons share a stationary, full-scale plinth.
 	if game.build.mounts.RIGS.has(row.type):
 		var base := model.get_node_or_null("TimberPlatform") as MeshInstance3D
 		if base: base.material_overlay=paint

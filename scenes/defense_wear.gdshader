@@ -1,10 +1,8 @@
 shader_type spatial;
 render_mode unshaded, cull_back, depth_draw_never, shadows_disabled;
 
-// A second pass on the actual masonry or timber, including stepped joints.
-// The cut follows the original facets, so it cannot float over missing boards.
+// Follow the actual masonry, stepped wall joints and mounted tower plinths.
 uniform int severity;
-uniform bool timber;
 uniform bool platform;
 varying vec3 local;
 
@@ -35,23 +33,23 @@ void fragment() {
 		p.x = abs(local.x)>abs(local.z) ? local.z : local.x;
 	}
 	float pixel = min(.048, .43 * length(fwidth(local)));
-	float top = platform ? .68 : (timber ? .89 : 1.72);
-	float rough = timber ? .37 : (platform ? .65 : .95);
+	float top = platform ? .68 : 1.72;
+	float rough = platform ? .65 : .95;
 	float d = cleft((p - vec2(.41, .09)) / vec2(rough, top-.09));
 	if (severity >= 2) {
 		d = min(d, cleft((p - vec2(-.51, .03)) / vec2(-rough, top*.93)));
 	}
 	if (severity >= 3) {
 		d = min(d, cleft((p - vec2(.09, .014)) / vec2(rough*.88, top*.48))-.006);
-		if (!timber && !platform) {
+		if (!platform) {
 			d = min(d, cleft((p - vec2(-.12, top*.32)) / vec2(-rough, top*.66)));
 		}
 		d -= .006;
 	}
-	float edge = timber ? .012 : .009;
+	float edge = .009;
 	if (d > edge + pixel) { discard; }
-	vec3 lip = timber ? vec3(.99,.63,.23) : vec3(.78,.78,.85);
-	vec3 core = timber ? vec3(.12,.044,.024) : vec3(.095,.071,.085);
+	vec3 lip = vec3(.78,.78,.85);
+	vec3 core = vec3(.095,.071,.085);
 	ALBEDO = mix(core, lip, smoothstep(-.004, .011, d)*.74);
 	ALPHA = (1.0 - smoothstep(edge-pixel,edge+pixel,d)) * .90;
 }

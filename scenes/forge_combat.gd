@@ -637,6 +637,11 @@ func _impact(s: Dictionary) -> void:
 		# Keep the focus hit strong when upgrading a single-target rig to
 		# crowd control. Secondary targets still receive the full status.
 		var amount: int = s.damage if n<direct_hits else roundi(s.damage*.5)
+		if mode == "ship_volley":
+			# A repeat also benefits from the previous shell's burn. Keep the
+			# first impact at full power for every target and every broadside.
+			if s.broadside_hits.has(foe.id): amount = roundi(amount*.5)
+			s.broadside_hits[foe.id] = true
 		if mode in ["sheep","ignite_poison","spruce"] and foe != focus:
 			amount = roundi(amount*.35)
 		_hurt(s,foe,amount,rune,n == 0 and mode != "field",stored_poison)

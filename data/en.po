@@ -2647,8 +2647,8 @@ msgstr "Ice Longship"
 msgid "Бортовой залп"
 msgstr "Broadside"
 
-msgid "Ледяной след замедляет врагов без урона. Драккар разворачивается бортом и наносит урон отдельным огненным залпом."
-msgstr "An icy wake slows enemies without dealing damage. The longship turns broadside and deals damage with a separate volley of fire."
+msgid "Ледяной след замедляет без урона. Драккар бьёт огнём по дальнему ряду. Повторные попадания в ту же цель за один залп наносят половину базового урона."
+msgstr "The icy wake slows without dealing damage. A fiery broadside hits the back row. Repeat hits on the same enemy in one volley deal half base damage."
 
 msgid "Выбирай прямой подход. Нос корабля разводит толпу, а три ядра накрывают дальний ряд. После залпа лёд трескается."
 msgstr "Choose a straight lane. The bow parts the crowd and three cannonballs hit the back row. The ice cracks after the volley."

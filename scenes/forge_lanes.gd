@@ -62,9 +62,12 @@ func launch(s:Dictionary,mode:String,muzzle:Vector3) -> void:
 		62:
 			var hull := _ray(s,start,at,.54,mode,"I")
 			c.projectile(hull,muzzle,c._world(at,.26),.54,0.0,.38,.38)
+			# A larger blast may cover the same enemy with all three shells.
+			var broadside_hits := {}
 			for n in [-1,0,1]:
 				var aim := at+axis*3.0+side*float(n)*2.1
 				var volley: Dictionary = c._queue(s,"ship_volley",.89+absf(n)*.12,aim)
+				volley.broadside_hits = broadside_hits
 				c.projectile(volley,c._world(at,1.1),c._world(aim,.7),.24,.65+absf(n)*.12,.23,0.0,
 					"broadside" if n == 0 else "")
 		63,64,65:

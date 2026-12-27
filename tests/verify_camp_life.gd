@@ -20,7 +20,16 @@ func test_fire(g:Node3D,map:String)->void:
 	if not is_instance_valid(life.fire) or not is_instance_valid(life.glow): return
 	check(life.fire.mesh.surface_get_array_len(0)==402,map+" wrong flame/spark budget")
 	check(life.get_child_count()==2 and not life.glow.shadow_enabled,map+" extra hearth geometry or shadow pass")
-	check(life.old_fire.get_parent_node_3d().visible,map+" existing logs/bed hidden")
+	var bed: Node3D = life.old_fire.get_parent_node_3d()
+	check(bed.visible,map+" existing logs/bed hidden")
+	var stones := bed.get_node_or_null("RunestoneCircle") as MeshInstance3D
+	var smoke := life.fire.get_node_or_null("Plume") as MeshInstance3D
+	check(stones and smoke,map+" missing masonry or plume")
+	if not stones or not smoke: return
+	for part: MeshInstance3D in [stones,smoke]:
+		check(part.mesh.get_surface_count()==1 and part.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+			map+" extra hearth pass for "+part.name)
+	check(stones.mesh.surface_get_array_len(0)<=4800 and smoke.mesh.surface_get_array_len(0)<=54,map+" hearth detail budget")
 	life.set_process(false)
 	# Sample the range after Frontier has applied its ambient light.
 	life._process(0.0)
@@ -37,9 +46,19 @@ func test_fire(g:Node3D,map:String)->void:
 		min_light=minf(min_light,life.glow.light_energy)
 		max_light=maxf(max_light,life.glow.light_energy)
 	check(max_light-min_light>.078 and is_equal_approx(float(life.ember_material.get_shader_parameter("fire_clock")),float(life.clock)) and g.siege.fire==source_fire,map+" missing flicker or visual changed camp HP")
+	g.hearth_call.charge=.5
+	life._process(.05)
+	check(stones.material_override.get_shader_parameter("charge")==.5,map+" rune charge missing")
+	g.hearth_call.charge=0.0
+	life.absorb()
+	life._process(.05)
+	for part: MeshInstance3D in [stones,smoke]:
+		check(part.material_override.get_shader_parameter("absorption")>.7,map+" missing XP pulse on "+part.name)
 	g.siege.fire=0
 	for i in 45: life._process(1.0/60)
 	check(not life.fire.visible and not life.glow.visible,map+" empty hearth still burns")
+	check(not smoke.is_visible_in_tree() and stones.is_visible_in_tree() and stones.material_override.get_shader_parameter("vitality")<.033,
+		map+" extinguished hearth must retain cold masonry only")
 	g.siege.fire=source_fire
 	for i in 45: life._process(1.0/60)
 	check(life.fire.visible and life.glow.visible,map+" hearth didn't recover")

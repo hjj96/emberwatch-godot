@@ -3,6 +3,7 @@ render_mode diffuse_lambert, specular_disabled;
 uniform sampler2D coverage : filter_linear, repeat_disable;
 uniform sampler2D brush : filter_linear_mipmap, repeat_enable;
 uniform sampler2D soil_detail : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float air_clock = 0.0;
 uniform float span = 208.0;
 uniform float hearth_radius;
 uniform vec4 low_grass : source_color = vec4(.300,.444,.348,1.0);
@@ -79,6 +80,11 @@ void fragment() {
 	float ash = 1.0-smoothstep(1.05,2.52,hearth+(grit.b-.5)*.6+brushwork.r*.42);
 	ground = mix(ground,vec3(.205,.154,.132)*(1.+marks+chips*.56),ash*.91);
 	ALBEDO = mix(field,mix(margin,ground,road),blend);
+	// Broad, wind-driven pools of light. Keep the centre of the hearth clear.
+	vec2 drift = vec2(.36,.154)*air_clock;
+	float cloud = texture(brush, (p-drift)/53.0).r;
+	float shade = smoothstep(.44,.73,cloud+.17*brushwork.b)*smoothstep(1.9,6.8,hearth);
+	ALBEDO *= mix(vec3(1.02,1.01,1.),vec3(.74,.82,.92),shade);
 	float relief = grit.g*.0022;
 	NORMAL = earth_normal(VERTEX,NORMAL,relief,blend*road*close);
 	ROUGHNESS = 1.0;

@@ -1,0 +1,115 @@
+extends RefCounted
+## Frontier's light follows simulation time. The menu and the next session share
+## both resources, so keep the full set of changed properties reversible.
+const PERIOD := 192.0
+const SUN_FIELDS := [&"rotation", &"light_energy", &"light_color", &"shadow_opacity",
+	&"directional_shadow_mode", &"directional_shadow_max_distance", &"shadow_normal_bias",
+	&"shadow_bias", &"shadow_blur"]
+const SKY_FIELDS := [&"ambient_light_energy", &"ambient_light_color", &"background_color"]
+var night := 0.0
+var sunset := 0.0
+var camera: Camera3D
+var _far: float
+var sun: DirectionalLight3D
+var world: Environment
+var sky: ShaderMaterial
+var soil: ShaderMaterial
+var lantern: OmniLight3D
+var dust: ShaderMaterial
+var _key := {}
+var _fill := {}
+
+func setup(g: Node3D, key: DirectionalLight3D, light: Environment) -> void:
+	if not is_instance_valid(key) or not is_instance_valid(light): return
+	camera=g.cam
+	_far=camera.far
+	sun=key
+	world=light
+	for field in SUN_FIELDS: _key[field]=sun.get(field)
+	for field in SKY_FIELDS: _fill[field]=world.get(field)
+	# Spend the existing atlas on the playable area in the overhead view.
+	sun.shadow_bias=.075
+	sun.shadow_normal_bias=1.48
+	sun.shadow_blur=1.35
+	var dome := g.terrain.find_child("Clearing*sky",true,false) as MeshInstance3D
+	if dome: sky=dome.material_override as ShaderMaterial
+	var ground := g.terrain.find_child("Stoneborn*worn*earth",true,false) as MeshInstance3D
+	if ground: soil=ground.material_override as ShaderMaterial
+	if DisplayServer.get_name()!="headless":
+		lantern=OmniLight3D.new()
+		lantern.name="Hearthlight"
+		lantern.light_color=Color("#ffb76a")
+		lantern.light_specular=.18
+		lantern.omni_range=4.5
+		lantern.omni_attenuation=1.8
+		g.add_child(lantern)
+		_motes(g)
+	sample(g)
+
+func sample(g: Node3D) -> void:
+	if not is_instance_valid(sun): return
+	var t:=fposmod(g.now,PERIOD)
+	var dusk:=smoothstep(8.0,48.0,t)*(1.0-smoothstep(48.0,86.0,t))
+	var dawn:=smoothstep(123.0,149.0,t)*(1.0-smoothstep(149.0,186.0,t))
+	night=smoothstep(50.0,89.0,t)*(1.0-smoothstep(119.0,158.0,t))
+	sunset=dusk+.76*dawn
+	sun.rotation_degrees=Vector3(-37.0+12.0*sunset-10.0*night,-58.0+26.0*sin(t*TAU/PERIOD),0)
+	sun.light_color=Color("#ffda9d").lerp(Color("#ff9860"),sunset).lerp(Color("#84bdff"),night)
+	sun.light_energy=lerpf(1.02+.14*sunset,.58,night)
+	sun.shadow_opacity=.79-.12*night
+	# Godot fits an orthographic shadow map to the full camera frustum,
+	# even beyond max_distance. Clip only when the ground fills the view.
+	var close_view:bool=g.overhead and g.pitch>.42 and camera.size<19.0
+	var far_plane:=_far
+	if close_view:
+		# Allow for the top edge of the view at max zoom and for high decks.
+		var clearance:float=(camera.global_position.y+camera.size*.5*cos(g.pitch)+6.0)/sin(g.pitch)
+		far_plane=minf(_far,maxf(48.0,clearance))
+	if camera.far!=far_plane: camera.far=far_plane
+	var mode:=DirectionalLight3D.SHADOW_ORTHOGONAL if close_view else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	if sun.directional_shadow_mode!=mode: sun.directional_shadow_mode=mode
+	sun.directional_shadow_max_distance=clampf(g.cam.size*1.6,26.0,54.0) if g.overhead else 46.0
+	world.ambient_light_color=Color("#95b4df").lerp(Color("#a69ada"),sunset).lerp(Color("#6689cd"),night)
+	world.ambient_light_energy=lerpf(.66,.48,night)
+	world.background_color=Color("#9ecae5").lerp(Color("#efae84"),sunset).lerp(Color("#162649"),night)
+	if sky:
+		sky.set_shader_parameter("night_amount",night)
+		# Cross the east/west swap at zero colour weight.
+		var horizon:=1.0-smoothstep(164.,186.,t)+smoothstep(186.,PERIOD,t)
+		sky.set_shader_parameter("sunset_amount",lerpf(.34,.95,sunset)*(1.0-night)*horizon)
+		sky.set_shader_parameter("dawn_side",t>119.0 and t<186.0)
+	if soil: soil.set_shader_parameter("air_clock",g.now)
+	if lantern:
+		lantern.visible=g.hp>0 and (night>.01 or sunset>.01)
+		lantern.global_position=g.actor.global_position+Vector3(-.57,1.79,.65)
+		lantern.light_energy=(.98+.07*sin(g.now*5.2))*night+.19*sunset
+		dust.set_shader_parameter("eye",g.position_xz)
+		dust.set_shader_parameter("clock",g.now)
+		dust.set_shader_parameter("night",night)
+
+func _motes(g: Node3D) -> void:
+	var batch:=MultiMesh.new()
+	batch.transform_format=MultiMesh.TRANSFORM_3D
+	batch.mesh=QuadMesh.new()
+	batch.instance_count=164
+	for i in batch.instance_count: batch.set_instance_transform(i,Transform3D.IDENTITY)
+	var swarm:=MultiMeshInstance3D.new()
+	swarm.name="ForestMotes"
+	swarm.multimesh=batch
+	swarm.custom_aabb=AABB(Vector3(-118,-8,-118),Vector3(236,30,236))
+	swarm.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	dust=ShaderMaterial.new()
+	dust.shader=preload("res://scenes/frontier_air.gdshader")
+	swarm.material_override=dust
+	g.add_child(swarm)
+
+func restore() -> void:
+	if is_instance_valid(camera): camera.far=_far
+	if is_instance_valid(sun):
+		for field in _key: sun.set(field,_key[field])
+	if is_instance_valid(world):
+		for field in _fill: world.set(field,_fill[field])
+	sun=null
+	world=null
+	_key.clear()
+	_fill.clear()

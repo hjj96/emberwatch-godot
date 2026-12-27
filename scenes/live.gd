@@ -117,6 +117,8 @@ var raid_forest: Node3D
 var scenery := preload("res://scenes/scenery.gd").new()
 var hit_flash := preload("res://scenes/hit_flash.gd").new()
 var arcade_horde: Node
+var hearth_call: Node3D
+var lens: CanvasLayer
 var battle_forge: Node
 var experience: Node
 
@@ -125,6 +127,8 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 	map_id = id
 	arcade_horde=preload("res://scenes/arcade_horde.gd").new()
 	add_child(arcade_horde)
+	hearth_call=preload("res://scenes/hearth_call.gd").new()
+	add_child(hearth_call)
 	cam = camera
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/%s-live.json" % id))
 	stock = data.meta.stock.duplicate()
@@ -212,6 +216,7 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 	add_child(map_life)
 	map_life.setup(self)
 	arcade_horde.setup(self,ui,sun,light)
+	hearth_call.setup(self)
 	battle_forge = preload("res://scenes/battle_forge.gd").new()
 	add_child(battle_forge)
 	battle_forge.setup(self, ui)
@@ -228,6 +233,10 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 		pause_menu.setup(self)
 		var starter: int = battle_forge.starter_id
 		_say(LANG.t("Стартовая карта  ·  %s  ·  3") % battle_forge.combat.rules.catalog[starter].name)
+	if ui and DisplayServer.get_name()!="headless":
+		lens=preload("res://scenes/frontier_lens.gd").new()
+		add_child(lens)
+		lens.setup(self)
 	_update_view(0.0,true)
 	if ui: _update_hud()
 
@@ -512,6 +521,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 		stride_vector = stride_vector.lerp(travel.normalized(),1.0-exp(-26.0*dt))
 	for i in steps:
 		arcade_horde.tick(slice)
+		hearth_call.tick(slice)
 		siege.tick(slice)
 		if crew.local_player: crew.tick(slice)
 		contacts.solve(self)
@@ -886,6 +896,7 @@ func _update_view(dt: float,snap := false) -> void:
 	rune_hammer.pose()
 	field_stones.pose()
 	_update_camera(dt,snap)
+	arcade_horde.lighting.sample(self)
 	if is_instance_valid(damage_type): damage_type.draw_at(now,cam)
 
 func _nearby_threat_zoom() -> float:
@@ -1035,10 +1046,12 @@ func attack(_id: String) -> bool:
 func _impact() -> void:
 	if rune_hammer.equipped:
 		if rune_hammer.melee(hero_motion.strike_yaw)<=0: scenery.swing(hero_motion.strike_yaw)
+		elif lens: lens.impact()
 		return
 	if siege.axe(hero_motion.strike_yaw)<=0:
 		scenery.swing(hero_motion.strike_yaw)
 		return
+	if lens: lens.impact()
 	if not is_instance_valid(melee_fx): return
 	var style:=StringName(hero_motion.get("strike_style"))
 	for i in range(siege.last_axe_impacts.size()):
@@ -1160,6 +1173,7 @@ func _unhandled_input(event: InputEvent) -> void:
 						battle_forge.use_slot(battle_forge.HOTKEYS.find(event.physical_keycode))
 					KEY_R: build.rotate_piece()
 					KEY_SPACE: jump()
+					KEY_G: hearth_call.cast()
 					KEY_E: build.repair_action()
 					KEY_Q: build.begin_dismantle()
 					KEY_Z: arcade_horde.upgrade("power")

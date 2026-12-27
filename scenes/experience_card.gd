@@ -44,6 +44,7 @@ var kind: String
 var stat: String
 var reward: String
 var title: String
+var _usage: String
 var art: Texture2D
 var _tower := 0
 var _tier := 0
@@ -92,13 +93,18 @@ func configure(slot: int, track: Node) -> void:
 		title = row.name
 		art = load("res://assets/forge/%d.webp" % _tower)
 		reward = LANG.t(ATTACK.get(_tower,row.role))
+		_usage = LANG.t("Построй или объедини") if _tier==1 else LANG.t("Готовая башня")
 		tone = ELEMENTS.get(_tower, UI.GOLD)
 	else:
 		art = null
 		_tier = 0
 		title = LANG.t(TRAIT[stat])
 		reward = "×%d" % item.count if stat == "walls" else "+%d%%" % item.percent
-	accessibility_name = "%d. %s. %s" % [slot_number, title, reward]
+		match stat:
+			"walls": _usage = LANG.t("Каменная стена · клавиша 2")
+			"size": _usage = LANG.t("Шире зона попадания")
+			_: _usage = LANG.t("Усиление одной башни")
+	accessibility_name = "%d. %s. %s. %s" % [slot_number, title, reward, _usage]
 	if art: accessibility_name += ". " + LANG.t("УРОВЕНЬ  %d") % _tier
 	_age = -.065*slot
 	_choice = 0.0
@@ -207,10 +213,7 @@ func _face(t: float, lift: float) -> void:
 		var y := 344+(title_font.get_ascent(20)-title_font.get_descent(20))*.5
 		draw_string(title_font,Vector2(53,y),LANG.t("В запасе").to_upper(),HORIZONTAL_ALIGNMENT_CENTER,size.x-106,20,UI.INK)
 	else:
-		var use := LANG.t("Усиление одной башни")
-		if stat == "walls": use = LANG.t("Каменная стена · клавиша 2")
-		if art: use = LANG.t("Построй или объедини") if _tier==1 else LANG.t("Готовая башня")
-		_line(use,345,18,UI.MUTED,249,true)
+		_line(_usage,345,18,UI.MUTED,249,true)
 
 # Draw the key and tier above the illustration, even during a tilt.
 func _badges() -> void:

@@ -116,6 +116,13 @@ func _play(fort: Node3D, code: String) -> void:
 		await _recipes(book, en)
 		_key(KEY_TAB)
 	_check(not paused, "resume")
+	var xp: Node=game.experience
+	xp.choices.append({"stat":"size","percent":30})
+	var card: Button=xp.overlay.cards[0]
+	card.configure(0,xp)
+	_check(card.title==("Projectile size" if en else "Размер снаряда"),"projectile size")
+	_check(card.accessibility_name.contains("Wider hit area" if en else "Шире зона попадания"),"larger hit area")
+	xp.choices.clear()
 	fort._leave_live()
 	await process_frame
 

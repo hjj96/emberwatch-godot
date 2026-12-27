@@ -1726,8 +1726,8 @@ msgstr "Fires faster and stuns enemies on hit"
 msgid "Одиночный выстрел"
 msgstr "Single shot"
 
-msgid "Баллиста быстро добивает ближайшего орка на линии огня. Каждый болт находит одну цель."
-msgstr "Quickly picks off the nearest orc in the line of fire. Each bolt hits one target."
+msgid "Баллиста бьёт по ближайшему орку на линии огня. Увеличенный болт наносит половину урона соседним целям."
+msgstr "The ballista targets the nearest orc in its line of fire. Larger bolts also deal half damage to nearby enemies."
 
 msgid "Ставь у пролома, где мимо тяжёлых орудий проскальзывают бегуны."
 msgstr "Place it by a breach to catch runners slipping past the heavy guns."
@@ -2703,6 +2703,9 @@ msgstr "The longer the column, the stronger the blast. The beam pierces every en
 
 msgid "У Воронов Одина и Огненной мельницы одна основа. Совмести обе схемы крестом."
 msgstr "Odin's Ravens and the Fire Mill share a base. Overlap the two patterns to form a cross."
+
+msgid "Шире зона попадания"
+msgstr "Wider hit area"
 
 msgid "Усиление одной башни"
 msgstr "Boost for one tower"

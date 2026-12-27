@@ -2,6 +2,7 @@ extends SceneTree
 ## --script res://tests/verify_building_focus.gd
 ## Set EMBERWATCH_CAPTURE_DIR to capture the wall, neighbor and mid-hold indicator.
 const UI = preload("res://scenes/ember_ui.gd")
+const LANG = preload("res://scenes/language.gd")
 const STEP := .025
 const WALL := Vector2(1,4)
 const NEIGHBOR := Vector2(3,4)
@@ -269,6 +270,19 @@ func _rigs() -> void:
 		_look(hero,id)
 		_hold_repair()
 		_check(row.hp==row.max_hp and g.arcade_horde.sections==balance,"repair "+kind)
+		if kind=="turret":
+			for stat in ["damage","rate","range","size","size","size","size"]:
+				var card := {"stat":stat,"percent":30 if stat=="size" else 20}
+				forge.grant_boost(card)
+				_check(forge.apply_boost(id,card),"apply bonus "+stat)
+				_look(hero,id)
+				_check(g.crosshair.bonuses==row.boosts and not is_same(g.crosshair.bonuses,row.boosts),"refresh bonus "+stat)
+			_check(g.crosshair.bonuses["size"]==100,"display capped size rather than sum of cards")
+			for title in g.crosshair.STATS.values():
+				for caption in [title,LANG.ENGLISH.get_message(title)]:
+					_check(caption!="" and UI.body().get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x<=105,"bonus label width "+str(caption))
+			_check(UI.body().get_string_size("+500%",HORIZONTAL_ALIGNMENT_RIGHT,-1,14).x<=50,"bonus percentage width")
+			await _capture("bonuses")
 		if kind=="forge":
 			_key(KEY_Z)
 			_check(row.get("branch","")=="power","upgrade forged rig")
@@ -276,6 +290,7 @@ func _rigs() -> void:
 		_look(hero,id)
 		_remove(row)
 		_look(hero,"")
+		_check(g.crosshair.bonuses.is_empty(),"stale bonuses after removing "+kind)
 
 func _catalog() -> void:
 	var forge: Node = g.battle_forge
@@ -311,7 +326,7 @@ func _catalog() -> void:
 func _run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
-	preload("res://scenes/language.gd").select("ru")
+	LANG.select("ru")
 	await process_frame
 	fort._open_live()
 	g = fort.session
@@ -324,7 +339,7 @@ func _run() -> void:
 	await _sections()
 	_check(g.siege.begin(),"start wave")
 	_breach()
-	_rigs()
+	await _rigs()
 	await _catalog()
 	fort._leave_live()
 	fort.queue_free()

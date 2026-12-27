@@ -1123,6 +1123,9 @@ msgstr "Damage"
 msgid "Скорострельность"
 msgstr "Fire Rate"
 
+msgid "Темп огня"
+msgstr "Fire rate"
+
 msgid "Дальность"
 msgstr "Range"
 

@@ -1,11 +1,12 @@
 extends SceneTree
 ## Drawn, repeatable stress fixture (no production cap or settings are changed).
 ## godot --path . --disable-vsync --script res://tests/bench_crowd.gd -- --samples=120
+const PRESSURE = preload("res://scenes/arcade_pressure.gd")
 var samples:=120
 var warm:=24
 var snapshot:=""
 var extra_fx:=false
-var populations:Array=[0,40,100,150,200]
+var populations:Array=[0,40,100,150,PRESSURE.MAX_ENEMIES]
 
 func _initialize()->void:
 	for arg in OS.get_cmdline_user_args():
@@ -13,7 +14,7 @@ func _initialize()->void:
 		if arg.begins_with("--warmup="): warm=clampi(int(arg.get_slice("=",1)),3,240)
 		if arg.begins_with("--capture-dir="): snapshot=arg.trim_prefix("--capture-dir=")
 		if arg=="--impact-fx": extra_fx=true
-		if arg.begins_with("--population="): populations=[clampi(int(arg.get_slice("=",1)),0,200)]
+		if arg.begins_with("--population="): populations=[clampi(int(arg.get_slice("=",1)),0,PRESSURE.MAX_ENEMIES)]
 	if DisplayServer.get_name()=="headless":
 		printerr("This benchmark requires a rendered game window; headless FPS is not a GPU test.")
 		quit(2)
@@ -56,6 +57,9 @@ func stage(count:int)->void:
 	s.spawn_index=0
 	var cam:Camera3D=g.cam
 	cam.make_current()
+	# A run now opens in orthographic view, which ignores fov. Keep the
+	# full measurement area in frame, including the outermost rank.
+	cam.projection=Camera3D.PROJECTION_PERSPECTIVE
 	cam.fov=52.0
 	cam.position=Vector3(0,39,26)
 	cam.look_at(Vector3(0,0,0))

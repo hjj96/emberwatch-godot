@@ -3,11 +3,14 @@ extends SceneTree
 ## godot --headless --path . --script res://tests/measure_frontier.gd -- 27 active
 ## Profiles: active (prioritizes fusable towers and area damage, uses G and axe),
 ## mixed (takes the first two towers/boosts available), casual (builds only),
-## fortified (same as active but also spends cards to build a stone perimeter),
+## breaks (same draft and attacks as mixed, spends cards only in breaks after the opener),
+## fortified (active with a stone perimeter), flanks (leaves an opening on each road),
 ## idle (negative control). Seed fixes both the starter and the draft.
 const MAIN = preload("res://scenes/main_mode.gd")
 const RECIPES = preload("res://scenes/fusion_recipes.gd")
 const STEP := .025
+const WALL_SLOTS := {"fortified":[-1,1,-3,3,-5,5], "flanks":[-3,3,-5,5]}
+const BUILD_INTERVAL := {"breaks":8.0, "casual":4.2}
 var g: Node3D
 var mode := "active"
 var run_seed := 27
@@ -47,8 +50,8 @@ func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size()>0: run_seed = args[0].to_int()
 	if args.size()>1: mode = args[1]
-	if mode not in ["active","mixed","fortified","casual","idle"]:
-		push_error("Expected active, mixed, fortified, casual or idle")
+	if mode not in ["active","mixed","breaks","casual","idle"] and not WALL_SLOTS.has(mode):
+		push_error("Expected active, mixed, breaks, fortified, flanks, casual or idle")
 		quit(2)
 		return
 	seed(run_seed)
@@ -68,9 +71,9 @@ func _run() -> void:
 		for x in range(-12,13,4):
 			if x or z: sites.append(Vector2(x,z))
 	sites.sort_custom(func(a,b): return a.length_squared()+a.y*.4 < b.length_squared()+b.y*.4)
-	if mode=="fortified":
+	if WALL_SLOTS.has(mode):
 		for side in [Vector2.UP,Vector2.LEFT,Vector2.RIGHT,Vector2.DOWN]:
-			for slot in [-1,1,-3,3,-5,5]:
+			for slot in WALL_SLOTS[mode]:
 				wall_sites.append(side*6+side.orthogonal()*slot)
 	print("RUN seed=",run_seed," mode=",mode," starter=",forge.starter_id," dt=",STEP)
 	while g.siege.phase in ["wave","prep"] and g.now < 1810.0:
@@ -164,8 +167,8 @@ func _pick() -> bool:
 			if card.tower in [1,3,5,14,66,67]: score+=1
 		elif card.stat!="walls":
 			score=card.percent*.5
-		if mode=="fortified" and card.stat=="walls" and g.arcade_horde.sections<5: score=60
-		if mode=="mixed": score=1 if card.stat!="walls" else 0
+		if WALL_SLOTS.has(mode) and card.stat=="walls" and g.arcade_horde.sections<5: score=60
+		if mode in ["mixed","breaks"]: score=1 if card.stat!="walls" else 0
 		if mode=="casual": score=1 if card.stat=="base" else 0
 		if score>best:
 			best=score
@@ -188,13 +191,15 @@ func _decide() -> void:
 			goal=pos
 	var attack := mode!="casual" and best<20
 	if mode!="casual" and threats>=3 and g.hearth_call.cast(): uses+=1
-	if mode=="fortified" and g.arcade_horde.sections>0 and opened>=2 and threats==0 and g.now>=next_build:
+	if WALL_SLOTS.has(mode) and g.arcade_horde.sections>0 and opened>=2 and threats==0 and g.now>=next_build:
 		if _defend(): return
 	var building: bool = g.now >= next_build and not g.battle_forge.cards.is_empty()
+	# No tactical placements or fusions during the attack, including wave 24.
+	if mode=="breaks" and opened>0 and g.arcade_horde.break_left<=0.0: building=false
 	if building:
 		next_site=Vector2.INF
 		if _build():
-			next_build=g.now+(4.2 if mode=="casual" else 2.2)
+			next_build=g.now+BUILD_INTERVAL.get(mode,2.2)
 			return
 		# Avoid retrying an illegal site every input poll.
 		next_build=g.now+.65

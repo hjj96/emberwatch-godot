@@ -54,6 +54,7 @@ var last_axe_impacts: Array[Dictionary] = []
 var paths := AStarGrid2D.new()
 var nav_ready := false
 const CROWD_CELL := 2.4
+const NO_PEERS := []
 const CrowdSpawn = preload("res://scenes/crowd_spawn.gd")
 const CrowdMotion = preload("res://scenes/crowd_motion.gd")
 var motion: RefCounted=CrowdMotion.new()
@@ -1011,7 +1012,7 @@ func _raid_march(foe: Dictionary,forward: Vector2,left: Vector2,sway: float,pres
 	var formation := 0.0
 	var pace := 1.0
 	if foe.raid_link and at.length_squared()>117.0 and _raid_can_follow(foe):
-		var lead: Array=raid_leads.get(raw.raid_pack,[])
+		var lead: Array=raid_leads.get(raw.raid_pack,NO_PEERS)
 		if not lead.is_empty() and int(lead[1])!=int(foe.march_id):
 			var offset: Vector2=at-(lead[2] as Vector2)
 			var along:=offset.dot(forward)
@@ -1035,18 +1036,21 @@ func _march(foe: Dictionary, forward: Vector2) -> Vector2:
 		pressure=steering[1]
 	else:
 		var cell := _crowd_cell(at)
-		for z in range(-1,2):
-			for x in range(-1,2):
-				for peer: Array in crowd.get(cell+Vector2i(x,z),[]):
-					if peer[0]==foe.march_id: continue
+		var self_id: int=foe.march_id
+		var radius: float=foe.crowd_radius
+		for z in range(cell.y-1,cell.y+2):
+			for x in range(cell.x-1,cell.x+2):
+				for peer: Array in crowd.get(Vector2i(x,z),NO_PEERS):
+					if peer[0]==self_id: continue
 					var offset: Vector2=peer[1]-at
-					var side := offset.dot(left)
 					var ahead := offset.dot(forward)
-					var width := minf(2.0,float(foe.crowd_radius)+float(peer[2]))
+					if ahead<-.26: continue
+					var side := offset.dot(left)
+					var width := minf(2.0,radius+float(peer[2]))
 					var reach := width+.40
-					if ahead<-.26 or ahead>=reach or absf(side)>=width: continue
+					if ahead>=reach or absf(side)>=width: continue
 					var influence := (1.0-absf(side)/width)*(1.0-maxf(ahead,0.0)/reach)
-					var sign_side := -signf(side) if absf(side)>.055 else (-1.0 if foe.march_id<peer[0] else 1.0)
+					var sign_side := -signf(side) if absf(side)>.055 else (-1.0 if self_id<peer[0] else 1.0)
 					sway+=influence*sign_side
 					if ahead>=-.05: pressure=maxf(pressure,influence)
 	# Anticipate contacts here. The position solver enforces the final clearance.

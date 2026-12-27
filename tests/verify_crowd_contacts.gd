@@ -40,6 +40,11 @@ func _limits(planner: RefCounted) -> void:
 	_check(planner.plan(a,a.at,wish,STEP).length()<.006,"two flyers at one height")
 	b.hp=0
 	_check(planner.plan(a,a.at,wish,STEP).is_equal_approx(wish),"dead blocker")
+	# The cell expands for large actors. Their contact can be beyond 2.4 m.
+	a=_actor(Vector2(0,6),1.3)
+	b=_actor(Vector2(0,3.35),1.3)
+	planner.begin([a,b])
+	_check(planner.plan(a,a.at,wish,STEP).length()<.006,"large neighbours missed across a cell boundary")
 
 # Approach a 2.8 m opening between solid banks. Two large bodies cannot
 # fit abreast. Both ranks must slow down, pass and spread out again.

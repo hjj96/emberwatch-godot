@@ -25,3 +25,4 @@ static func apply(model: Node3D, hero := false) -> void:
 			coat.set_shader_parameter("hero",hero)
 			finishes[src]=coat
 		part.material_override=finishes[src]
+	if not hero: preload("res://scenes/orcs/raider_clans.gd").dress(model)

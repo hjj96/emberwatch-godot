@@ -108,16 +108,16 @@ func _gravity(c: Dictionary,t: float,sec: float) -> void:
 	var normal := view.z.rotated(tilt,1.21)
 	_mist(p,6.8*k,Color("170827"),.92)
 	_orb(p,2.0*mass,Color("0c0420"))
-	_ring(p,mass,PEARL,view.z,2.4)
-	_wave(p,mass*1.08,rim,.95,view.z)
-	_wave(p,mass*1.23,hue,.9,view.z)
+	_draw_part(Shape.ACCRETION,p+view.z*(1.015*mass),ONE*7.4*mass,Color(hue.lerp(rim,.36),k),view)
+	if mass>singularity.w and _camera and _camera.is_position_in_frustum(p):
+		singularity=Vector4(p.x,p.y,p.z,mass)
 	_wave(_ground(p),radius*(1.0-fmod(t*2,1.0)),hue,k*.72)
 	_wave(p,mass*1.72,rim,.87*k,normal)
 	_ring(p,mass*1.48,Color(rim,.86*k),normal,2.1)
 	_illuminate(LightSlot.SPELL,p,hue,3.2*k,6.0)
 	# A tilted accretion disk passes both behind and in front of the sphere.
 	# Streaks stretch as they accelerate into the inner orbit.
-	for i in (2 if crowded else 5):
+	for i in (2 if crowded else 4):
 		var belt := mass*(1.14+i*.36)
 		var prev := p
 		for j in range(0,9):
@@ -125,7 +125,7 @@ func _gravity(c: Dictionary,t: float,sec: float) -> void:
 			var ray := tilt.rotated(normal,i*2.4+sec*(7.4-i*.64)-u*2.8)
 			var at := p+ray*belt*(1.0+u*.36)
 			if j:
-				_streak(prev,at,(1.28-u*.68)*k,hue if i%2 else rim,(1.0-u*.71)*k)
+				_streak(prev,at,(.91-u*.56)*k,hue if i%2 else rim,(.71-u*.47)*k)
 				_rod(prev,at,(.13-.092*u)*k,hue if i%2 else rim)
 			prev = at
 	if bomb: _helmet(p+UP*(mass+.15),view.x)
@@ -166,12 +166,12 @@ func _mushroom(c: Dictionary,t: float,sec: float) -> void:
 		var point := cap+ray*(.47+1.78*bloom+.27*roll)+UP*roll*.34
 		var cloud := Vector3(2.33,1.92+.4*roll,2.33)*k
 		var ember := Color("ff632b").lerp(pink,.5+.44*roll)
-		_draw_part(Shape.METAL,point,cloud,Color("56235d").lerp(purple,.42+.25*roll))
-		_draw_part(Shape.ORB,point+UP*.51*k,cloud*.83,ember)
+		_draw_part(Shape.CINDERS,point,cloud,Color(purple.lerp(pink,.45+.25*roll),.18+.26*bloom))
+		_draw_part(Shape.CINDERS,point+UP*.51*k,cloud*.87,Color(ember,.74))
 		_mist(point+UP*1.01,2.7*k,Color("ffb55e"),.92*fade)
 		_streak(p+ray*.39,point,.72*k,GOLD,.76*fade)
 		var tip := cap+ray*1.27*bloom+UP*(1.0+.45*cos(i*3.47+sec*5))
-		_orb(tip,(1.89+.44*roll)*k,Color("ffe07d").lerp(ember,.45+.35*roll))
+		_draw_part(Shape.CINDERS,tip,ONE*(1.89+.44*roll)*k,Color("ffb649").lerp(ember,.51+.35*roll))
 		_rod(p+ray*.75,cap+ray*1.45*k,.22*k,Color("ffbc50"),Shape.CONE)
 		if crowded: continue
 		var foot := p+ray*r*(1.0-pow(1-t,4))
@@ -179,6 +179,6 @@ func _mushroom(c: Dictionary,t: float,sec: float) -> void:
 		var spark := foot+UP*(t*(1.0-t)*(9.8+i%4*3.7))
 		_rod(spark,spark-ray*.32-UP*.61*(1-t*2),.15*fade,GOLD,Shape.CONE)
 		if i%3 == 0: _arc(foot,point,.083*k,MAGIC,sec)
-	_draw_part(Shape.ORB,cap+UP*k*1.17,Vector3(3.2,2.05,3.2)*k,Color("ffd685"))
+	_draw_part(Shape.CINDERS,cap+UP*k*1.17,Vector3(3.2,2.05,3.2)*k,Color("ff8d52"))
 	_wave(cap-UP*.73,2.84*bloom,GOLD,fade)
 	_helmet(p.lerp(c.b,t)+UP*8.15*sin(t*PI),view.x)

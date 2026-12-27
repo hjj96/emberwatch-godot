@@ -3,6 +3,10 @@ render_mode world_vertex_coords, cull_disabled, diffuse_lambert, specular_disabl
 uniform vec4 root_color : source_color = vec4(.265,.412,.293,1.0);
 uniform vec4 tip_color : source_color = vec4(.498,.579,.326,1.0);
 uniform float wind_clock = -1.0; // Negative uses the game clock; nonnegative is for matching capture frames.
+uniform float scene_clock=-1.;
+uniform vec3 hero;
+uniform float front;
+uniform float power;
 varying vec3 blade_color;
 varying vec3 leaf_world_normal;
 
@@ -20,7 +24,7 @@ void vertex() {
 
 	// One low wave runs across entire clumps. Only the upper blade responds
 	// to the quicker crosswind, and the buried feet have exactly zero motion.
-	float t=wind_clock<0.0 ? TIME : wind_clock;
+	float t=wind_clock<0.0 ? (scene_clock<0. ? TIME : scene_clock) : wind_clock;
 	vec2 wind=vec2(.92,.39);
 	vec2 crosswind=vec2(-wind.y,wind.x);
 	float along=dot(center.xz,wind);
@@ -31,7 +35,19 @@ void vertex() {
 	float tip=smoothstep(.43,1.0,h);
 	float sway=.031*(.42+.58*gust)*tip*tip*sin(along*.99+across*.47-t*2.65);
 	vec2 wind_bend=(wind*bend+crosswind*sway)*width;
+	// Flatten stalks radially under the hero and recoil behind the fire front.
+	vec2 away=VERTEX.xz-hero.xz;
+	float dist=length(away);
+	float foot=(1.-smoothstep(.28,1.06,dist))*(1.-smoothstep(.14,.67,hero.y));
+	float swash=0.;
+	if (power>.001) {
+		float r=length(center.xz);
+		swash=(1.-smoothstep(.0,1.73,abs(front-r)))*power;
+		wind_bend+=center.xz/max(.01,r)*.28*swash*h*h;
+	}
+	wind_bend+=away/max(.12,dist)*.18*foot*h*h;
 	VERTEX.xz+=wind_bend;
+	VERTEX.y-=max(.0,offset.y)*(.62*foot+.27*swash);
 
 	// A smooth fold gives either side of the leaf its own soft facing,
 	// without turning the canopy into a pattern of dark cut-outs.
@@ -43,6 +59,8 @@ void vertex() {
 	// A fixed hue per clump, independent of wind, time and camera.
 	float warmth=fract(dot(center.xz,vec2(.873,.413)))-.5;
 	blade_color=mix(root_color.rgb,tip_color.rgb,tone)*(vec3(1.0)+vec3(.21,.08,-.20)*warmth);
+	blade_color*=.88+.20*tip+.10*tip*gust;
+	blade_color+=vec3(.62,.27,.03)*swash*tip;
 }
 
 void fragment() {

@@ -1,13 +1,14 @@
 shader_type spatial;
-render_mode diffuse_lambert, specular_disabled;
+render_mode diffuse_lambert, specular_schlick_ggx;
 uniform sampler2D coverage : filter_linear, repeat_disable;
 uniform sampler2D brush : filter_linear_mipmap, repeat_enable;
 uniform sampler2D soil_detail : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float air_clock = 0.0;
 uniform float span = 208.0;
 uniform float hearth_radius;
-uniform vec4 low_grass : source_color = vec4(.300,.444,.348,1.0);
-uniform vec4 meadow_grass : source_color = vec4(.365,.502,.329,1.0);
+uniform vec4 low_grass : source_color = vec4(.185,.343,.285,1.0);
+uniform vec4 meadow_grass : source_color = vec4(.287,.452,.287,1.0);
+#include "res://scenes/hearth_paving.gdshaderinc"
 varying vec3 world_p;
 
 void vertex() { world_p=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; }
@@ -67,8 +68,8 @@ void fragment() {
 	verge *= 1.0 + marks*.48;
 	vec3 margin = mix(verge,vec3(.405,.325,.167)*(1.+marks),shoulder);
 	float traffic = smoothstep(-.25,1.62,-edge+brushwork.b*.47);
-	vec3 clay = mix(vec3(.448,.326,.208),vec3(.56,.421,.277),traffic);
-	clay *= 1.0 + marks + brushwork.r*.11;
+	vec3 clay = mix(vec3(.36,.245,.173),vec3(.493,.367,.247),traffic);
+	clay *= 1.0 + marks*1.25 + brushwork.r*.31;
 	// Leave fine gravel on the clay. Nearby larger stones have their own geometry.
 	float chips = max(soil.g*(1.0-close),grit.g*.47);
 	float stone = smoothstep(.08,.50,chips)*mix(1.0,.74,close);
@@ -79,13 +80,30 @@ void fragment() {
 	// Ash and burnt umber belong only to the existing ring of hearth stones.
 	float ash = 1.0-smoothstep(1.05,2.52,hearth+(grit.b-.5)*.6+brushwork.r*.42);
 	ground = mix(ground,vec3(.205,.154,.132)*(1.+marks+chips*.56),ash*.91);
-	ALBEDO = mix(field,mix(margin,ground,road),blend);
+	// Polished patches of compressed clay reflect low light. The pools
+	// are irregular masks on the surface, never floating overlays.
+	float wet = smoothstep(.49,.78,soil.r*.58+brushwork.b*.65+.26+grit.r*.038);
+	wet *= road*blend*close*smoothstep(2.,3.2,hearth);
+	float polish = wet*.84;
+	float relief = grit.g*.0033+(soil.r-.5)*.014;
+	vec3 glow=vec3(0.);
+	vec3 earth = mix(field,mix(margin,ground,road),blend);
+	float pixel=clamp(length(fwidth(p))*.48,.009,.064);
+	if (hearth>1.36 && hearth<11.) {
+		hearth_paving(p,hearth,soil,grit,brushwork,pixel,earth,relief,polish,glow);
+	}
+	ALBEDO=earth*(1.-wet*.11);
 	// Broad, wind-driven pools of light. Keep the centre of the hearth clear.
 	vec2 drift = vec2(.36,.154)*air_clock;
 	float cloud = texture(brush, (p-drift)/53.0).r;
 	float shade = smoothstep(.44,.73,cloud+.17*brushwork.b)*smoothstep(1.9,6.8,hearth);
 	ALBEDO *= mix(vec3(1.02,1.01,1.),vec3(.74,.82,.92),shade);
-	float relief = grit.g*.0022;
+
 	NORMAL = earth_normal(VERTEX,NORMAL,relief,blend*road*close);
-	ROUGHNESS = 1.0;
+	ROUGHNESS=1.-.59*polish;
+	SPECULAR=.16+.48*polish;
+	// Cold iridescence on rain-dark stone inside the reflected night sky.
+	float ribbon=.5+.5*sin(p.x*1.73-p.y*.57+air_clock*.52);
+	vec3 northern=mix(vec3(.048,.068,.20),vec3(.054,.217,.227),ribbon);
+	EMISSION=glow+northern*night_amount*polish*(.28+.57*wet);
 }

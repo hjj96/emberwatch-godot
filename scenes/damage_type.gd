@@ -48,14 +48,16 @@ var chips: Array[Chisel]=[]
 var by_target: Dictionary={}
 var ordinal := 0
 
-# Local tops of the imported meshes. The warlord carries a name at y=2.52.
+# The elite's name sits above the horns. Leave room for it below damage.
 # The instance scale accounts for both the raid variants and the elite chief.
 static func crown(foe: Dictionary) -> float:
 	if foe.has("bestiary"): return float(foe.node.crown_height) * (foe.node as Node3D).scale.y
 	var top := 2.0
 	match foe.family:
 		"guardian": top = 2.93
-		"champion": top = 2.71 if foe.get("warlord",false) else 1.96
+		"champion":
+			if foe.get("warlord",false): top=3.08 if foe.get("arcade_elite",false) else 2.71
+			else: top=1.96
 		"mage": top = 2.52
 		"brute": top = 1.20
 		"flyer": top = .55

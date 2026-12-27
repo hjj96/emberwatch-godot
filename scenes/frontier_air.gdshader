@@ -3,6 +3,7 @@ render_mode unshaded, blend_add, depth_draw_never, cull_disabled, fog_disabled, 
 uniform vec2 eye;
 uniform float clock;
 uniform float night;
+uniform vec2 omen;
 varying vec3 tint;
 varying float strength;
 
@@ -22,6 +23,8 @@ void vertex() {
 	strength = (1.-smoothstep(12.,17.9,length(offset))) * smoothstep(2.,6.,distance(CAMERA_POSITION_WORLD, center));
 	strength *= mix(.29,.83,night)*(.15+.85*flutter*flutter);
 	tint = mix(vec3(1.,.79,.37),vec3(.27,.96,.98),night*step(.40,seed.x));
+	tint = mix(tint,vec3(1.,.47-.32*omen.y,.067),omen.x);
+	strength *= 1.+omen.x*.67;
 	VERTEX = center + (INV_VIEW_MATRIX * vec4(VERTEX.xy*size,0.,0.)).xyz;
 }
 void fragment() {

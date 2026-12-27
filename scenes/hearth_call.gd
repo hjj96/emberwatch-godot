@@ -1,5 +1,5 @@
 extends Node3D
-## Зов очага. Simulation and both effects share the siege clock, including pauses.
+## Зов очага. Simulation and effects share the siege clock, including pauses.
 signal cast_started
 signal cast_blocked
 
@@ -12,6 +12,12 @@ const FIRST := 8
 var g: Node3D
 var charge := 0.0
 var age := -1.0
+# One front for impact tests, grass, glow and camera refraction. Its
+# intensity falls off in place after reaching the final target.
+var front:float:
+	get: return RADIUS*clampf(age/TRAVEL,0.,1.)
+var intensity:float:
+	get: return 1.-smoothstep(TRAVEL,TRAVEL+AFTERGLOW,age) if age>=0. else 0.
 var missed := 0.0
 var _required := FIRST
 var _earned := 0
@@ -20,6 +26,7 @@ var _struck := {}
 var _power := 0
 var _seal: ShaderMaterial
 var _burst: ShaderMaterial
+var _plumes: ShaderMaterial
 
 func setup(game: Node3D) -> void:
 	g=game
@@ -32,6 +39,11 @@ func setup(game: Node3D) -> void:
 	_seal=_layer(plane,preload("res://scenes/hearth_call.gdshader"))
 	_burst=_layer(_embers(),preload("res://scenes/hearth_burst.gdshader"))
 	_burst.render_priority=1
+	_plumes=_layer(_plume_mesh(),preload("res://scenes/hearth_surge.gdshader"))
+	_plumes.render_priority=-2
+	_seal.render_priority=-3
+	for material: ShaderMaterial in [_seal,_plumes]:
+		material.set_shader_parameter("brush",preload("res://assets/meadow/brush-field.png"))
 
 func reset() -> void:
 	hide()
@@ -72,7 +84,7 @@ func cast() -> bool:
 	charge=0.0
 	missed=0.0
 	age=0.0
-	_show_front(0.0)
+	_show_front()
 	show()
 	g.camp_life.absorb()
 	cast_started.emit()
@@ -85,9 +97,8 @@ func tick(dt: float) -> void:
 	if age<0.0: return
 	var old_age:=age
 	age+=dt
-	var radius:=RADIUS*minf(1.0,age/TRAVEL)
 	if old_age<TRAVEL:
-		_sweep(radius)
+		_sweep(front)
 		# Kills earn the usual coins and experience, but cannot power another blast.
 		_observed=g.arcade_horde.total_kills
 	if age>=TRAVEL+AFTERGLOW:
@@ -95,7 +106,7 @@ func tick(dt: float) -> void:
 		_struck.clear()
 		hide()
 	else:
-		_show_front(radius)
+		_show_front()
 
 func _sweep(radius: float) -> void:
 	# Called *before* siege.tick prunes the dead and starts planning motion.
@@ -110,10 +121,11 @@ func _sweep(radius: float) -> void:
 		if boss: damage=mini(damage,maxi(1,floori(foe.max_hp*.05)))
 		g.siege._damage(foe,damage,Vector2.ZERO,not boss)
 
-func _show_front(radius: float) -> void:
+func _show_front() -> void:
 	if not _seal: return
-	var fade:=1.0-smoothstep(TRAVEL,TRAVEL+AFTERGLOW,age)
-	for material: ShaderMaterial in [_seal,_burst]:
+	var radius:=front
+	var fade:=intensity
+	for material: ShaderMaterial in [_seal,_burst,_plumes]:
 		material.set_shader_parameter("radius",radius)
 		material.set_shader_parameter("age",age)
 		material.set_shader_parameter("intensity",fade)
@@ -142,6 +154,23 @@ func _embers() -> ArrayMesh:
 		var lane:=Vector3(cos(angle),float(i%3),sin(angle))
 		var seed_pair:=Vector2(rng.randf(),rng.randf())
 		for uv: Vector2 in [Vector2(-1,0),Vector2(1,0),Vector2(0,1)]:
+			mesh.set_uv(uv)
+			mesh.set_uv2(seed_pair)
+			mesh.add_vertex(lane)
+	return mesh.commit()
+
+
+# Three sets of wind-blown curls at different distances behind the pressure
+# front. The first eight columns start on the inlaid points of the hearth.
+func _plume_mesh() -> ArrayMesh:
+	var mesh:=SurfaceTool.new()
+	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 72:
+		var seed_pair:=Vector2(fposmod(i*.618034,1.),fposmod(i*.373113,1.))
+		var angle:=TAU*i/8 if i<8 else TAU*(i-8+seed_pair.x*.67)/64
+		var lane:=Vector3(cos(angle),0. if i<8 else 1.+i%3,sin(angle))
+		for uv: Vector2 in [Vector2.ZERO,Vector2.DOWN,Vector2.RIGHT,
+				Vector2.RIGHT,Vector2.DOWN,Vector2.ONE]:
 			mesh.set_uv(uv)
 			mesh.set_uv2(seed_pair)
 			mesh.add_vertex(lane)

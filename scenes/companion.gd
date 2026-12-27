@@ -65,6 +65,7 @@ func _attach_player() -> void:
 	preload("res://scenes/axe_trail.gd").setup_grip(model)
 	anim.setup(model,parts,19)
 	if DisplayServer.get_name()!="headless":
+		preload("res://scenes/frontier_finish.gd").apply(model,true)
 		mantle=Mantle.new()
 		mantle.fit(model,parts.BodyPivot[0],true)
 		footing=Footing.new()

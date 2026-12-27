@@ -7,7 +7,9 @@ uniform vec4 coal : source_color = vec4(.96,.2,.04,1.);
 uniform vec4 amber : source_color = vec4(1.,.44,.023,1.);
 uniform vec4 honey : source_color = vec4(1.,.741,.16,1.);
 uniform vec4 core : source_color = vec4(1.,.947,.535,1.);
+uniform sampler2D brush : filter_linear_mipmap, repeat_enable;
 varying float heat;
+varying vec3 plume;
 
 void vertex() {
 	float seed = COLOR.r;
@@ -16,6 +18,7 @@ void vertex() {
 	float h = COLOR.a;
 	float phase = seed * TAU;
 	float clock = fire_clock;
+	plume=VERTEX;
 	if (kind > 0.85) {
 		// Finite miniature sparks: rise, peel sideways, and shrink away
 		// before looping. The source geometry is a tiny 3D octahedron.
@@ -36,7 +39,8 @@ void vertex() {
 		float pulse = .9 + .09 * sin(wave) + .07 * sin(clock * 10.1 + phase * 1.37);
 		float yaw = clock * 3.05 + phase - h * 5.4;
 		float y_strength = mix(.3, 1., vitality);
-		vec2 peel = vec2(sin(yaw) * .24 + .18, cos(yaw * .84) * .15);
+		vec2 peel=vec2(sin(yaw)*.29+.15,cos(yaw*.84)*.21);
+		peel+=vec2(.17,.08)*sin(wave*.65+phase)*h;
 		VERTEX.xz += peel * h * y_strength;
 		VERTEX.xz *= .97 + pulse * .18 - .28 * h;
 		VERTEX.y = .44 + (VERTEX.y - .44) * pulse * y_strength * (1.0 + .28 * absorption);
@@ -47,7 +51,12 @@ void vertex() {
 
 void fragment() {
 	vec3 n = normalize(cross(dFdx(VERTEX),dFdy(VERTEX)));
-	float t = heat - .15 * (1.0 - abs(dot(VIEW,n))) + .23 * absorption;
+	// Two speeds of rising flame, anchored to the undistorted tongue.
+	vec2 p=vec2(plume.x+plume.z*.71,plume.y);
+	vec3 soot=texture(brush,p*vec2(.47,.21)-vec2(.05,.46)*fire_clock).rgb-.5;
+	float curl=texture(brush,p*vec2(.87,.41)-vec2(-.024,.73)*fire_clock+.11*soot.rb).r-.5;
+	float t=heat-.13*(1.-abs(dot(VIEW,n)))+.21*absorption;
+	t+=(soot.r*.58+curl*.32+soot.b*.41)*smoothstep(.42,.91,p.y);
 	vec3 tone = mix(coal.rgb, amber.rgb, smoothstep(.07,.27,t));
 	tone = mix(tone, honey.rgb, smoothstep(.36,.51,t));
 	tone = mix(tone, core.rgb, smoothstep(.65,.82,t));

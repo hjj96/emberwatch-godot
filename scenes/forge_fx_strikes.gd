@@ -19,6 +19,15 @@ func _tint(id: int, fallback: Color) -> Color:
 	if id in [58,60,63,65]: return GOLD
 	return fallback
 
+static func imprint(id: int) -> MARKS.Kind:
+	if id in FLAME or id in [50,70,73,83,91,95]: return MARKS.Kind.FIRE
+	if id in FROST or id in [75,85,92,93]: return MARKS.Kind.ICE
+	if id in STORM or id in [74,84,87,90,94]: return MARKS.Kind.LIGHTNING
+	if id in TOXIC or id in [71,81,88]: return MARKS.Kind.ACID
+	if id in ARCANE or id in [65,72,76,82,89]: return MARKS.Kind.RIFT
+	if id in [24,29,58,60,63,67,77,78,79,80,86]: return MARKS.Kind.RESONANCE
+	return MARKS.Kind.STONE
+
 func _standard_tone(kind: String,branch: String) -> Color:
 	if branch == "control": return VENOM if kind == "catapult" else ICE
 	if kind == "catapult": return Color("ffce91")
@@ -78,6 +87,7 @@ func _standard_rounds() -> bool:
 				_wave(p-tangent*.18,.69*k,tone,.83,tangent)
 				_halo(p,1.87*k,tone,.42)
 		else:
+			_illuminate(LightSlot.SPELL,p,tone,1.26*k,4.7)
 			_draw_part(Shape.METAL,p,ONE*.76*k,INK)
 			_ring(p,.39*k,tone,tangent,2.4)
 			_orb(p+view.z*.32*k,.37*k,tone)
@@ -159,6 +169,7 @@ func _flash(c: Dictionary,t: float,sec: float) -> void:
 		if not crowded: _orb(head,.13*k,tone)
 
 func _contact(p: Vector3,id: int,tone: Color,radius: float,major: bool,stamp := false) -> void:
+	if marks: marks.deposit(p,imprint(id),radius,major)
 	var life := 1.04 if id == 50 else .74 if major and id != 57 else .56 if radius>.82 else .34
 	_cue(Layer.DEBRIS,_burst,life,{"p":p,"r":radius,"tone":tone,
 		"major":major,"id":id,"stamp":stamp})
@@ -243,8 +254,7 @@ func _burst(c: Dictionary,t: float,sec: float) -> void:
 			_streak(point,point-(ray+UP*(1-t))*.92,.39,ink,fade)
 		elif id in TOXIC:
 			var size := (.27 if small else .51)*fade
-			_orb(point,size,Color("79c532"))
-			_orb(point+(view.z+UP)*size*.31,size*.35,PEARL)
+			_draw_part(Shape.DROPLET,point,ONE*size*1.12,Color("a8ef31"))
 			_rod(point,point-(ray+UP*(1-2*t))*size*1.62,size*.91,VENOM,Shape.CONE)
 			if not small and i%2: _mist(point,1.78,tone,.69*fade)
 			if not crowded: _streak(point,point-(ray+UP*(1-2*t))*.96,.49,VENOM,fade)
@@ -253,8 +263,7 @@ func _burst(c: Dictionary,t: float,sec: float) -> void:
 			var length := (.57 if small else 1.49)*fade*(.71+.28*(i%3))
 			var foot := p+ray*dist+UP*(.32*h)
 			var tip := foot+v*length
-			_rod(foot,tip,length*.43,Color("46a5ef"),Shape.CONE)
-			_rod(foot+view.z*length*.12,tip,length*.23,Color("c4ffff"),Shape.CONE)
+			_rod(foot,tip,length*.47,ICE,Shape.CRYSTAL)
 			_streak(tip-view.x*.21,tip+view.x*.21,.18,PEARL,fade)
 		elif id == 49:
 			var knot := p+ray*front*.62+UP*(.52+h*.3)
@@ -263,8 +272,7 @@ func _burst(c: Dictionary,t: float,sec: float) -> void:
 			_rod(knot,knot+UP*.79,.28*fade,VENOM,Shape.CONE)
 		elif id in FLAME or id == 3:
 			var tongue := ray*.56+UP*(.65+.24*(i%3))
-			_rod(point-tongue*.47,point+tongue*.48,(.17 if small else .49)*fade,EMBER,Shape.CONE)
-			_rod(point-tongue*.43+view.z*.08,point+tongue*.17+view.z*.08,.17*fade,GOLD,Shape.CONE)
+			_rod(point-tongue*.47,point+tongue*.58,(.26 if small else .63)*fade,EMBER,Shape.FLAME_JET)
 			_streak(point-tongue*.57,point+UP*.37,.74,EMBER,.88*fade)
 			if not crowded: _orb(point+tongue*.78,.13*fade,GOLD)
 		else:

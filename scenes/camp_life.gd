@@ -32,8 +32,8 @@ var _absorption := 0.0
 var old_fire: Node3D
 var local_world: Environment
 var last_dark := -1.0
-const FIRE_GOLD := Color("#ffb46c")
-const FIRE_AMBER := Color("#ff8939")
+const FIRE_GOLD := Color("#ffae56")
+const FIRE_AMBER := Color("#ff7b28")
 
 func setup(live: Node3D) -> void:
 	session=live
@@ -64,6 +64,8 @@ func setup(live: Node3D) -> void:
 		_stones,
 		_detail(fire, "Plume", _plume(), PLUME_SHADER),
 	]
+	for material:ShaderMaterial in [ember_material,_materials[2]]:
+		material.set_shader_parameter("brush",preload("res://assets/meadow/brush-field.png"))
 	glow=OmniLight3D.new()
 	glow.name="EmberBounce"
 	glow.light_specular=.16
@@ -86,7 +88,7 @@ func _process(dt: float) -> void:
 	var light_beat := .90+.13*sin(clock*7.7)+.041*sin(clock*15.0+.83)+.039*sin(clock*4.2-1.6)
 	if not is_equal_approx(dark,last_dark):
 		glow.omni_range=lerpf(3.9,6.1,dark)
-		glow.omni_attenuation=lerpf(1.12,1.21,dark)
+		glow.omni_attenuation=lerpf(1.06,.94,dark)
 		last_dark=dark
 	glow.position=Vector3(.085*sin(clock*4.7),1.14+.09*gust,.069*cos(clock*3.2))
 	glow.light_color=FIRE_AMBER.lerp(FIRE_GOLD,gust)
@@ -96,7 +98,7 @@ func _process(dt: float) -> void:
 		material.set_shader_parameter("fire_clock",clock)
 		material.set_shader_parameter("vitality",strength)
 	_stones.set_shader_parameter("charge",session.hearth_call.charge)
-	glow.light_energy=(light_beat+.85*_absorption)*strength*lerpf(1.69,5.15,dark)
+	glow.light_energy=(light_beat+.85*_absorption)*strength*lerpf(1.55,4.78,dark)
 	if _absorption>0.0:
 		_absorption=maxf(0.0,_absorption-dt*3.6)
 		for material in _materials:

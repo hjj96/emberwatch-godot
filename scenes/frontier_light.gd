@@ -15,7 +15,10 @@ var world: Environment
 var sky: ShaderMaterial
 var soil: ShaderMaterial
 var lantern: OmniLight3D
+var landscape:=preload("res://scenes/frontier_landscape.gd").new()
+var omen:=preload("res://scenes/frontier_omen.gd").new()
 var dust: ShaderMaterial
+var local_shadows: MultiMeshInstance3D
 var _key := {}
 var _fill := {}
 
@@ -38,12 +41,16 @@ func setup(g: Node3D, key: DirectionalLight3D, light: Environment) -> void:
 	if DisplayServer.get_name()!="headless":
 		lantern=OmniLight3D.new()
 		lantern.name="Hearthlight"
-		lantern.light_color=Color("#ffb76a")
+		lantern.light_color=Color("#ffd19a")
 		lantern.light_specular=.18
-		lantern.omni_range=4.5
+		lantern.omni_range=4.8
 		lantern.omni_attenuation=1.8
 		g.add_child(lantern)
+		landscape.setup(g)
 		_motes(g)
+		local_shadows=preload("res://scenes/fire_shadows.gd").new()
+		g.add_child(local_shadows)
+		local_shadows.build()
 	sample(g)
 
 func sample(g: Node3D) -> void:
@@ -53,9 +60,11 @@ func sample(g: Node3D) -> void:
 	var dawn:=smoothstep(123.0,149.0,t)*(1.0-smoothstep(149.0,186.0,t))
 	night=smoothstep(50.0,89.0,t)*(1.0-smoothstep(119.0,158.0,t))
 	sunset=dusk+.76*dawn
-	sun.rotation_degrees=Vector3(-37.0+12.0*sunset-10.0*night,-58.0+26.0*sin(t*TAU/PERIOD),0)
-	sun.light_color=Color("#ffda9d").lerp(Color("#ff9860"),sunset).lerp(Color("#84bdff"),night)
-	sun.light_energy=lerpf(1.02+.14*sunset,.58,night)
+	omen.sample(g)
+	var eclipse:=omen.phase
+	sun.rotation_degrees=Vector3(-36.0+19.5*sunset-9.0*night,-119.0-30.0*dusk-41.0*night+16.0*dawn,0)
+	sun.light_color=Color("#ffdeaa").lerp(Color("#ffac62"),sunset).lerp(Color("#82c5ff"),night)
+	sun.light_energy=lerpf(1.15+.36*sunset,.64,night)
 	sun.shadow_opacity=.79-.12*night
 	# Godot fits an orthographic shadow map to the full camera frustum,
 	# even beyond max_distance. Clip only when the ground fills the view.
@@ -69,23 +78,53 @@ func sample(g: Node3D) -> void:
 	var mode:=DirectionalLight3D.SHADOW_ORTHOGONAL if close_view else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	if sun.directional_shadow_mode!=mode: sun.directional_shadow_mode=mode
 	sun.directional_shadow_max_distance=clampf(g.cam.size*1.6,26.0,54.0) if g.overhead else 46.0
-	world.ambient_light_color=Color("#95b4df").lerp(Color("#a69ada"),sunset).lerp(Color("#6689cd"),night)
+	world.ambient_light_color=Color("#91acd2").lerp(Color("#908aba"),sunset).lerp(Color("#6a83c5"),night)
 	world.ambient_light_energy=lerpf(.66,.48,night)
 	world.background_color=Color("#9ecae5").lerp(Color("#efae84"),sunset).lerp(Color("#162649"),night)
+	if eclipse.x>0.:
+		var key:=Color("#ffac88").lerp(Color("#ff6944"),eclipse.y)
+		sun.light_color=sun.light_color.lerp(key,eclipse.x*.87)
+		sun.light_energy=lerpf(sun.light_energy,.95+.16*eclipse.y,eclipse.x)
+		world.ambient_light_color=world.ambient_light_color.lerp(Color("#897db6"),eclipse.x)
+		world.ambient_light_energy=lerpf(world.ambient_light_energy,.55,eclipse.x)
+		world.background_color=world.background_color.lerp(Color("#492443"),eclipse.x)
 	if sky:
+		sky.set_shader_parameter("omen",eclipse)
+		sky.set_shader_parameter("sky_clock",g.now)
+		sky.set_shader_parameter("sunlight",sun.global_basis.z)
 		sky.set_shader_parameter("night_amount",night)
 		# Cross the east/west swap at zero colour weight.
 		var horizon:=1.0-smoothstep(164.,186.,t)+smoothstep(186.,PERIOD,t)
 		sky.set_shader_parameter("sunset_amount",lerpf(.34,.95,sunset)*(1.0-night)*horizon)
 		sky.set_shader_parameter("dawn_side",t>119.0 and t<186.0)
-	if soil: soil.set_shader_parameter("air_clock",g.now)
+	var wave:Node3D=g.hearth_call
+	if soil:
+		soil.set_shader_parameter("air_clock",g.now)
+		soil.set_shader_parameter("night_amount",night)
+		soil.set_shader_parameter("ward_charge",wave.charge)
+		soil.set_shader_parameter("hearth_flame",g.camp_life.strength)
+		soil.set_shader_parameter("hearth_wave",wave.front if wave.age>=0. else -1.)
 	if lantern:
-		lantern.visible=g.hp>0 and (night>.01 or sunset>.01)
-		lantern.global_position=g.actor.global_position+Vector3(-.57,1.79,.65)
-		lantern.light_energy=(.98+.07*sin(g.now*5.2))*night+.19*sunset
+		lantern.visible=g.hp>0
+		var bounce:=camera.global_basis.z
+		bounce.y=0.
+		lantern.global_position=g.actor.global_position+Vector3.UP*2.7+bounce.normalized()*1.85
+		lantern.light_energy=.45+.52*night+.28*sunset
+		local_shadows.sample(g,night,sunset)
+		landscape.sample(g,sun.global_basis.z,night,sunset,wave.front,wave.intensity)
+		_mantle(g.mantle,wave,g.now)
+		if g.crew.local_player: _mantle(g.crew.mantle,wave,g.now)
 		dust.set_shader_parameter("eye",g.position_xz)
 		dust.set_shader_parameter("clock",g.now)
 		dust.set_shader_parameter("night",night)
+		dust.set_shader_parameter("omen",eclipse)
+
+func _mantle(mantle:MeshInstance3D, wave:Node3D, time:float) -> void:
+	if not is_instance_valid(mantle): return
+	var cloth:ShaderMaterial=mantle.material_override
+	cloth.set_shader_parameter("charge",wave.charge)
+	cloth.set_shader_parameter("clock",time)
+	cloth.set_shader_parameter("burst",wave.age)
 
 func _motes(g: Node3D) -> void:
 	var batch:=MultiMesh.new()

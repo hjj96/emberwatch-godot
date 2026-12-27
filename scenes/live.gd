@@ -151,6 +151,7 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 	preload("res://scenes/axe_trail.gd").setup_grip(actor)
 	hero_expression.setup(actor)
 	if DisplayServer.get_name()!="headless":
+		preload("res://scenes/frontier_finish.gd").apply(actor,true)
 		mantle=Mantle.new()
 		mantle.fit(actor,motion_keys.BodyPivot[0])
 		footing=Footing.new()
@@ -345,6 +346,7 @@ func _restore_batches() -> void:
 		marker.hide()
 		if wind_slots.has(row.key): CampLife.sway_batched(inst,wind_slots[row.key],self,wind_cache)
 		batches[row.key] = inst
+	arcade_horde.lighting.landscape.trees.assign(wind_cache.values())
 
 func _matrix(a: Array,i: int) -> Transform3D:
 	return Transform3D(Basis(Vector3(a[i],a[i+1],a[i+2]),Vector3(a[i+4],a[i+5],a[i+6]),Vector3(a[i+8],a[i+9],a[i+10])),Vector3(a[i+12],a[i+13],a[i+14]))
@@ -931,6 +933,26 @@ func _overhead_height(dt: float) -> float:
 	var manual := distance/DEFAULT_DISTANCE
 	return OVERHEAD_HEIGHT*(manual+minf(manual,1.0)*_auto_zoom)+local_zoom
 
+# On a river bank the terrain at the lower corners of the view may be
+# several metres higher than the target. Move back along the orthographic
+# viewing axis. The framing, placement ray and zoom stay unchanged.
+func _clear_near_plane() -> void:
+	var frame:=cam.get_viewport().get_visible_rect().size
+	var across:=cam.global_basis.x*cam.size*.5*(frame.x/maxf(1.,frame.y))
+	var back:=cam.global_basis.z
+	var lower:=cam.global_position-cam.global_basis.y*cam.size*.5-back*cam.near
+	var steps:=clampi(ceili(across.length()),6,20)
+	for pass_index in 3:
+		if lower.y>10.: return
+		var climb:=0.
+		for i in steps+1:
+			var sample:=lower+across*(2.*i/steps-1.)
+			climb=maxf(climb,ground(Vector2(sample.x,sample.z))+.57-sample.y)
+		if climb<=.001: return
+		var retreat:=back*(climb/maxf(.16,back.y))
+		cam.global_position+=retreat
+		lower+=retreat
+
 func _update_camera(dt: float,snap: bool) -> void:
 	var spread: Vector2=crew.at-position_xz if crew.local_player else Vector2.ZERO
 	var smoothing:=1.0 if snap else 1.0-exp(-6.0*dt)
@@ -956,6 +978,7 @@ func _update_camera(dt: float,snap: bool) -> void:
 		var depth := maxf(9.0,cam.size*.5/tan(pitch))
 		cam.position = target+axis*depth
 		cam.look_at(target,Vector3.UP)
+		_clear_near_plane()
 		return
 	cam.projection = Camera3D.PROJECTION_PERSPECTIVE
 	target.y+=air*(1.0 if floor_id!="" or air>1.92 else .32)

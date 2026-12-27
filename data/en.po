@@ -3288,3 +3288,42 @@ msgstr "Set up the rebirth near a wounded enemy."
 
 msgid "до %d целей за атаку"
 msgstr "up to %d targets per attack"
+
+msgid "G   Зов очага   ·   Огненная волна от костра"
+msgstr "G   Hearth Call   ·   Fire wave from the campfire"
+
+msgid "Эффекты экрана"
+msgstr "Screen effects"
+
+msgid "Чётко"
+msgstr "Clear"
+
+msgid "Кино"
+msgstr "Cinema"
+
+msgid "Зов очага"
+msgstr "Hearth Call"
+
+msgid "Защищай костёр"
+msgstr "Defend the campfire"
+
+msgid "Костёр под ударом!"
+msgstr "Campfire under attack!"
+
+msgid "Цель далеко"
+msgstr "Out of reach"
+
+msgid "Зов очага · волна огня"
+msgstr "Hearth Call · fire wave"
+
+msgid "Радиус 12 м. Побеждай врагов для заряда."
+msgstr "Defeat enemies to charge it. Range 12 m."
+
+msgid "Отключить экранные эффекты для снижения нагрузки на видеокарту."
+msgstr "Disable screen effects to reduce GPU load."
+
+msgid "Цветокоррекция и отклик на удары без размытия."
+msgstr "Colour grading and hit feedback without blur."
+
+msgid "Мягкое свечение, эффект ударной волны и размытие фона за картами."
+msgstr "Soft glow, shockwave effects and background blur behind cards."

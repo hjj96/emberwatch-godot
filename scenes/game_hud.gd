@@ -29,6 +29,13 @@ var plate := UI.box(Color("#29150f"), UI.LINE, 5)
 var chosen := UI.box(UI.RAISED, UI.GOLD, 5, 0, 0, 2)
 var number := UI.box(SHADE,BRASS,4)
 var keycap := UI.box(UI.GOLD,BRASS,5)
+var gleam := Control.new()
+var _health_age := Vector2.ONE
+var _health_from := Vector2.ZERO
+var _pick_age := 1.0
+var _pick_frame := Rect2()
+var _aura := GradientTexture2D.new()
+var _halo := UI.box(Color(UI.MINT,.08),Color(UI.MINT,.18),8)
 var match_frame := UI.box(Color("#573017"), UI.MINT, 5, 0, 0, 2)
 
 func setup(game: Node3D) -> void:
@@ -61,6 +68,22 @@ func setup(game: Node3D) -> void:
 	g.preview.add_theme_constant_override("line_spacing", 4)
 	g.preview.hide()
 	_setup_journal()
+	_aura.width = 64
+	_aura.height = 64
+	_aura.fill = GradientTexture2D.FILL_RADIAL
+	_aura.fill_from = Vector2(.5,.5)
+	_aura.fill_to = Vector2(1,.5)
+	_aura.gradient = Gradient.new()
+	_aura.gradient.colors = PackedColorArray([Color(Color.WHITE,.54),Color(Color.WHITE,0)])
+	# Short flashes draw on their own layer, without rebuilding the hand.
+	add_child(gleam)
+	gleam.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	gleam.mouse_filter = MOUSE_FILTER_IGNORE
+	gleam.draw.connect(_feedback)
+	set_process(false)
+	var watch := preload("res://scenes/hearth_hud.gd").new()
+	add_child(watch)
+	watch.setup(g)
 
 func _setup_journal() -> void:
 	add_child(journal)
@@ -112,6 +135,14 @@ func refresh() -> void:
 	var state := [g.hp,g.siege.fire,active,cards,compatible,targeting,
 		forge.page,forge.page_count(),g.arcade_horde.infinite_gold,g.progress.coins]
 	if state == snapshot: return
+	if not snapshot.is_empty():
+		for i in 2:
+			if state[i] != snapshot[i]:
+				_health_from[i] = snapshot[i]
+				_health_age[i] = 0.0
+		if active != _active_slot:
+			_pick_age = 0.0 if active >= 0 else 1.0
+		if _pick_age < 1 or _health_age != Vector2.ONE: set_process(true)
 	snapshot = state
 	inventory = cards
 	matches = compatible
@@ -120,6 +151,32 @@ func refresh() -> void:
 	_page = forge.page
 	_pages = forge.page_count()
 	queue_redraw()
+
+func _process(dt: float) -> void:
+	_pick_age = minf(1, _pick_age + dt/.30)
+	_health_age = (_health_age + Vector2.ONE * (dt/.58)).min(Vector2.ONE)
+	gleam.queue_redraw()
+	if _pick_age == 1 and _health_age == Vector2.ONE: set_process(false)
+
+func _feedback() -> void:
+	for i in 2:
+		var age := _health_age[i]
+		if age >= 1: continue
+		var amount := float(snapshot[i])
+		var hurt := amount < _health_from[i]
+		var limit: float = g.HERO_MAX_HP if i == 0 else g.arcade_horde.CAMP_MAX
+		var y := 41 + i*27
+		var tip := 60.0 + 170.0*clampf(amount/limit,0,1)
+		var prev := 60.0 + 170.0*clampf(_health_from[i]/limit,0,1)
+		var trail := lerpf(prev,tip,smoothstep(.15,.92,age))
+		var ink := Color(UI.DANGER if hurt else UI.MINT,1-age)
+		gleam.draw_line(Vector2(tip,y),Vector2(trail,y),ink,6)
+		gleam.draw_circle(Vector2(39,y-9),11+6*age,ink,false,2,true)
+	if _pick_age < 1 and _pick_frame.has_area():
+		var extent := _pick_frame.size.x * (.48 - _pick_age*.42)
+		var mid := _pick_frame.get_center()
+		for y in [_pick_frame.position.y+2,_pick_frame.end.y-2]:
+			gleam.draw_line(Vector2(mid.x-extent,y),Vector2(mid.x+extent,y),Color(UI.TEXT,1-_pick_age),3)
 
 func _slot_size() -> Vector2:
 	# Keep every page the same size once paging starts, including the last one.
@@ -173,12 +230,16 @@ func _status(top: int, label: String, current: int, limit: int, tint: Color) -> 
 	for point in [start,finish]:
 		draw_circle(point,5,SHADE,true,-1,true)
 	var filled := 170.0*clampf(float(current)/limit,0,1)
-	if filled <= 0.0: return
-	var tip := start + Vector2(filled,0)
-	draw_line(start,tip,tint,6,true)
-	for point in [start,tip]:
-		draw_circle(point,3,tint,true,-1,true)
-	draw_line(start+Vector2.UP*1.5,tip+Vector2.UP*1.5,tint.lightened(.42),1.2,true)
+	if filled > 0.0:
+		var tip := start + Vector2(filled,0)
+		var pigment := UI.DANGER if filled < 42.5 else tint
+		draw_line(start,tip,pigment,6,true)
+		for point in [start,tip]:
+			draw_circle(point,3,pigment,true,-1,true)
+		draw_line(start+Vector2.UP*1.5,tip+Vector2.UP*1.5,pigment.lightened(.58),1.2,true)
+	for i in range(1,4):
+		var mark := start + Vector2(42.5*i,0)
+		draw_line(mark-Vector2(0,4),mark+Vector2(0,4),Color(SHADE,.56),1.5)
 
 func _header() -> void:
 	UI.plank(self,Rect2(UI.EDGE,14,238,86),9.0)
@@ -212,13 +273,15 @@ func _ribbon() -> void:
 	var row_width := count*(tile.x+GAP)-GAP
 	if _pages > 1: row_width += GAP+PAGE_WIDTH
 	var pos := Vector2(roundf((size.x-row_width)*.5),size.y-UI.GAUGE_BOTTOM-UI.GAUGE_SIZE.y-GAP-tile.y)
+	_pick_frame = Rect2()
 	for slot in count:
 		var active := slot==_active_slot
 		var ready := slot>=2 and matches[slot-2]
 		var rect := Rect2(pos,tile)
-		if ready:
+		if ready or active:
 			for ring in [4,2]:
-				draw_style_box(UI.box(Color(UI.MINT,.08),Color(UI.MINT,.18),8),rect.grow(ring))
+				draw_style_box(_halo,rect.grow(ring))
+		if active: _pick_frame = rect
 		UI.plank(self,rect,7.0,false)
 		draw_style_box(match_frame if ready else chosen if active else plate,rect.grow(-3))
 		var center := rect.get_center()
@@ -231,16 +294,24 @@ func _ribbon() -> void:
 		else:
 			var card = inventory[slot-2]
 			if card is int:
+				var tier := RECIPES.chain(card).size() if RECIPES.PAIRS.has(card) else 1
+				var ink: Color = UI.MUTED if _targeting_tower and not ready else CARD.TIER_TONES[tier]
+				if not _targeting_tower or ready:
+					draw_texture_rect(_aura,rect.grow(-3),false,ink)
 				var icon := Vector2.ONE * (tile.y-6)
 				draw_texture_rect(_tower_icon(slot-2),Rect2(center+Vector2(2,0)-icon*.5,icon),false)
-				if RECIPES.PAIRS.has(card):
-					var tier := RECIPES.chain(card).size()
-					var ink: Color = UI.MUTED if _targeting_tower and not ready else CARD.TIER_TONES[tier]
+				if tier > 1:
+					draw_line(pos+Vector2(20,5),pos+Vector2(tile.x-9,5),ink,2)
 					_badge(rect.end-Vector2(22,18),["II","III","IV"][tier-2],ink,20)
 			else:
 				CARD.draw_boost(self,card.stat,center+Vector2(4,-7),25+extra)
 				_badge(pos+Vector2(2+extra*.5,tile.y-18),"+%d%%"%card.percent,CARD.TONES[card.stat],44)
-		_badge(pos+Vector2(2,2),str((slot+1)%10),UI.GOLD if active else UI.TEXT,16)
+		var legend := str((slot+1)%10)
+		if active:
+			draw_style_box(keycap,Rect2(pos+Vector2(2,2),Vector2(17,17)))
+			draw_string(UI.body(),pos+Vector2(2,16),legend,HORIZONTAL_ALIGNMENT_CENTER,17,14,SHADE)
+			_diamond(pos+Vector2(tile.x*.5,3),4,UI.MINT)
+		else: _badge(pos+Vector2(2,2),legend,UI.TEXT,16)
 		if ready: _diamond(pos+Vector2(tile.x-8,8),4,UI.MINT)
 		pos.x += tile.x + GAP
 	if _pages>1:

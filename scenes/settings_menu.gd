@@ -10,6 +10,13 @@ signal clicked(primary: bool)
 const LANG = preload("res://scenes/language.gd")
 const UI = preload("res://scenes/ember_ui.gd")
 const AUDIO = preload("res://scenes/siege_audio.gd")
+const LENS = preload("res://scenes/frontier_lens.gd")
+const EFFECTS := ["Выкл.", "Чётко", "Кино"]
+const EFFECT_HINTS := [
+	"Отключить экранные эффекты для снижения нагрузки на видеокарту.",
+	"Цветокоррекция и отклик на удары без размытия.",
+	"Мягкое свечение, эффект ударной волны и размытие фона за картами."
+]
 const GRAPHICS_PATH := "user://graphics.cfg"
 const MSAA_MODES := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X]
 const RENDER_SCALES := [1.0, 1.25]
@@ -30,10 +37,14 @@ func load_preferences() -> void:
 	var config := ConfigFile.new()
 	var mode := Viewport.MSAA_2X
 	var render_scale := 1.0
+	LENS.quality = LENS.Quality.CINEMA
 	if config.load(graphics_path) == OK:
 		var saved: Variant = config.get_value("graphics", "msaa_3d", mode)
 		if saved is int and saved in MSAA_MODES:
 			mode = saved
+		var lens: Variant = config.get_value("graphics","effects",LENS.quality)
+		if lens is int and lens >= 0 and lens < EFFECTS.size():
+			LENS.quality = lens
 		var saved_scale: Variant = config.get_value("graphics", "scaling_3d_scale", render_scale)
 		if (saved_scale is float or saved_scale is int) and saved_scale in RENDER_SCALES:
 			render_scale = float(saved_scale)
@@ -131,6 +142,14 @@ func _build_general(stack: VBoxContainer) -> void:
 		button.pressed.connect(_set_render_scale.bind(factor))
 		scale_row.add_child(button)
 
+	var effects := _row(stack, "Эффекты экрана")
+	var effects_group := ButtonGroup.new()
+	for i in EFFECTS.size():
+		var button := _choice("Effects%d" % i,EFFECTS[i],effects_group)
+		button.tooltip_text = EFFECT_HINTS[i]
+		button.pressed.connect(_set_effects.bind(i))
+		effects.add_child(button)
+
 func _build_audio(stack: VBoxContainer) -> void:
 	var sound := _row(stack, "Звук")
 	sound_button = _button("",false,17)
@@ -195,6 +214,8 @@ func _sync() -> void:
 	for group in sliders:
 		sliders[group].set_value_no_signal(AUDIO.levels[group])
 		_amounts[group].text = "%d%%" % AUDIO.levels[group]
+	for i in EFFECTS.size():
+		_select("Effects%d" % i, LENS.quality == i)
 	for code in LANG.CODES:
 		_select("Language_" + code, LANG.current == code)
 	for i in MSAA_MODES.size():
@@ -286,10 +307,15 @@ func _set_render_scale(factor: float) -> void:
 	get_viewport().scaling_3d_scale = factor
 	_save_graphics()
 
+func _set_effects(mode: int) -> void:
+	LENS.quality = mode
+	_save_graphics()
+
 func _save_graphics() -> void:
 	var config := ConfigFile.new()
 	config.load(graphics_path)
 	config.set_value("interface","language",LANG.current)
+	config.set_value("graphics","effects",LENS.quality)
 	config.set_value("graphics","msaa_3d",get_viewport().msaa_3d)
 	config.set_value("graphics","scaling_3d_scale",get_viewport().scaling_3d_scale)
 	var error := config.save(graphics_path)

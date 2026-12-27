@@ -319,7 +319,7 @@ func _snow(c: Dictionary,t: float,_sec: float) -> void:
 		_streak(tail,point,.48*k,ICE,k)
 		if i%2 and not crowded:
 			_mist(point,2.1,PEARL,k*.6)
-			_rod(point,point+ray*.52*k,.24*k,ICE,Shape.GEM)
+			_rod(point,point+ray*.52*k,.24*k,ICE,Shape.CRYSTAL)
 	_wave(p-UP*.43,.49+2*t,ICE,.93*k)
 	_halo(p,4.7,ICE,.76*k)
 	_wave(p+UP*.44,(.76+1.94*t)*k,PEARL,k,view.z)
@@ -488,7 +488,7 @@ func _ridge(a: Vector3,b: Vector3,dir: Vector3,side: Vector3,t: float,fade: floa
 			var ray := _dir(j*2.4)
 			var point := foot+ray*(.38+t*.98)+UP*(sin(t*PI)*(1.8+j%3*1.24))
 			var tail := point-(ray*.1+UP*cos(t*PI)*.52)*k
-			_rod(tail,point,.17*k,ICE,Shape.GEM)
+			_rod(tail,point,.17*k,ICE,Shape.CRYSTAL)
 			_streak(tail,point,.34*k,PEARL,k)
 	for i in 3:
 		var ground := a.lerp(b,.24+i*.29)
@@ -500,7 +500,7 @@ func _ridge(a: Vector3,b: Vector3,dir: Vector3,side: Vector3,t: float,fade: floa
 		if not crowded:
 			for j: int in [-1,1]:
 				var piece := ground+side*j*.45+UP*.05
-				_rod(piece,piece+UP*h*.51+side*j*.82*k,.47*k,ICE,Shape.GEM)
+				_rod(piece,piece+UP*h*.51+side*j*.82*k,.47*k,ICE,Shape.CRYSTAL)
 				var chip := piece+UP*h*.69+side*j*t
 				_streak(chip,chip+UP*.37,.16*k,PEARL,k)
 

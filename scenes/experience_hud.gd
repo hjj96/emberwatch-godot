@@ -26,6 +26,7 @@ var _draft_scale := 1.0
 var _first_reward := ""
 var _feedback: Tween
 var _last_gain := 0
+var _gain_tail := 0.0
 var _flash := 0.0
 
 func setup(live: Node3D, experience: Node) -> void:
@@ -51,6 +52,8 @@ func setup(live: Node3D, experience: Node) -> void:
 
 func gain(amount: int) -> void:
 	_last_gain = (_last_gain if _flash > .65 else 0) + amount
+	# Carry over just the unanimated portion so rapid kills cannot pull the bar back.
+	_gain_tail = minf(track.xp,amount+_gain_tail*pow(_flash,6))
 	# Multiple hits can land before the tween's first frame.
 	_flash = 1.0
 	if _feedback: _feedback.kill()
@@ -227,19 +230,35 @@ func _draw_gauge() -> void:
 	var frame := Rect2(corner, GAUGE_SIZE)
 	UI.plank(self, frame, 9.0)
 	var middle := frame.get_center().y
-	_text(LANG.t("УРОВЕНЬ  %d") % track.level, Vector2(corner.x+86, middle), 132, 18, UI.TEXT, UI.heading())
-	# A recessed amber gauge with a bright lip on the advancing edge.
+	# The same ascending gold chevrons mark both the level and the leading spark.
+	var crest := corner+Vector2(31,17)
+	for offset in [-2,4]:
+		var apex := crest+Vector2(0,offset-4)
+		draw_polyline(PackedVector2Array([apex+Vector2(-7,5),apex,apex+Vector2(7,5)]),UI.GOLD.lerp(UI.TEXT,_flash),2.6,true)
+	_text(LANG.t("УРОВЕНЬ  %d") % track.level, Vector2(corner.x+98, middle), 112, 18, UI.TEXT, UI.heading())
+	# The number is authoritative immediately. The gold edge catches up to it.
 	var bar := Rect2(corner+Vector2(158,5), GAUGE_SIZE-Vector2(176,10))
 	draw_style_box(UI.box(Color("#190f0b"), UI.LINE.lerp(UI.GOLD, _flash), 7), bar)
 	var required: int = track.required()
 	var fill := bar.grow(-2)
-	fill.size.x *= clampf(float(track.xp)/required, 0, 1)
+	var pending := _gain_tail * pow(_flash,6)
+	fill.size.x *= clampf((track.xp-pending)/required, 0, 1)
 	if fill.size.x > 0:
-		var amber := Color("#d37216").lerp(UI.GOLD, _flash*.8)
+		var amber := Color("#be5712").lerp(UI.GOLD, _flash*.6)
 		draw_style_box(UI.box(amber, Color.TRANSPARENT, 5, 0, 0, 0), fill)
 		if fill.size.x > 8:
-			draw_line(fill.position+Vector2(4,2), Vector2(fill.end.x-3,fill.position.y+2), UI.MINT, 1.5, true)
-			draw_line(Vector2(fill.end.x-1,fill.position.y+4), fill.end-Vector2(1,4), UI.MINT, 2, true)
+			var start := fill.position+Vector2(4,3)
+			var tip := Vector2(fill.end.x-2,middle)
+			draw_line(start+Vector2(0,1.5),tip-Vector2(1,5.5),Color(UI.GOLD,.52),6)
+			draw_line(start,tip-Vector2(1,7),UI.MINT,1.6,true)
+			draw_line(tip-Vector2(0,7),tip+Vector2(0,7),UI.MINT,2)
+			if _flash > 0:
+				draw_circle(tip,8,Color(UI.MINT,.38*_flash),true,-1,true)
+				for i in 5:
+					var progress := 1-_flash
+					var drift := Vector2(i*5-10,(-10-4*(i%3))) * progress
+					var point := tip + drift - Vector2(0,3)
+					draw_line(point,point+Vector2(0,3),Color(UI.TEXT,_flash),1.6,true)
 	_text(LANG.t("ОПЫТ    %d / %d") % [track.xp,required], bar.get_center(), bar.size.x-192, 17, UI.TEXT, UI.heading())
 	if _flash > 0:
 		_text("+%d" % _last_gain, Vector2(bar.end.x-50,middle), 88, 16, Color(UI.MINT,minf(1,_flash*3)), UI.heading())

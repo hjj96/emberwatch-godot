@@ -5,6 +5,7 @@ const UI = preload("res://scenes/ember_ui.gd")
 const GUIDES := [
 	["WASD   /   Shift", "Движение и бег"],
 	["Пробел", "Прыжок"],
+	["G", "Зов очага · волна огня"],
 	["Левая кнопка", "Удар или установка"],
 	["Правая кнопка", "Отменить строительство"],
 	["3–9, 0", "Установка или улучшение"],
@@ -127,7 +128,7 @@ func setup(live: Node3D) -> void:
 	guide.hide()
 	_label("УПРАВЛЕНИЕ",Vector2(28,20),22,UI.GOLD,true,guide)
 	for i in GUIDES.size():
-		var y := 59 + i*25
+		var y := 58 + i*23
 		_label(GUIDES[i][0],Vector2(28,y),15,UI.MINT,false,guide)
 		_label(GUIDES[i][1],Vector2(190,y),15,UI.TEXT,false,guide)
 

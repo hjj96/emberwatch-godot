@@ -89,6 +89,13 @@ func _exercise(g: Node3D) -> void:
 	_check(tower.highlight and tower.focus_amount > .75 and not other.highlight and other.focus_amount < .25,
 		"hover did not transfer to the next card")
 	_check(bounds.is_equal_approx(tower.get_global_rect()), "hover moved the click target")
+	if DisplayServer.get_name()!="headless":
+		var lens=preload("res://scenes/frontier_lens.gd")
+		await RenderingServer.frame_post_draw
+		var shine:=tower.get_node("Foil") as Sprite2D
+		_check(shine.visible==(lens.quality==lens.Quality.CINEMA),"foil ignored graphics settings")
+		if shine.visible:
+			_check(shine.texture==tower.art and shine.material is ShaderMaterial,"foil lost illustration mask")
 
 	_move(point+Vector2(70,-85))
 	await create_timer(.2).timeout

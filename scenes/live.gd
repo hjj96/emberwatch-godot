@@ -117,6 +117,8 @@ var raid_forest: Node3D
 var scenery := preload("res://scenes/scenery.gd").new()
 var hit_flash := preload("res://scenes/hit_flash.gd").new()
 var arcade_horde: Node
+var hearth_call: Node3D
+var lens: CanvasLayer
 var battle_forge: Node
 var experience: Node
 
@@ -125,6 +127,8 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 	map_id = id
 	arcade_horde=preload("res://scenes/arcade_horde.gd").new()
 	add_child(arcade_horde)
+	hearth_call=preload("res://scenes/hearth_call.gd").new()
+	add_child(hearth_call)
 	cam = camera
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/%s-live.json" % id))
 	stock = data.meta.stock.duplicate()
@@ -147,6 +151,7 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 	preload("res://scenes/axe_trail.gd").setup_grip(actor)
 	hero_expression.setup(actor)
 	if DisplayServer.get_name()!="headless":
+		preload("res://scenes/frontier_finish.gd").apply(actor,true)
 		mantle=Mantle.new()
 		mantle.fit(actor,motion_keys.BodyPivot[0])
 		footing=Footing.new()
@@ -212,6 +217,7 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 	add_child(map_life)
 	map_life.setup(self)
 	arcade_horde.setup(self,ui,sun,light)
+	hearth_call.setup(self)
 	battle_forge = preload("res://scenes/battle_forge.gd").new()
 	add_child(battle_forge)
 	battle_forge.setup(self, ui)
@@ -228,6 +234,10 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 		pause_menu.setup(self)
 		var starter: int = battle_forge.starter_id
 		_say(LANG.t("Стартовая карта  ·  %s  ·  3") % battle_forge.combat.rules.catalog[starter].name)
+	if ui and DisplayServer.get_name()!="headless":
+		lens=preload("res://scenes/frontier_lens.gd").new()
+		add_child(lens)
+		lens.setup(self)
 	_update_view(0.0,true)
 	if ui: _update_hud()
 
@@ -336,6 +346,7 @@ func _restore_batches() -> void:
 		marker.hide()
 		if wind_slots.has(row.key): CampLife.sway_batched(inst,wind_slots[row.key],self,wind_cache)
 		batches[row.key] = inst
+	arcade_horde.lighting.landscape.trees.assign(wind_cache.values())
 
 func _matrix(a: Array,i: int) -> Transform3D:
 	return Transform3D(Basis(Vector3(a[i],a[i+1],a[i+2]),Vector3(a[i+4],a[i+5],a[i+6]),Vector3(a[i+8],a[i+9],a[i+10])),Vector3(a[i+12],a[i+13],a[i+14]))
@@ -512,6 +523,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 		stride_vector = stride_vector.lerp(travel.normalized(),1.0-exp(-26.0*dt))
 	for i in steps:
 		arcade_horde.tick(slice)
+		hearth_call.tick(slice)
 		siege.tick(slice)
 		if crew.local_player: crew.tick(slice)
 		contacts.solve(self)
@@ -886,6 +898,7 @@ func _update_view(dt: float,snap := false) -> void:
 	rune_hammer.pose()
 	field_stones.pose()
 	_update_camera(dt,snap)
+	arcade_horde.lighting.sample(self)
 	if is_instance_valid(damage_type): damage_type.draw_at(now,cam)
 
 func _nearby_threat_zoom() -> float:
@@ -920,6 +933,26 @@ func _overhead_height(dt: float) -> float:
 	var manual := distance/DEFAULT_DISTANCE
 	return OVERHEAD_HEIGHT*(manual+minf(manual,1.0)*_auto_zoom)+local_zoom
 
+# On a river bank the terrain at the lower corners of the view may be
+# several metres higher than the target. Move back along the orthographic
+# viewing axis. The framing, placement ray and zoom stay unchanged.
+func _clear_near_plane() -> void:
+	var frame:=cam.get_viewport().get_visible_rect().size
+	var across:=cam.global_basis.x*cam.size*.5*(frame.x/maxf(1.,frame.y))
+	var back:=cam.global_basis.z
+	var lower:=cam.global_position-cam.global_basis.y*cam.size*.5-back*cam.near
+	var steps:=clampi(ceili(across.length()),6,20)
+	for pass_index in 3:
+		if lower.y>10.: return
+		var climb:=0.
+		for i in steps+1:
+			var sample:=lower+across*(2.*i/steps-1.)
+			climb=maxf(climb,ground(Vector2(sample.x,sample.z))+.57-sample.y)
+		if climb<=.001: return
+		var retreat:=back*(climb/maxf(.16,back.y))
+		cam.global_position+=retreat
+		lower+=retreat
+
 func _update_camera(dt: float,snap: bool) -> void:
 	var spread: Vector2=crew.at-position_xz if crew.local_player else Vector2.ZERO
 	var smoothing:=1.0 if snap else 1.0-exp(-6.0*dt)
@@ -945,6 +978,7 @@ func _update_camera(dt: float,snap: bool) -> void:
 		var depth := maxf(9.0,cam.size*.5/tan(pitch))
 		cam.position = target+axis*depth
 		cam.look_at(target,Vector3.UP)
+		_clear_near_plane()
 		return
 	cam.projection = Camera3D.PROJECTION_PERSPECTIVE
 	target.y+=air*(1.0 if floor_id!="" or air>1.92 else .32)
@@ -1035,10 +1069,12 @@ func attack(_id: String) -> bool:
 func _impact() -> void:
 	if rune_hammer.equipped:
 		if rune_hammer.melee(hero_motion.strike_yaw)<=0: scenery.swing(hero_motion.strike_yaw)
+		elif lens: lens.impact()
 		return
 	if siege.axe(hero_motion.strike_yaw)<=0:
 		scenery.swing(hero_motion.strike_yaw)
 		return
+	if lens: lens.impact()
 	if not is_instance_valid(melee_fx): return
 	var style:=StringName(hero_motion.get("strike_style"))
 	for i in range(siege.last_axe_impacts.size()):
@@ -1160,6 +1196,7 @@ func _unhandled_input(event: InputEvent) -> void:
 						battle_forge.use_slot(battle_forge.HOTKEYS.find(event.physical_keycode))
 					KEY_R: build.rotate_piece()
 					KEY_SPACE: jump()
+					KEY_G: hearth_call.cast()
 					KEY_E: build.repair_action()
 					KEY_Q: build.begin_dismantle()
 					KEY_Z: arcade_horde.upgrade("power")

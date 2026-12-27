@@ -239,3 +239,12 @@ func _test_impacts(b: Node3D,fx: Node3D) -> void:
 	fx._process(.15)
 	_check(fx.skipped==0 and fx.count[fx.Shape.POOL]>=20,"clipped eruptions")
 	fx.clear()
+	# Reuse one pool per material, including when a whole row lands together.
+	for i in 12:
+		fx.burst(Vector2(3,i-6),2.6,fx.ICE,true,{"id":52})
+		fx.burst(Vector2(-3,i-6),2.1,fx.VENOM,true,{"id":36})
+	b.elapsed+=.15
+	fx._process(.15)
+	_check(fx.skipped==0 and fx.count[fx.Shape.CRYSTAL]>=12 and fx.count[fx.Shape.DROPLET]>=12,"mixed element volley")
+	fx.clear()
+	_check(fx.batches[fx.Shape.DROPLET].visible_instance_count==0 and fx.batches[fx.Shape.CRYSTAL].visible_instance_count==0,"uncleared element pool")

@@ -6,11 +6,13 @@ uniform vec4 bark_and_needles : source_color = vec4(1.0);
 uniform bool vertex_tint = false;
 uniform bool batched = false;
 uniform float wind_roughness = 0.88;
-// Only capture/tests override time. Runtime uses the GPU's own clock.
+// Captures can override the wind without advancing a siege.
+uniform float scene_clock=-1.;
+varying float green;
 uniform float wind_clock = -1.0;
 
 void vertex() {
-	float t = wind_clock >= 0.0 ? wind_clock : TIME;
+	float t = wind_clock>=.0 ? wind_clock : (scene_clock>=.0 ? scene_clock : TIME);
 	vec3 center = MODEL_MATRIX[3].xyz;
 	float root = batched ? INSTANCE_CUSTOM.r : center.y;
 	float full_height = batched ? INSTANCE_CUSTOM.g : 4.7;
@@ -24,7 +26,9 @@ void vertex() {
 	float tone = fract(phase * 11.31);
 	vec3 tint = mix(vec3(0.76, 1.04, 1.48), vec3(1.02, 1.17, 1.16), tone);
 	vec3 canopy = base * tint + vec3(0.016, 0.044, 0.055) * (0.65 + 0.70 * h);
-	COLOR.rgb = mix(base, canopy, needles);
+	green=needles;
+	canopy*=.81+.22*h+.16*clamp(NORMAL.y,.0,1.);
+	COLOR.rgb=mix(base,canopy,needles);
 	// Shared gust travels through crowns. The root and foot of the trunk never move.
 	float gust = sin(t * 0.87 + phase) * 0.82 + sin(t * 1.83 + phase * 1.71 + h * 0.68) * 0.18;
 	float eddy = sin(t * 1.11 + phase + 1.8);
@@ -37,5 +41,7 @@ void vertex() {
 void fragment() {
 	ALBEDO = COLOR.rgb;
 	ROUGHNESS = wind_roughness;
-	SPECULAR = 0.34;
+	SPECULAR=.27;
+	RIM=.43*green;
+	RIM_TINT=.69;
 }

@@ -56,8 +56,19 @@ var _choice := 0.0
 var _muted := 0.0
 var _discard := 0.0
 static var _light: GradientTexture2D
+const LENS = preload("res://scenes/frontier_lens.gd")
+var _foil:Sprite2D
+var _gold:ShaderMaterial
 
 func _ready() -> void:
+	if DisplayServer.get_name()!="headless":
+		_foil=Sprite2D.new()
+		_foil.name="Foil"
+		_gold=ShaderMaterial.new()
+		_gold.shader=preload("res://scenes/reward_foil.gdshader")
+		_foil.material=_gold
+		_foil.hide()
+		add_child(_foil)
 	focus_mode = Control.FOCUS_NONE
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	for state in ["normal", "pressed", "hover", "disabled", "hover_pressed", "focus"]:
@@ -254,6 +265,7 @@ func _power(center: Vector2, lift: float) -> void:
 					draw_polyline(bolt,bright,2.4,true)
 
 func _draw() -> void:
+	if _foil: _foil.hide()
 	if stat.is_empty() or _age<=0: return
 	var t := _age
 	var side := _side
@@ -281,7 +293,17 @@ func _draw() -> void:
 	var angle := .025*sin(t*1.9)+kick*(-.24 if stat=="damage" else .08)
 	var extent := Vector2.ONE*(202.0 if art else 185.0)*(1.0+.067*lift+.04*kick)
 	var icon := art if art else ICONS[stat] as Texture2D
-	draw_set_transform_matrix(face*Transform2D(angle,center))
+	var illustration:=face*Transform2D(angle,center)
+	if _foil and not disabled and lift>.02 and LENS.quality==LENS.Quality.CINEMA:
+		_foil.texture=icon
+		_foil.transform=illustration.scaled_local(extent/icon.get_size())
+		_gold.set_shader_parameter("metal",tone)
+		_gold.set_shader_parameter("lean",_lean)
+		_gold.set_shader_parameter("age",_hover_age)
+		_gold.set_shader_parameter("lift",lift*self_modulate.a)
+		_gold.set_shader_parameter("chosen",pop)
+		_foil.show()
+	draw_set_transform_matrix(illustration)
 	draw_texture_rect(icon,Rect2(-extent*.5+Vector2(0,7),extent),false,Color(0,0,0,.49))
 	draw_texture_rect(icon,Rect2(-extent*.5,extent),false,Color.WHITE.darkened(.44) if disabled else Color.WHITE)
 	draw_set_transform_matrix(face)

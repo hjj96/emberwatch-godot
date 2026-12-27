@@ -1,6 +1,7 @@
 extends Node3D
 ## Rebuild only the live silhouettes, from the same clock used for damage.
 ## Geometry is pooled by shape, not by shot. An entire battery shares each draw.
+const MARKS = preload("res://scenes/impact_marks.gd")
 const UP := Vector3.UP
 const ONE := Vector3.ONE
 const GOLD := Color("ffbf5b")
@@ -10,7 +11,20 @@ const EMBER := Color("ff6a21")
 const INK := Color("25213a")
 const VENOM := Color("cafa59")
 const MAGIC := Color("df90ff")
-enum Shape { ROD, CONE, GEM, METAL, ORB, RING, FAINT, POOL, AURA, BLOCK, STREAK, WAVE, MIST, RUNES }
+enum Shape {
+	ROD, CONE, GEM, METAL, ORB, RING, FAINT, POOL, AURA, BLOCK, STREAK, WAVE,
+	MIST, RUNES, ACCRETION, CINDERS, CRYSTAL, DROPLET, FLAME_JET,
+}
+const SHADERS := {
+	Shape.AURA: preload("res://scenes/forge_radiance.gdshader"),
+	Shape.WAVE: preload("res://scenes/forge_radiance.gdshader"),
+	Shape.MIST: preload("res://scenes/forge_mist.gdshader"),
+	Shape.ACCRETION: preload("res://scenes/forge_accretion.gdshader"),
+	Shape.CINDERS: preload("res://scenes/forge_cinders.gdshader"),
+	Shape.CRYSTAL: preload("res://scenes/forge_crystal.gdshader"),
+	Shape.DROPLET: preload("res://scenes/forge_venom.gdshader"),
+	Shape.FLAME_JET: preload("res://scenes/forge_flame.gdshader"),
+}
 enum Layer { FLIGHT, AREA, DEBRIS }
 const BUDGET := [192, 160, 112]
 var combat: Node3D
@@ -30,12 +44,19 @@ enum LightSlot { MUZZLE, IMPACT, SPELL }
 var lights: Array[OmniLight3D] = []
 var _strength := PackedFloat32Array()
 var _camera: Camera3D
+var marks: MARKS
+var _animated: Array[ShaderMaterial] = []
+var singularity:=Vector4.ZERO
 
 func setup(layer: Node3D, force_draw := false) -> void:
 	combat = layer
 	visible_fx = force_draw or DisplayServer.get_name() != "headless"
 	set_process(false)
 	if not visible_fx: return
+	if DisplayServer.get_name()!="headless":
+		marks=MARKS.new()
+		combat.add_child(marks)
+		marks.setup(combat.battle)
 	var rods := CylinderMesh.new()
 	rods.radial_segments = 6
 	rods.height = 1.0
@@ -71,17 +92,46 @@ func setup(layer: Node3D, force_draw := false) -> void:
 	_batch(QuadMesh.new(), 256, false, true)
 	_batch(QuadMesh.new(), 384, false, true)
 	_batch(_rune_wheel(), 96, false, true)
+	_batch(QuadMesh.new(),32,false,true)
+	var cloud:=SphereMesh.new()
+	cloud.radius=.5
+	cloud.height=1.
+	cloud.radial_segments=14
+	cloud.rings=7
+	_batch(cloud,512)
+	var prism:=CylinderMesh.new()
+	prism.radial_segments=6
+	prism.rings=2
+	prism.height=1.
+	prism.top_radius=.5
+	prism.bottom_radius=.5
+	_batch(prism,768)
+	_batch(ball,512)
+	var flame:=prism.duplicate() as CylinderMesh
+	flame.rings=5
+	_batch(flame,768)
 	for slot in LightSlot.size():
 		var lamp := OmniLight3D.new()
 		lamp.shadow_enabled = false
-		lamp.light_specular = .34
+		lamp.light_specular = .47
+		lamp.omni_attenuation = 1.16
 		lamp.hide()
 		add_child(lamp)
 		lights.append(lamp)
 		_strength.append(0.0)
 
-func _batch(mesh: Mesh, capacity: int, lit := false, translucent := false) -> void:
-	var shape := batches.size()
+func _material(shape: int, lit: bool, translucent: bool) -> Material:
+	if SHADERS.has(shape):
+		var ink:=ShaderMaterial.new()
+		ink.shader=SHADERS[shape]
+		if shape == Shape.MIST: ink.render_priority=-1
+		if shape == Shape.ACCRETION: ink.render_priority=2
+		if shape in [Shape.AURA,Shape.WAVE]:
+			ink.set_shader_parameter("wave",shape==Shape.WAVE)
+		elif shape != Shape.CRYSTAL:
+			ink.set_shader_parameter("brush",preload("res://assets/meadow/brush-field.png"))
+		if shape != Shape.AURA: _animated.append(ink)
+		return ink
 	var paint := StandardMaterial3D.new()
 	paint.vertex_color_use_as_albedo = true
 	paint.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL if lit else BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -94,28 +144,10 @@ func _batch(mesh: Mesh, capacity: int, lit := false, translucent := false) -> vo
 		paint.albedo_texture = _stroke_texture()
 		paint.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		paint.cull_mode = BaseMaterial3D.CULL_DISABLED
-	elif shape in [Shape.AURA,Shape.WAVE,Shape.MIST]:
-		var texture := GradientTexture2D.new()
-		texture.width = 64
-		texture.height = 64
-		texture.fill = GradientTexture2D.FILL_RADIAL
-		texture.fill_from = Vector2(.5,.5)
-		texture.fill_to = Vector2(1.0,.5)
-		texture.gradient = Gradient.new()
-		texture.gradient.offsets = PackedFloat32Array([0.0,.32,1.0])
-		texture.gradient.colors = PackedColorArray([Color.WHITE,Color(1,1,1,.28),Color(1,1,1,0)])
-		if shape == Shape.WAVE:
-			paint.cull_mode = BaseMaterial3D.CULL_DISABLED
-			texture.width = 192
-			texture.height = 192
-			texture.gradient.offsets = PackedFloat32Array([0,.56,.83,.9,.935,.96,1])
-			texture.gradient.colors = PackedColorArray([Color.TRANSPARENT,Color.TRANSPARENT,
-				Color(1,1,1,.21),Color(1,1,1,.39),Color.WHITE,Color(1,1,1,.19),Color.TRANSPARENT])
-		if shape != Shape.MIST:
-			paint.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		else:
-			paint.render_priority = -1
-		paint.albedo_texture = texture
+	return paint
+
+func _batch(mesh: Mesh, capacity: int, lit := false, translucent := false) -> void:
+	var shape := batches.size()
 	var pool := MultiMesh.new()
 	pool.transform_format = MultiMesh.TRANSFORM_3D
 	pool.use_colors = true
@@ -125,7 +157,7 @@ func _batch(mesh: Mesh, capacity: int, lit := false, translucent := false) -> vo
 	var node := MultiMeshInstance3D.new()
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.multimesh = pool
-	node.material_override = paint
+	node.material_override = _material(shape,lit,translucent)
 	add_child(node)
 	batches.append(pool)
 	count.append(0)
@@ -147,6 +179,7 @@ static func _stroke_texture() -> ImageTexture:
 	return _stroke_map
 
 func clear() -> void:
+	if marks: marks.reset()
 	for lane: Array in clips:
 		for clip: Dictionary in lane:
 			_dispose(clip)
@@ -155,6 +188,7 @@ func clear() -> void:
 	count.fill(0)
 	for lamp in lights: lamp.hide()
 	_strength.fill(0)
+	singularity=Vector4.ZERO
 	last_frame = -1.0
 	skipped = 0
 	_night(0.0)
@@ -194,8 +228,10 @@ func _process(_delta: float) -> void:
 	var now: float = combat.battle.elapsed
 	if now == last_frame: return
 	last_frame = now
+	for material in _animated: material.set_shader_parameter("clock",now)
 	count.fill(0)
 	_strength.fill(0)
+	singularity=Vector4.ZERO
 	_camera = get_viewport().get_camera_3d()
 	if _camera: view = _camera.global_basis.orthonormalized()
 	night = 0.0
@@ -320,7 +356,7 @@ func _illuminate(slot: LightSlot,p: Vector3,tone: Color,power: float,reach: floa
 	var lamp := lights[slot]
 	lamp.position = p
 	lamp.light_color = tone
-	lamp.omni_range = reach
+	lamp.omni_range = reach*1.21
 	lamp.light_energy = power
 
 # A single reusable mesh instead of a separate instance for every engraved

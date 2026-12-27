@@ -113,6 +113,8 @@ func setup(live: Node3D) -> void:
 	var stash: Node3D=load("res://assets/enemy-cast.glb").instantiate()
 	add_child(stash)
 	stash.hide()
+	if DisplayServer.get_name()!="headless":
+		preload("res://scenes/frontier_finish.gd").apply(stash)
 	for node in stash.find_children("Foe_*","Node3D",true,false):
 		var key:=String(node.name).trim_prefix("Foe_")
 		LegacyGaze.mount_glow(node,key)
@@ -491,14 +493,14 @@ func _spawn(entry: Dictionary) -> bool:
 			foe.body_radius=maxf(.82,foe.body_radius)
 		if DisplayServer.get_name()!="headless":
 			var title:=Label3D.new()
-			title.text="Вождь Орды" if foe.get("arcade_elite",false) else "Вождь подкрепления"
+			title.text=LANG.t("Вождь Орды") if elite else LANG.t("Вождь подкрепления")
 			title.font_size=42
 			title.outline_size=8
-			title.pixel_size=.007/BestiaryActor.BOSS_SCALE if elite else .007
+			title.pixel_size=.0096 if elite else .007
 			title.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 			title.modulate=Color("#ffd17a")
 			model.add_child(title)
-			title.position=Vector3.UP*2.52
+			title.position=Vector3.UP*(2.84 if elite else 2.52)
 	foe.crowd_radius=_crowd_radius(foe)
 	if entry.has("raid_pack") or entry.get("lab_scatter",false):
 		spawn=CrowdSpawn.place(g,foe,forest)

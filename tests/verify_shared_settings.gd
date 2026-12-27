@@ -1,5 +1,6 @@
 extends SceneTree
 ## Exercise both settings entry points with a disposable profile.
+const LENS = preload("res://scenes/frontier_lens.gd")
 const AUDIO = preload("res://scenes/siege_audio.gd")
 const LANG = preload("res://scenes/language.gd")
 var profile := "user://verify-settings-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()]
@@ -50,6 +51,9 @@ func _run() -> void:
 	await _capture("menu")
 	_press(title.find_child("Settings",true,false))
 	_press(home.find_child("Language_ru",true,false))
+	_press(home.find_child("Effects0",true,false))
+	_check(LENS.quality==LENS.Quality.OFF,"Disable screen effects in the title")
+	_press(home.find_child("Effects2",true,false))
 	_press(home.find_child("MSAA1",true,false))
 	_press(home.find_child("RenderScale100",true,false))
 	if AUDIO.muted_for_run: _press(home.sound_button)
@@ -86,6 +90,9 @@ func _run() -> void:
 	_check(battle.sliders.music.value == 50 and battle.sliders.nature.value == 35, "Open shared mix")
 	_press(battle.sound_button)
 	_press(battle.find_child("Language_en",true,false))
+	_check(battle.find_child("Effects2",true,false).button_pressed, "Shared screen effects")
+	_press(battle.find_child("Effects1",true,false))
+	_check(LENS.quality==LENS.Quality.CLEAR,"Disable blur without losing colour")
 	_press(battle.find_child("MSAA2",true,false))
 	_press(battle.find_child("RenderScale125",true,false))
 	battle.sliders.music.value = 65
@@ -116,10 +123,13 @@ func _run() -> void:
 	await process_frame
 	_press(title.find_child("Settings",true,false))
 	_check(not paused and home.sliders.music.value == 65 and home.sliders.effects.value == 40 and home.sliders.nature.value == 35, "Updated title mix")
-	for id in ["Language_en","MSAA2","RenderScale125"]:
+	for id in ["Language_en","MSAA2","RenderScale125","Effects1"]:
 		_check(home.find_child(id,true,false).button_pressed, "Stale title option " + id)
 	_press(home.find_child("Back",true,false))
 	_check(track.playing == audible and not AUDIO.muted_for_run, "Return to title music")
+	LENS.quality = LENS.Quality.OFF
+	home.load_preferences()
+	_check(LENS.quality==LENS.Quality.CLEAR,"Reload the saved graphics profile")
 	await title.stop_music_for_exit()
 	for path in [home.graphics_path,home.audio_path]:
 		_check(DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) == OK, "Remove temporary profile")

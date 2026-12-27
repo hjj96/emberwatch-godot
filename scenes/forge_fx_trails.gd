@@ -36,6 +36,11 @@ func _flight_trail(c: Dictionary,b: Vector3,p: Vector3,side: Vector3,t: float,se
 		Wake.SAND: tone = GOLD
 		Wake.DUST: tone = Color("d9b07f")
 	var heavy := id in [21,22,35,36,38,45,55,61,87,90,94,95]
+	# Moving light competes for the same spell slot as beams and vortices.
+	# Stronger casts take priority while the projectile keeps its own trail.
+	if kind not in [Wake.BRASS,Wake.DUST] and not c.get("ghost",false):
+		var flare:float=(1.61 if heavy else .92)*(.42+.58*sin(PI*t))
+		_illuminate(LightSlot.SPELL,p,tone,flare,6.6 if heavy else 4.2)
 	# Keep the bright centre narrow at horde density. The tinted outer wake
 	# expands in clear air and carries the element across long sight lines.
 	var width := 1.85 if heavy else .73 if id in [16,18,23,26,39,40] else 1.17
@@ -83,7 +88,7 @@ func _flight_trail(c: Dictionary,b: Vector3,p: Vector3,side: Vector3,t: float,se
 					# Droplets swell, then pull away under gravity.
 					var drop := at+offset*.48*width-UP*.84*u*u
 					var r := width*(.10+.18*k)
-					_orb(drop,r,VENOM if i%2 else Color("69bb54"))
+					_draw_part(Shape.DROPLET,drop,ONE*r,VENOM if i%2 else Color("69bb54"))
 					_rod(drop,drop+(prev-drop)*.68,r*.88,VENOM,Shape.CONE)
 					if not crowded and i%2:
 						_mist(at,1.95*width,Color("489d35"),.61*k)
@@ -129,7 +134,7 @@ func _flight_trail(c: Dictionary,b: Vector3,p: Vector3,side: Vector3,t: float,se
 						_streak(spark,prev,.76*k,ink,k)
 				Wake.ICE:
 					var speck := at+offset*.55*width
-					_rod(speck,speck+(dir+offset*.56)*.84*k,.32*k,ICE,Shape.GEM)
+					_rod(speck,speck+(dir+offset*.56)*.84*k,.32*k,ICE,Shape.CRYSTAL)
 					_streak(speck,speck+dir*.68*k,.39,PEARL)
 					if not crowded and i%2:
 						_mist(at,width*1.68,Color("a7faff"),.54*k)
@@ -169,6 +174,6 @@ func _rut(p: Vector3,dir: Vector3,side: Vector3,travel: float,size: float,ice: b
 		_streak(point,point-dir*1.04*k,.67*k,tone)
 		if not crowded:
 			var spray := point+UP*spread*(.91+.64*cos(i*4.12))*k-dir*.51
-			_rod(point,spray,.36*k,tone,Shape.GEM if ice else Shape.CONE)
+			_rod(point,spray,.36*k,tone,Shape.CRYSTAL if ice else Shape.CONE)
 			_mist(point,1.87*spread,tone,.62*k)
 			_orb(point,.21*k,PEARL if ice else EMBER)

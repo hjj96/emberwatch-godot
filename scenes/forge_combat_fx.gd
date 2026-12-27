@@ -29,7 +29,7 @@ func _reaction(c: Dictionary,t: float,_sec: float) -> void:
 			var tip := p+dir*(.48+u*1.46)-UP*t*t*1.8
 			var base := tip-dir*.56*fade
 			_rod(base,tip,.26*fade,Color("29adf8"),Shape.GEM)
-			_rod(base+view.z*.065,tip,.13*fade,ICE if i%2 else PEARL,Shape.CONE)
+			_rod(base+view.z*.065,tip,.21*fade,ICE if i%2 else PEARL,Shape.CRYSTAL)
 	else:
 		_halo(p,2.3,ICE,.72*fade)
 		_wave(p,.27+u,PEARL,fade)
@@ -100,6 +100,9 @@ func hit(s: Dictionary,aim: Vector2,victims: Array[Dictionary]) -> void:
 		var foe := victims[0]
 		var point: Vector3 = combat.battle.arcade_volley.aim_point(foe,.87)
 		_contact(point,s.id,_tint(s.id,s.tone),.57,false)
+	elif mode=="line" and marks:
+		var point:Vector3=combat.battle.arcade_volley.aim_point(victims[0],.87)
+		marks.deposit(point,imprint(s.id),minf(1.7,s.radius),false)
 	if s.id == 61 and mode == "hammer":
 		for i in mini(victims.size(),4):
 			var a: Vector3 = combat.battle.arcade_volley.aim_point(victims[i],1.04)
@@ -135,6 +138,8 @@ func beam(a: Vector3,b: Vector3,tone: Color,width: float,age: float,s: Dictionar
 			if clip.get("id",0) == 61 and is_same(clip.get("shot",{}),s):
 				matches += 1
 				if matches >= 4: return
+	if marks and s.get("id",0) in [6,10,14,19,31,39,58,61]:
+		marks.deposit(b,imprint(s.id),1.55 if s.id in [19,58,61] else .93,false)
 	_cue(Layer.AREA,_beam,age,{"a":a,"b":b,"tone":tone,"width":width,"id":s.get("id",0),
 		"alternate":s.get("alternate",false),"shot":s,"trap":str(s.get("mode","")) == "trap"})
 
@@ -233,10 +238,14 @@ func _field(c: Dictionary,t: float,sec: float) -> void:
 				var v := _dir(2.4*i)*radius*(.21+.18*(i%4))
 				_rod(p+v+UP*.07,p+v+Vector3(.54,.07,-.24),.081,PEARL)
 				if not crowded:
-					var spike := p+_dir(i*TAU/7)*radius*.92
-					var tip := spike+UP*(.67+.26*cos(i*1.75+sec*2.7))*k
-					_rod(spike,tip,.36*k,ICE,Shape.CONE)
-					_streak(spike,tip,.51,PEARL,k)
+					var outward:=_dir(i*TAU/7)
+					var spike:=p+outward*radius*.88
+					var grow:=smoothstep(.0,.29,sec-.034*(i%3))*k
+					var tip:=spike+(outward*.34+UP*(1.12+.31*cos(i*1.75)))*grow
+					_rod(spike,tip,.51*grow,ICE,Shape.CRYSTAL)
+					_streak(spike,tip,.34,ICE,.6*grow)
+					var branch:=spike+(outward.cross(UP)*.4+UP*.68)*grow
+					_rod(spike,branch,.31*grow,PEARL,Shape.CRYSTAL)
 		36,22,35:
 			if c.id != 36: fill = Color("5b2b26",.65*k)
 			# A meteor battery can leave three burning areas per catapult.
@@ -245,7 +254,7 @@ func _field(c: Dictionary,t: float,sec: float) -> void:
 				var point := p+_dir(i*2.4)*radius*(.37+(i%3)*.26)
 				if c.id == 36:
 					var v := fmod(.24*i+sec*.92,1.0)
-					_orb(point+UP*(.13+v*1.39),.37*(1-v),VENOM)
+					_draw_part(Shape.DROPLET,point+UP*(.13+v*1.39),ONE*.48*(1-v),VENOM)
 					_mist(point+UP*v*.92,1.63,VENOM,.81*k*(1-v))
 				else:
 					_fire(point,UP,1.03+.41*sin(i+sec*8),sec)

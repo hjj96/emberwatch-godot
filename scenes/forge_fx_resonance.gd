@@ -165,6 +165,9 @@ func _resonant_spark(c: Dictionary,t: float,_sec: float) -> void:
 		_streak(p+d*t*.41,p+d*(.5+.61*t),.15*(1.-t),c.tone)
 
 func resonance_area(s: Dictionary) -> void:
+	if marks and not s.pack.is_empty():
+		var point:Vector3=s.get("air_contact",_at(s.aim,.18))
+		marks.deposit(point,imprint(s.id),s.radius,s.id>=86)
 	var targets: Array[Vector3] = []
 	for foe: Dictionary in s.pack:
 		targets.append(combat.battle.arcade_volley.aim_point(foe,.78) if foe.hp>0 else _at(foe.at,.78))

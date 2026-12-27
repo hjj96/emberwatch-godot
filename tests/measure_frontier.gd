@@ -1,6 +1,8 @@
 extends SceneTree
 ## Reproducible full round. No spawns, resource grants, warps or clock jumps.
 ## godot --headless --path . --script res://tests/measure_frontier.gd -- 27 active
+## Use the project physics rate by default. Append --40hz for a comparison
+## with earlier runs using the largest unsplit gameplay step (25 ms).
 ## Profiles: active (prioritizes fusable towers and area damage, uses G and axe),
 ## mixed (takes the first two towers/boosts available), casual (builds only),
 ## breaks (same draft and attacks as mixed, spends cards only in breaks after the opener),
@@ -8,7 +10,6 @@ extends SceneTree
 ## idle (negative control). Seed fixes both the starter and the draft.
 const MAIN = preload("res://scenes/main_mode.gd")
 const RECIPES = preload("res://scenes/fusion_recipes.gd")
-const STEP := .025
 const WALL_SLOTS := {"fortified":[-1,1,-3,3,-5,5], "flanks":[-3,3,-5,5]}
 const BUILD_INTERVAL := {"breaks":8.0, "casual":4.2}
 var g: Node3D
@@ -54,6 +55,12 @@ func _run() -> void:
 		push_error("Expected active, mixed, breaks, fortified, flanks, casual or idle")
 		quit(2)
 		return
+	if args.size()>3 or (args.size()==3 and args[2]!="--40hz"):
+		push_error("Expected a seed, profile and optional --40hz")
+		quit(2)
+		return
+	var hz := 40 if args.size()==3 else Engine.physics_ticks_per_second
+	var step := 1.0/hz
 	seed(run_seed)
 	var camera := Camera3D.new()
 	root.add_child(camera)
@@ -75,7 +82,7 @@ func _run() -> void:
 		for side in [Vector2.UP,Vector2.LEFT,Vector2.RIGHT,Vector2.DOWN]:
 			for slot in WALL_SLOTS[mode]:
 				wall_sites.append(side*6+side.orthogonal()*slot)
-	print("RUN seed=",run_seed," mode=",mode," starter=",forge.starter_id," dt=",STEP)
+	print("RUN seed=",run_seed," mode=",mode," starter=",forge.starter_id," hz=",hz," dt=",step)
 	while g.siege.phase in ["wave","prep"] and g.now < 1810.0:
 		if mode != "idle" and g.hp>0:
 			while g.experience.pending:
@@ -88,9 +95,9 @@ func _run() -> void:
 				next_action=g.now+.2
 		var fire: int = g.siege.fire
 		var count: int = g.siege.spawn_index
-		g.tick(STEP,move,true)
+		g.tick(step,move,true)
 		if not g.build.wall_site.is_empty():
-			g.build.tick_wall(STEP)
+			g.build.tick_wall(step)
 			if g.build.wall_site.is_empty():
 				if not g.build.last_wall_id.is_empty(): sections+=1
 				g.build.hide_selection()
@@ -116,7 +123,7 @@ func _run() -> void:
 		" alive=",alive," boss_defeated=",chief," hero_xp=",total_earned," first_hit=",snappedf(fired_on,.1),
 		" min_late_towers=",lowest_defences if late_samples else 0)
 	if g.siege.phase=="victory":
-		if absf(g.siege.assault_time()-g.arcade_horde.PRESSURE.ROUND_SECONDS)>.026 or peak_round>g.arcade_horde.PRESSURE.MAX_ENEMIES or actual!=arrivals:
+		if absf(g.siege.assault_time()-g.arcade_horde.PRESSURE.ROUND_SECONDS)>step+.000001 or peak_round>g.arcade_horde.PRESSURE.MAX_ENEMIES or actual!=arrivals:
 			push_error("Clock, roster or population mismatch in a complete run")
 			quit(1)
 			return

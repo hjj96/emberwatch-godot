@@ -223,7 +223,7 @@ func _next_wave(g: Node3D) -> void:
 
 func _curve() -> void:
 	tag = "main level curve"
-	var milestones := {8:1, 9:2, 17:2, 18:3, 28:3, 29:4, 40:4, 41:5, 300:17, 500:23, 700:28, 1000:35, 3100:65}
+	var milestones := {8:1, 9:2, 17:2, 18:3, 27:3, 28:4, 39:4, 40:5, 300:18, 500:25, 700:30, 1000:37, 3100:70}
 	var xp := preload("res://scenes/hero_experience.gd").new()
 	xp._rng.seed = 430
 	_check(xp.XP_BY_THREAT.size()==PREVIOUS_XP.size(),"unexpected threat count")
@@ -240,7 +240,7 @@ func _curve() -> void:
 	for kills in range(1,3101):
 		xp.award_kill()
 		if xp.required()!=cost:
-			_check(xp.required()==cost+280, "level threshold increment")
+			_check(xp.required()==cost+235, "level threshold increment")
 			spent += cost
 			cost = xp.required()
 			_check(xp.pending==xp.level-1,"lost a queued level")
@@ -354,7 +354,7 @@ func _simultaneous(g: Node3D) -> void:
 	g.siege.wave += 1
 	xp.tick(1.0)
 	var remaining := total
-	for i in range(1,xp.level): remaining-=1800+280*(i-1)
+	for i in range(1,xp.level): remaining-=1800+235*(i-1)
 	_check(xp.pending==xp.level-1 and xp.xp==remaining and xp.orbs.flights.is_empty(),"simultaneous arrival")
 	xp.tick(1.0)
 	_check(xp.xp==remaining, "duplicate absorption")

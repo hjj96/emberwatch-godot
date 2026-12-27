@@ -34,7 +34,8 @@ func progression(mode: Node) -> void:
 		var sides := []
 		var bosses := []
 		var leaders := 0
-		var toughness := 1.0 + (wave - 1) * .022
+		var step := int(wave) - 1
+		var toughness := 1.0 + step*(.066 + .001*step)
 		var orc_hp := roundi(43 * toughness)
 		var last_at: float = (wave-1)*mode.PRESSURE.STAGE_SECONDS
 		check(plan.queue[2].type == "orc" and plan.queue[2].hp == roundi(roundi(orc_hp * 2.2) * .8), "reference orc HP")
@@ -92,10 +93,12 @@ func progression(mode: Node) -> void:
 	check(round_enemies==3102,"round population")
 	# Check the actual XP table against the scheduled mix, including bosses.
 	# Leave room for kills which have not reached the hearth at 30:00.
-	for percent in [70,80,90,100]:
+	check(available_xp==877703, "total xp including the Warlord")
+	for percent in [60,70,80,90,100]:
 		var track:=XP.new()
 		track._credit(floori(available_xp*percent*.01))
 		check(track.level>=60 and track.level<=80,"round level at %d%% of available XP"%percent)
+		if percent==100: check(track.level==80, "last tower tier unreachable in a perfect defence")
 		print("FRONTIER round enemies=",round_enemies," xp=",available_xp," collected=",percent,"% level=",track.level)
 		track.free()
 	var portals: Array = mode.g.data.meta.portals

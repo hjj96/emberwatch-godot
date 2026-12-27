@@ -111,11 +111,11 @@ static func plan(number: int, portals: Array, perimeter := true, endless_from :=
 	EVENTS.apply(queue,reserved,result.event)
 	var first: float = queue.front().startAt
 	var span := maxf(.01,float(queue.back().startAt)-first)
-	# The main escalation is the composition and density. Keep per-target
-	# durability tame while players are accumulating and fusing cards.
+	# Build pressure gradually. Late ranks need combined fire from several
+	# towers, while the speed ceiling keeps the last approach readable.
 	var strength_step := mini(wave-1,BOSS_WAVE-1)+mini(endless_step,14)
-	var toughness := 1.0 + strength_step*.022
-	var pace := 1.0+mini(strength_step,18)*.006
+	var toughness := 1.0 + strength_step*(.066 + .001*strength_step)
+	var pace := 1.0 + mini(strength_step,22)*.0145
 	for row in queue:
 		var fraction := (float(row.startAt)-first)/span
 		row.startAt = snappedf(started_at+lerpf(.55 if wave==1 else 0.0,ACTIVE_SECONDS-.35,fraction),.001)

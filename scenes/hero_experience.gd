@@ -40,8 +40,13 @@ func setup(game: Node3D, ui: bool) -> void:
 		game.canvas.add_child(overlay)
 		overlay.setup(game, self)
 
+# A near-perfect 24-wave defence can reach the last card tier in time
+# for the finale. The first level-up still costs 1,800 points.
+static func level_cost(current: int) -> int:
+	return 1800 + 235 * (current - 1)
+
 func required() -> int:
-	return 1800 + 280 * (level - 1)
+	return level_cost(level)
 
 static func reward_for(threat: int) -> int:
 	return XP_BY_THREAT[clampi(threat, 1, XP_BY_THREAT.size()) - 1]

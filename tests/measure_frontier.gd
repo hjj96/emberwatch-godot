@@ -32,6 +32,11 @@ var arrivals := 0
 var queued := 0
 var damage := 0
 var peak_round := 0
+var fired_on := 0.0
+var lowest_defences := 999
+var late_samples := 0
+var total_earned := 0
+var spent_time := 0.0
 var lowest_hp := 10000
 var lost := 0
 
@@ -87,6 +92,7 @@ func _run() -> void:
 				if not g.build.last_wall_id.is_empty(): sections+=1
 				g.build.hide_selection()
 		damage+=maxi(0,fire-g.siege.fire)
+		if fire>g.siege.fire and fired_on==0.0: fired_on=g.siege.assault_time()
 		frames+=1
 		if g.hp<=0 and previous_hp>0: knockouts+=1
 		previous_hp=g.hp
@@ -100,6 +106,17 @@ func _run() -> void:
 		peak_round=maxi(peak_round,peak)
 		if frames%120==0: await process_frame
 	_report(g.siege.spawn_index)
+	var chief: bool=g.arcade_horde.warlord.summoned and g.arcade_horde.warlord.boss.is_empty()
+	var alive: int=g.siege.enemies.size()
+	var actual: int=g.arcade_horde.total_kills+alive
+	print("CHECK scheduled=",queued," dispatched=",arrivals," accounted=",actual,
+		" alive=",alive," boss_defeated=",chief," hero_xp=",total_earned," first_hit=",snappedf(fired_on,.1),
+		" min_late_towers=",lowest_defences if late_samples else 0)
+	if g.siege.phase=="victory":
+		if absf(g.siege.assault_time()-g.arcade_horde.PRESSURE.ROUND_SECONDS)>.026 or peak_round>g.arcade_horde.PRESSURE.MAX_ENEMIES or actual!=arrivals:
+			push_error("Clock, roster or population mismatch in a complete run")
+			quit(1)
+			return
 	print("RESULT ",mode," ",run_seed," ",g.siege.phase," at=",snappedf(g.siege.assault_time(),.01)," hp=",g.siege.fire," low=",low," level=",g.experience.level," kills=",g.arcade_horde.total_kills," deaths=",knockouts," G=",uses," built=",opened," fused=",fusions," boosts=",spent," damage=",damage," min_hero=",lowest_hp," peak=",peak_round," arrivals=",arrivals," missing=",queued-arrivals," lost=",lost," walls=",sections)
 	var finished: bool=g.siege.phase in ["lose","victory"]
 	g.queue_free()
@@ -122,10 +139,16 @@ func _report(count: int) -> void:
 		intact+=row.hp
 		durability+=row.max_hp
 	lost=opened-living
+	if previous_wave>=18:
+		lowest_defences=mini(lowest_defences,living)
+		late_samples+=1
+	total_earned=g.experience.xp
+	for level in range(1,g.experience.level):
+		total_earned+=g.experience.level_cost(level)
 	print("WAVE ",previous_wave," t=",snappedf(raid.assault_time(),.1)," fire=",raid.fire," min=",low,
 		" peak=",peak," arrived=",count+chief," kills=",g.arcade_horde.total_kills," lvl=",g.experience.level,
 		" hp=",g.hp," down=",knockouts," rigs=",living," lost=",lost," intact=",intact,"/",durability,
-		" hand=",g.battle_forge.cards.size()," real=",Time.get_ticks_msec()/1000)
+		" xp=",total_earned," hand=",g.battle_forge.cards.size()," real=",Time.get_ticks_msec()/1000)
 
 func _pick() -> bool:
 	var best := -INF

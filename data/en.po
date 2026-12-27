@@ -7,51 +7,6 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-msgid "УПРАВЛЕНИЕ     ·     F1"
-msgstr "CONTROLS     ·     F1"
-
-msgid "WASD   Движение      Shift   Бег"
-msgstr "WASD   Move      Shift   Sprint"
-
-msgid "Пробел   Прыжок      Левая кнопка   Удар"
-msgstr "Space   Jump      Left click   Attack"
-
-msgid "3–9, 0   Карты над шкалой опыта"
-msgstr "3–9, 0   Select a card above the XP bar"
-
-msgid "На земле   Выбери карту башни для установки"
-msgstr "On the ground   Pick a tower card to build"
-
-msgid "На башне   Нажми цифру сияющей карты для улучшения"
-msgstr "Aim at a tower   Press a glowing card’s key to upgrade"
-
-msgid "Колесо   Страницы карт     Shift + колесо   Камера"
-msgstr "Scroll   Card pages     Shift + scroll   Camera"
-
-msgid "Колесо   Поворот   ·   Shift + колесо   Точно   ·   R   90°"
-msgstr "Scroll   Rotate   ·   Shift   Fine rotation   ·   R   90°"
-
-msgid "Левая кнопка   Поставить     Правая   Отмена"
-msgstr "Left click   Place     Right click   Cancel"
-
-msgid "У (E)   Удерживай для ремонта · 20% прочности в секунду"
-msgstr "E   Hold to repair · 20% durability per second"
-
-msgid "Й (Q)   Разобрать · держать 0,5 с"
-msgstr "Q   Dismantle · Hold for 0.5s"
-
-msgid "Z   Мощь      X   Контроль"
-msgstr "Z   Power      X   Control"
-
-msgid "Tab   Журнал рецептов      F3   Инженерное меню"
-msgstr "Tab   Recipe Journal      F3   Engineering"
-
-msgid "V   Вид камеры     F2   Второй игрок     F5   Звук"
-msgstr "V   Camera view     F2   Player 2     F5   Sound"
-
-msgid "Backspace   Начать заново     Esc   Пауза"
-msgstr "Backspace   Restart     Esc   Pause"
-
 msgid "Досрочный старт   +"
 msgstr "Early start   +"
 
@@ -3217,9 +3172,6 @@ msgstr "Set up the rebirth near a wounded enemy."
 msgid "до %d целей за атаку"
 msgstr "up to %d targets per attack"
 
-msgid "G   Зов очага   ·   Огненная волна от костра"
-msgstr "G   Hearth Call   ·   Fire wave from the campfire"
-
 msgid "Эффекты экрана"
 msgstr "Screen effects"
 
@@ -3258,12 +3210,6 @@ msgstr "Soft glow, shockwave effects and background blur behind cards."
 
 msgid "%s   ·   Волна %d   ·   Враги  %d   ·   Секции  %s"
 msgstr "%s   ·   Wave %d   ·   Enemies  %d   ·   Sections  %s"
-
-msgid "2   Каменная стена · удерживай левую кнопку 3 секунды"
-msgstr "2   Stone wall · hold the left mouse button for 3 seconds"
-
-msgid "Enter   Пропустить остаток передышки"
-msgstr "Enter   Skip the rest of the break"
 
 msgid "V   Сменить вид камеры      ·      Shift + колесо   Масштаб"
 msgstr "V   Switch camera      ·      Shift + wheel   Zoom"
@@ -3456,3 +3402,66 @@ msgstr "Display"
 
 msgid "Яркость"
 msgstr "Brightness"
+
+msgid "Движение"
+msgstr "Move"
+
+msgid "Бег"
+msgstr "Sprint"
+
+msgid "Удар"
+msgstr "Attack"
+
+msgid "Зов очага · Огненная волна от костра"
+msgstr "Hearth Call · Fire wave from the campfire"
+
+msgid "Карты над шкалой опыта"
+msgstr "Cards above the XP bar"
+
+msgid "На земле"
+msgstr "Ground"
+
+msgid "Выбери карту башни для установки"
+msgstr "Choose a tower card to build"
+
+msgid "На башне"
+msgstr "Tower"
+
+msgid "Нажми цифру сияющей карты для улучшения"
+msgstr "Press a glowing card’s key to upgrade"
+
+msgid "Страницы карт"
+msgstr "Card pages"
+
+msgid "Shift + колесо"
+msgstr "Shift + scroll"
+
+msgid "Камера"
+msgstr "Zoom"
+
+msgid "Каменная стена · удерживай левую кнопку 3 секунды"
+msgstr "Stone wall · hold the left mouse button for 3 s"
+
+msgid "Поворот"
+msgstr "Rotate"
+
+msgid "Точнее"
+msgstr "Fine rotation"
+
+msgid "Поставить"
+msgstr "Place"
+
+msgid "Удерживай для ремонта · 20% прочности в секунду"
+msgstr "Hold to repair · 20% durability per second"
+
+msgid "Разобрать · держать 0,5 с"
+msgstr "Dismantle · hold for 0.5 s"
+
+msgid "Вид камеры"
+msgstr "Camera view"
+
+msgid "Второй игрок"
+msgstr "Player 2"
+
+msgid "Пропустить остаток передышки"
+msgstr "Skip the rest of the break"

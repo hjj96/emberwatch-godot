@@ -44,7 +44,7 @@ func setup(game: Node3D) -> void:
 	name = "FieldHUD"
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for label: Label in [g.readout, g.prompt, g.preview]:
+	for label: Label in [g.readout, g.prompt]:
 		label.reparent(self, false)
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		label.add_theme_font_override("font", UI.body())
@@ -64,9 +64,8 @@ func setup(game: Node3D) -> void:
 	g.prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	g.prompt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	g.prompt.add_theme_stylebox_override("normal", UI.box(Color(UI.INK, .96), UI.LINE, 7, 15, 5))
+	g.preview.reparent(self, false)
 	g.preview.position = Vector2(UI.EDGE, 111)
-	g.preview.add_theme_stylebox_override("normal", UI.oak_box(20,18))
-	g.preview.add_theme_constant_override("line_spacing", 4)
 	g.preview.hide()
 	_setup_journal()
 	_aura.width = 64

@@ -67,6 +67,12 @@ func _draw() -> void:
 			var half:=frame.size*.5
 			var edge:=minf(half.x/maxf(.001,absf(delta.x)),half.y/maxf(.001,absf(delta.y)))
 			point=middle+delta*edge
+		# Keep the marker on its original bearing when F1 covers the west rim.
+		if g.preview.visible:
+			var margin: float=g.preview.get_rect().end.x+15.0
+			if point.x<margin and middle.x>margin:
+				point=middle+delta*((middle.x-margin)/-delta.x)
+				rim=true
 		var axis:=delta.normalized() if rim else Vector2.DOWN
 		var normal:=Vector2(-axis.y,axis.x)
 		var warm:=1.0-clampf(float(signal_row.eta)/HORIZON,0.0,1.0)

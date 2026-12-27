@@ -22,8 +22,9 @@ for(const branch of ['base','power','control']){
 }
 const normal={armySiege:true,endless:true,quickBuild:true,wave:1};
 const warfront={warfront:true,quickBuild:true,wave:1};
+const {coins, ...late}=craftPrice({...normal,wave:4},'rollstone');
 const data={commit,base:ROLLING_STONE,branches:ROLLING_FITS,normal:{cap:NORMAL_BOULDER_LIMIT,camp:craftCamp(normal,'rollstone'),
- initial:craftPrice(normal,'rollstone'),late:craftPrice({...normal,wave:4},'rollstone')},
+ initial:craftPrice(normal,'rollstone'),late},
  warfront:{camp:craftCamp(warfront,'rollstone'),cost:craftPrice(warfront,'rollstone')}};
 await writeFile('assets/boulder-v430.glb',Buffer.from(await new GLTFExporter().parseAsync(scene,{binary:true})));
 await writeFile('data/boulder-v430.json',JSON.stringify(data,null,2)+'\n');

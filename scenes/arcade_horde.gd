@@ -55,28 +55,7 @@ func refresh_language() -> void:
 	if not forecast.is_empty():
 		# Translate the already planned wave without touching its dispatch queue.
 		forecast=SCOUT.summarize(next_plan,forecast.wave)
-	g.preview.text = "\n".join([
-		LANG.t("УПРАВЛЕНИЕ     ·     F1"),
-		LANG.t("WASD   Движение      Shift   Бег"),
-		LANG.t("Пробел   Прыжок      Левая кнопка   Удар"),
-		LANG.t("G   Зов очага   ·   Огненная волна от костра"),
-		LANG.t("Радиус 12 м. Побеждай врагов для заряда."),
-		LANG.t("3–9, 0   Карты над шкалой опыта"),
-		LANG.t("На земле   Выбери карту башни для установки"),
-		LANG.t("На башне   Нажми цифру сияющей карты для улучшения"),
-		LANG.t("Колесо   Страницы карт     Shift + колесо   Камера"),
-		LANG.t("2   Каменная стена · удерживай левую кнопку 3 секунды"),
-		LANG.t("Колесо   Поворот   ·   Shift + колесо   Точно   ·   R   90°"),
-		LANG.t("Левая кнопка   Поставить     Правая   Отмена"),
-		LANG.t("У (E)   Удерживай для ремонта · 20% прочности в секунду"),
-		LANG.t("Й (Q)   Разобрать · держать 0,5 с"),
-		LANG.t("Z   Мощь      X   Контроль"),
-		LANG.t("Tab   Журнал рецептов      F3   Инженерное меню"),
-		LANG.t("V   Вид камеры     F2   Второй игрок     F5   Звук"),
-		LANG.t("Backspace   Начать заново     Esc   Пауза"),
-		LANG.t("Enter   Пропустить остаток передышки"),
-		LANG.t("Наборы секций стены выпадают в картах"),
-	])
+	g.preview.refresh_language()
 
 func restore_light() -> void:
 	lighting.restore()

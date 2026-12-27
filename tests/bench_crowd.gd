@@ -31,10 +31,13 @@ func run()->void:
 	Engine.max_fps=0
 	print("CROWD_ENV ",JSON.stringify({"gpu":RenderingServer.get_video_adapter_name(),"engine":Engine.get_version_info().string,"renderer":RenderingServer.get_current_rendering_method(),"resolution":str(root.size),"samples":samples,"warmup":warm,"impact_fx":extra_fx}))
 	for population in populations:
-		await stage(population)
+		var status:=await stage(population)
+		if status!=0:
+			quit(status)
+			return
 	quit(0)
 
-func stage(count:int)->void:
+func stage(count:int)->int:
 	seed(481502)
 	var menu: Node3D=load("res://scenes/fort.tscn").instantiate()
 	root.add_child(menu)
@@ -57,12 +60,13 @@ func stage(count:int)->void:
 	s.spawn_index=0
 	var cam:Camera3D=g.cam
 	cam.make_current()
-	# A run now opens in orthographic view, which ignores fov. Keep the
-	# full measurement area in frame, including the outermost rank.
-	cam.projection=Camera3D.PROJECTION_PERSPECTIVE
-	cam.fov=52.0
-	cam.position=Vector3(0,39,26)
-	cam.look_at(Vector3(0,0,0))
+	# Frame the outer ring (radius 18 m) with the normal overhead projection.
+	# Refresh the light rig too, or the old near-view clip plane cuts off a rank.
+	cam.projection=Camera3D.PROJECTION_ORTHOGONAL
+	cam.size=40.0
+	cam.position=Vector3(0,24,16)
+	cam.look_at(Vector3.ZERO)
+	g.arcade_horde.lighting.sample(g)
 	var ticks:Array=[]
 	var frames:Array=[]
 	var draws:Array=[]
@@ -89,15 +93,24 @@ func stage(count:int)->void:
 		last=now
 	if s.enemies.size()!=count or s.phase!="wave":
 		printerr("CROWD_INVALID: alive %d instead of %d, phase %s"%[s.enemies.size(),count,s.phase])
-		quit(3)
-		return
+		return 3
 	for foe in s.enemies:
 		if cam.is_position_in_frustum(foe.node.global_position): front+=1
+	if front!=count:
+		printerr("CROWD_INVALID: only %d of %d actors in the camera frustum"%[front,count])
+		return 4
 	print("CROWD_RESULT ",JSON.stringify({"alive":count,"in_frustum":front,"tick_median_ms":snappedf(quantile(ticks,.5),.01),"tick_p95_ms":snappedf(quantile(ticks,.95),.01),"frame_median_ms":snappedf(quantile(frames,.5),.01),"frame_p95_ms":snappedf(quantile(frames,.95),.01),"draws_median":quantile(draws,.5),"objects_median":quantile(objects,.5),"primitives_median":quantile(primitives,.5)}))
 	if not snapshot.is_empty():
+		# The fixture's inflated camp HP is a guard for long samples. Only
+		# hide the HUD in the reference image, after all timings are collected.
+		g.canvas.hide()
+		await RenderingServer.frame_post_draw
 		var image:=root.get_texture().get_image()
-		image.save_png(snapshot.path_join("crowd-%d.png"%count))
+		if image.save_png(snapshot.path_join("crowd-%d.png"%count))!=OK:
+			printerr("CROWD_INVALID: could not save reference image")
+			return 5
 	menu._leave_live()
 	menu.queue_free()
 	await process_frame
 	await process_frame
+	return 0

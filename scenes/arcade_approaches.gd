@@ -10,6 +10,8 @@ var cues: Array[Dictionary]=[]
 
 func setup(mode: Node) -> void:
 	horde=mode
+	# F1 changes the available rim even between two forecast samples.
+	horde.g.preview.visibility_changed.connect(queue_redraw)
 	name="WoodlineSignals"
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

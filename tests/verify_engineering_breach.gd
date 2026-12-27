@@ -34,7 +34,7 @@ func _run()->void:
 	var g:Node3D=fort.session
 	g.updating=false
 	var lab=g.engineering.breach
-	check(lab.phase==1 and not paused and g.progress.coins==15,id+" starts on a fresh session")
+	check(lab.phase==1 and not paused and g.arcade_horde.sections==3,id+" starts on a fresh session")
 	if lab.phase!=1:
 		quit(1)
 		return
@@ -49,51 +49,51 @@ func _run()->void:
 	var money:int=-1
 	for i in 2000:
 		g.tick(.025,Vector2.ZERO);lab.observe()
-		if lab.phase==2 and money<0: money=g.progress.coins
+		if lab.phase==2 and money<0: money=g.arcade_horde.sections
 		if lab.phase not in [1,2]: break
-	check(lab.phase==3 and lab.done==2 and money==5,id+" actual scout and breach")
-	check(lab.next_action.visible and g.progress.coins==5,id+" real paid rebuild offered")
+	check(lab.phase==3 and lab.done==2 and money==1,id+" actual scout and breach")
+	check(lab.next_action.visible and g.arcade_horde.sections==1,id+" one section rebuild offered")
 	for i in 160: g.tick(.025,Vector2.ZERO);lab.observe()
-	check(g.siege.phase=="rehearsal" and g.progress.coins==5,id+" no wave bonus or queued raid")
-	var before:int=g.progress.coins
+	check(g.siege.phase=="rehearsal" and g.arcade_horde.sections==1,id+" no wave bonus or queued raid")
+	var before:int=g.arcade_horde.sections
 	lab.next_action.pressed.emit()
-	check(lab.phase==4 and lab.done==3 and g.progress.coins==before-5,id+" rebuilt at real price")
+	check(lab.phase==4 and lab.done==3 and g.arcade_horde.sections==before-1,id+" rebuilt from stock")
 	check(not lab.next_action.visible and not lab.marker.visible,id+" completion exits slot overlay")
 	lab.next_action.pressed.emit()
-	check(g.progress.coins==0,id+" cannot pay twice")
-	for scenario in ["kill_scout","clear_squad","reverse_fence"]:
+	check(g.arcade_horde.sections==0,id+" cannot pay twice")
+	for scenario in ["kill_scout","clear_squad","reverse_wall"]:
 		g._set_play_focus(true)
 		press_f3()
 		check(g.engineering.opened and paused,id+" F3 reopens during rehearsal")
 		lab.start_button.pressed.emit()
 		await process_frame;await process_frame
 		g=fort.session;g.updating=false;lab=g.engineering.breach
-		check(lab.spot==first_slot and lab.phase==1 and lab.done==0 and lab.squad.is_empty() and g.progress.coins==15,id+" fresh repeat, same slot")
-		if scenario=="reverse_fence":
+		check(lab.spot==first_slot and lab.phase==1 and lab.done==0 and lab.squad.is_empty() and g.arcade_horde.sections==3,id+" fresh repeat, same slot")
+		if scenario=="reverse_wall":
 			while lab.phase in [1,2] and g.now<60.:
 				g.tick(.025,Vector2.ZERO);lab.observe()
-			check(lab.phase==3 and g.progress.coins==5,id+" waiting for reversed fence")
-			g.build.choose("fence")
+			check(lab.phase==3 and g.arcade_horde.sections==1,id+" waiting for reversed wall")
+			g.build.choose("wall")
 			g.build.rotate_piece()
 			g.build.rotate_piece()
-			var placed:String=g.arcade_horde.place("fence",lab.spot,g.build.rotation_index)
+			var placed:String=g.arcade_horde.place("wall",lab.spot,g.build.rotation_index)
 			lab.observe()
 			check(placed!="" and is_equal_approx(float(g.build.records[placed].yaw),PI),id+" actual half turn")
-			check(lab.phase==4 and lab.done==3 and g.progress.coins==0 and g.build.selected=="fence",id+" reversed fence closes gap and keeps preview")
+			check(lab.phase==4 and lab.done==3 and g.arcade_horde.sections==0 and g.build.selected=="wall",id+" reversed wall closes gap and keeps preview")
 			continue
 		# Exercise both ways to empty the artificial queue before a real objective.
-		var opening_coins:int=g.progress.coins
+		var opening_sections:int=g.arcade_horde.sections
 		if scenario=="kill_scout":
 			g.siege._damage(lab.scout,int(lab.scout.hp),lab.scout.at)
 		else:
 			while lab.phase==1 and g.now<10.:
 				g.tick(.025,Vector2.ZERO);lab.observe()
 			check(lab.phase==2,id+" pack active before manual removal")
-			opening_coins=g.progress.coins
+			opening_sections=g.arcade_horde.sections
 			g.engineering.lab.clear_spawns()
 		g.tick(.025,Vector2.ZERO);lab.observe()
 		check(lab.phase==-1 and g.siege.wave==1 and g.siege.phase=="rehearsal",id+" no ordinary wave clear")
-		check(g.siege.kills==0 and g.progress.coins==opening_coins and not g.events.any(func(e): return e.kind in ["arcadeBreak","arcadeStage"]),id+" interrupted stage produces no payout")
+		check(g.siege.kills==0 and g.arcade_horde.sections==opening_sections and not g.events.any(func(e): return e.kind in ["arcadeBreak","arcadeStage"]),id+" interrupted stage produces no payout")
 	fort._leave_live();await process_frame
 	check(not paused,id+" exit returned control")
 	print("BREACH_PRESET ",id," ok=",bad==0," elapsed=25ms ticks; finances: 20→15→5→0")

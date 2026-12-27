@@ -38,8 +38,8 @@ func _run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
 	await process_frame
-	var golden: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/parity/web-v430.json"))
-	for entry in golden.cases:
+	var reserveen: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/parity/web-v430.json"))
+	for entry in reserveen.cases:
 		var map := String(entry.map).to_lower()
 		if map != "frontier": continue
 		for kind in LIFT:
@@ -60,7 +60,7 @@ func _verify(g: Node3D, fixture: Dictionary, kind: String) -> void:
 	var claim: Dictionary = fixture.mounted.input
 	var origin := Vector2(claim.x,claim.z)
 	g.progress.camp_level = 3
-	g.progress.coins = 90
+	g.arcade_horde.sections = 90
 	g.position_xz = origin + Vector2(-3,0)
 	for resource in g.resources.values():
 		if Vector2(resource.x,resource.z).distance_to(origin+Vector2(0,4))<1.83: resource.hp = 0
@@ -84,7 +84,7 @@ func _verify(g: Node3D, fixture: Dictionary, kind: String) -> void:
 	_check(b.place(kind,origin,0)=="","mounted without card")
 	# A pre-fused reward seats on a deck just like its starting chassis.
 	var reward: int = {"turret":65,"catapult":55,"cannon":26}[kind]
-	var coins: float = g.progress.coins
+	var sections: float = g.arcade_horde.sections
 	g.battle_forge.grant_card(reward)
 	var placed: String = g.battle_forge.place_card(reward,origin)
 	if not _check(placed!="" and g.battle_forge.cards.is_empty(),"mount tier reward"): return
@@ -92,7 +92,7 @@ func _verify(g: Node3D, fixture: Dictionary, kind: String) -> void:
 	_check(drawn.type==kind and drawn.forge_id==reward and drawn.mount==deck.id and
 		is_equal_approx(drawn.node.get_node("TimberPlatform").global_position.y,deck.top),"reward chassis and deck")
 	_check(s.dismantle(drawn) and not s.dismantle(drawn) and g.battle_forge.cards.is_empty() and
-		g.progress.coins==coins+g.arcade_horde.PRICES[kind]*.5,"single chassis refund")
+		g.arcade_horde.sections==sections,"dismantled chassis never creates wall stock")
 	g.battle_forge.grant_base(kind)
 	var id: String = b.place(kind,origin,0)
 	if not _check(id!="" and g.battle_forge.base_count(kind)==0,"mount using one card"): return

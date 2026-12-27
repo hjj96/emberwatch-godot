@@ -3,7 +3,7 @@ extends RefCounted
 ## scheduled arrivals, reserved opponents, marksmen or encounter bosses.
 const THREATS = preload("res://scenes/bestiary/threat_roster.gd")
 const ROSTER = preload("res://scenes/enemy_roster.gd")
-const INTRO := {3:"bats",5:"rush",6:"siege",8:"armor"}
+const INTRO := {3:"bats",5:"rush",6:"siege",8:"armor",12:"rush",14:"siege",16:"armor",18:"bats",20:"rush",22:"siege"}
 const ROTATION := ["bats","rush","siege","armor"]
 const TITLES := {"bats":"Стая летучих мышей","rush":"Быстрый натиск","siege":"Осадный отряд","armor":"Железная гвардия"}
 const HASTE := 1.28

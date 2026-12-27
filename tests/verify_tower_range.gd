@@ -64,6 +64,7 @@ func _field() -> void:
 	_view(2,PI*.5)
 	check(not ring.visible,"looking away")
 	_view(2)
+	g.arcade_horde.grant_sections(1)
 	var wall_id: String=g.arcade_horde.place("wall",HOME+Vector2(1,-2))
 	check(not wall_id.is_empty(),"place cover")
 	if not wall_id.is_empty():

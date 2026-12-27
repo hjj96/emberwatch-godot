@@ -2,7 +2,7 @@ extends SceneTree
 ## --script res://tests/verify_field_ui.gd
 ## Set EMBERWATCH_CAPTURE_DIR to an existing folder for screenshots.
 const UI = preload("res://scenes/ember_ui.gd")
-const SLOTS := ["fence", "wall", "turret", "catapult", "cannon"]
+const SLOTS := ["wall", "turret", "catapult", "cannon"]
 var fort: Node3D
 var g: Node3D
 var failures := PackedStringArray()
@@ -49,14 +49,10 @@ func _capture(tag: String) -> void:
 	# input only for the test so the following keypress reaches the live scene.
 	g._set_play_focus(true)
 
-func _currency() -> void:
+func _heading() -> void:
 	var heading := UI.heading()
 	for glyph in "00:00 4,5 Ё":
 		_check(heading.has_char(glyph.unicode_at(0)), "heading misses " + glyph)
-	var samples := {0:"0 монет", 1:"1 монета", 2:"2 монеты", 5:"5 монет", 11:"11 монет",
-		14:"14 монет", 21:"21 монета", 24:"24 монеты", 111:"111 монет", 4.5:"4,5 монеты"}
-	for value in samples:
-		_check(UI.coins(value) == samples[value], "coin label " + str(value))
 
 func _hud_layout() -> void:
 	var hud: Control = g.field_hud
@@ -136,23 +132,25 @@ func _slots() -> void:
 	var hand: Dictionary = g.battle_forge.hand.duplicate()
 	_key(KEY_F)
 	_check(g.build.selected=="" and g.battle_forge.pending.is_empty() and not paused,"F opened construction")
-	for i in 5:
-		if i<2: _key([KEY_1,KEY_2][i])
+	_key(KEY_1)
+	_check(g.build.selected=="" and g.battle_forge.pending.is_empty(), "retired build key")
+	for i in SLOTS.size():
+		if i==0: _key(KEY_2)
 		else:
 			var forge: Node = g.battle_forge
-			var index: int = forge.cards.find(i-1)
+			var index: int = forge.cards.find(i)
 			if not _check(index>=0,"missing earned card "+SLOTS[i]): return
 			var size: int = forge.HOTKEYS.size()
 			var page := floori(float(index)/size)
 			for step in posmod(page-forge.page,forge.page_count()): _mouse(MOUSE_BUTTON_WHEEL_DOWN)
 			_key(forge.HOTKEYS[index%size])
 			_check(forge.pending.get("slot")==index, "preview the exact inventory card")
-		_check(g.build.selected == SLOTS[i], "slot " + str(i+1))
-		if i >= 2: _check(g.battle_forge.pending.get("type") == SLOTS[i] and not g.prompt.text.contains("монет"), "card-only preview")
-		if i >= 2: await _tower_rotation(SLOTS[i])
+		_check(g.build.selected == SLOTS[i], "slot " + str(i+2))
+		if i >= 1: _check(g.battle_forge.pending.get("type") == SLOTS[i] and not g.prompt.text.contains("монет"), "card-only preview")
+		if i >= 1: await _tower_rotation(SLOTS[i])
 		_mouse(MOUSE_BUTTON_RIGHT)
 		_check(g.build.selected == "" and g.battle_forge.pending.is_empty(), "cancel " + SLOTS[i])
-	_check(g.progress.coins == 18 and g.battle_forge.hand == hand and g.build.records.is_empty(), "slot preview cost")
+	_check(g.arcade_horde.sections == 0 and g.battle_forge.hand == hand and g.build.records.is_empty(), "slot preview cost")
 
 func _journal() -> void:
 	var button: Button = g.field_hud.journal
@@ -188,8 +186,9 @@ func _journal() -> void:
 	_key(KEY_ESCAPE)
 	_check(not paused and not is_instance_valid(forge.workbench) and not g.pause_menu.opened and
 		g.field_hud.visible and g.experience.overlay.visible, "journal escape")
-	_check(g.distance==zoom and forge.cards==cards and g.build.records.is_empty() and g.progress.coins==18 and
+	_check(g.distance==zoom and forge.cards==cards and g.build.records.is_empty() and g.arcade_horde.sections==0 and
 		not g.melee_held and g.contact_at<0, "journal click leaked into world")
+	g.arcade_horde.grant_sections(5)
 	_key(KEY_2)
 	g.build.preview()
 	g._update_hud()
@@ -268,7 +267,7 @@ func _pause() -> void:
 	menu.resume_button.pressed.emit()
 	_check(not paused and g.build.selected == "wall", "resume button")
 	_mouse(MOUSE_BUTTON_LEFT,false,3.0)
-	if not _check(g.build.records.size() == 1 and g.progress.coins == 9 and g.build.selected == "wall", "place one section after resume"): return
+	if not _check(g.build.records.size() == 1 and g.arcade_horde.sections == 4 and g.build.selected == "wall", "place one section after resume"): return
 	var wall: Dictionary = g.build.records.values().front()
 	var edge: Array = g.build.shape(wall)
 	var axis := Vector2(edge[2]-edge[0],edge[3]-edge[1])
@@ -297,7 +296,7 @@ func _restart_and_leave() -> void:
 	if not _check(is_instance_valid(fort.session) and fort.session != g and not paused, "confirmed restart"): return
 	g = fort.session
 	g._set_play_focus(true)
-	_check(g.progress.coins == 18 and g.build.records.is_empty() and g.build.selected == "", "restart defaults")
+	_check(g.arcade_horde.sections == 0 and g.build.records.is_empty() and g.build.selected == "", "restart defaults")
 	_key(KEY_ESCAPE)
 	g.pause_menu.menu_button.pressed.emit()
 	_check(paused and g.pause_menu.confirm_button.is_visible_in_tree(), "confirm return")
@@ -308,7 +307,7 @@ func _run() -> void:
 	fort = load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
 	preload("res://scenes/language.gd").select("ru")
-	_currency()
+	_heading()
 	await process_frame
 	fort._open_live()
 	g = fort.session

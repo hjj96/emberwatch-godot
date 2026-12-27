@@ -199,7 +199,7 @@ func _eclipse(g:Node3D) -> void:
 	_check(omen.phase.y>0. and (not graphical or not omen.sparks.visible),"defeat transition")
 	g.now+=3.5
 	g._update_view(.016,true)
-	_check(omen.phase==Vector2.ZERO and light.sun.light_color==usual and mode.warlord.endless_from>0,"lighting after boss")
+	_check(omen.phase==Vector2.ZERO and light.sun.light_color==usual and mode.warlord.summoned and mode.warlord.boss.is_empty(),"lighting after boss")
 
 func _run() -> void:
 	graphical=DisplayServer.get_name()!="headless"

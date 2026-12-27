@@ -72,12 +72,12 @@ func _check_partner_disconnect(g: Node3D) -> void:
 	_key(KEY_F2)
 	g.crew.at = g.position_xz+Vector2.UP*11.0
 	g._update_view(.025,true)
-	_key(KEY_1)
+	_key(KEY_2)
 	var selected: String = g.build.selected
 	var frame := root.get_visible_rect()
 	var hero: Vector3 = g.actor.global_position
-	_check(g.crew.local_player and selected=="fence" and frame.has_point(g.cam.unproject_position(hero)),
-		"disconnect check must start with the hero in frame and a fence selected")
+	_check(g.crew.local_player and selected=="wall" and frame.has_point(g.cam.unproject_position(hero)),
+		"disconnect check must start with the hero in frame and a wall selected")
 
 	_key(KEY_F2)
 	var hero_stayed_in_frame := true

@@ -16,14 +16,12 @@
     "2": {
       "wood": 2,
       "stone": 1,
-      "shard": 0,
-      "coins": 1
+      "shard": 0
     },
     "3": {
       "wood": 3,
       "stone": 2,
-      "shard": 0,
-      "coins": 3
+      "shard": 0
     }
   },
   "melee": {

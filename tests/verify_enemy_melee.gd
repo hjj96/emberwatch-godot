@@ -145,6 +145,7 @@ func test_recoil(at: Vector2) -> void:
 	# Put a real obstacle behind the victim. The arcing root does not travel
 	# through walls even though the strike itself came from the other side.
 	g.position_xz=Vector2(6,-6)
+	g.arcade_horde.grant_sections(1)
 	var wall_id:String=g.arcade_horde.place("wall",Vector2(1,-6))
 	var panel:Dictionary=g.build.records.get(wall_id,{})
 	check(not panel.is_empty(),"missing stone wall in recoil fixture")

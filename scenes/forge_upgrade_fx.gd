@@ -2,8 +2,8 @@ extends Node3D
 ## Two shared draws, independent of projectile effects and their wave clock.
 ## The live clock works during preparation and stops in modal menus.
 const TONES := {"fusion":Color("#ffb32f"), "damage":Color("#ff4235"),
-	"rate":Color("#46efbb"), "range":Color("#429cff")}
-const LIFE := {"fusion":.86,"damage":.66,"rate":.72,"range":.80}
+	"rate":Color("#46efbb"), "range":Color("#429cff"), "size":Color("#6dcaff")}
+const LIFE := {"fusion":.86,"damage":.66,"rate":.72,"range":.80,"size":.78}
 const LIMIT := 4
 const UP := Vector3.UP
 
@@ -167,7 +167,7 @@ func _draw_pulse(base: Vector3, kind: String, t: float) -> void:
 					var next := base+UP*(1.0+1.6*t-.047*(i+1))+_ray(start-.16*(i+1))*1.32
 					_stroke(head,next,.082-i*.003,light if i<3 else Color(tone,fade*(1.0-i*.04)))
 					head = next
-		"range":
+		"size","range":
 			# A sight expands with a second wave along the ground.
 			var radius := .20+rise*.12
 			for i in 16:

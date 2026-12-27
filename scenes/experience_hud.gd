@@ -145,6 +145,7 @@ func _process(dt: float) -> void:
 	queue_redraw()
 
 func _reward_name(item: Dictionary) -> String:
+	if item.stat == "walls": return LANG.t("Секции  ×%s") % str(item.count)
 	if item.stat == "base": return game.battle_forge.combat.rules.catalog[item.tower].name
 	return "%s +%d%%" % [LANG.t(CARD.TRAIT[item.stat]), item.percent]
 
@@ -238,7 +239,7 @@ func _draw_gauge() -> void:
 	_text(LANG.t("УРОВЕНЬ  %d") % track.level, Vector2(corner.x+98, middle), 112, 18, UI.TEXT, UI.heading())
 	# The number is authoritative immediately. The gold edge catches up to it.
 	var bar := Rect2(corner+Vector2(158,5), GAUGE_SIZE-Vector2(176,10))
-	draw_style_box(UI.box(Color("#190f0b"), UI.LINE.lerp(UI.GOLD, _flash), 7), bar)
+	draw_style_box(UI.box(Color("#091422"), UI.LINE.lerp(UI.GOLD, _flash), 7), bar)
 	var required: int = track.required()
 	var fill := bar.grow(-2)
 	var pending := _gain_tail * pow(_flash,6)
@@ -271,7 +272,7 @@ func _draw_draft() -> void:
 	var exit_progress := progress if second else 0.0
 	var alpha := smoothstep(0,.15,_age)*(1.0-smoothstep(.45,1.0,exit_progress))
 	var veil := _backdrop if track.pending>1 else _backdrop*(1.0-smoothstep(.57,1.0,exit_progress))
-	draw_rect(Rect2(Vector2.ZERO,size),Color(Color("#140c08"),.76*veil))
+	draw_rect(Rect2(Vector2.ZERO,size),Color(Color("#060e1a"),.76*veil))
 	draw_set_transform(mid*(1.0-_draft_scale),0.0,Vector2.ONE*_draft_scale)
 	var frame := Rect2((mid-WINDOW_SIZE*.5).round(),WINDOW_SIZE)
 	_board.modulate_color = Color(Color.WHITE,veil)

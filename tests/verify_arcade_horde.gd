@@ -87,7 +87,7 @@ func _early_speed(g: Node3D) -> float:
 
 func _kill_current(g: Node3D) -> void:
 	# Settle genuine, normally dispatched foes through the existing damage path.
-	# This accelerates playthrough only; no coins, resources or spawn indices injected.
+	# This accelerates playthrough only; no sections, resources or spawn indices injected.
 	for foe: Dictionary in g.siege.enemies.duplicate():
 		if foe.hp > 0:
 			g.siege._damage(foe, int(foe.hp), g.position_xz, false)
@@ -107,7 +107,7 @@ func _check_map(fort: Node3D) -> void:
 	g._set_play_focus(true)
 	if not _check(is_instance_valid(g.get("siege")) and is_instance_valid(g.get("progress")), label+"session setup incomplete"): return
 	_check(g.map_id == MAP_ID and g.cam.projection==Camera3D.PROJECTION_ORTHOGONAL and g.arcade_horde.auto_spawn, label+"wrong map or starting camera")
-	_check(g.progress.coins == 18, label+"starting wallet is not 18")
+	_check(g.arcade_horde.sections == 0, label+"initial wall stock")
 	if not _starter(g.battle_forge,label): return
 	g.battle_forge.clear_hand() # Exercise the no-card purchase rejection for every draw.
 	var bag: Dictionary = g.bag.duplicate()
@@ -117,7 +117,7 @@ func _check_map(fort: Node3D) -> void:
 	_tree_contact(g, label)
 	var late_plan: Dictionary = g.arcade_horde.plan(10)
 	if not _check(late_plan.has("cap") and late_plan.has("queue"), label+"broken late assault plan"): return
-	_check(late_plan.cap >= 100 and late_plan.queue.size() > late_plan.cap and late_plan.routes.size() == 4, label+"no large four-front pressure")
+	_check(late_plan.cap >= 100 and late_plan.queue.size() >= 100 and late_plan.queue.size() <= late_plan.cap and late_plan.routes.size() == 4, label+"no large four-front pressure")
 	_check(int(late_plan.maxBurst) <= 6, label+"unbounded spawn burst")
 	# Once enabled, the opening wave must launch without further input.
 	for i in 900:
@@ -128,13 +128,13 @@ func _check_map(fort: Node3D) -> void:
 	var first_count: int = g.siege.opening.queue.size()
 	_check(first_count==34, label+"unexpected first wave size")
 	var phase_count: int = g.build.records.size()
-	var gold: float = g.progress.coins
+	var reserve: float = g.arcade_horde.sections
 	var slot := _first_slot(g, "turret")
 	if not _check(slot.is_finite(), label+"no valid opening ballista slot"): return
 	# Money alone can never buy an unavailable base.
-	g.select_build_slot(2)
+	g.select_build_slot(1)
 	_check(g.build.selected=="" and g.battle_forge.pending.is_empty() and
-		g.arcade_horde.place("turret",slot)=="" and g.progress.coins==gold,label+"coin bypass without a card")
+		g.arcade_horde.place("turret",slot)=="" and g.arcade_horde.sections==reserve,label+"stock bypass without a card")
 	g.battle_forge.grant_base("turret")
 	_aim(g, slot)
 	fort._live_key(g, KEY_3)
@@ -145,13 +145,13 @@ func _check_map(fort: Node3D) -> void:
 	for row: Dictionary in g.build.records.values():
 		if row.type == "turret" and Vector2(row.x, row.z).distance_to(slot) < .02: rig = row
 	if not _check(not rig.is_empty() and is_instance_valid(rig.node), label+"ballista not present at selected slot"): return
-	_check(g.progress.coins == gold and g.battle_forge.base_count("turret")==0,label+"ballista must cost exactly one card")
+	_check(g.arcade_horde.sections == reserve and g.battle_forge.base_count("turret")==0,label+"ballista must cost exactly one card")
 	g.battle_forge.grant_base("turret")
 	var repeat: String = g.battle_forge.place_base("turret",slot)
-	_check(repeat.is_empty() and g.progress.coins==gold and g.battle_forge.base_count("turret")==1,label+"occupied slot spent a card")
+	_check(repeat.is_empty() and g.arcade_horde.sections==reserve and g.battle_forge.base_count("turret")==1,label+"occupied slot spent a card")
 	_check(g.bag == bag and g.stock == stock, label+"building consumed or granted forest resources")
-	# Earn the upgrade and keep enough coins to detect accidental hiring.
-	var earned_from: float = g.progress.coins
+	# XP is independent of the wall supply.
+	var earned_from: float = g.arcade_horde.sections
 	var killed := 0
 	var peak := 0
 
@@ -162,9 +162,9 @@ func _check_map(fort: Node3D) -> void:
 		if g.siege.enemies.size() >= 5 or g.siege.spawn_index == first_count:
 			killed += g.siege.enemies.size()
 			_kill_current(g)
-		if g.progress.coins >= 24 and killed >= 3: break
+		if killed >= 3: break
 		if i%30 == 29: await process_frame
-	_check(killed >= 3 and g.progress.coins > earned_from, label+"live kills yielded no purchasing power")
+	_check(killed >= 3 and g.arcade_horde.sections == earned_from, label+"live kills affected wall stock")
 	g.position_xz = Vector2(rig.x,rig.z) + Vector2.DOWN*2
 	g.yaw = 0.0
 	g.pitch = .68
@@ -172,17 +172,17 @@ func _check_map(fort: Node3D) -> void:
 	g._update_hud()
 	_check(g.build.focused_id==rig.id and g.crosshair.hint.visible and g.crosshair.hint.text.contains("Баллиста"),label+"ballista control upgrade target")
 	var branch := "control"
-	gold = g.progress.coins
+	reserve = g.arcade_horde.sections
 	fort._live_key(g, KEY_X)
-	_check(rig.get("branch","") == branch and g.progress.coins == gold-g.arcade_horde.UPGRADE[rig.type], label+"targeted paid "+branch+" upgrade failed")
+	_check(rig.get("branch","") == branch and g.arcade_horde.sections == reserve, label+"targeted free "+branch+" upgrade failed")
 	var part: Node3D = rig.node.find_child("Upgrade_"+branch+"*", true, false)
 	_check(is_instance_valid(part) and part.visible, label+"bought branch is not visible on model")
-	# The old recruit key at camp must not spend any coins or spawn allies.
+	# The old recruit key at camp must not spend any sections or spawn allies.
 	var camp: Dictionary = g.data.meta.camp
 	g.position_xz = Vector2(camp.x, camp.z) + Vector2.RIGHT*1.4
-	gold = g.progress.coins
+	reserve = g.arcade_horde.sections
 	fort._live_key(g, KEY_K)
-	_check(gold >= 10 and g.progress.coins == gold, label+"retired K command changed the wallet")
+	_check(g.arcade_horde.sections == reserve, label+"retired K command changed the stock")
 	_check(not is_instance_valid(g.get("garrison")) and not is_instance_valid(g.get("companion")), label+"friendly actor in solo arcade")
 	g.message_until = -1
 	g.arcade_horde.hud()
@@ -211,7 +211,7 @@ func _check_map(fort: Node3D) -> void:
 	for i in 360: g.tick(STEP, Vector2.ZERO)
 	_check(g.siege.phase == "lose", label+"lost camp relaunched instead of ending run")
 	_check(not g.events.any(func(e): return e.kind in ["arcadeHire","garrisonHit","crewCover","builderHired"]),label+"solo arcade generated a friendly NPC event")
-	var final_gold: int = g.progress.coins
+	var final_reserve: int = g.arcade_horde.sections
 	var old_session_id := g.get_instance_id()
 	fort._live_key(g, KEY_BACKSPACE)
 	await process_frame
@@ -220,7 +220,7 @@ func _check_map(fort: Node3D) -> void:
 	g = fort.session
 	g.updating = false
 	_check(g.map_id==MAP_ID and g.cam.projection==Camera3D.PROJECTION_ORTHOGONAL and g.arcade_horde.auto_spawn, label+"restart changed map or camera")
-	_check(g.progress.coins==18 and g.siege.wave==1 and g.build.records.is_empty(), label+"restart kept old economy or fort")
+	_check(g.arcade_horde.sections==0 and g.siege.wave==1 and g.build.records.is_empty(), label+"restart kept old economy or fort")
 	_starter(g.battle_forge,label+"restart ")
 	_check(not is_instance_valid(g.get("garrison")) and not is_instance_valid(g.get("companion")),label+"restart spawned allies")
 	fort._live_key(g, KEY_ESCAPE)
@@ -234,14 +234,14 @@ func _check_map(fort: Node3D) -> void:
 	g = fort.session
 	if not _check(is_instance_valid(g) and g.map_id==MAP_ID, label+"menu re-entry changed the map"): return
 	g.updating = false
-	_check(g.siege.phase=="prep" and g.siege.opening.queue.size()==first_count and g.progress.coins==18, label+"wrong run after re-entry")
+	_check(g.siege.phase=="prep" and g.siege.opening.queue.size()==first_count and g.arcade_horde.sections==0, label+"wrong run after re-entry")
 	_check(g.experience.level==1 and g.experience.pending==0 and g.arcade_horde.total_kills==0, label+"re-entry retained old rewards")
 	_starter(g.battle_forge,label+"re-entry ")
 	_check(is_equal_approx(arcade_speed,_early_speed(g)), label+"movement speed changed after re-entry")
 	fort._leave_live()
 	await process_frame
 	print("ARCADE E2E ",MAP_ID," first_wave_enemies=",first_count," observed_active=",peak,
-		" final_coins=",final_gold," ok=",before==failures.size())
+		" final_sections=",final_reserve," ok=",before==failures.size())
 
 func _stress(fort: Node3D) -> void:
 	# User hardware FPS is NOT measured. Only the wave index and survivability
@@ -270,13 +270,13 @@ func _stress(fort: Node3D) -> void:
 			families[foe.family] = int(families.get(foe.family,0))+1
 			if foe.has("raid"): approaches[foe.raid.portal] = true
 		if count > peak: peak = count
-		if peak == 150 and at_peak < 0: at_peak = g.siege.elapsed
+		if peak == 200 and at_peak < 0: at_peak = g.siege.elapsed
 		if at_peak > 0 and g.siege.elapsed > at_peak+1: break
 		if i%45 == 44: await process_frame
-	var passed: bool = peak==150 and int(g.siege.opening.cap)==150 and approaches.size()==4 and families.size()>=2
-	_check(passed, MAP_ID+": 150 simultaneous live orcs on all four fronts")
+	var passed: bool = peak==200 and int(g.siege.opening.cap)==200 and approaches.size()==4 and families.size()>=2
+	_check(passed, MAP_ID+": 200 simultaneous live orcs on all four fronts")
 	print("ARCADE STRESS ",MAP_ID," planned=",g.siege.opening.queue.size()," dispatched=",g.siege.spawn_index,
-		" first_seen=",seen.size()," peak_living=",peak," wave_seconds_to_cap=",snappedf(at_peak,.01),
+		" first_seen=",seen.size()," peak_living=",peak," wave_seconds_to_cap=",snappedf(at_peak-g.siege.opening.started_at,.01),
 		" route_count=",approaches.size()," families=",families," ok=",passed)
 	fort._leave_live()
 	await process_frame

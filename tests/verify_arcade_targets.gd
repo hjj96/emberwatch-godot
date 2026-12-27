@@ -23,7 +23,7 @@ func _open(map_id: String) -> void:
 	fort._open_live(map_id,"arcade_horde")
 	g = fort.session
 	g.updating = false
-	g.progress.coins = 200
+	g.arcade_horde.sections = 200
 	for kind in g.battle_forge.BASES.values(): g.battle_forge.grant_base(kind,2)
 	g.position_xz = Vector2(-1,5)
 	raid = g.siege
@@ -190,7 +190,7 @@ func _wall_lane(closed: bool) -> void:
 	var outward := Vector2.UP
 	g.position_xz = Vector2(6,-6)
 	var id: String = g.arcade_horde.place("wall",center)
-	if not _check(id!="" and g.progress.coins==191,"buy the blocking wall for 9"): return
+	if not _check(id!="" and g.arcade_horde.sections==199,"place one blocking section"): return
 	var panel: Dictionary = g.build.records[id]
 	if closed:
 		for dx in [-4,-2,2,4]: _wall(center+Vector2(dx,0))
@@ -207,7 +207,7 @@ func _wall_lane(closed: bool) -> void:
 		var breach: bool = g.events.any(func(e): return e.kind=="breach" and e.target==id)
 		_check(crossed and breach and panel.hp==0,"breach the blocking section and cross through it")
 	else:
-		var detour: bool = g.events.any(func(e): return e.kind=="arcadeFenceDetour" and e.fence==id)
+		var detour: bool = g.events.any(func(e): return e.kind=="arcadeWallDetour" and e.wall==id)
 		_check(crossed and detour and panel.hp==panel.max_hp,"use open shoulder without damaging stone wall")
 
 func _run() -> void:

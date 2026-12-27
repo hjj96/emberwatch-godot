@@ -140,8 +140,9 @@ static func distribute(queue: Array, wave: int, cap: int, reserved: int, endless
 			var group := 2 * int(UNITS[skin].threat >= 4) + int(RANGED.PROFILES.has(skin))
 			pools[group].append(skin)
 	# Keep the named encounters on waves seven and nine, then rotate the
-	# rest on alternate endless waves without displacing the timed Warlord.
+	# rest through the second half, leaving the timed Warlord his own wave.
 	var boss_index := 0 if wave == 7 else 1 if wave == 9 else -1
+	if wave in [11,13,15,17,19,21,23]: boss_index = 2 + (wave-11)/2
 	if endless_step % 2 == 1: boss_index = (2 + floori(endless_step / 2.0)) % bosses.size()
 	var boss_count := int(boss_index >= 0 and early > 0)
 	if boss_count:
@@ -156,9 +157,9 @@ static func distribute(queue: Array, wave: int, cap: int, reserved: int, endless
 		if shoots(queue[index]): ranged -= 1
 	var share := .030 * mini(wave - 1, 9) + .010 * mini(endless_step, 13)
 	var extra := 0 if pools[2].is_empty() else clampi(roundi(queue.size() * share) - heavy, 0, slots.size())
-	# Preserve the first armoured encounters on waves 3 and 4.
-	if wave == 3 or wave == 4:
-		extra = clampi((5 if wave == 3 else 8) - heavy, 0, slots.size())
+	# Keep the first armoured encounters and a rising share as the fourth front opens.
+	if wave in [3,4,5]:
+		extra = clampi([5,8,10][wave-3] - heavy, 0, slots.size())
 	var shots := clampi(roundi((queue.size() - boss_count) * .30) - ranged, 0, slots.size())
 	var elite_shots := 0 if pools[3].is_empty() else clampi(roundi(extra * .30), maxi(0, shots + extra - slots.size()), mini(shots, extra))
 	var quota := [slots.size() - extra - shots + elite_shots, shots - elite_shots, extra - elite_shots, elite_shots]

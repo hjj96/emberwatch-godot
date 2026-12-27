@@ -346,6 +346,7 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 		"branch":row.get("branch",""),
 		"target":target,"range":reach(row,id),"radius":float(profile[4]) + extra.count("K")*.32,
 		"damage_scale":g.build.upgrades.damage_multiplier(row),
+		"projectile_scale":g.build.upgrades.projectile_scale(row),"area_scale":g.build.upgrades.run_multiplier(row,"size"),
 		"damage":int(profile[1])+extra.count("P")*7+(7 if row.get("branch","") == "power" else 0),
 		"extra":extra,"alternate":row.forge_alternate}
 	# Snapshot upgrades at launch. Support upgrades improve duration, never damage.
@@ -362,6 +363,7 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 		s.heat = row.forge_heat
 	s.cycle = row.forge_cycle
 	if float(profile[4]) == 0.0 and extra.contains("K"): s.radius += .88
+	s.radius *= s.area_scale
 	s.echo = int(row.forge_cycle)%2 == 0
 	var muzzle: Vector3 = MOTION.fire(row,heading,battle.elapsed,_cooldown(row,id))
 	row.erase("forge_tracking")
@@ -409,7 +411,7 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 		43:
 			_queue(s,"snake_link",.2,aim)
 		49:
-			_queue(s,"roots",.1,origin).radius = 3.1
+			_queue(s,"roots",.1,origin).radius = 3.1*s.area_scale
 			_ballistic(s,muzzle,"catapult")
 		58:
 			s.beam_step = 0
@@ -583,14 +585,14 @@ func _impact(s: Dictionary) -> void:
 			if victims.is_empty(): return
 		"hammer":
 			var outward := s.duplicate()
-			outward.radius = 1.75
+			outward.radius = 1.75*s.get("area_scale",1.0)
 			victims = _strip(outward)
 			var back := _queue(s,"line",.48,s.origin)
 			back.origin = aim
 			back.muzzle = _world(aim,.8)
 			back.direction = -s.direction
 			back.draw = "arc"
-			back.radius = 1.75
+			back.radius = 1.75*s.get("area_scale",1.0)
 			back.damage = roundi(float(s.damage)*.6)
 			for foe in _circle(s,aim,radius):
 				if not victims.has(foe): victims.append(foe)
@@ -614,6 +616,9 @@ func _impact(s: Dictionary) -> void:
 			if aim.distance_squared_to(other.at) < .1: continue
 			if not battle.tower_clear(start,battle.arcade_volley.aim_point(other,.7),s.source):
 				victims.remove_at(i)
+	var direct_hits := victims.size()
+	if direct_hits==1 and (mode in ["direct","swarm","odin"] or radius<=0.0) and s.has("projectile_scale"):
+		victims.append_array(battle.arcade_volley.graze(victims[0],s.projectile_scale))
 	for n in victims.size():
 		var foe: Dictionary = victims[n]
 		var rune: String = s.get("rune","")
@@ -631,7 +636,7 @@ func _impact(s: Dictionary) -> void:
 				foe.forge_poison = 0.0
 		# Keep the focus hit strong when upgrading a single-target rig to
 		# crowd control. Secondary targets still receive the full status.
-		var amount: int = s.damage
+		var amount: int = s.damage if n<direct_hits else roundi(s.damage*.5)
 		if mode in ["sheep","ignite_poison","spruce"] and foe != focus:
 			amount = roundi(amount*.35)
 		_hurt(s,foe,amount,rune,n == 0 and mode != "field",stored_poison)
@@ -699,6 +704,7 @@ func _intercept_stone(row: Dictionary) -> void:
 	var s := {"id":20,"origin":_point(row),"range":reach(row,20),"tone":Color("#d493ff"),
 		"branch":row.get("branch",""),
 		"damage_scale":g.build.upgrades.damage_multiplier(row),
+		"projectile_scale":g.build.upgrades.projectile_scale(row),"area_scale":g.build.upgrades.run_multiplier(row,"size"),
 		"source":row.id,"extra":"","mode":"intercept","radius":0.0}
 	var shots: Array = battle.throwers.shots
 	for i in range(shots.size()-1,-1,-1):

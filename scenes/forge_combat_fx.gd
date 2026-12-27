@@ -140,7 +140,7 @@ func beam(a: Vector3,b: Vector3,tone: Color,width: float,age: float,s: Dictionar
 				if matches >= 4: return
 	if marks and s.get("id",0) in [6,10,14,19,31,39,58,61]:
 		marks.deposit(b,imprint(s.id),1.55 if s.id in [19,58,61] else .93,false)
-	_cue(Layer.AREA,_beam,age,{"a":a,"b":b,"tone":tone,"width":width,"id":s.get("id",0),
+	_cue(Layer.AREA,_beam,age,{"a":a,"b":b,"tone":tone,"width":width*float(s.get("projectile_scale",1.0)),"id":s.get("id",0),
 		"alternate":s.get("alternate",false),"shot":s,"trap":str(s.get("mode","")) == "trap"})
 
 func _beam(c: Dictionary,t: float,sec: float) -> void:

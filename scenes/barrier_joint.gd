@@ -65,7 +65,7 @@ static func cap_height(sockets: Vector2) -> float:
 
 static func height(row: Dictionary,local_x: float,full: float) -> float:
 	var sockets: Vector2 = row.sockets
-	if row.type=="fence" or sockets.x*sockets.y>0: return cap_height(sockets)
+	if sockets.x*sockets.y>0: return cap_height(sockets)
 	var span := crown(sockets)
 	if local_x<span.x and sockets.x: return sockets.x
 	if local_x>span.y and sockets.y: return sockets.y

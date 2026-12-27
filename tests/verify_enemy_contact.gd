@@ -157,6 +157,7 @@ func wall_contact() -> void:
 	var calls: int=g.hero_motion.received.size()
 	var fixture:=false
 	g.position_xz=Vector2(6,-6)
+	g.arcade_horde.grant_sections(1)
 	var wall_id:String=g.arcade_horde.place("wall",Vector2(1,-6))
 	for panel in g.build.records.values():
 		if panel.id!=wall_id or int(panel.hp)<=0: continue

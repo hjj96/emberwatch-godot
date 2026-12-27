@@ -25,12 +25,10 @@ func _key(code: Key) -> void:
 		root.push_input(event, true)
 
 func _units(en: bool) -> void:
-	var coins := ["1 coin","2 coins","11 coins","21 coins","4.5 coins"] if en else ["1 монета","2 монеты","11 монет","21 монета","4,5 монеты"]
 	var times := ["1 second","2 seconds","11 seconds","21 seconds"] if en else ["1 секунда","2 секунды","11 секунд","21 секунда"]
-	var values := [1,2,11,21,4.5]
+	var values := [1,2,11,21]
 	for i in values.size():
-		_check(UI.coins(values[i]) == coins[i], "expected " + coins[i])
-		if i < times.size(): _check(UI.seconds(int(values[i])) == times[i], "expected " + times[i])
+		_check(UI.seconds(int(values[i])) == times[i], "expected " + times[i])
 
 func _english(value: String, where: String) -> void:
 	_check(cyrillic.search(value) == null, where + " / " + value.left(90))
@@ -85,11 +83,11 @@ func _play(fort: Node3D, code: String) -> void:
 	var journal := "Recipe Journal" if en else "Журнал рецептов"
 	var button: Button = game.field_hud.journal
 	_check(button.is_visible_in_tree() and button.tr(button.text) == journal, "HUD journal")
-	_check(game.readout.text == UI.coins(game.progress.coins), "HUD wallet")
+	_check(game.readout.text == ("Sections  ×0" if en else "Секции  ×0"), "HUD wall stock")
 	await _screen(game.canvas, "hud")
 	_key(KEY_F1)
 	_check(game.preview.visible and game.preview.tr(game.preview.text).to_lower().contains(journal.to_lower()), "F1 help")
-	_check(game.preview.text.contains("coins instantly" if en else "начисляются сразу"), "F1 immediate kill rewards")
+	_check(game.preview.text.contains("Wall packs" if en else "Наборы секций"), "F1 wall packs")
 	await _screen(game.field_hud, "help")
 	_key(KEY_F1)
 	_key(KEY_ESCAPE)

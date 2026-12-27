@@ -101,7 +101,7 @@ if(process.env.EMBER_BUILD==='1'){
  const {makeBuilding}=await import(uri('art.js'));
  const {craftPrice,recipeCost}=await import(uri('sim.js'));
  const models=new T.Scene();models.name="Build library v430";
- for(const type of ['fence','wall','turret']){
+ for(const type of ['wall','turret']){
   const n=clean(makeBuilding(type,false,true,type==='wall'),'Kit_'+type);
   if(n)models.add(n);
  }
@@ -111,7 +111,7 @@ if(process.env.EMBER_BUILD==='1'){
   const game=createGame(0,null,{frontier,ruins:true,cleanYard:true,firstNightGuide:true,campaignNights:true,quickBuild:true,castleOpening:true,foeFamilies:true,endless:true,armySiege:true,baseGarrison:true,throwableStones:true,firstSiege:true,verticalWorkshop:true});
   const boardwalk=[];
   for(let z=-worldLimit(game);z<=worldLimit(game);z++)for(let x=-worldLimit(game);x<=worldLimit(game);x++)if(frontier&&onBoardwalk(x,z))boardwalk.push([x,z]);
-  maps[frontier?'frontier':'compact']={finds:game.finds.map(({x,z})=>[x,z]),boardwalk,prices:Object.fromEntries(['fence','wall','turret'].map(type=>[type,craftPrice(game,type)])),reinforce:recipeCost(game,'wall')};
+  maps[frontier?'frontier':'compact']={finds:game.finds.map(({x,z})=>[x,z]),boardwalk,prices:Object.fromEntries(['wall','turret'].map(type=>[type,craftPrice(game,type)])),reinforce:recipeCost(game,'wall')};
  }
  const v={maps,wallHeight:wallHeight({type:'wall',tallWall:true}),ruin:RUIN_FORT,tower:RIDGE_TOWER,village:VILLAGE_SOLIDS,gallery:VILLAGE_GALLERY,landmarks:trailAnchors};
  await writeFile(join(out,'data','live-build.json'),JSON.stringify(v));
@@ -156,7 +156,7 @@ if(process.env.EMBER_LIVE==='1'){
    wet.push(frontier?quant(creekWet(x,z)):0);
   }
   const models=new T.Scene();models.name='Build library';
-  for(const item of ['fence','wall','turret']){
+  for(const item of ['wall','turret']){
    const node=clean(makeBuilding(item),'Kit_'+item);if(node)models.add(node);
   }
   if(!frontier)await glb('live-kits',models);
@@ -164,6 +164,7 @@ if(process.env.EMBER_LIVE==='1'){
   for(const [id,node] of Object.entries(heroes)){const n=clean(node,'Hero_'+id);if(n)actor.add(n);}
   await glb(name+'-live-heroes',actor);
   const mesh=await glb(name+'-live',root);
+  for(const player of Object.values(g.players))delete player.items.fence;
   const meta={name,limit,stock:g.stock,players:g.players,portals:g.portals,camp:g.camp,chest:g.chest,workbench:g.workbench};
   await writeFile(join(out,'data',name+'-live.json'),JSON.stringify({meta,resources:g.resources,solids,slots,instanceSets,ground,wet}));
   console.log('Live export',name,mesh,'resources',resources.size,'forest slots',Object.keys(slots).length);

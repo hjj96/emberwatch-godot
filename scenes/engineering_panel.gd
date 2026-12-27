@@ -11,7 +11,7 @@ var shade:ColorRect
 var shell:PanelContainer
 var headline:Label
 var status:Label
-var gold_switch:CheckButton
+var sections_switch:CheckButton
 var spawn_switch:CheckButton
 var tower_cards:Button
 var tabs:Array[Button]=[]
@@ -99,7 +99,7 @@ func setup(live:Node3D)->void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);mouse_filter=Control.MOUSE_FILTER_IGNORE
 
 	shade=ColorRect.new()
-	shade.color=Color("#140c08c4")
+	shade.color=Color("#060e1ac4")
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.hide()
@@ -125,7 +125,7 @@ func setup(live:Node3D)->void:
 	headline=label(col,"",17,UI.MUTED)
 	headline.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var switches:=row(col)
-	gold_switch=_switch(switches,"Бесконечное золото","Строительство и улучшения без списания монет.",g.arcade_horde.infinite_gold,_toggle_gold)
+	sections_switch=_switch(switches,"Бесконечные секции","Стены не расходуют запас секций.",g.arcade_horde.infinite_sections,_toggle_sections)
 	spawn_switch=_switch(switches,"Автоматические волны","Запускает волны врагов и таймер вождя. При отключении враги на поле продолжат бой.",g.arcade_horde.auto_spawn,_toggle_spawn)
 	var nav:=row(col)
 	var names:=["01   Враги","02   Снабжение","03   Физика"]
@@ -154,13 +154,13 @@ func setup(live:Node3D)->void:
 	choose(pages[0],"foe","Тип противника",Lab.FOES);choose(pages[0],"point","Место появления",Lab.POINTS)
 	nfoes=number(pages[0],"Число бойцов  ·  от 1 до 100",10,100)
 	var actions:=row(pages[0]);actions.add_child(button("Выпустить отряд",spawn,true));actions.add_child(button("Убрать тестовый отряд",clear))
-	label(pages[0],"Отряд можно вызвать и без волн. На поле помещается до 150 врагов.",16)
+	label(pages[0],"Отряд можно вызвать и без волн. На поле помещается до 200 врагов.",16)
 	var keys:=lab.supply_keys()
 	var list:=choose(pages[1],"supply","Запасы и снаряжение",keys)
 	for i in keys.size(): list.set_item_metadata(i,keys[i])
 	amount=number(pages[1],"Количество",50,9999)
 	var tools:=row(pages[1]);tools.add_child(button("Добавить",supply,true));tools.add_child(button("Восстановить здоровье героя и костра",heal))
-	label(pages[1],"Монеты идут в кошелёк. Склад и сумка учитываются отдельно.",16)
+	label(pages[1],"Одна секция на каждый участок стены.",16)
 	tower_cards=button("",_grant_tower_cards)
 	tower_cards.tooltip_text="Карты появятся над шкалой опыта. Колёсико мыши листает страницы. Повторное нажатие добавит ещё один комплект."
 	pages[1].add_child(tower_cards)
@@ -200,15 +200,13 @@ func change(v:float,key:String,readout:Label)->void:
 	lab.physics(key,v);readout.text=LANG.decimal(("%.2f×"%v))
 
 func refresh()->void:
-	var wallet: String=g.arcade_horde.gold_text(g.progress.coins)
-	if g.arcade_horde.infinite_gold: wallet=LANG.t("∞  (в запасе %s)")%wallet
-	headline.text=LANG.t("%s   ·   Волна %d   ·   Враги  %d   ·   Монеты  %s")%[str(g.map_id).capitalize(),int(g.siege.wave),g.siege.enemies.size(),wallet]
+	headline.text=LANG.t("%s   ·   Волна %d   ·   Враги  %d   ·   Секции  %s")%[str(g.map_id).capitalize(),int(g.siege.wave),g.siege.enemies.size(),g.arcade_horde.stock_text()]
 
-func _toggle_gold(enabled:bool)->void:
-	g.arcade_horde.infinite_gold=enabled
+func _toggle_sections(enabled:bool)->void:
+	g.arcade_horde.infinite_sections=enabled
 	g.build.preview()
-	if breach: breach.refresh_price()
-	status.text=LANG.t("Монеты не тратятся. Подобранное золото остаётся в запасе.") if enabled else LANG.t("Обычные цены восстановлены.")
+	if breach: breach.refresh_stock()
+	status.text=LANG.t("Запас секций не расходуется.") if enabled else LANG.t("Секции снова расходуются.")
 	_refresh_settings()
 
 func _toggle_spawn(enabled:bool)->void:
@@ -255,6 +253,7 @@ func reset()->void:
 	status.text=LANG.t("Скорости, массы и импульс снова стандартные.")
 
 func _another_menu_open()->bool:
+	if is_instance_valid(g.summary): return true
 	if is_instance_valid(g.pause_menu) and g.pause_menu.opened: return true
 	if g.experience and g.experience.overlay and g.experience.overlay.opened: return true
 	return g.battle_forge != null and is_instance_valid(g.battle_forge.workbench)

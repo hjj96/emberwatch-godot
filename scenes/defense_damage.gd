@@ -23,12 +23,12 @@ func setup(live: Node3D) -> void:
 # Called only from the hostile breach path. Dismantling uses the same
 # collapse animation but is never a breach.
 func breach(row: Dictionary, now: float) -> void:
-	if not game.arcade_horde.PRICES.has(row.type): return
+	if not game.arcade_horde.STRUCTURES.has(row.type): return
 	breaches[Vector2(row.x,row.z)]=now
 
 func _sealed(at: Vector2) -> bool:
 	for row: Dictionary in game.build.nearby(at):
-		if row.hp<=0 or not game.arcade_horde.PRICES.has(row.type): continue
+		if row.hp<=0 or not game.arcade_horde.STRUCTURES.has(row.type): continue
 		var p := Vector2(row.x,row.z)
 		if game.build.is_barrier(row.type):
 			var axis := Vector2.RIGHT.rotated(row.yaw)
@@ -47,7 +47,7 @@ func sample() -> void:
 		for at: Vector2 in breaches.keys():
 			if _sealed(at): breaches.erase(at)
 	for row: Dictionary in game.build.records.values():
-		if not game.arcade_horde.PRICES.has(row.type) or not is_instance_valid(row.node): continue
+		if not game.arcade_horde.STRUCTURES.has(row.type) or not is_instance_valid(row.node): continue
 		var stage := 0
 		if playing and row.hp>0 and row.hp<row.max_hp:
 			stage=3 if row.hp*10<=row.max_hp*3 else (2 if row.hp*10<=row.max_hp*6 else 1)
@@ -68,7 +68,7 @@ func sample() -> void:
 		set_process(true)
 
 func _finish(kind: String, stage: int) -> ShaderMaterial:
-	var key := Vector2i(1 if kind=="wall" else (2 if kind=="fence" else 3),stage)
+	var key := Vector2i(1 if kind=="wall" else 3,stage)
 	if not _materials.has(key):
 		var mat := ShaderMaterial.new()
 		mat.shader=WEAR

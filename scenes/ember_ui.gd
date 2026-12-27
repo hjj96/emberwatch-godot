@@ -1,15 +1,15 @@
 extends RefCounted
 ## Shared palette and typography for the menus, in-world hints and HUD.
 const LANG = preload("res://scenes/language.gd")
-const INK := Color("#28160f")
-const PANEL := Color("#422415")
-const RAISED := Color("#65391e")
-const LINE := Color("#a66a34")
-const GOLD := Color("#ffbe46")
-const TEXT := Color("#fff2cf")
-const MUTED := Color("#e1c4a0")
-const MINT := Color("#ffdc82")
-const DANGER := Color("#ff8566")
+const INK := Color("#0d1621")
+const PANEL := Color("#172838")
+const RAISED := Color("#2c475c")
+const LINE := Color("#a37b4e")
+const GOLD := Color("#ffd381")
+const TEXT := Color("#fff5dc")
+const MUTED := Color("#b7cbdb")
+const MINT := Color("#91ebd5")
+const DANGER := Color("#ff927b")
 const OAK = preload("res://assets/oak/oak-panel.svg")
 const WOOD = preload("res://assets/oak/oak-button.svg")
 const HONEY = preload("res://assets/oak/honey-button.svg")
@@ -54,10 +54,10 @@ static func oak_box(x := 0, y := 0) -> StyleBoxTexture:
 	return _slice(OAK, 25, x, y)
 
 static func plank(canvas: CanvasItem, rect: Rect2, radius := 8.0, hardware := true) -> void:
-	var cap := clampi(roundi(radius * 1.65), 8, 24) if hardware else 10
+	var cap := clampi(roundi(radius * 2.65), 12, 24) if hardware else 12
 	var key := cap if hardware else 0
 	if not _bars.has(key):
-		_bars[key] = _slice(OAK if hardware else WOOD, cap, 0, 0, Color.WHITE if hardware else Color("#bcaa9e"))
+		_bars[key] = _slice(OAK if hardware else WOOD, cap, 0, 0, Color.WHITE if hardware else Color("#fafbff"))
 	canvas.draw_style_box(_bars[key], rect)
 
 static func box(fill: Color, stroke: Color, radius := 8, x := 0, y := 0, weight := 1) -> StyleBoxFlat:
@@ -96,14 +96,27 @@ static func button(control: Button, primary := false, px := 17, compact := false
 	control.add_theme_color_override("font_disabled_color", MUTED.darkened(.18))
 	if not primary:
 		control.add_theme_constant_override("outline_size", 3)
-		control.add_theme_color_override("font_outline_color", Color("#291207ba"))
+		control.add_theme_color_override("font_outline_color", Color("#050e16ba"))
 
 static func slider(control: HSlider) -> void:
-	control.add_theme_stylebox_override("slider", box(Color("#1e0e0a"), LINE, 5, 0, 5))
+	control.add_theme_stylebox_override("slider", box(Color("#080f1a"), LINE, 5, 0, 5))
 	for key in ["grabber_area", "grabber_area_highlight"]:
-		control.add_theme_stylebox_override(key, box(GOLD, Color("#d16a1e"), 5, 0, 5))
+		control.add_theme_stylebox_override(key, box(GOLD, Color("#ca893f"), 5, 0, 5))
 	for key in ["grabber", "grabber_highlight"]:
 		control.add_theme_icon_override(key, KNOB)
+
+# Inlaid divider, shared by the title, results, settings and pause panels.
+static func divider(canvas: CanvasItem, center: Vector2, span: float, tint := GOLD) -> void:
+	for side in [-1,1]:
+		var dir: Vector2 = Vector2.RIGHT*side
+		canvas.draw_line(center+dir*12,center+dir*span,Color(tint,.56),1.0,true)
+		canvas.draw_line(center+dir*15+Vector2.DOWN*3,center+dir*span*.55+Vector2.DOWN*3,Color(tint,.18),1.0,true)
+		for offset in [10.,span]:
+			var p: Vector2 = center+dir*offset
+			canvas.draw_colored_polygon(PackedVector2Array([p+Vector2.UP*2,p+dir*3,p+Vector2.DOWN*2,p-dir*3]),tint)
+	var jewel := PackedVector2Array([center+Vector2.UP*5,center+Vector2.RIGHT*4,center+Vector2.DOWN*5,center+Vector2.LEFT*4])
+	canvas.draw_colored_polygon(jewel,tint)
+	canvas.draw_circle(center,1.65,INK,true,-1,true)
 
 static func form(count: int, one: String, few: String, many: String) -> String:
 	var n := absi(count)
@@ -111,11 +124,6 @@ static func form(count: int, one: String, few: String, many: String) -> String:
 	if n%100 in [11,12,13,14]: return many
 	if n%10 == 1: return one
 	return few if n%10 in [2,3,4] else many
-
-static func coins(amount: float) -> String:
-	var value := LANG.decimal(("%.1f" % amount).trim_suffix(".0"))
-	var unit := LANG.t("монеты") if amount != floorf(amount) else form(int(amount), LANG.t("монета"), LANG.t("монеты"), LANG.t("монет"))
-	return value + " " + unit
 
 static func seconds(count: int) -> String:
 	return "%d %s" % [count, form(count, LANG.t("секунда"), LANG.t("секунды"), LANG.t("секунд"))]

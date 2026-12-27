@@ -72,7 +72,7 @@ func _victim(kind: String, at: Vector2) -> Dictionary:
 
 func _frozen(tag: String) -> void:
 	var stamp: float = g.now
-	var wallet: float = g.progress.coins
+	var reserve: float = g.arcade_horde.sections
 	var level: int = g.experience.level
 	# Temporarily let the engine drive physics, so only the real pause can stop it.
 	g.set_physics_process(true)
@@ -81,7 +81,7 @@ func _frozen(tag: String) -> void:
 	while Time.get_ticks_msec()<until: await process_frame
 	if g.experience.overlay.opened: await create_timer(.25).timeout
 	g.set_physics_process(false)
-	_check(paused and g.now==stamp and g.progress.coins==wallet and g.experience.level==level,
+	_check(paused and g.now==stamp and g.arcade_horde.sections==reserve and g.experience.level==level,
 		tag+" advanced simulation or changed rewards")
 
 func _take_pair(first: int, second: int) -> void:
@@ -110,7 +110,7 @@ func _axe_rewards() -> void:
 		expected_gain += xp.reward_for(foe.threat)
 	xp.xp = xp.required() - expected_gain
 	raid.axe(0.0)
-	if not _check(raid.kills==3 and g.progress.coins==21,"three orcs / immediate credit"): return
+	if not _check(raid.kills==3 and g.arcade_horde.sections==0,"three orcs / no wall payout"): return
 	_check(xp.level==1 and xp.pending==0 and xp.xp==xp.required()-expected_gain,"no XP before arrival")
 	xp.tick(2.0)
 	_check(xp.level==2 and xp.xp==0 and xp.pending==1 and xp.overlay._last_gain==expected_gain,"XP after arrival")
@@ -133,11 +133,11 @@ func _axe_rewards() -> void:
 	if not _check(is_instance_valid(g.battle_forge.workbench),"Tab open"): return
 	await _frozen("Tab")
 	_key(KEY_TAB)
-	_check(not paused and g.progress.coins==21,"rewards survive pause")
+	_check(not paused and g.arcade_horde.sections==0,"rewards survive pause")
 	g.position_xz = SITE
 	g.tick(STEP,Vector2.ZERO)
-	_check(g.progress.coins==21,"walking over the corpses pays nothing extra")
-	await _show("wallet")
+	_check(g.arcade_horde.sections==0,"walking over the corpses pays nothing extra")
+	await _show("reserve")
 
 func _repair(row: Dictionary, label: String) -> void:
 	g.position_xz = Vector2(row.x,row.z)+Vector2.DOWN*1.7
@@ -145,7 +145,7 @@ func _repair(row: Dictionary, label: String) -> void:
 	g.pitch = .68
 	row.hp = int(row.max_hp/2)
 	var hp: int = row.hp
-	var balance: float = g.progress.coins
+	var balance: float = g.arcade_horde.sections
 	g.message_until = g.now
 	await _show(label+"-repair")
 	var hint: String = g.crosshair.hint.get_parsed_text()
@@ -154,14 +154,14 @@ func _repair(row: Dictionary, label: String) -> void:
 	_check(g.crosshair.hint.visible and hint.contains("У (E)") and hint.contains("Ремонт · держать") and hint.contains(str(hp)) and hint.contains(str(row.max_hp))
 		and hint.to_lower().contains("прочность") and not hint.contains("монет"),label+" HUD: "+hint)
 	_key(KEY_E)
-	_check(row.hp==hp and g.build.repair_id=="" and g.progress.coins==balance,label+" tap repaired or spent coins")
+	_check(row.hp==hp and g.build.repair_id=="" and g.arcade_horde.sections==balance,label+" tap repaired or spent sections")
 	_key(KEY_E,5.0)
-	_check(row.hp==row.max_hp and g.progress.coins==balance,label+" free repair")
+	_check(row.hp==row.max_hp and g.arcade_horde.sections==balance,label+" free repair")
 	_key(KEY_E,5.0)
-	_check(row.hp==row.max_hp and g.progress.coins==balance,label+" repeat repair")
+	_check(row.hp==row.max_hp and g.arcade_horde.sections==balance,label+" repeat repair")
 	row.hp = 0
 	_key(KEY_E,5.0)
-	_check(row.hp==0 and g.progress.coins==balance,label+" ruined structure")
+	_check(row.hp==0 and g.arcade_horde.sections==balance,label+" ruined structure")
 	row.hp = row.max_hp
 
 func _wall() -> void:
@@ -173,23 +173,23 @@ func _wall() -> void:
 	g._update_view(STEP,true)
 	g.build.preview()
 	await _show("wall")
-	_check(g.build.selected=="wall" and g.prompt.text.contains("9 монет"),"2 selects wall priced at 9")
-	g.progress.coins = 8
-	_check(mode.place("wall",g.build.aim_point())=="" and g.progress.coins==8 and g.build.records.is_empty(),"unaffordable wall")
-	g.progress.coins = 19
+	_check(g.build.selected=="wall" and g.prompt.text.contains(mode.section_label()),"2 selects stone wall")
+	g.arcade_horde.sections = 0
+	_check(mode.place("wall",g.build.aim_point())=="" and g.arcade_horde.sections==0 and g.build.records.is_empty(),"empty stock blocks placement")
+	mode.grant_sections(5)
 	_mouse(MOUSE_BUTTON_LEFT,3.0)
-	if not _check(g.build.records.size()==1 and g.progress.coins==10,"wall bought for 9"): return
+	if not _check(g.build.records.size()==1 and g.arcade_horde.sections==4,"wall spent one of five sections"): return
 	var row: Dictionary = g.build.records.values()[0]
 	_check(row.type=="wall","stone wall")
-	_check(mode.place("wall",Vector2(row.x,row.z))=="" and g.progress.coins==10,"duplicate charged")
-	_check(g.build.selected=="wall","wall selection lost after purchase")
+	_check(mode.place("wall",Vector2(row.x,row.z))=="" and g.arcade_horde.sections==4,"duplicate charged")
+	_check(g.build.selected=="wall","wall selection lost after placement")
 	_mouse(MOUSE_BUTTON_RIGHT)
 	_check(g.build.selected=="" and not g.build.ghost.visible,"cancel wall preview before repair")
 	await _repair(row,"wall")
-	_check(g.progress.coins==10,"wall repair changed wallet")
+	_check(g.arcade_horde.sections==4,"wall repair changed reserve")
 
-func _quarter_scroll(kind: String, button: MouseButton) -> void:
-	for i in (1 if kind=="fence" else 6):
+func _quarter_scroll(button: MouseButton) -> void:
+	for i in 6:
 		_mouse(button)
 
 func _same_edge(a: Array, b: Array) -> bool:
@@ -203,7 +203,7 @@ func _same_edge(a: Array, b: Array) -> bool:
 func _barrier_chain(map_id: String, kind: String, key: Key, price: int) -> void:
 	_open(map_id)
 	var b: Node3D = g.build
-	g.progress.coins = 3*price
+	g.arcade_horde.sections = 3*price
 	var distance: float = g.distance
 	_key(key)
 	var views: Array = []
@@ -217,16 +217,16 @@ func _barrier_chain(map_id: String, kind: String, key: Key, price: int) -> void:
 		_check(is_zero_approx(angle_difference(b.ghost.rotation.y,-row.yaw)) and
 			g.prompt.text.get_slice("·",0).strip_edges().ends_with(" %d°"%(90*quarter)),
 			kind+" preview "+str(quarter))
-		_quarter_scroll(kind,MOUSE_BUTTON_WHEEL_DOWN)
+		_quarter_scroll(MOUSE_BUTTON_WHEEL_DOWN)
 	_check(is_equal_approx(g.distance,distance) and is_zero_approx(b.rotation_index),"rotation wraps without zoom")
 	_check(_same_edge(b.shape(views[0]),b.shape(views[2])) and _same_edge(b.shape(views[1]),b.shape(views[3])) and
 		not _same_edge(b.shape(views[0]),b.shape(views[1])),kind+" grid and collision edges")
-	_quarter_scroll(kind,MOUSE_BUTTON_WHEEL_UP)
+	_quarter_scroll(MOUSE_BUTTON_WHEEL_UP)
 	_check(is_equal_approx(b.rotation_index,3.0),"reverse rotation wraps")
 	_key(KEY_R)
 	_check(is_zero_approx(b.rotation_index),"R and wheel share orientation")
-	_quarter_scroll(kind,MOUSE_BUTTON_WHEEL_UP)
-	_quarter_scroll(kind,MOUSE_BUTTON_WHEEL_UP)
+	_quarter_scroll(MOUSE_BUTTON_WHEEL_UP)
+	_quarter_scroll(MOUSE_BUTTON_WHEEL_UP)
 	_check(is_equal_approx(b.rotation_index,2.0) and is_equal_approx(g.distance,distance),"rotation without zoom")
 	g.yaw = 0.0
 	g.pitch = .43
@@ -234,31 +234,31 @@ func _barrier_chain(map_id: String, kind: String, key: Key, price: int) -> void:
 		g.position_xz = Vector2(1+2*i,9.3)
 		g._update_view(STEP,true)
 		b.preview()
-		_mouse(MOUSE_BUTTON_LEFT,3.0 if kind=="wall" else 0.0)
-		if not _check(b.records.size()==i+1 and g.progress.coins==price*(2-i),"chain cost and count %d: %s"%[i,g.message]): return
+		_mouse(MOUSE_BUTTON_LEFT,3.0)
+		if not _check(b.records.size()==i+1 and g.arcade_horde.sections==price*(2-i),"chain cost and count %d: %s"%[i,g.message]): return
 		var placed: Dictionary = b.records.values().back()
 		_check(placed.type==kind and b.selected==kind and is_equal_approx(b.rotation_index,2.0) and b.ghost.visible and
 			is_zero_approx(angle_difference(placed.node.rotation.y,PI)),"chain keeps facing and preview")
 		if i==0:
 			_mouse(MOUSE_BUTTON_LEFT)
-			_check(b.records.size()==1 and g.progress.coins==2*price and b.selected==kind,"occupied edge during chain")
+			_check(b.records.size()==1 and g.arcade_horde.sections==2*price and b.selected==kind,"occupied edge during chain")
 	b.preview()
 	_mouse(MOUSE_BUTTON_LEFT)
-	_check(b.last_hint.contains("Не хватает") and b.selected==kind and b.records.size()==3 and
-		g.progress.coins==0 and not g.melee_held and not g.melee_queued,"unfunded click keeps build mode")
-	g.engineering.lab.grant("coins",price)
+	_check(b.last_hint.contains("Нет секций") and b.selected==kind and b.records.size()==3 and
+		g.arcade_horde.sections==0 and not g.melee_held and not g.melee_queued,"unfunded click keeps build mode")
+	g.engineering.lab.grant("sections",price)
 	g.position_xz = Vector2(7,9.3)
 	g.tick(.1,Vector2.ZERO)
 	g._update_view(STEP,true)
 	b.preview()
 	await _show(kind+"-chain")
-	_check(b.last_hint=="" and g.readout.text.contains(UI.coins(price)) and g.prompt.text.contains(UI.coins(price)),kind+" preview resumed after grant")
+	_check(b.last_hint=="" and g.readout.text.contains(mode.section_label()) and g.prompt.text.contains(mode.section_label()),kind+" preview resumed after grant")
 	_mouse(MOUSE_BUTTON_RIGHT)
 	_check(b.selected=="" and not b.ghost.visible and b.records.size()==3,"right click keeps placed sections")
 	_mouse(MOUSE_BUTTON_WHEEL_DOWN)
 	_check(g.distance>distance,"cancel restores zoom")
 	_key(key)
-	_quarter_scroll(kind,MOUSE_BUTTON_WHEEL_UP)
+	_quarter_scroll(MOUSE_BUTTON_WHEEL_UP)
 	var aim := Vector2(6,5)
 	# Aim the camera through the center of the perpendicular section.
 	g.position_xz = aim + Vector2.DOWN*5.3
@@ -266,9 +266,9 @@ func _barrier_chain(map_id: String, kind: String, key: Key, price: int) -> void:
 	g._update_view(STEP,true)
 	b.preview()
 	_check(is_equal_approx(b.rotation_index,1.0) and b.cursor.distance_to(aim)<.25 and b.last_hint=="","corner preview at crosshair")
-	_mouse(MOUSE_BUTTON_LEFT,3.0 if kind=="wall" else 0.0)
+	_mouse(MOUSE_BUTTON_LEFT,3.0)
 	var corner: Dictionary = b.records.values().back()
-	_check(b.records.size()==4 and g.progress.coins==0 and b.selected==kind and
+	_check(b.records.size()==4 and g.arcade_horde.sections==0 and b.selected==kind and
 		_same_edge(b.shape(corner),[6.0,4.0,6.0,6.0]),"fourth section snapped perpendicular at corner")
 	_mouse(MOUSE_BUTTON_RIGHT)
 	_mouse(MOUSE_BUTTON_WHEEL_UP)
@@ -287,13 +287,13 @@ func _forge() -> void:
 	_use_card(1)
 	if not _check(not paused and forge.pending.get("id",0)==1,"preview ballista"): return
 	var zoom: float = g.distance
-	_quarter_scroll("turret",MOUSE_BUTTON_WHEEL_UP)
+	_quarter_scroll(MOUSE_BUTTON_WHEEL_UP)
 	g.build.preview()
 	await _show("forge-turn")
 	_check(is_equal_approx(g.distance,zoom) and g.prompt.text.contains("270°") and g.build.last_hint=="","rotate forge preview")
 	var facing: float = g.build.ghost.rotation.y
 	_mouse(MOUSE_BUTTON_LEFT)
-	if not _check(forge.pending.is_empty() and g.build.records.size()==2 and g.progress.coins==10
+	if not _check(forge.pending.is_empty() and g.build.records.size()==2 and g.arcade_horde.sections==4
 		and forge.base_count("turret")==0 and forge.card_count(14)==1,"placement spends only the tower card"): return
 	var row: Dictionary = g.build.records.values().back()
 	g.position_xz = Vector2(row.x,row.z) + Vector2.DOWN*2
@@ -302,21 +302,21 @@ func _forge() -> void:
 	g._update_view(STEP,true)
 	g._update_hud()
 	if not _check(forge.fuse(row.id,14) and row.forge_id==6 and forge.card_count(14)==0
-		and g.progress.coins==10 and row.fusion_depth==1,"fusion spends only the lightning cannon"): return
+		and g.arcade_horde.sections==4 and row.fusion_depth==1,"fusion spends only the lightning cannon"): return
 	_check(is_zero_approx(angle_difference(facing, PI*.5)) and is_zero_approx(angle_difference(row.node.rotation.y, facing)), "fusion kept preview yaw")
 	# Seed funds only after testing the ordinary kill / wall / repair balance.
-	g.progress.coins = 100
+	g.arcade_horde.sections = 100
 	g._update_hud()
 	_check(g.build.focused_id==row.id and g.crosshair.hint.visible and
 		not g.crosshair.hint.get_parsed_text().contains("урона"),"unexpected forge damage in focus")
 	_key(KEY_Z)
-	_check(row.get("branch","")=="power" and g.progress.coins==100-mode.UPGRADE[row.type],"forge branch")
+	_check(row.get("branch","")=="power" and g.arcade_horde.sections==100,"forge branch")
 	var hand: Dictionary = forge.hand.duplicate()
 	var boosts: Array = g.experience.boosts.duplicate(true)
 	await _repair(row,"forge")
 	_check(row.forge_id==6 and row.fusion_depth==1 and row.branch=="power" and
 		not row.forge_alternate and hand==forge.hand and boosts==g.experience.boosts,"forge loadout changed")
-	var balance: float = g.progress.coins
+	var balance: float = g.arcade_horde.sections
 	g.experience._rng.seed = 7
 	var mage := _victim("mage",SITE+Vector2.RIGHT*3)
 	g.experience.xp = g.experience.required() - g.experience.reward_for(mage.threat)
@@ -325,7 +325,7 @@ func _forge() -> void:
 	for i in 12:
 		raid.elapsed += STEP
 		forge.combat.tick()
-	if not _check(mage.hp==0 and g.progress.coins==balance+3,"forge mage reward"): return
+	if not _check(mage.hp==0 and g.arcade_horde.sections==balance,"mage did not award wall sections"): return
 	_check(mage.threat==3 and g.experience.level==2,"forge XP in flight")
 	await _show("forge-kill")
 	g.experience.tick(2.0)
@@ -338,12 +338,14 @@ func _forge() -> void:
 		if reward.stat=="base":
 			var key: String = forge.card_key(reward.tower)
 			hand[key] = hand.get(key,0)+1
+		elif reward.stat=="walls":
+			balance+=reward.count
 		else:
 			_check(g.experience.valid_boost(reward),"valid upgrade")
 			boosts.append(reward)
 	await _take_pair(1,3)
-	_check(g.experience.boosts==boosts and g.progress.coins==balance+3 and forge.hand==hand,
-		"both rewards in inventory and mage coins credited once")
+	_check(g.experience.boosts==boosts and g.arcade_horde.sections==balance and forge.hand==hand,
+		"both rewards applied once")
 	forge.clear_hand()
 
 func _ordinary_tower() -> void:
@@ -353,29 +355,29 @@ func _ordinary_tower() -> void:
 	g.pitch = .43
 	g._update_view(STEP,true)
 	var forge: Node = g.battle_forge
-	var before: float = g.progress.coins
+	var before: float = g.arcade_horde.sections
 	var count: int = g.build.records.size()
 	var zoom: float = g.distance
 	g.select_build_slot(2)
-	_check(before>=mode.PRICES.turret and forge.pending.is_empty() and g.build.selected==""
-		and g.message==forge.NO_CARD and mode.place("turret",pos)=="" and g.progress.coins==before
-		and g.build.records.size()==count,"wallet cannot purchase a tower without a card")
+	_check(before>0 and forge.pending.is_empty() and g.build.selected==""
+		and g.message==forge.NO_CARD and mode.place("turret",pos)=="" and g.arcade_horde.sections==before
+		and g.build.records.size()==count,"reserve cannot purchase a tower without a card")
 	forge.grant_base("turret")
 	_use_card(1)
-	_quarter_scroll("turret",MOUSE_BUTTON_WHEEL_UP)
+	_quarter_scroll(MOUSE_BUTTON_WHEEL_UP)
 	g.build.preview()
 	await _show("card-turn")
 	_check(forge.pending.get("id")==1 and forge.base_count("turret")==1 and is_equal_approx(g.distance,zoom)
 		and g.prompt.text.contains("180°") and g.prompt.text.contains("По карте") and not g.prompt.text.contains("монет"),"rotate card preview")
 	_mouse(MOUSE_BUTTON_LEFT)
-	if not _check(g.build.records.size()==count+1 and g.progress.coins==before and forge.base_count("turret")==0,"ordinary ballista costs one card"): return
+	if not _check(g.build.records.size()==count+1 and g.arcade_horde.sections==before and forge.base_count("turret")==0,"ordinary ballista costs one card"): return
 	var row: Dictionary = g.build.records.values().back()
 	_check(row.type=="turret" and row.forge_id==1 and is_zero_approx(angle_difference(row.node.rotation.y,PI)),"card placement yaw")
 	_mouse(MOUSE_BUTTON_WHEEL_DOWN)
 	_check(g.distance>zoom and g.build.selected=="","placement restores zoom")
 	_mouse(MOUSE_BUTTON_WHEEL_UP)
 	await _repair(row,"ballista")
-	var balance: float = g.progress.coins
+	var balance: float = g.arcade_horde.sections
 	var enemy := _victim("champion",pos+Vector2.DOWN*3)
 	var expected_xp: int = g.experience.xp + g.experience.reward_for(enemy.threat)
 	_check(AIM.face(row,enemy),"aim before ballista kill")
@@ -383,13 +385,13 @@ func _ordinary_tower() -> void:
 	for i in 30: raid.arcade_volley.tick(STEP)
 	if not _check(enemy.hp==0,"ordinary ballista failed to land the killing blow"): return
 	raid._damage(enemy,9,pos,false)
-	if not _check(g.progress.coins==balance+4,"champion paid once despite late hit"): return
+	if not _check(g.arcade_horde.sections==balance,"late hit changed section count"): return
 	g.experience.tick(2.0)
 	_check(enemy.threat==4 and g.experience.level==3 and g.experience.xp==expected_xp,"ordinary tower XP once")
 	raid.elapsed=mode.PRESSURE.ACTIVE_SECONDS-.01
 	raid.tick(STEP)
-	_check(raid.phase=="wave" and raid.wave==1 and mode.last_bonus==7 and g.progress.coins==balance+4+7,
-		"separate bonus on entering the break")
+	_check(raid.phase=="wave" and raid.wave==1 and mode.break_left>0 and g.arcade_horde.sections==balance,
+		"break preserves stock")
 
 func _mouse(button: MouseButton, hold:=0.0) -> void:
 	var click := InputEventMouseButton.new()
@@ -405,10 +407,10 @@ func _reward_towers(map_id: String) -> void:
 	var forge: Node = g.battle_forge
 	var xp: Node = g.experience
 	var bases := ["turret","catapult","cannon"]
-	g.progress.coins = 0
+	g.arcade_horde.sections = 0
 	g.tick(.1,Vector2.ZERO)
 	g._update_hud()
-	_check(g.readout.text.contains("0 монет"),"empty wallet on HUD")
+	_check(g.readout.text.contains("×0"),"empty reserve on HUD")
 	for kind in bases:
 		g.select_build_slot(g.BUILD_SLOTS.find(kind))
 		_check(g.build.selected=="" and forge.pending.is_empty() and g.message==forge.NO_CARD
@@ -422,8 +424,9 @@ func _reward_towers(map_id: String) -> void:
 		xp.award_kill()
 		var slot: int = xp.choices.find_custom(func(card): return card.stat=="base" and card.tower<=3 and bases.has(card.kind))
 		if slot<0:
-			xp.choose(0)
-			xp.choose(1)
+			for j in xp.choices.size():
+				if xp.choices[j].stat == "base": xp.choose(j)
+				if not xp.pending: break
 			continue
 		var kind: String = xp.choices[slot].kind
 		var card: String = forge.BASES.find_key(kind)
@@ -432,7 +435,8 @@ func _reward_towers(map_id: String) -> void:
 		await create_timer(.48).timeout
 		if not _check(paused and xp.overlay.opened,"reward modal for "+kind): return
 		if placed==0: await _show("base-card")
-		await _take_pair(slot,(slot+1)%xp.choices.size())
+		var second: int = xp.choices.find_custom(func(c): return c.stat=="base" and c.tower!=xp.choices[slot].tower)
+		await _take_pair(slot,second)
 		if not _check(not paused and forge.hand.get(card,0)==1,"collect "+kind): return
 		_check(g.build.selected=="" and forge.pending.is_empty() and g.build_slot_price(g.BUILD_SLOTS.find(kind))=="Карта ×1","card choice leaked into construction or missed HUD")
 		g.position_xz = Vector2([4,-4,8][placed],9.3)
@@ -454,7 +458,7 @@ func _reward_towers(map_id: String) -> void:
 		_mouse(MOUSE_BUTTON_LEFT)
 		placed += 1
 		if not _check(g.build.records.size()==placed and forge.hand[card]==0 and forge.pending.is_empty()
-			and g.progress.coins==0 and g.build.records.values().back().forge_id==forge.CHASSIS[kind],
+			and g.arcade_horde.sections==0 and g.build.records.values().back().forge_id==forge.CHASSIS[kind],
 			"free placement of "+kind): return
 		_check(is_zero_approx(angle_difference(facing, -placed*PI*.5)) and
 			is_zero_approx(angle_difference(g.build.records.values().back().node.rotation.y,facing)),kind+" card kept preview yaw")
@@ -469,136 +473,134 @@ func _reward_towers(map_id: String) -> void:
 		forge.grant_base(kind)
 		g.select_build_slot(build_slot)
 		_mouse(MOUSE_BUTTON_LEFT)
-		_check(g.build.records.size()==placed and forge.hand[card]==1 and g.progress.coins==0
+		_check(g.build.records.size()==placed and forge.hand[card]==1 and g.arcade_horde.sections==0
 			and not forge.pending.is_empty(),"occupied space spent "+kind)
 		_mouse(MOUSE_BUTTON_RIGHT)
 		_check(g.build.selected=="" and forge.pending.is_empty() and forge.hand[card]==1,"cancel occupied preview of "+kind)
 		bases.erase(kind)
 	_check(bases.is_empty(),"missing base card types")
 
-func _infinite_gold(map_id: String) -> void:
+func _infinite_sections(map_id: String) -> void:
 	_open(map_id,true)
-	g.progress.coins = 0
+	g.arcade_horde.sections = 0
 	g.position_xz = SITE + Vector2.DOWN*2
-	var toggle: CheckButton = g.engineering.gold_switch
-	_check(not mode.infinite_gold and not toggle.button_pressed,"infinite gold default")
+	var toggle: CheckButton = g.engineering.sections_switch
+	_check(not mode.infinite_sections and not toggle.button_pressed,"infinite sections default")
 	_key(KEY_2)
 	g.build.preview()
-	_check(g.build.last_hint.contains("Не хватает монет"),"wall preview before F3")
+	_check(g.build.last_hint.contains("Нет секций"),"wall preview before F3")
 	_key(KEY_F3)
-	_check(paused and g.engineering.opened,"F3 gold panel")
+	_check(paused and g.engineering.opened,"F3 sections panel")
 	toggle.button_pressed = true
 	_key(KEY_F3)
 	g.tick(.1,Vector2.ZERO)
 	g.build.preview()
-	await _show("infinite-gold")
-	_check(not paused and mode.infinite_gold and g.readout.text.contains("∞"),"infinite gold HUD")
-	_check(g.build.selected=="wall" and not g.build.last_hint.contains("Не хватает монет"),"stale price after F3")
+	await _show("infinite-sections")
+	_check(not paused and mode.infinite_sections and g.readout.text.contains("∞"),"infinite sections HUD")
+	_check(g.build.selected=="wall" and not g.build.last_hint.contains("Нет секций"),"stale price after F3")
 	var wall: String = mode.place("wall",SITE)
-	if not _check(wall!="" and g.progress.coins==0,"wall with empty wallet"): return
-	_check(mode.place("wall",SITE)=="" and g.build.records.size()==1,"infinite gold bypassed occupancy")
+	if not _check(wall!="" and g.arcade_horde.sections==0,"wall with empty reserve"): return
+	_check(mode.place("wall",SITE)=="" and g.build.records.size()==1,"infinite sections bypassed occupancy")
 	_mouse(MOUSE_BUTTON_RIGHT)
 	var pos := Vector2(-4,4)
 	g.position_xz = pos + Vector2.DOWN*2
 	var forge: Node = g.battle_forge
-	_check(mode.place("turret",pos)=="" and forge.place_base("turret",pos)=="" and g.build.records.size()==1,"infinite gold bypassed tower cards")
+	_check(mode.place("turret",pos)=="" and forge.place_base("turret",pos)=="" and g.build.records.size()==1,"infinite sections bypassed tower cards")
 	forge.grant_base("turret")
 	var id: String = forge.place_base("turret",pos)
-	if not _check(id!="" and g.progress.coins==0 and forge.base_count("turret")==0,"infinite gold still spends a card"): return
+	if not _check(id!="" and g.arcade_horde.sections==0 and forge.base_count("turret")==0,"infinite sections still spends a card"): return
 	var rig: Dictionary = g.build.records[id]
 	g.yaw = 0.0
 	g.pitch = .68
 	rig.hp -= 1
 	g._update_view(STEP,true)
 	g._update_hud()
-	_check(g.crosshair.hint.get_parsed_text().contains("Ремонт · держать"),"infinite gold repair hint")
+	_check(g.crosshair.hint.get_parsed_text().contains("Ремонт · держать"),"infinite sections repair hint")
 	_key(KEY_E,5.0)
-	_check(rig.hp==rig.max_hp and g.progress.coins==0,"repair with empty wallet")
+	_check(rig.hp==rig.max_hp and g.arcade_horde.sections==0,"repair with empty reserve")
 	g._update_hud()
 	_check(g.build.focused_id==id and g.crosshair.hint.visible and g.crosshair.hint.text.contains("Баллиста"),"upgrade target after repair")
 	_key(KEY_X)
-	_check(rig.get("branch","")=="control" and g.progress.coins==0,"upgrade with empty wallet")
+	_check(rig.get("branch","")=="control" and g.arcade_horde.sections==0,"upgrade with empty reserve")
 
 	# Real credits must still be there after disabling the expenditure override.
 	var foe := _victim("champion",SITE+Vector2.DOWN*4)
 	raid._damage(foe,5,Vector2.ZERO,false)
-	_check(g.progress.coins==4,"kill credits real wallet under infinite gold")
+	_check(g.arcade_horde.sections==0,"kills do not grant free sections")
 	_key(KEY_F3)
-	_check(toggle.button_pressed,"gold toggle lost across panel openings")
-	_check(g.engineering.lab.grant("coins",2)==2 and g.progress.coins==6,"F3 credit under infinite gold")
+	_check(toggle.button_pressed,"sections toggle lost across panel openings")
+	_check(g.engineering.lab.grant("sections",2)==2 and g.arcade_horde.sections==2,"F3 credit under infinite sections")
 	toggle.button_pressed = false
 	_key(KEY_F3)
 	g.tick(.1,Vector2.ZERO)
 	g._update_hud()
-	_check(not mode.infinite_gold and g.readout.text.contains("6 монет") and g.progress.coins==6,"normal wallet restored")
+	_check(not mode.infinite_sections and g.readout.text.contains("×2") and g.arcade_horde.sections==2,"normal reserve restored")
+	g.arcade_horde.sections = 0
 	_key(KEY_2)
 	g.build.preview()
-	_check(g.build.last_hint.contains("Не хватает монет"),"normal price check after F3")
+	_check(g.build.last_hint.contains("Нет секций"),"empty stock check after F3")
 	_mouse(MOUSE_BUTTON_RIGHT)
 	g.position_xz = pos + Vector2.DOWN*2
 	rig.hp -= 1
 	g._update_view(STEP,true)
 	g._update_hud()
 	_key(KEY_E,5.0)
-	_check(rig.hp==rig.max_hp and g.progress.coins==6,"free repair after F3")
-	g.progress.coins = 0
+	_check(rig.hp==rig.max_hp and g.arcade_horde.sections==0,"free repair after F3")
+	g.arcade_horde.sections = 0
 	rig.hp -= 1
 	g._update_hud()
-	_check(not g.crosshair.hint.text.contains(UI.DANGER.to_html(false)),"empty wallet disabled repair hint")
+	_check(not g.crosshair.hint.text.contains(UI.DANGER.to_html(false)),"empty reserve disabled repair hint")
 	_key(KEY_E,5.0)
-	_check(rig.hp==rig.max_hp and g.progress.coins==0,"free repair without infinite gold")
+	_check(rig.hp==rig.max_hp and g.arcade_horde.sections==0,"free repair without infinite sections")
 
 func _distant_kills(map_id: String) -> void:
 	_open(map_id)
-	var wallet: float = g.progress.coins
+	var reserve: float = g.arcade_horde.sections
 	g.position_xz = SITE + Vector2.DOWN*25
 	g.air = 1.0
 	var enemy := _victim("champion",SITE)
 	raid._damage(enemy,5,Vector2.ZERO,false)
-	_check(g.progress.coins==wallet+4,"distant kill pays immediately while airborne")
+	_check(g.arcade_horde.sections==reserve,"distant kill cannot grant a section")
 	g._update_hud()
-	_check(g.readout.text==UI.coins(wallet+4),"immediate wallet feedback")
+	_check(g.readout.text==mode.section_label(),"immediate reserve feedback")
 	g.now += 30.0
 	g.air = 0.0
 	g.position_xz = SITE
 	g.tick(STEP,Vector2.ZERO)
-	_check(g.progress.coins==wallet+4,"no pickup or expiry after waiting")
-	var payouts: Array = g.events.filter(func(e): return e.kind=="arcadeCoin")
-	_check(payouts.size()==1 and payouts[0].source==enemy.id and payouts[0].cash==wallet+4,
-		"one wallet event per enemy")
+	_check(g.arcade_horde.sections==reserve,"no pickup or expiry after waiting")
+	_check(not g.events.any(func(e): return e.kind=="arcadeCoin"),"retired currency event")
 
 func _roster_loot(map_id: String) -> void:
 	_open(map_id)
-	var balance: float = g.progress.coins
+	var balance: float = g.arcade_horde.sections
 	var runner := _victim("runner",SITE)
 	raid._damage(runner,5,Vector2.ZERO,false)
-	_check(g.progress.coins==balance+1,"one coin for an ordinary runner")
-	var total := 1
+	_check(g.arcade_horde.sections==balance,"runner grants XP only")
+	var total: int = mode.total_kills
 	# Bestiary enemies reuse orc and runner bodies but have their own threat.
 	var roster: Dictionary = mode.PRESSURE.THREATS.UNITS
 	for skin in roster:
 		var unit: Dictionary = roster[skin]
-		var value := clampi(unit.threat,1,5)
 		mode.award({"id":skin,"type":unit.type,"family":unit.type,"bestiary":skin,"threat":unit.threat,"at":SITE})
-		total += value
-		_check(g.progress.coins==balance+total,"immediate reward for "+skin)
+		total += 1
+		_check(g.arcade_horde.sections==balance and mode.total_kills==total,"record kill only for "+skin)
 
 func _cleanup(map_id: String, outcome: String) -> void:
 	_open(map_id)
 	var enemy := _victim("champion",SITE)
 	raid._damage(enemy,5,Vector2.ZERO,false)
-	if not _check(g.progress.coins==22 and g.experience.orbs.flights.size()==1,"missing payment or orb before "+outcome): return
+	if not _check(g.arcade_horde.sections==0 and g.experience.orbs.flights.size()==1,"unexpected section or missing orb before "+outcome): return
 	if outcome=="restart":
 		_key(KEY_BACKSPACE)
 		await process_frame
 		await process_frame
 		_check(fort.session!=g and fort.session.arcade_horde.total_kills==0 and
-			fort.session.progress.coins==18 and fort.session.experience.level==1 and
+			fort.session.arcade_horde.sections==0 and fort.session.experience.level==1 and
 			fort.session.experience.orbs.flights.is_empty(),"restart")
 	else:
 		raid.fire = 0
 		raid.tick(STEP)
-		_check(raid.phase==outcome and g.progress.coins==22,outcome+" retains earned gold")
+		_check(raid.phase==outcome and g.arcade_horde.sections==0,outcome+" preserves stock")
 		_check(g.experience.xp==0 and g.experience.orbs.flights.is_empty(),"orbs after defeat")
 		await process_frame
 
@@ -616,9 +618,8 @@ func _run() -> void:
 		if errors==before: await _forge()
 		if errors==before: await _ordinary_tower()
 		if errors==before: await _reward_towers(map_id)
-		await _barrier_chain(map_id,"wall",KEY_2,9)
-		await _barrier_chain(map_id,"fence",KEY_1,5)
-		await _infinite_gold(map_id)
+		await _barrier_chain(map_id,"wall",KEY_2,1)
+		await _infinite_sections(map_id)
 		_distant_kills(map_id)
 		_roster_loot(map_id)
 		for result in ["lose","restart"]: await _cleanup(map_id,result)

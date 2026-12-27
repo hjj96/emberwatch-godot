@@ -109,7 +109,7 @@ func _select(s:Dictionary) -> Array[Dictionary]:
 	if id in [66,68,90]:
 		var lane := s.duplicate()
 		lane.aim = origin + dir*minf(s.range,origin.distance_to(at)+4.8)
-		if id==90: lane.radius = 1.05
+		if id==90: lane.radius = 1.05*s.get("area_scale",1.0)
 		candidates = c._strip(lane)
 	else:
 		candidates = c._circle(s,at,r)
@@ -291,7 +291,7 @@ func _wall(s:Dictionary) -> Vector2:
 	var best := Vector2.INF
 	var gap := 5.*5.
 	for row:Dictionary in c.g.build.records.values():
-		if row.type not in ["wall","fence"] or row.hp<=0: continue
+		if row.type!="wall" or row.hp<=0: continue
 		var pos:Vector2 = c._point(row)
 		var d := pos.distance_squared_to(s.aim)
 		if d<gap:

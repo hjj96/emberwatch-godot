@@ -595,19 +595,18 @@ func _structure_hit(row: Dictionary, foe: Dictionary, spell := 0) -> void:
 		_destroy_structure(row)
 		g._say(LANG.t("Пролом! Орки идут к костру"))
 	else:
-		g._chips(_point(row),"wood" if row.type=="fence" else "stone")
+		g._chips(_point(row),"stone")
 
 func dismantle(row: Dictionary) -> bool:
 	if g.hp<=0 or phase not in ["prep","wave"] or get_tree().paused: return false
 	if not is_same(g.build.records.get(row.get("id","")),row): return false
-	if row.hp<=0 or not g.arcade_horde.PRICES.has(row.type): return false
-	var refund: float = g.arcade_horde.dismantle_refund(row)
+	if row.hp<=0 or not g.arcade_horde.STRUCTURES.has(row.type): return false
+	var recover: bool = g.build.is_barrier(row.type) and row.get("spent_section",false)
 	row.hp=0
-	g.progress.coins+=refund
-	g.arcade_horde.updated=-10.0
-	g.events.append({"kind":"dismantled","target":row.id,"refund":refund,"at":_point(row)})
+	if recover: g.arcade_horde.grant_sections(1)
+	g.events.append({"kind":"dismantled","target":row.id,"sections":int(recover),"at":_point(row)})
 	_destroy_structure(row)
-	g._say(LANG.t("Разобрано · %s · +%s") % [g.battle_forge._rig_name(row),g.UI.coins(refund)])
+	g._say(LANG.t("Секция возвращена в запас") if recover else LANG.t("Разобрано · %s") % g.battle_forge._rig_name(row))
 	return true
 
 func _destroy_structure(row: Dictionary) -> void:
@@ -632,14 +631,14 @@ func _destroy_structure(row: Dictionary) -> void:
 		for nearby in enemies:
 			if nearby.family=="flyer" or nearby.at.distance_squared_to(latest_breach.at)>28.0: continue
 			nearby.erase("arcade_detour")
-			nearby.erase("fence_probe")
+			nearby.erase("wall_probe")
 			nearby.probe_at=0.0
 			if nearby.has("attackers"): nearby.choose_at=0.0
 			nearby.route=PackedVector2Array()
 			nearby.point=0
 			nearby.stuck=0.0
 			nearby.replan=elapsed+.24
-	g._chips(_point(row),"wood" if row.type=="fence" else "stone")
+	g._chips(_point(row),"stone")
 
 func _move(foe: Dictionary, want: Vector2) -> bool:
 	var at: Vector2=foe.at
@@ -1265,11 +1264,11 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 				g.events.append({"kind":"hearthHit","source":foe.id,"hp":fire})
 	else:
 		var panel := _near_panel(foe,forward)
-		if (foe.has("arcade_detour") or foe.has("siege_target")) and foe.point<foe.route.size() and not panel.is_empty() and panel.type in ["fence","wall"]:
+		if (foe.has("arcade_detour") or foe.has("siege_target")) and foe.point<foe.route.size() and not panel.is_empty() and panel.type=="wall":
 			# The scripted path remains collision-checked by _move, so a
-			# newly added fence cannot be walked through during the turn.
-			if g.arcade_horde._fence_leg(at,foe.route[foe.point],float(foe.stats.radius)): panel=NO_PANEL
-		if not panel.is_empty() and g.arcade_horde.UPGRADE.has(panel.type) and g.arcade_horde.targets.can_divert(foe):
+			# newly added wall cannot be walked through during the turn.
+			if g.arcade_horde._wall_leg(at,foe.route[foe.point],float(foe.stats.radius)): panel=NO_PANEL
+		if not panel.is_empty() and g.arcade_horde.ARTILLERY.has(panel.type) and g.arcade_horde.targets.can_divert(foe):
 			# Do not attack a different rig in passing or steal another slot.
 			if panel.id!=foe.get("siege_target",""):
 				if elapsed>=float(foe.get("bypass_until",-1.0)): _tide_bypass(foe,forward)
@@ -1901,6 +1900,7 @@ func tick(dt: float) -> void:
 	boss_combat.begin_tick()
 	if not g.arcade_horde.auto_spawn: held_spawns+=dt
 	g.arcade_horde.refresh_pressure()
+	if phase=="victory": return
 	if is_instance_valid(tide_fx): tide_fx.tick(dt)
 	var cap := int(opening.cap)
 	if horde_render:
@@ -1919,9 +1919,9 @@ func tick(dt: float) -> void:
 		remaining_burst=0
 	enemies=enemies.filter(func(e): return e.hp>0)
 	while remaining_burst>0 and spawn_index<opening.queue.size() and elapsed+.000001>=float(opening.queue[spawn_index].startAt)+departure_delay:
-		if enemies.size()>=cap:
-			departure_delay+=dt
-			break
+		# A full field pauses only the front of the queue. Leave later
+		# departures on time and drain the backlog at most maxBurst per tick.
+		if enemies.size()>=cap: break
 		if not _spawn(opening.queue[spawn_index]):
 			departure_delay+=.15
 			break

@@ -1,14 +1,14 @@
 extends Node3D
-## Optional wilderness encounters. Their lifetime is exactly the current Normal
-## expedition: siege waves do not respawn guards or pay the chest again.
+## Optional wilderness encounters. Their lifetime is exactly the current Frontier
+## run: siege waves do not respawn guards or pay the chest again.
 const LANG = preload("res://scenes/language.gd")
 const ART=preload("res://scenes/guarded_treasure_art.gd")
 const RUNIC = preload("res://scenes/runic_guardian.gd")
 const RUNIC_SITES := ["east-grave","quarry-grave"]
 const SITES := {
 	"frontier":[
-		["watchfort","Клад дозорных руин",Vector2(-37,18),2.36,[Vector2(-38.3,17),Vector2(-36,16.3),Vector2(-35.25,17.4)],{"coins":3,"wood":3,"stone":3}],
-		["quarry-grave","Клад старого карьера",Vector2(14.2,-61.1),2.79,[Vector2(12.2,-62.2),Vector2(15.7,-59.2),Vector2(13.45,-59.6)],{"coins":5,"stone":4,"shard":1}],
+		["watchfort","Клад дозорных руин",Vector2(-37,18),2.36,[Vector2(-38.3,17),Vector2(-36,16.3),Vector2(-35.25,17.4)],{"wood":3,"stone":3}],
+		["quarry-grave","Клад старого карьера",Vector2(14.2,-61.1),2.79,[Vector2(12.2,-62.2),Vector2(15.7,-59.2),Vector2(13.45,-59.6)],{"stone":4,"shard":1}],
 	],
 }
 const TAKE := 2.15
@@ -144,7 +144,7 @@ func _site_near(at:Vector2) -> Dictionary:
 
 func _loot(site:Dictionary) -> String:
 	var reward:Dictionary=site.reward
-	var list:=PackedStringArray([LANG.t("монеты +%d")%int(reward.coins)])
+	var list:=PackedStringArray()
 	for id in ["wood","stone","shard"]:
 		if reward.has(id): list.append("%s +%d"%[LANG.t(g.build.BILL_NAMES[id]),int(reward[id])])
 	return " · ".join(list)
@@ -172,7 +172,6 @@ func interact() -> bool:
 		return true
 	site.claimed=true # Commit before updating art or HUD, exactly once.
 	var reward:Dictionary=site.reward
-	g.progress.coins+=int(reward.coins)
 	for id in ["wood","stone","shard"]: g.bag[id]+=int(reward.get(id,0))
 	g.events.append({"kind":"treasure_claim","id":site.id,"reward":reward.duplicate(),"at":site.at})
 	g._say(LANG.t("Клад забран · ")+_loot(site))
@@ -242,7 +241,7 @@ func _damage(site:Dictionary,foe:Dictionary,damage:int,from:Vector2,kind:=&"stri
 		g._say(LANG.t("%s · Теперь открой клад (F)")%LANG.t(site.name))
 		if native_art:
 			var art:Dictionary=site.art
-			art.rune.material_override=art.coin
+			art.rune.material_override=art.brass
 			art.glow.light_energy=.78
 
 func tick(dt:float) -> void:

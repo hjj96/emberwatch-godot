@@ -21,6 +21,7 @@ var crew: Node3D
 var contacts := preload("res://scenes/body_contacts.gd").new()
 var build: Node3D
 var watchtower: Node3D
+const VIDEO = preload("res://scenes/video_options.gd")
 const HERO_MAX_HP := 100
 const HERO_WALK_SPEED := 6.1
 const HERO_RUN_SPEED := 8.7
@@ -102,9 +103,10 @@ var prompt := Label.new()
 var preview := Label.new()
 var shortcuts_open := false
 const UI = preload("res://scenes/ember_ui.gd")
-const BUILD_SLOTS := ["fence", "wall", "turret", "catapult", "cannon"]
+const BUILD_SLOTS := ["wall", "turret", "catapult", "cannon"]
 var pause_menu: Control
 var field_hud: Control
+var summary: Control
 var random := RandomNumberGenerator.new()
 var debris: Node3D
 var updating := false
@@ -132,6 +134,9 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 	cam = camera
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/%s-live.json" % id))
 	stock = data.meta.stock.duplicate()
+	# Legacy terrain bundles include a retired kit for both players.
+	for player: Dictionary in data.meta.players.values():
+		player.items.erase("fence")
 	bag = data.meta.players.host.bag.duplicate()
 	var terrain_path := "res://assets/%s-live.gltf" % id
 	if not ResourceLoader.exists(terrain_path):
@@ -295,11 +300,11 @@ func _create_ui() -> void:
 
 func build_slot_price(index: int) -> String:
 	var kind: String = BUILD_SLOTS[index]
-	if index >= 2:
+	if index >= 1:
 		var count: int = battle_forge.base_count(kind)
 		if count == 0: return LANG.t("Нет карты")
 		return LANG.t("Карта ×%d") % count if count < 100 else LANG.t("Карта ×99+")
-	return LANG.t("Бесплатно") if arcade_horde.infinite_gold else UI.coins(arcade_horde.PRICES[kind])
+	return arcade_horde.section_label()
 
 func select_build_slot(index: int) -> void:
 	if index < 0 or index >= BUILD_SLOTS.size() or hp <= 0 or siege.phase == "lose": return
@@ -422,7 +427,13 @@ func _set_play_focus(focused: bool) -> void:
 	if is_instance_valid(siege_audio): siege_audio.set_focused(focused)
 
 func _offer_level_reward() -> bool:
-	if not experience or experience.pending == 0 or not experience.overlay or siege.phase=="lose": return false
+	if siege.phase in ["lose","victory"]:
+		if is_instance_valid(field_hud) and not is_instance_valid(summary):
+			summary = preload("res://scenes/round_summary.gd").new()
+			canvas.add_child(summary)
+			summary.present(self)
+		return true
+	if not experience or experience.pending == 0 or not experience.overlay: return false
 	experience.overlay.present()
 	return true
 
@@ -450,7 +461,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 	if hp<=0:
 		input=Vector2.ZERO
 		pace=Vector2.ZERO
-	if siege.phase=="lose": return
+	if siege.phase in ["lose","victory"]: return
 	experience.tick(dt)
 	var old := position_xz
 	var magnitude := input.length()
@@ -530,7 +541,6 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 		rune_hammer.tick(slice)
 	raid_forest.renew()
 	field_stones.tick(dt)
-	progress.tick(dt)
 	_update_effects(dt)
 	siege_audio.tick(dt)
 	arcade_horde.compact_log()
@@ -1191,7 +1201,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if hp<=0 or siege.phase=="lose": return
 				match event.physical_keycode:
 					KEY_ENTER, KEY_KP_ENTER: arcade_horde.start_early()
-					KEY_1, KEY_2: select_build_slot(event.physical_keycode - KEY_1)
+					KEY_2: select_build_slot(0)
 					KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0:
 						battle_forge.use_slot(battle_forge.HOTKEYS.find(event.physical_keycode))
 					KEY_R: build.rotate_piece()
@@ -1223,8 +1233,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				else:
 					distance=clampf(distance+step*.65,4.5,11.0)
 	if event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
-		yaw-=event.relative.x*.003
-		pitch=clampf(pitch+event.relative.y*.0028,.18 if overhead else .12,1.15)
+		var sensitivity := VIDEO.sensitivity*.01
+		yaw-=event.relative.x*.003*sensitivity
+		pitch=clampf(pitch+event.relative.y*.0028*sensitivity*(-1.0 if VIDEO.invert_y else 1.0),.18 if overhead else .12,1.15)
 
 func confirm_build_selection() -> bool:
 	if battle_forge and not battle_forge.pending.is_empty():

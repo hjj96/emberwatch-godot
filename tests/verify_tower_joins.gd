@@ -14,10 +14,10 @@ func check(ok: bool,detail: String) -> bool:
 	return ok
 
 func place(kind: String,at: Vector2,turns: float) -> Dictionary:
-	var before: float=g.progress.coins
+	var before: float=g.arcade_horde.sections
 	var id: String=g.arcade_horde.place(kind,at,turns)
 	if not check(id!="","%s at %s: %s"%[kind,at,g.message]): return {}
-	check(g.progress.coins==before-(9 if kind=="wall" else 5),"single charge")
+	check(g.arcade_horde.sections==before-1,"single charge")
 	return b.records[id]
 
 func preview() -> void:
@@ -99,10 +99,10 @@ func stone_hull(rig: Dictionary,upper := false) -> PackedVector2Array:
 func headings(rig: Dictionary) -> void:
 	var hull := stone_hull(rig)
 	var faces := {}
-	# A rotated plinth can meet either end of a straight wall or fence.
+	# A rotated plinth can meet either end of a straight wall.
 	for degree in 360:
 		rig.yaw=deg_to_rad(degree)
-		for kind in ["wall","fence"]:
+		for kind in ["wall"]:
 			var plan: Dictionary=b.snap(kind,AT+Vector2.RIGHT*2,0)
 			check(g.arcade_horde.reason(plan)=="" and plan.has("sockets"),kind+" at "+str(degree))
 			if not faces.has(kind): faces[kind]=contact_face(plan)
@@ -128,7 +128,7 @@ func capture(name: String,towers := 1,focus := Vector3(6,1,4),offset := Vector3(
 
 func exercise() -> void:
 	g.position_xz=Vector2(4,2)
-	g.progress.coins=250
+	g.arcade_horde.sections=250
 	var forge: Node=g.battle_forge
 	forge.grant_card(1,2)
 	var rig: String=forge.place_card(1,AT)
@@ -136,19 +136,19 @@ func exercise() -> void:
 	headings(b.records[rig])
 	preview()
 	var wall := place("wall",Vector2(3.8,4),0)
-	var fence := place("fence",Vector2(8.1,4),2)
-	if wall.is_empty() or fence.is_empty(): return
+	var other_wall := place("wall",Vector2(8.1,4),2)
+	if wall.is_empty() or other_wall.is_empty(): return
 	seam(wall,Vector2.LEFT)
-	seam(fence,Vector2.RIGHT)
+	seam(other_wall,Vector2.RIGHT)
 	sight(wall)
 	await capture("line")
-	var coins: float=g.progress.coins
-	check(g.arcade_horde.place("wall",Vector2(4,4),2)=="" and g.progress.coins==coins,"reversed duplicate")
-	check(g.arcade_horde.place("wall",AT,1)=="" and g.progress.coins==coins,"through platform")
+	var sections: float=g.arcade_horde.sections
+	check(g.arcade_horde.place("wall",Vector2(4,4),2)=="" and g.arcade_horde.sections==sections,"reversed duplicate")
+	check(g.arcade_horde.place("wall",AT,1)=="" and g.arcade_horde.sections==sections,"through platform")
 	var next := place("wall",Vector2(2.2,4),0)
 	if not next.is_empty(): check(b._at(next).distance_to(b._at(wall))==2.0,"continuous chain")
 	place("wall",Vector2(6,2),1)
-	place("fence",Vector2(6,6),3)
+	place("wall",Vector2(6,6),3)
 	check(forge.fuse(rig,1) and b.records[rig].forge_id==16,"fusion with all sides occupied")
 	await capture("fusion")
 	check(g.siege.dismantle(b.records[rig]),"tower removal")
@@ -156,7 +156,7 @@ func exercise() -> void:
 	var replacement: String=forge.place_card(2,AT)
 	if not check(replacement!="","tower rebuilt between four sections"): return
 	seam(wall,Vector2.LEFT)
-	seam(fence,Vector2.RIGHT)
+	seam(other_wall,Vector2.RIGHT)
 	g.siege._structure_hit(b.records[replacement],{"id":"test"},10000)
 	if check(b.records[replacement].hp<=0,"tower destroyed"):
 		check(not place("wall",AT,0).is_empty(),"close breach with wall")
@@ -172,7 +172,7 @@ func exercise() -> void:
 	seam(slant,-axis)
 	var tail:=place("wall",b._at(slant)-axis*1.93,-13.0/90.0)
 	if not tail.is_empty(): check(is_equal_approx(b._at(slant).distance_to(b._at(tail)),2.0),"diagonal chain")
-	var straight:=place("fence",AT+Vector2.RIGHT*2.0,0)
+	var straight:=place("wall",AT+Vector2.RIGHT*2.0,0)
 	if not straight.is_empty(): seam(straight,Vector2.RIGHT)
 	await capture("slant")
 
@@ -277,7 +277,7 @@ func run() -> void:
 	b=g.build
 	await exercise()
 	await reverse("wall",19.0/90.0,51)
-	await reverse("fence",0,3)
+	await reverse("wall",0,3)
 	fort._leave_live()
 	await process_frame
 	print("TOWER JOINTS Frontier errors=",errors)

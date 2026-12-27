@@ -48,12 +48,12 @@ func monolith(s:Dictionary,victims:Array[Dictionary]) -> void:
 func split(s:Dictionary,muzzle:Vector3) -> void:
 	var side: Vector2 = s.direction.orthogonal()*FLANK
 	if s.id == 18: blades[s.source] = s.cycle
-	if s.id == 22: s.radius = SPLIT_RADIUS
+	if s.id == 22: s.radius = SPLIT_RADIUS*s.get("area_scale",1.0)
 	var wire := {}
 	if s.id == 28:
 		wire = c._queue(s,"plant",.55,s.aim+side)
 		wire.origin = s.aim-side
-		wire.radius = .48
+		wire.radius = .48*s.get("area_scale",1.0)
 	for offset in [-1,1]:
 		var aim: Vector2 = s.aim+side*offset
 		var point: Vector3 = c._world(aim,.18)
@@ -65,7 +65,7 @@ func split(s:Dictionary,muzzle:Vector3) -> void:
 			strike.rune = "F"
 		elif s.id == 18:
 			strike = c._queue(s,"plant",.55,aim)
-			strike.radius = .78
+			strike.radius = .78*s.get("area_scale",1.0)
 		c.projectile(strike,start,point,.55,0.0,.22,0.0 if s.id == 22 else 1.65)
 
 func plant(s:Dictionary) -> void:
@@ -91,7 +91,7 @@ func trap(s:Dictionary) -> Array[Dictionary]:
 		victims = c._strip(s)
 		if not victims.is_empty():
 			s.aim = s.origin.lerp(s.aim,.5)
-			s.radius = 2.25
+			s.radius = 2.25*s.get("area_scale",1.0)
 			victims = c._circle(s,s.aim,s.radius)
 	if victims.is_empty() and c.battle.elapsed < s.expires:
 		c._queue(s,"trap",.10,s.aim)
@@ -181,7 +181,7 @@ func tesla(s:Dictionary) -> Array[Dictionary]:
 	var segment := s.duplicate()
 	segment.origin = charged.at
 	segment.aim = targets[1].at if targets.size()>1 else charged.at
-	segment.radius = 1.0
+	segment.radius = 1.0*s.get("area_scale",1.0)
 	var start: Vector3 = c.battle.arcade_volley.aim_point(charged,1.0) if targets.size()>1 else s.muzzle
 	var end: Vector3 = c.battle.arcade_volley.aim_point(targets[1] if targets.size()>1 else charged,1.0)
 	c.fx.beam(start,end,s.tone,.12,.36,s)

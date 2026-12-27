@@ -1,18 +1,17 @@
 extends RefCounted
-## Rehearsal director. Only the positions, test funds and timing are staged.
-## Pathing, damage, prices, placement, collisions and the paid rebuild stay live.
+## Rehearsal director. Only the positions, stock and timing are staged.
+## Pathing, damage, placement, collisions and the rebuild stay live.
 ## No persistent progress is written by this test.
 const LANG = preload("res://scenes/language.gd")
 const UI = preload("res://scenes/ember_ui.gd")
 const TITLE := "Пролом и перестройка"
-const COST := 5
 var panel: Control
 var g: Node3D
 var phase := 0 # 0 idle, 1 bypass, 2 break, 3 rebuild, 4 complete, -1 interrupted
 var done := 0
 var spot := Vector2.INF
 var out := Vector2.ZERO
-var fence := ""
+var wall := ""
 var scout: Dictionary={}
 var squad: Dictionary={}
 var saw_detour := false
@@ -36,7 +35,7 @@ func setup(ui: Control, column: Control) -> void:
 	panel.grow(panel.label(toolbar,TITLE,17,UI.TEXT))
 	start_button=panel.button("Репетиция…",start_pressed,true)
 	toolbar.add_child(start_button)
-	warning=panel.label(column,"Короткий обход, закрытый фланг, новый забор за 5 монет.",16,UI.MUTED)
+	warning=panel.label(column,"Короткий обход, закрытый фланг, новая секция стены.",16,UI.MUTED)
 	warning.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 
 func disarm() -> void:
@@ -76,16 +75,16 @@ func begin() -> void:
 	panel.set_physics_process(true)
 	origin_time=g.now
 	arcade.due=INF
-	g.progress.coins=20 # 1 centre + 2 shoulders + 1 replacement; no mining or hidden refill.
+	g.arcade_horde.sections=4 # 1 centre + 2 shoulders + 1 replacement; no mining or hidden refill.
 	for z in [-6,6,-8,8,10,-10]:
 		var p:=Vector2(1,z)
 		var axis:=Vector2(0,signf(z))
 		g.position_xz=p+Vector2.RIGHT*5
-		if g.build._placement(g.build.snap("fence",p-Vector2(2,0),0),"",false)!="": continue
-		if g.build._placement(g.build.snap("fence",p+Vector2(2,0),0),"",false)!="": continue
+		if g.build._placement(g.build.snap("wall",p-Vector2(2,0),0),"",false)!="": continue
+		if g.build._placement(g.build.snap("wall",p+Vector2(2,0),0),"",false)!="": continue
 		if g._blocked(p+axis*2.9,p+axis*2.9,0.,.4): continue
-		fence=arcade.place("fence",p)
-		if fence!="":
+		wall=arcade.place("wall",p)
+		if wall!="":
 			spot=p
 			out=axis
 			break
@@ -100,7 +99,7 @@ func begin() -> void:
 		return
 	_mark_slot()
 	phase=1
-	_view("Разведчик ищет свободный край забора.")
+	_view("Разведчик ищет свободный край стены.")
 
 func _foe(at: Vector2, order: int) -> Dictionary:
 	# Lab and scripted actors share a serial namespace; don't advance the
@@ -124,12 +123,12 @@ func observe() -> void:
 		var e: Dictionary=log[cursor]
 		cursor+=1
 		match str(e.get("kind","")):
-			"arcadeFenceDetour":
-				if phase==1 and e.get("foe","")==scout.get("id","") and e.get("fence","")==fence: saw_detour=true
+			"arcadeWallDetour":
+				if phase==1 and e.get("foe","")==scout.get("id","") and e.get("wall","")==wall: saw_detour=true
 			"raidHit":
-				if phase==2 and e.get("target","")==fence: last_attacker=str(e.get("source",""))
+				if phase==2 and e.get("target","")==wall: last_attacker=str(e.get("source",""))
 			"breach":
-				if phase==2 and e.get("target","")==fence and squad.has(last_attacker):
+				if phase==2 and e.get("target","")==wall and squad.has(last_attacker):
 					phase=3;done=2
 					# Keep the breach open for the player, with an explicit reason
 					# for stopping the controlled drill's attackers.
@@ -139,7 +138,7 @@ func observe() -> void:
 					g._say(LANG.t("Пролом подтверждён. Площадка освобождена для ремонта."))
 					_view("Отряд отозван. Восстанови отмеченную клетку.")
 			"arcadeBuild":
-				if phase==3 and e.get("type","")=="fence" and int(e.get("cost",-1))==g.arcade_horde.coin_cost(COST) and e.get("id","")!=fence:
+				if phase==3 and e.get("type","")=="wall" and int(e.get("sections",-1))==int(not g.arcade_horde.infinite_sections) and e.get("id","")!=wall:
 					var row: Dictionary=g.build.records.get(e.id,{})
 					# Both 0° and 180° close the same horizontal edge.
 					if not row.is_empty() and Vector2(row.x,row.z).is_equal_approx(spot) and is_zero_approx(sin(float(row.yaw))):
@@ -153,7 +152,7 @@ func observe() -> void:
 		if int(scout.get("hp",0))<=0 or not is_instance_valid(scout.get("node")):
 			_fail("Разведчик выбыл до обхода.")
 		elif saw_detour and out.dot(Vector2(scout.at)-spot)<-.52:
-			var row: Dictionary=g.build.records.get(fence,{})
+			var row: Dictionary=g.build.records.get(wall,{})
 			if row.is_empty() or row.hp!=row.max_hp:
 				_fail("Центральная секция повреждена до обхода.")
 				return
@@ -173,7 +172,7 @@ func _close_sides() -> void:
 	done=1
 	_retire_drill_foes({scout.id:true})
 	var a: Node=g.get("arcade_horde")
-	if a.place("fence",spot-Vector2(2,0))=="" or a.place("fence",spot+Vector2(2,0))=="":
+	if a.place("wall",spot-Vector2(2,0))=="" or a.place("wall",spot+Vector2(2,0))=="":
 		_fail("Нет места для боковых секций.")
 		return
 	for i in 4:
@@ -188,13 +187,13 @@ func _close_sides() -> void:
 func rebuild() -> void:
 	if phase!=3 or panel.opened or g.get_tree().paused: return
 	var a: Node=g.get("arcade_horde")
-	var id: String=a.place("fence",spot)
+	var id: String=a.place("wall",spot)
 	if id=="": _view("Пока нельзя построить. ",str(g.message))
 	else: observe()
 
 func intercept_empty_wave() -> bool:
 	if phase not in [1,2]: return false
-	_fail("Тестовый отряд выбыл до цели. Волна и монеты не начислены.")
+	_fail("Тестовый отряд выбыл до цели. Волна не засчитана.")
 	return true
 
 func _fail(reason: String) -> void:
@@ -221,15 +220,15 @@ func _make_card() -> void:
 	checklist.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	next_action=panel.button("",rebuild,true)
 	col.add_child(next_action);next_action.hide()
-	refresh_price()
+	refresh_stock()
 
-func refresh_price() -> void:
+func refresh_stock() -> void:
 	if is_instance_valid(next_action):
-		next_action.text=LANG.t("Восстановить здесь   ·   ")+g.arcade_horde.coin_label(COST)
+		next_action.text=LANG.t("Восстановить здесь   ·   ")+g.arcade_horde.section_label()
 
 func refresh_language() -> void:
 	if not is_instance_valid(checklist): return
-	refresh_price()
+	refresh_stock()
 	_view(hint_key)
 
 func _view(source: String, extra := "") -> void:

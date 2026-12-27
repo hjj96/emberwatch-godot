@@ -61,21 +61,21 @@ func _around_rig(at:Vector2,center:Vector2,slot:Vector2,radius:float) -> PackedV
 	for dir in [1.0,-1.0]:
 		var side:=axis.orthogonal()*float(dir)*1.25
 		var corner:=center+axis+side
-		if not mode._fence_leg(corner,slot,radius): continue
-		if mode._fence_leg(at,corner,radius): return PackedVector2Array([corner,slot])
+		if not mode._wall_leg(corner,slot,radius): continue
+		if mode._wall_leg(at,corner,radius): return PackedVector2Array([corner,slot])
 		var far:=center-axis+side
-		if mode._fence_leg(at,far,radius) and mode._fence_leg(far,corner,radius):
+		if mode._wall_leg(at,far,radius) and mode._wall_leg(far,corner,radius):
 			return PackedVector2Array([far,corner,slot])
 	return PackedVector2Array()
 
 func _path(at:Vector2,center:Vector2,slot:Vector2,radius:float) -> PackedVector2Array:
-	if mode._fence_leg(at,slot,radius): return PackedVector2Array([slot])
+	if mode._wall_leg(at,slot,radius): return PackedVector2Array([slot])
 	if (at-center).dot(slot-center)<(slot-center).length_squared():
 		var around:=_around_rig(at,center,slot,radius)
 		if not around.is_empty(): return around
 	# Test the two shoulders of nearby panels before falling back to terrain A*.
 	for row in mode.g.build.along(at,slot):
-		if row.type not in ["wall","fence"] or row.hp<=0: continue
+		if row.type!="wall" or row.hp<=0: continue
 		var shape:Array=mode.g.build.shape(row)
 		var a:=Vector2(shape[0],shape[1])
 		var b:=Vector2(shape[2],shape[3])
@@ -87,7 +87,7 @@ func _path(at:Vector2,center:Vector2,slot:Vector2,radius:float) -> PackedVector2
 			var turn:Vector2=edge+(axis if edge==b else -axis)*(radius+.85)
 			var pre:=turn+normal*(radius+.55)
 			var post:=turn-normal*(radius+.55)
-			if mode._fence_leg(at,pre,radius) and mode._fence_leg(pre,post,radius) and mode._fence_leg(post,slot,radius):
+			if mode._wall_leg(at,pre,radius) and mode._wall_leg(pre,post,radius) and mode._wall_leg(post,slot,radius):
 				return PackedVector2Array([pre,post,slot])
 		break
 	var route:PackedVector2Array=mode.g.siege._route(at,slot)
@@ -95,10 +95,10 @@ func _path(at:Vector2,center:Vector2,slot:Vector2,radius:float) -> PackedVector2
 	var result:=PackedVector2Array()
 	for point in route:
 		if prev.distance_squared_to(point)<.25: continue
-		if not mode._fence_leg(prev,point,radius): return PackedVector2Array()
+		if not mode._wall_leg(prev,point,radius): return PackedVector2Array()
 		result.append(point)
 		prev=point
-	if not mode._fence_leg(prev,slot,radius): return PackedVector2Array()
+	if not mode._wall_leg(prev,slot,radius): return PackedVector2Array()
 	result.append(slot)
 	return result
 

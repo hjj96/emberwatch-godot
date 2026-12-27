@@ -124,7 +124,7 @@ func _run() -> void:
 					var copy: MeshInstance3D = fx.get_node_or_null("FlyingPayload")
 					_check(copy != null and copy.visible,"missing payload "+key)
 					if copy and id in [61,62]:
-						_check(copy.global_basis.get_scale().is_equal_approx(loaded.global_basis.get_scale()),"scale "+key)
+						_check(copy.global_basis.get_scale().is_equal_approx(loaded.global_basis.get_scale()*.8),"scale "+key)
 				if id == 61 and i == 13:
 					_check(fx.count[fx.Shape.RUNES]>0,"one hammer lost its impact ring "+key)
 				if id == 56 and i == 3:

@@ -9,7 +9,7 @@ const GUIDES := [
 	["Левая кнопка", "Удар или установка"],
 	["Правая кнопка", "Отменить строительство"],
 	["3–9, 0", "Установка или улучшение"],
-	["1   /   2", "Забор / Стена · держи ЛКМ 3 с"],
+	["2", "Стена · держи ЛКМ 3 с"],
 	["Колесо мыши / R", "Поворот · с Shift точнее"],
 	["У (E)", "Бесплатный ремонт · до 5 с"],
 	["Й (Q)", "Разобрать за 0,5 секунды"],
@@ -152,7 +152,7 @@ func _toggle_guide() -> void:
 	guide.visible = not guide.visible
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO,size),Color("#1c0d082e"))
+	draw_rect(Rect2(Vector2.ZERO,size),Color("#06132789"))
 
 func open_menu() -> void:
 	if opened or get_tree().paused or not g.play_focused: return

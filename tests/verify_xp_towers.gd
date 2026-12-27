@@ -126,7 +126,7 @@ func _check_rewards() -> void:
 	var xp: int = g.experience.xp
 	var index: int = siege.spawn_index
 	var kills: int = siege.kills
-	var gold: float = g.progress.coins
+	var reserve: float = g.arcade_horde.sections
 	_fire(true)
 	var dead := 0
 	var earned := 0
@@ -137,10 +137,10 @@ func _check_rewards() -> void:
 		siege._damage(foe,1,foe.at,false) # A late hit must not pay twice.
 	kills_by_tower[rig.forge_id] = dead
 	check((dead==0)==(not _status_key(rig.forge_id).is_empty()),"unexpected lethal volley result")
-	check(g.progress.coins==gold+dead and g.experience.xp==xp,"instant gold and deferred XP")
+	check(g.arcade_horde.sections==reserve and g.experience.xp==xp,"no sections and deferred XP")
 	g.experience.tick(2.0)
 	check(siege.kills-kills==dead and g.experience.xp-xp==earned,"one XP reward per kill")
-	check(g.progress.coins==gold+dead,"XP absorption paid twice")
+	check(g.arcade_horde.sections==reserve,"XP absorption changed wall stock")
 	g.experience.xp = xp # Keep each sample below the level-up threshold.
 	siege.spawn_index = index # Preserve the normal samples' palette sequence.
 
@@ -175,7 +175,7 @@ func _fire(lethal := false) -> int:
 	for offset in [Vector2(6,0),Vector2(5.2,0),Vector2(6,1.62),rear]:
 		var at: Vector2 = AT+offset
 		# Give the drakkar's rear volley a clear line past the scenery.
-		if lethal and rig.forge_id==62: at = AT+(offset-Vector2.RIGHT).rotated(PI*.25)
+		if rig.forge_id==62: at = AT+(offset-Vector2.RIGHT).rotated(PI*.25)
 		_spawn(at,hp)
 	if rig.forge_id <= 3:
 		check(AIM.wait_for_shot(siege,rig,.016),"missing base tower shot")

@@ -206,11 +206,9 @@ def building(i):
 def badges():
     click = sample("metalClick",1.2,.16)
     metal = impact("Metal","medium",1,1.25,.34)
-    coin = sample("handleCoins",1.1,.24)
     latch = sample("metalLatch",1.26,.24)
     roll = air(.41,395,2800,.095)
     return {
-        "coin": mix(coin,(.42,.022,chime(1538,.27))),
         "card": mix(sample("bookFlip1",1.4,.21),(.39,.081,click),(.19,.093,chime(930,.25))),
         "level": mix((.57,0,roll),(.36,.044,click),(.45,.046,chime(710,.73)),(.24,.11,chime(1428,.54))),
         "fuse": mix((.68,0,latch),(.73,.03,roll),(.46,.115,metal),(.47,.12,chime(561,.77)),(.29,.18,chime(1114,.57))),

@@ -23,13 +23,14 @@ func profile(kind: String,path := "") -> Dictionary:
 	return config[kind].get(path,config[kind].base)
 
 const TOWER_DAMAGE_SCALE := 1.20
-const BOOST_CAP := {"damage":500,"rate":300,"range":100}
+const BOOST_CAP := {"damage":500,"rate":300,"range":100,"size":100}
 
 # Full value on the first card. Each later card scales with the remaining
 # headroom, with a quarter-value floor so the last few points are reachable.
 static func boost_gain(current: int, card: Dictionary) -> int:
 	var cap: int = BOOST_CAP[card.stat]
 	var room := maxi(0,cap-current)
+	if card.stat == "size": return mini(room,card.percent)
 	var gain := int(card.percent)*maxf(.25,float(room)/cap)
 	return mini(room, maxi(5, 5*roundi(gain/5.0)))
 
@@ -48,6 +49,13 @@ func damage_multiplier(row: Dictionary) -> float:
 
 static func base_damage(raw: int) -> int:
 	return roundi(raw*TOWER_DAMAGE_SCALE)
+
+# Art and footprint are deliberately separate. Shrinking the original mesh
+# must not change the existing blast, path, firing range or direct hit.
+const PROJECTILE_SCALE := .8
+
+func projectile_scale(row: Dictionary) -> float:
+	return PROJECTILE_SCALE * run_multiplier(row,"size")
 
 func bolt_range(row: Dictionary, cycle: Dictionary) -> float:
 	return float(cycle.range)*run_multiplier(row,"range")
@@ -81,7 +89,6 @@ func _reason(row: Dictionary,info: Dictionary) -> String:
 	if row.get("branch","")!="": return LANG.t("У этого орудия уже выбрана ветка")
 	if g.progress.camp_level<int(info.camp): return LANG.t("Сначала нужен костёр уровня %d (P)")%int(info.camp)
 	if not b._affords(info.cost): return LANG.t("Не хватает материалов в сундуке")
-	if g.siege.wave>=4 and g.progress.coins<int(info.late): return LANG.t("Не хватает монет")
 	return ""
 
 func set_visual(row: Dictionary) -> void:
@@ -133,13 +140,11 @@ func buy(path: String) -> bool:
 	if why!="":
 		g._say(why)
 		return false
-	var coins:=int(info.late) if g.siege.wave>=4 else 0
 	b._apply_cost(info.cost)
-	g.progress.coins-=coins
 	row.branch=path
 	set_visual(row)
+	g.events.append({"kind":"rigUpgrade","item":row.type,"target":row.id,"branch":path,"cost":info.cost})
 	g._say("%s: %s"%[info.name,info.description])
-	g.events.append({"kind":"rigUpgrade","item":row.type,"target":row.id,"branch":path,"cost":info.cost,"coins":coins})
 	return true
 
 func label(row: Dictionary) -> String:
@@ -152,6 +157,5 @@ func label(row: Dictionary) -> String:
 	var text: Array[String]=[]
 	for p in ["power","control"]:
 		var info:=offer(row,p)
-		var tail: String=LANG.t(" / %d монет")%int(info.late) if g.siege.wave>=4 else ""
-		text.append(LANG.t("%s %s (дерево ×%d / камень ×%d / осколки ×%d%s)")%["Z" if p=="power" else "X",info.name,int(info.cost.wood),int(info.cost.stone),int(info.cost.shard),tail])
+		text.append(LANG.t("%s %s (дерево ×%d / камень ×%d / осколки ×%d)")%["Z" if p=="power" else "X",info.name,int(info.cost.wood),int(info.cost.stone),int(info.cost.shard)])
 	return "    ·    ".join(text)

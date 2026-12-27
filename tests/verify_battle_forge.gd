@@ -22,7 +22,7 @@ func _run() -> void:
 	var siege: Node3D = g.siege
 	var forge: Node = g.battle_forge
 	var combat: Node3D = forge.combat
-	var coins: int = g.progress.coins
+	var sections: int = g.arcade_horde.sections
 	check(forge.starter_id in [1,2,3] and forge.hand.size()==1 and forge.card_count(forge.starter_id)==1, "one starter tower")
 	forge.clear_hand() # Earn both components exclusively through level-ups below.
 	var xp: Node = g.experience
@@ -60,7 +60,7 @@ func _run() -> void:
 		forge.place(p,0)
 		if forge.pending.is_empty(): break
 	hand.B -= 1
-	check(forge.pending.is_empty() and forge.hand==hand and coins==g.progress.coins,"successful placement spends one card")
+	check(forge.pending.is_empty() and forge.hand==hand and sections==g.arcade_horde.sections,"successful placement spends one card")
 	if g.build.records.is_empty():
 		quit(1)
 		return
@@ -70,7 +70,7 @@ func _run() -> void:
 	var old_model: Node3D = rig.node
 	check(forge.fuse(rig.id,11),"combine ballista and fire catapult")
 	hand["11"] -= 1
-	check(forge.hand==hand and coins==g.progress.coins and rig.forge_id==7 and rig.node!=old_model,
+	check(forge.hand==hand and sections==g.arcade_horde.sections and rig.forge_id==7 and rig.node!=old_model,
 		"fusion replaces the model and consumes exactly one tower card")
 	var heading := Vector2.RIGHT
 	for i in 12:

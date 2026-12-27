@@ -18,17 +18,15 @@ static func contact(game: Node3D, row: Dictionary, guest := false) -> Vector3:
 	var y := .93
 	var at := side.clamp(Vector2(-.95,-.95),Vector2(.95,.95))
 	if game.build.is_barrier(row.type):
-		# The wooden top rail sits below the tops of the vertical stakes.
-		var fence: bool = row.type=="fence"
-		var depth := .17 if fence else .28
+		var depth := .28
 		at.x = clampf(side.x,-.89,.89)
 		at.y = depth if side.y>=0.0 else -depth
 		if absf(side.x)>1.0 and absf(side.y)<depth:
 			at.x = signf(side.x)*.97
-			at.y = .085 if fence else 0.0
+			at.y = 0.0
 		var point := center+at.rotated(row.yaw)
 		var height: float = game.build.panel_height(row,point)
-		y = .69*(height/.966 if row.has("sockets") else 1.0) if fence else minf(.94,.78*height)
+		y = minf(.94,.78*height)
 	elif absf(side.x)>absf(side.y):
 		at.x = signf(side.x)*.96
 	else:

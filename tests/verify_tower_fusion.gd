@@ -143,7 +143,7 @@ func _merge(row: Dictionary) -> void:
 	forge.grant_base("turret",2)
 	forge.grant_card(14)
 	var hand: Dictionary = forge.hand.duplicate()
-	var coins: float = g.progress.coins
+	var sections: float = g.arcade_horde.sections
 	var model: Node3D = row.node
 	row.hp -= 7
 	var hp: int = row.hp
@@ -175,7 +175,7 @@ func _merge(row: Dictionary) -> void:
 	hand.B -= 1
 	_view(AIM)
 	_check(forge.hand==hand and row.forge_id==16 and row.node!=model and row.hp==hp and
-		g.build_slot_price(2)=="Карта ×1" and forge.cards==[2,3,1,14] and
+		g.build_slot_price(1)=="Карта ×1" and forge.cards==[2,3,1,14] and
 		g.field_hud.matches==[false,false,false,true],"first fusion and hotkey shift")
 	_check_icons([0,1,2],"after fusion")
 	await _capture("done")
@@ -183,7 +183,7 @@ func _merge(row: Dictionary) -> void:
 	_key(KEY_6)
 	_check(forge.card_count(14)==0 and forge.hand.B==hand.B and forge.hand.K==hand.K and
 		forge.hand.P==hand.P and row.forge_id==31 and row.node!=model and row.hp==hp and
-		g.progress.coins==coins and g.build.selected=="" and forge.cards==[2,3,1],"repeat fusion consumed the wrong card")
+		g.arcade_horde.sections==sections and g.build.selected=="" and forge.cards==[2,3,1],"repeat fusion consumed the wrong card")
 
 func _target_lock(row: Dictionary, other: Dictionary) -> void:
 	var forge: Node = g.battle_forge

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="384" viewBox="0 0 256 256">
+<defs>
+ <linearGradient id="rock" x2=".14" y2="1"><stop stop-color="#d2e1ef"/><stop offset=".65" stop-color="#92a6c7"/><stop offset="1" stop-color="#546787"/></linearGradient>
+ <linearGradient id="gold" x2=".6" y2="1"><stop stop-color="#fff4ae"/><stop offset=".55" stop-color="#ffc455"/><stop offset="1" stop-color="#bb571c"/></linearGradient>
+ <g id="tooth"><path fill="#59637f" d="M0 10L17 0H59V42L42 52H0Z"/><path fill="#fff3dc" d="M0 10L17 0H59L42 10Z"/><path fill="url(#rock)" d="M0 10h42v42H0z"/></g>
+</defs>
+<g transform="translate(20 44) skewY(-6)" stroke="#2b2331" stroke-width="5" stroke-linejoin="round">
+ <path d="M0 46l17-10h194v128l-17 10H0z" fill="#4a4e70"/>
+ <path d="M0 46l17-10h194l-17 10z" fill="#ffeccc"/>
+ <g fill="url(#rock)"><path d="M0 46H194V88H0ZM0 88H194V132H0ZM0 132H194V174H0Z"/></g>
+ <path d="M48 46v42m98-42v42M72 88v44m52-44v44m-76 0v42m98-42v42" fill="none"/>
+ <path d="M194 88l17-10m-17 54l17-10" fill="none"/>
+ <use href="#tooth"/><use href="#tooth" x="76"/><use href="#tooth" x="152"/>
+ <path fill="url(#gold)" d="M52 77l45-16 45 16v37q0 29-45 52-45-23-45-52z"/>
+ <path fill="#74322b" d="M64 86l33-12 33 12v26q0 20-33 39-33-19-33-39z"/>
+ <path fill="url(#gold)" stroke-width="2" d="M97 81l18 27-18 29-18-29z"/>
+</g></svg>

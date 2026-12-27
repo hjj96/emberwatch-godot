@@ -56,7 +56,7 @@ func setup(graphics_path: String = SETTINGS.GRAPHICS_PATH) -> void:
 	# Keep the logo in the sky and the buttons below the central fire.
 	var brand:=VBoxContainer.new()
 	brand.add_theme_constant_override("separation",0)
-	content.add_child(brand)
+	_home.add_child(brand)
 	brand.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	brand.grow_horizontal=Control.GROW_DIRECTION_BOTH
 	brand.offset_left=-422
@@ -86,17 +86,17 @@ func setup(graphics_path: String = SETTINGS.GRAPHICS_PATH) -> void:
 	content.add_child(_home)
 	_home.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var stack:=VBoxContainer.new()
-	stack.add_theme_constant_override("separation",4)
+	stack.add_theme_constant_override("separation",6)
 	_home.add_child(stack)
 	stack.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	stack.offset_left=-158
-	stack.offset_right=158
+	stack.offset_left=-176
+	stack.offset_right=176
 	stack.offset_top=-16
 	stack.offset_bottom=-16
 	stack.grow_vertical=Control.GROW_DIRECTION_BEGIN
 	var start:=_button(MAIN.TITLE,true,25)
 	start.name="MainMode"
-	start.tooltip_text="Защити костёр и повергни вождя"
+	start.tooltip_text="Продержись 30 минут · 24 волны"
 	start.custom_minimum_size.y=52
 	start.pressed.connect(func(): launch_requested.emit(MAIN.MAP_ID,MAIN.ID))
 	var sheen := ShaderMaterial.new()
@@ -135,7 +135,7 @@ func setup(graphics_path: String = SETTINGS.GRAPHICS_PATH) -> void:
 func _fit_menu(content: Control) -> void:
 	# Scale the logo, four-button stack and settings together on small viewports.
 	if size.x <= 0 or size.y <= 0: return
-	var ratio := minf(1.0, minf(size.x / 1160.0, size.y / 590.0))
+	var ratio := minf(1.0, minf(size.x / 1160.0, size.y / 700.0))
 	content.size = size / ratio
 	content.scale = Vector2.ONE * ratio
 

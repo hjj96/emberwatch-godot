@@ -28,6 +28,7 @@ func _run() -> void:
 	_opening()
 	_pool()
 	var reports := {}
+	var sizes:=OS.get_cmdline_user_args().has("--size-sweep")
 	for id in range(1,96):
 		_equip(id)
 		for branch in ["","power","control"]:
@@ -37,12 +38,25 @@ func _run() -> void:
 			elif RECIPES.PAIRS.has(id):
 				var pair: Array = RECIPES.PAIRS[id]
 				check(base > _power(pair[0],branch) and base > _power(pair[1],""),"non-increasing damage "+branch)
-		if DisplayServer.get_name() == "headless" or OS.get_environment("EMBERWATCH_DPS") == "1":
+		if DisplayServer.get_name() == "headless" or sizes or OS.get_environment("EMBERWATCH_DPS") == "1":
 			var solo := _sample(1)
 			var pack := _sample(4)
 			reports[id] = [solo,pack]
-			if OS.get_environment("EMBERWATCH_DPS") == "1":
+			if sizes or OS.get_environment("EMBERWATCH_DPS") == "1":
 				print("DPS ",id," ",solo," ",pack)
+			if sizes:
+				var series := [pack]
+				for percent in [30,60,100]:
+					rig.boosts={"size":percent}
+					var boosted:=_sample(4)
+					check(boosted>=0.0 and is_finite(boosted),"invalid damage at size +%d"%percent)
+					if _status_key(id).is_empty():
+						check(boosted>0,"no group hit at size +%d"%percent)
+					else:
+						check(boosted==0,"size caused direct status damage")
+					series.append(boosted)
+				rig.erase("boosts")
+				print("SIZES ",id," ",series)
 		if id % 8 == 0: await process_frame
 	for id in reports:
 		if not _status_key(id).is_empty():

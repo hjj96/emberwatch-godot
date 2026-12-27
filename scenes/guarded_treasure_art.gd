@@ -55,7 +55,7 @@ static func forge(chest: Node3D, cold: bool) -> Dictionary:
 	var dark:=material(Color("#554031"))
 	var planks: Array[Material]=[material(Color("#a67244")),material(Color("#b9804c")),material(Color("#94613f"))]
 	var harness:=material(Color("#495654"),.20)
-	var coin:=material(GOLD,.42,.18)
+	var brass:=material(GOLD,.42,.18)
 	var lock_red:=material(Color("#bc6553"),.16,.33)
 	var floor_paint:=material(Color("#889a9d") if cold else Color("#7d8378"))
 	var base:=block(chest,Vector3(0,.15,0),Vector3(1.58,.29,1.10),floor_paint,.09)
@@ -68,7 +68,7 @@ static func forge(chest: Node3D, cold: bool) -> Dictionary:
 	for x in [-.58,.58]:
 		for z in [-.446,.446]:
 			block(chest,Vector3(x,.41,z),Vector3(.132,.53,.065),harness,.025)
-			block(chest,Vector3(x,.31,z*1.093),Vector3(.052,.057,.032),coin,.016)
+			block(chest,Vector3(x,.31,z*1.093),Vector3(.052,.057,.032),brass,.016)
 	var hinge:=Node3D.new()
 	chest.add_child(hinge)
 	hinge.position=Vector3(0,.70,.41)
@@ -77,8 +77,8 @@ static func forge(chest: Node3D, cold: bool) -> Dictionary:
 	block(hinge,Vector3(0,.217,-.41),Vector3(1.11,.066,.57),planks[2],.03)
 	for x in [-.50,.50]:
 		block(hinge,Vector3(x,.17,-.41),Vector3(.104,.163,.85),harness,.036)
-		block(hinge,Vector3(x,.057,-.859),Vector3(.104,.148,.073),coin,.024)
-	var escutcheon:=block(hinge,Vector3(0,.032,-.883),Vector3(.27,.26,.055),coin,.041)
+		block(hinge,Vector3(x,.057,-.859),Vector3(.104,.148,.073),brass,.024)
+	var escutcheon:=block(hinge,Vector3(0,.032,-.883),Vector3(.27,.26,.055),brass,.041)
 	escutcheon.rotation.z=PI*.25
 	var rune:=block(hinge,Vector3(0,.032,-.922),Vector3(.087,.084,.022),lock_red,.019)
 	rune.rotation.z=PI*.25
@@ -91,20 +91,20 @@ static func forge(chest: Node3D, cold: bool) -> Dictionary:
 	var stack:=Node3D.new()
 	chest.add_child(stack)
 	stack.position=Vector3(0,.49,0)
-	for i in range(5):
-		var mesh:=CylinderMesh.new()
-		mesh.top_radius=.105+.01*(i%2)
-		mesh.bottom_radius=mesh.top_radius
-		mesh.height=.046
-		mesh.radial_segments=10
-		var node:=MeshInstance3D.new()
-		node.mesh=mesh
-		node.material_override=coin
-		stack.add_child(node)
-		node.position=Vector3(sin(i*2.7)*.30,.093+(i%3)*.035,cos(i*2.7)*.21)
-		node.rotation.z=.14*sin(i*1.1)
+	# Open coffers show the actual salvage from this site.
+	var stone:=material(Color("#acbccd"),.1)
+	var crystal:=material(Color("#5be3fc"),.12,.8)
+	for i in 3:
+		var chunk:=block(stack,Vector3(.32*(i-1),.08,.10),Vector3(.26,.19,.20),stone,.055)
+		chunk.rotation.y=.4*i
+	if cold:
+		var shard:=block(stack,Vector3(.06,.19,-.14),Vector3(.17,.4,.16),crystal,.055)
+		shard.rotation.z=.47
+	else:
+		for i in 2:
+			block(stack,Vector3(0,.08+.11*i,-.16),Vector3(.83,.105,.15),planks[i],.019)
 	stack.hide()
-	return {"lid":hinge,"rune":rune,"coin":coin,"glow":glow,"stack":stack}
+	return {"lid":hinge,"rune":rune,"brass":brass,"glow":glow,"stack":stack}
 
 static func marker(parent: Node3D, offset: Vector3, color: Color) -> Label3D:
 	var label:=Label3D.new()

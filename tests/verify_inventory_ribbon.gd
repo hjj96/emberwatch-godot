@@ -38,7 +38,7 @@ func _tier_rewards(g: Node3D, forge: Node) -> void:
 		check(forge.card_count(hud.inventory[i])==1,"cancelled preview spent a card")
 	await capture("tiers")
 	var at := Vector2(0,6)
-	var coins: float = g.progress.coins
+	var sections: float = g.arcade_horde.sections
 	forge.select_card(34)
 	forge.place(at,0.0)
 	var row: Dictionary = g.build.records.values().back()
@@ -50,7 +50,7 @@ func _tier_rewards(g: Node3D, forge: Node) -> void:
 	check(not forge.fuse(row.id,58) and forge.card_count(58)==1,"invalid donor preserved")
 	check(forge.fuse(row.id,5) and row.forge_id==58 and row.fusion_depth==2,"continue tier three")
 	check(forge.fuse(row.id,11) and row.forge_id==65 and row.fusion_depth==3,"continue tier four")
-	check(row.boosts.damage==15 and forge.cards==[58,65] and g.progress.coins==coins,"only ingredients spent")
+	check(row.boosts.damage==15 and forge.cards==[58,65] and g.arcade_horde.sections==sections,"only ingredients spent")
 	g.pitch = .68
 	g._update_view(.016,true)
 	g._update_hud()
@@ -87,7 +87,7 @@ func run() -> void:
 	forge.grant_boost({"stat":"rate","percent":40})
 	var stock: Array = g.experience.boosts
 	forge.use_slot(2)
-	check(hud.inventory==[2,stock[0],2,51,stock[1]] and hud._active_slot==4,"preserve mixed order and exact duplicate")
+	check(hud.inventory==[2,stock[0],2,51,stock[1]] and hud._active_slot==3,"preserve mixed order and exact duplicate")
 	await capture("partial")
 	check(forge.place(Vector2(4,4),0.0),"duplicate placement")
 	g._update_hud()
@@ -116,7 +116,7 @@ func run() -> void:
 	forge.grant_card(51)
 	forge.turn_page(1)
 	forge.use_slot(0)
-	check(forge.pending.get("id")==51 and forge.pending.get("type")=="turret" and hud._active_slot==2,"elemental selection retained its own ID")
+	check(forge.pending.get("id")==51 and forge.pending.get("type")=="turret" and hud._active_slot==1,"elemental selection retained its own ID")
 	forge.place(Vector2(-4,4),0.0)
 	hud.refresh()
 	check(forge.page==0 and forge.page_count()==1 and hud.inventory.size()==8,"last page removed without a gap")

@@ -72,9 +72,9 @@ func _model(c: Dictionary,_u: float,sec: float) -> void:
 	var forward := a.direction_to(b)
 	var side := forward.cross(UP).normalized()
 	if side.is_zero_approx(): side = Vector3.RIGHT
-	var axes: Basis = c.axes
-	# Begin at the exact loaded scale. The rune charge swells clear of
-	# the barrel. Keep hero props, rolling and returning pieces one-to-one.
+	var axes: Basis = c.axes.scaled_local(ONE*float(c.shot.get("projectile_scale",1.0)))
+	# Use the size captured on launch. The rune charge swells clear of
+	# the barrel. Larger payloads keep their launch size for the whole trip.
 	if c.id < 56:
 		var boost := .83 if c.id == 22 else .55 if c.id in [21,36,45] else .37
 		axes = axes.scaled_local(ONE*(1.0+boost*smoothstep(.03,.31,t)))
@@ -236,9 +236,11 @@ func _flight(c: Dictionary,t: float,sec: float) -> void:
 	var angle := t*TAU
 	var ghost := bool(c.ghost)
 	var trail := true
+	_begin_round(p,c.shot)
 	if id == 20:
 		_raven(p,d,side,sec)
 		if c.shot.get("mode","") != "intercept": _bolt(p,d,side,tone,.92,ghost)
+		_shot_scale=1.0
 		_flight_trail(c,b,p,side,t,sec)
 		return
 	match id:
@@ -287,6 +289,7 @@ func _flight(c: Dictionary,t: float,sec: float) -> void:
 			_fire(p-tangent*.47,-tangent,.74,sec)
 		32:
 			p = p.lerp(_ground(p,.78),smoothstep(0,.18,t))
+			_shot_pivot=p
 			_ring(p,.76,EMBER,side,4.0)
 			_ring(p,.68,GOLD,side,3.8)
 			_ring(p,.59,INK,side,3.0)
@@ -297,6 +300,7 @@ func _flight(c: Dictionary,t: float,sec: float) -> void:
 			_orb(p,.48,INK)
 			_wave(p,1.03,EMBER,.95,side)
 			_fire(p-d*.44,-d,1.91,sec)
+			_shot_scale=1.0
 			_rut(p,d,side,a.distance_to(b)*t,1.0,false)
 			trail = false
 		33,43:
@@ -354,6 +358,7 @@ func _flight(c: Dictionary,t: float,sec: float) -> void:
 				_ring(p,size*1.27,PEARL,UP.rotated(side,angle),1.4)
 				_ring(p,size*1.12,tone,d,1.8)
 			if id == 15: _fire(p,-d,1.46,sec)
+	_shot_scale=1.0
 	if trail: _flight_trail(c,b,p,side,t,sec)
 
 # Silhouetted escorts stay tied to the shot so pausing or interception

@@ -187,16 +187,15 @@ func rewards() -> void:
 	spare.at = foe.at+axis*3.2
 	var horde: Node = g.arcade_horde
 	var prior: int = horde.total_kills
-	var expected_gold: float = g.progress.coins
+	var expected_reserve: float = g.arcade_horde.sections
 	var expected_xp: int = g.experience.xp
 	for target in [foe,a,b]:
-		expected_gold += 3 if target.carries_bow else 1
 		expected_xp += g.experience.reward_for(target.threat)
 	rig = tower(point(0,3),6)
 	fire(foe)
 	advance(.6)
 	check(foe.hp == 0 and a.hp == 0 and b.hp == 0 and spare.hp == HP,"lethal discharge does not recurse")
-	check(horde.total_kills == prior+3 and g.progress.coins == expected_gold,"one gold reward per enemy")
+	check(horde.total_kills == prior+3 and g.arcade_horde.sections == expected_reserve,"no sections for kills")
 	g.experience.tick(2.0)
 	check(g.experience.xp == expected_xp,"one XP reward per enemy")
 	var ids := {}

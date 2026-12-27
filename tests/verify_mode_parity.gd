@@ -25,7 +25,7 @@ static func verify(fort: Node3D) -> void:
 	if journal.text != "Журнал рецептов" or menu.find_child("Graphics",true,false).is_visible_in_tree():
 		failures.append("Title should show a short journal caption and keep settings closed")
 	for child in menu.find_children("*","Button",true,false):
-		if child != start and child.name not in ["TowerForge","Settings","ExitGame","Mute","Back","Language_ru","Language_en","MSAA0","MSAA1","MSAA2","RenderScale100","RenderScale125","Effects0","Effects1","Effects2"]:
+		if child != start and child.is_visible_in_tree() and child.name not in ["TowerForge","Settings","ExitGame"]:
 			failures.append("Unexpected menu route "+str(child.name))
 	for mode in ["normal","creator","fort_test","orc_tide"]:
 		menu.launch_requested.emit(MAIN.MAP_ID,mode)
@@ -42,7 +42,7 @@ static func verify(fort: Node3D) -> void:
 	prior._set_play_focus(true)
 	if not prior.arcade_horde.auto_spawn or prior.siege.phase!="prep" or not prior.siege.enemies.is_empty():
 		failures.append("Autospawn disabled at launch or missing preparation")
-	if prior.cam.projection!=Camera3D.PROJECTION_ORTHOGONAL or not is_equal_approx(prior.arcade_horde.PRESSURE.BOSS_AT-prior.siege.assault_time(),825.0) or prior.progress.coins!=18:
+	if prior.cam.projection!=Camera3D.PROJECTION_ORTHOGONAL or not is_equal_approx(prior.arcade_horde.PRESSURE.BOSS_AT-prior.siege.assault_time(),1725.0) or prior.arcade_horde.sections!=0:
 		failures.append("Main mode defaults")
 	for i in 270: prior.tick(.025,Vector2.ZERO)
 	prior._update_view(.025,true)

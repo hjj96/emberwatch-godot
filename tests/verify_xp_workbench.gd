@@ -63,7 +63,7 @@ func _all_pairs() -> void:
 	var accepted := 0
 	var rejected := 0
 	var counts := {}
-	var coins: float = g.progress.coins
+	var sections: float = g.arcade_horde.sections
 	for id in range(1,96):
 		var path := RECIPES.chain(id)
 		if not _check(not path.is_empty() and path.front() in RECIPES.BASES and path.back()==id and path.size()<=4, "unreachable %d" % id): continue
@@ -97,7 +97,7 @@ func _all_pairs() -> void:
 		rig.node.queue_free()
 		if id%8==0: await process_frame
 	for id in RECIPES.BASES: _check(counts.has(id),"unusable base %d" % id)
-	_check(accepted==85 and rejected==8940 and g.progress.coins==coins,"pair coverage or wallet changed")
+	_check(accepted==85 and rejected==8940 and g.arcade_horde.sections==sections,"pair coverage or stock changed")
 	print("RECIPES live results=95 allowed=",accepted," denied=",rejected)
 
 func _run() -> void:
@@ -119,7 +119,7 @@ func _run() -> void:
 	await _book()
 	forge.clear_hand()
 	for id in range(1,96): forge.grant_card(id,100)
-	_check(g.build_slot_price(2)=="Карта ×99+" and forge.base_count("turret")==100,"large hand")
+	_check(g.build_slot_price(1)=="Карта ×99+" and forge.base_count("turret")==100,"large hand")
 	await _all_pairs()
 	var token: String = forge.place_card(1,SITE)
 	g.message_until = g.now

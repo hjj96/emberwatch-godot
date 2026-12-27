@@ -7,6 +7,7 @@ const FURY_HEALTH := HP / 2
 const CAMP_REPAIR := 84
 const NORTH_GATE := 0
 var boss := {}
+var summoned := false
 var furious := false
 var endless_from := 0
 
@@ -14,11 +15,12 @@ func tick(game: Node3D) -> void:
 	var raid: Node3D=game.siege
 	# The scheduler has already crossed the boundary, even if accumulated
 	# floating-point time is a fraction of a microsecond below BOSS_AT.
-	if endless_from>0 or not boss.is_empty() or raid.wave<PRESSURE.BOSS_WAVE or raid.opening.queue.is_empty(): return
+	if endless_from>0 or summoned or raid.wave<PRESSURE.BOSS_WAVE or raid.opening.queue.is_empty(): return
+	if raid.enemies.size()>=raid.opening.cap: return
 	var entry: Dictionary=raid.opening.queue.front().duplicate()
 	for role in ["archer","thrower","mage","bone","shard"]: entry.erase(role)
 	entry.merge({"type":"champion","warlord":true,"arcade_elite":true,"hp":HP,
-		"raid_pack":raid.wave*1000-1,"raid_slot":0,"raid_lane":0.0,"raid_hook":0.0,"raid_pace":1.25},true)
+		"raid_pack":raid.wave*1000-1,"raid_slot":0,"raid_lane":0.0,"raid_hook":0.0,"raid_pace":1.80},true)
 	# Frontier's north approach has clearance for the boss all the way
 	# from the boundary. The south approach can catch his wider body.
 	entry.portal=NORTH_GATE
@@ -27,6 +29,7 @@ func tick(game: Node3D) -> void:
 	raid._spawn(entry)
 	if raid.enemies.size()==previous: return
 	boss=raid.enemies.back()
+	summoned=true
 	game.events.append({"kind":"arcadeBoss","id":boss.id,"wave":raid.wave})
 	game._say(LANG.t("Вождь Орды наступает с севера"))
 
@@ -41,9 +44,8 @@ func check_fury(game: Node3D) -> void:
 func defeat(game: Node3D, foe: Dictionary, camp_max: int) -> bool:
 	if not is_same(boss,foe): return false
 	var raid: Node3D=game.siege
-	endless_from=raid.wave+1
 	raid.fire=mini(camp_max,int(raid.fire)+CAMP_REPAIR)
 	game.events.append({"kind":"arcadeBossDefeated","id":foe.id,"wave":raid.wave})
 	boss={}
-	game._say(LANG.t("Вождь повержен · Началась бесконечная Орда"))
+	game._say(LANG.t("Вождь повержен · Костёр восстановлен"))
 	return true

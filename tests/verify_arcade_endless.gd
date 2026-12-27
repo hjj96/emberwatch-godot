@@ -24,6 +24,7 @@ func mouse(g:Node3D, button:MouseButton) -> void:
 	event.button_index=button
 	event.pressed=true
 	g._unhandled_input(event)
+	if button==MOUSE_BUTTON_LEFT and g.build.selected=="wall": g.build.tick_wall(3.0)
 	event.pressed=false
 	g._input(event)
 
@@ -60,14 +61,17 @@ func exercise(g:Node3D) -> void:
 	check(is_equal_approx(g.distance,zoom),"wheel did not restore zoom")
 	var count:int=g.build.records.size()
 	key(KEY_1)
-	check(g.build.selected=="fence","1 selects fence")
+	check(g.build.selected=="","retired shortcut has no construction")
+	mode.grant_sections(1)
+	key(KEY_2)
+	check(g.build.selected=="wall","2 selects stone wall")
 	for x in range(-9,10,2):
 		g.position_xz=Vector2(x,7)
 		g.yaw=0
 		g.pitch=.43
 		g._update_view(.025,true)
 		var p:Vector2=g.build.aim_point()
-		if not mode.reason(g.build.snap("fence",p,0)).is_empty(): continue
+		if not mode.reason(g.build.snap("wall",p,0)).is_empty(): continue
 		check(g.aim_pixel()==root.get_visible_rect().get_center() and absf(p.x-x)<.05,"center ray")
 		mouse(g,MOUSE_BUTTON_LEFT)
 		break
@@ -120,9 +124,9 @@ func check_boss_approach(fort: Node3D) -> void:
 	check(not boss.is_empty(),"no boss for route verification")
 	if not boss.is_empty():
 		g.engineering.spawn_switch.button_pressed=false
-		while raid.elapsed<arrival+95.0 and boss.at.length()>7.0:
+		while raid.elapsed<arrival+55.0 and boss.at.length()>7.0:
 			g.tick(.1,Vector2.ZERO)
-		check(boss.at.length()<=7.0,"boss failed to reach the camp in 95 seconds")
+		check(boss.at.length()<=7.0,"boss failed to reach the camp in 55 seconds")
 		print("BOSS APPROACH ",g.map_id," travel_seconds=",snappedf(raid.elapsed-arrival,.1))
 		g._update_view(.025,true)
 		g._update_hud()
@@ -142,7 +146,7 @@ func run() -> void:
 	var mode:Node=g.arcade_horde
 	var raid:Node3D=g.siege
 	var cycle: float=mode.PRESSURE.STAGE_SECONDS
-	check(g.cam.projection==Camera3D.PROJECTION_ORTHOGONAL and is_zero_approx(raid.assault_time()) and is_equal_approx(mode.PRESSURE.BOSS_AT,825.0),"initial state")
+	check(g.cam.projection==Camera3D.PROJECTION_ORTHOGONAL and is_zero_approx(raid.assault_time()) and is_equal_approx(mode.PRESSURE.BOSS_AT,1725.0),"initial state")
 	check(not graphical or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED,"cursor at game start")
 	check(mode.auto_spawn and g.engineering.spawn_switch.button_pressed,"initial spawn setting")
 	for i in 310: g.tick(.025,Vector2.ZERO)
@@ -158,22 +162,22 @@ func run() -> void:
 
 	var survivor: Dictionary=raid.enemies.back()
 	var built:int=g.build.records.size()
-	var wallet: float=g.progress.coins
+	var stock: float=g.arcade_horde.sections
 	raid.elapsed=mode.PRESSURE.ACTIVE_SECONDS-.01
 	g.tick(.025,Vector2.ZERO)
 	check(raid.phase=="wave" and raid.wave==1 and raid.enemies.has(survivor),"break removed a live enemy")
-	check(g.build.records.size()==built and mode.last_bonus==7 and g.progress.coins==wallet+7,"break lost construction or payout")
+	check(g.build.records.size()==built and g.arcade_horde.sections==stock,"break lost construction or stock")
 	raid.elapsed=cycle-.01
 	g.tick(.025,Vector2.ZERO)
 	check(raid.phase=="wave" and raid.wave==2 and raid.enemies.has(survivor),"stage change removed a live enemy")
-	check(g.build.records.size()==built and g.progress.coins==wallet+7,"stage change lost construction or paid twice")
+	check(g.build.records.size()==built and g.arcade_horde.sections==stock,"stage change lost construction or changed stock")
 	advance(g,cycle+.9)
 	check(raid.spawn_index>0,"no next stage arrivals")
 
-	var peak: Dictionary=mode.plan(mode.PRESSURE.PEAK_WAVE)
+	var peak: Dictionary=mode.plan(22)
 	var before_boss: Dictionary=mode.plan(mode.PRESSURE.BOSS_WAVE-1)
 	var escort: Dictionary=mode.plan(mode.PRESSURE.BOSS_WAVE)
-	check(peak.queue.size()>before_boss.queue.size() and before_boss.queue.size()>escort.queue.size(),"no space after peak assault")
+	check(peak.queue.size()==200 and before_boss.queue.size()==200 and escort.queue.size()==199,"200 enemies including one warlord")
 	for completed in [5,9]:
 		raid.elapsed=completed*cycle-.01
 		g.tick(.025,Vector2.ZERO)
@@ -187,7 +191,7 @@ func run() -> void:
 	advance(g,arrival+.2)
 	g._update_hud()
 	var boss:Dictionary=mode.warlord.boss
-	check(not boss.is_empty() and raid.wave==mode.PRESSURE.BOSS_WAVE,"boss missing at 13:45")
+	check(not boss.is_empty() and raid.wave==mode.PRESSURE.BOSS_WAVE,"boss missing at 28:45")
 	if not boss.is_empty():
 		var birth:Vector2=g.events.filter(func(e): return e.kind=="spawn" and e.id==boss.id).back().at
 		check(maxf(absf(birth.x),absf(birth.y))>=96.0 and boss.hp==4320 and mode.warlord.FURY_HEALTH==2160,"perimeter boss and HP")
@@ -203,18 +207,29 @@ func run() -> void:
 		var hp:int=boss.hp
 		await check_engineering(g)
 		check(is_same(boss,mode.warlord.boss) and boss.hp==hp,"warlord reset")
-		raid.elapsed=arrival+2.0*cycle+.2+raid.held_spawns
+		raid.elapsed=arrival+cycle-.2+raid.held_spawns
 		g.tick(.025,Vector2.ZERO)
 		check(raid.enemies.has(boss) and not raid.opening.endless,"elapsed time replaced the boss encounter")
 		raid.fire=200
-		var before: float=g.progress.coins
+		var before: float=g.arcade_horde.sections
 		raid._damage(boss,boss.hp,Vector2.ZERO,false)
-		check(raid.phase=="wave" and raid.fire==284 and mode.warlord.endless_from==raid.wave+1,"boss defeat did not unlock endless waves and repair")
-		check(g.progress.coins==before+5,"immediate five-coin reward for the warlord")
+		check(raid.phase=="wave" and raid.fire==284 and mode.warlord.endless_from==0,"warlord defeat repairs the hearth")
+		check(g.arcade_horde.sections==before,"warlord cannot create a wall section")
+		g.tick(.025,Vector2.ZERO)
 		g._update_hud()
-		check(mode.warlord.boss.is_empty() and mode.plan(raid.wave+1).endless,"endless schedule")
-
-	for completed in [14,20,30]:
+		check(mode.warlord.boss.is_empty() and not mode.plan(raid.wave+1).endless,"no second boss before victory")
+	raid.elapsed=mode.PRESSURE.ROUND_SECONDS-.025+raid.held_spawns
+	g.tick(.025,Vector2.ZERO)
+	check(raid.phase=="victory" and mode.round_clock()=="00:00" and raid.wave==24,"30:00 victory")
+	check(g._offer_level_reward() and paused and is_instance_valid(g.summary),"result takes priority over pending choices")
+	await process_frame
+	await capture("victory")
+	key(KEY_F3)
+	check(not g.engineering.opened and paused,"F3 passed through result")
+	g.summary._endless()
+	await process_frame
+	check(not paused and raid.wave==25 and raid.opening.endless and mode.round_clock()=="∞","opt in to endless")
+	for completed in [25,27,30]:
 		raid.elapsed=completed*cycle-.01+raid.held_spawns
 		g.tick(.025,Vector2.ZERO)
 		advance(g,completed*cycle+.9)
@@ -226,11 +241,14 @@ func run() -> void:
 	raid.fire=0
 	g.tick(.025,Vector2.ZERO)
 	check(raid.phase=="lose","hearth loss did not end run")
+	check(g._offer_level_reward() and paused and not g.summary._won,"defeat result")
+	await process_frame
+	await capture("defeat")
 	key(KEY_BACKSPACE)
 	await process_frame
 	await process_frame
 	g=fort.session
-	check(g.siege.phase=="prep" and g.arcade_horde.warlord.boss.is_empty() and g.arcade_horde.warlord.endless_from==0 and g.progress.coins==18,"restart")
+	check(g.siege.phase=="prep" and g.arcade_horde.warlord.boss.is_empty() and g.arcade_horde.warlord.endless_from==0 and g.arcade_horde.sections==0,"restart")
 	check(g.cam.projection==Camera3D.PROJECTION_ORTHOGONAL and g.crosshair.visible,"restart camera")
 	check(g.arcade_horde.auto_spawn and g.engineering.spawn_switch.button_pressed,"restart spawn setting")
 	check(not graphical or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED,"cursor after restart")
@@ -238,5 +256,5 @@ func run() -> void:
 	fort._leave_live()
 	await process_frame
 	await check_boss_approach(fort)
-	print("ENDLESS ",map_id," two opening fronts, breaks, wave 12 climax, fury, victory bonus, endless through 30 cycles, errors=",errors)
+	print("ENDLESS ",map_id," two opening fronts, breaks, wave 24 climax, fury, 30 min victory, endless through 30 cycles, errors=",errors)
 	quit(1 if errors else 0)

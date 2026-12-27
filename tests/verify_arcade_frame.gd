@@ -18,14 +18,14 @@ func run() -> void:
 		g.siege.begin()
 		for i in 2000:
 			g.tick(.025,Vector2.ZERO)
-			if g.siege.enemies.size()>=150: break
+			if g.siege.enemies.size()>=200: break
 		# Measure the same number of live bodies and towers on every build.
 		for foe in g.siege.enemies: foe.hp=100000
 		g.battle_forge.grant_base("turret",4)
 		for pos in [Vector2(4,4),Vector2(-4,4),Vector2(4,-4),Vector2(-4,-4)]:
 			g.battle_forge.place_base("turret",pos)
-		if g.siege.enemies.size()!=150 or g.build.records.size()!=4:
-			push_error("Expected 150 enemies and 4 towers on "+map)
+		if g.siege.enemies.size()!=200 or g.build.records.size()!=4:
+			push_error("Expected 200 enemies and 4 towers on "+map)
 			quit(1)
 			return
 		var frames:Array[int]=[]
@@ -38,7 +38,7 @@ func run() -> void:
 			var stamp:=Time.get_ticks_usec()
 			if i>=40: frames.append(stamp-previous)
 			previous=stamp
-		if g.siege.enemies.size()!=150 or g.build.records.values().any(func(row): return row.hp<=0):
+		if g.siege.enemies.size()!=200 or g.build.records.values().any(func(row): return row.hp<=0):
 			push_error("Roster changed during measurement on "+map)
 			quit(1)
 			return

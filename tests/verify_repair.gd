@@ -82,7 +82,7 @@ func run_repair() -> void:
 	check(row.hp<row.max_hp and count("repairHit")==5,"early finish")
 	steps(1)
 	check(row.hp==row.max_hp and b.repair_id=="" and not tool.hammer.visible and tool.palm.visible,"2.5 seconds at half durability")
-	check(count("repaired")==1 and g.progress.coins==0,"free completion")
+	check(count("repaired")==1 and g.arcade_horde.sections==0,"free completion")
 	check(g.crosshair.durability[0]==1.0,"bar never reached full")
 	steps(6)
 	await capture("complete")
@@ -141,8 +141,8 @@ func interruptions() -> void:
 				key(KEY_Q,true)
 				key(KEY_Q,false)
 			"build":
-				key(KEY_1,true)
-				key(KEY_1,false)
+				key(KEY_2,true)
+				key(KEY_2,false)
 				b.hide_selection()
 		look(origin)
 		steps(4)
@@ -191,7 +191,7 @@ func second_player() -> void:
 	b.tick_repair(2.19) # 0.2 s on keyboard + 0.1 s on gamepad + 2.19 s.
 	check(row.hp<row.max_hp and b.crew_repair.id==row.id,"second player finished early")
 	b.tick_repair(.01)
-	check(row.hp==row.max_hp and g.progress.coins==0,"second player completion")
+	check(row.hp==row.max_hp and g.arcade_horde.sections==0,"second player completion")
 	key(KEY_SLASH,false)
 	row.hp -= 80
 	var rig: Dictionary = b.records[id]
@@ -227,7 +227,7 @@ func _run() -> void:
 	b = g.build
 	g.set_physics_process(false)
 	g._set_play_focus(true)
-	g.progress.coins = 9
+	g.arcade_horde.sections = 1
 	look(WALL+Vector2.DOWN*1.48)
 	var id: String = g.arcade_horde.place("wall",WALL)
 	if check(id!="","place wall"):

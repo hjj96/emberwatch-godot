@@ -8,8 +8,8 @@ const UI = preload("res://scenes/ember_ui.gd")
 const BEVELS = preload("res://scenes/structure_bevels.gd")
 const JOINT = preload("res://scenes/barrier_joint.gd")
 const PLATFORM = preload("res://scenes/forge_platform.gd")
-const NAMES := {"fence":"Забор","wall":"Каменная стена","turret":"Баллиста","catapult":"Катапульта","cannon":"Тяжёлая пушка","spikes":"Шипы","gustplate":"Вихревая плита","gate":"Ворота","parapet":"Парапет","snare":"Колючий ковёр","stoneBasket":"Корзина","watchtower":"Дозорная башня","rollstone":"Валун"}
-const SPECS := {"fence":[100,.15,1.05,2],"wall":[220,.27,1.89,1],"turret":[140,.92,100.0,1],"catapult":[146,1.04,100.0,1],"cannon":[230,1.10,100.0,1],"spikes":[80,.82,0.0,1],"gustplate":[82,.83,0.0,1],"rollstone":[126,.79,1.55,1],"stoneBasket":[72,.63,.58,1],"watchtower":[185,1.23,4.1,1]}
+const NAMES := {"wall":"Каменная стена","turret":"Баллиста","catapult":"Катапульта","cannon":"Тяжёлая пушка","spikes":"Шипы","gustplate":"Вихревая плита","gate":"Ворота","parapet":"Парапет","snare":"Колючий ковёр","stoneBasket":"Корзина","watchtower":"Дозорная башня","rollstone":"Валун"}
+const SPECS := {"wall":[220,.27,1.89,1],"turret":[140,.92,100.0,1],"catapult":[146,1.04,100.0,1],"cannon":[230,1.10,100.0,1],"spikes":[80,.82,0.0,1],"gustplate":[82,.83,0.0,1],"rollstone":[126,.79,1.55,1],"stoneBasket":[72,.63,.58,1],"watchtower":[185,1.23,4.1,1]}
 const MATERIALS := ["wood","stone","shard"]
 var game: Node3D
 var db: Dictionary
@@ -35,8 +35,8 @@ var blueprint_sequence := 1
 var blueprint_retry := 0.0
 const BLUEPRINT_RANGE := 2.6
 const BLUEPRINT_CAP := 24
-const BILL_KEYS := ["wood","stone","shard","coins"]
-const BILL_NAMES := {"wood":"дерево","stone":"камень","shard":"осколки","coins":"монеты"}
+const BILL_KEYS := ["wood","stone","shard"]
+const BILL_NAMES := {"wood":"дерево","stone":"камень","shard":"осколки"}
 var plan_paint := StandardMaterial3D.new()
 # Each query cell holds all record centers within interaction range of its bounds.
 # Rebuilt on topology edits; HP and gate state remain live in the dictionaries.
@@ -135,10 +135,13 @@ func setup(session: Node3D) -> void:
 	for coords in map_data.boardwalk:
 		boardwalk[Vector2i(coords[0],coords[1])] = true
 	var stash: Node3D = load("res://assets/live-kits.glb").instantiate()
-	add_child(stash)
+	# Only the stone wall comes from this library. All three artillery
+	# models are loaded together below.
+	models.wall = stash.find_child("Kit_wall",true,false)
+	for kit in stash.find_children("Kit_*","Node3D",true,false):
+		if kit!=models.wall: kit.free()
 	stash.hide()
-	for id in ["fence","wall","turret"]:
-		models[id] = stash.find_child("Kit_"+id,true,false)
+	add_child(stash)
 	var heavy: Node3D = load("res://assets/artillery-v430.glb").instantiate()
 	add_child(heavy)
 	heavy.hide()
@@ -194,7 +197,7 @@ func setup(session: Node3D) -> void:
 	add_child(storeys)
 	storeys.setup(game,self)
 	# Prototypes are hidden. Placements, repair copies and ghosts share their mesh.
-	for kind in ["wall","fence","gate","parapet","spikes","gustplate","snare","stoneBasket","rollstone"]:
+	for kind in ["wall","gate","parapet","spikes","gustplate","snare","stoneBasket","rollstone"]:
 		if models.has(kind): BEVELS.apply(models[kind], kind == "wall")
 	for kind in storeys.KITS:
 		BEVELS.apply(storeys.models[kind], kind == "edge_wall")
@@ -253,7 +256,7 @@ func placement_hint(title: String, cost: String) -> String:
 	return "%s  %d°   ·   %s   ·   %s   ·   %s" % [title, roundi(rotation_index*90.0), controls, cost, action]
 
 func is_barrier(type: String) -> bool:
-	return type in ["wall","fence"]
+	return type=="wall"
 
 func is_panel(type: String) -> bool:
 	return is_barrier(type) or type in ["edge_wall","gate","parapet"]
@@ -270,7 +273,7 @@ func snap(type: String, p: Vector2, turns: float) -> Dictionary:
 	var quarter := posmod(roundi(turns),2 if panel and not is_barrier(type) else 4)
 	var degrees := posmod(roundi(turns*90.0),360) if _free_rotation(type) else quarter*90
 	var yaw := deg_to_rad(degrees - 360 if degrees > 180 else degrees)
-	# Opposite faces of a wall or fence occupy the same edge of the grid.
+	# Opposite faces of a wall occupy the same edge of the grid.
 	var shift := Vector2.ZERO
 	if panel: shift=Vector2(1,0) if quarter%2==0 else Vector2(0,1)
 	var raw := (p-shift)/2+Vector2(.5,.5)
@@ -558,14 +561,10 @@ func craft(type: String) -> bool:
 		game._say(LANG.t("Нужен костёр уровня %d (P)")%level)
 		return false
 	var cost: Dictionary = price(type)
-	if int(cost.get("coins",0))>int(game.progress.coins):
-		game._say(LANG.t("Не хватает монет"))
-		return false
 	if not _affords(cost):
 		game._say(LANG.t("В сундуке мало материалов"))
 		return false
 	_apply_cost(cost)
-	game.progress.coins-=int(cost.get("coins",0))
 	items[type]+=int(SPECS[type][3])
 	game.events.append({"kind":"craft","item":type})
 	game._say(LANG.t("Комплект готов: ")+LANG.t(NAMES[type]))
@@ -620,37 +619,6 @@ func release_tower_ends(tower: Dictionary) -> void:
 		var end := JOINT.side(section,tower)
 		if end>=0: JOINT.release(section,end)
 
-func fortify(id: String) -> bool:
-	var original: Dictionary = records.get(id,{})
-	if original.is_empty() or original.type!="fence" or original.hp<=0 or _at(original).distance_to(game.position_xz)>3.5:
-		game._say(LANG.t("Подойди к своему забору"))
-		return false
-	var use_kit := int(items.wall)>0
-	var cost: Dictionary = map_data.reinforce
-	if not use_kit and not _affords(cost):
-		game._say(LANG.t("Для усиления нужно 2 дерева и 2 камня"))
-		return false
-	var row := original.duplicate()
-	row.type="wall"
-	var reason := _placement(row,id,false)
-	if reason!="":
-		game._say(reason)
-		return false
-	if not is_instance_valid(models.get("wall")): return false
-	if use_kit: items.wall-=1
-	else: _apply_cost(cost)
-	original.node.hide()
-	original.node.queue_free()
-	row.hp=220
-	row.max_hp=220
-	row.node=_create_model(row)
-	records[id]=row
-	invalidate_index()
-	game.events.append({"kind":"fortify","type":"wall","id":id,"hp":220})
-	game._say(LANG.t("Каменная стена готова"))
-	last_grid=""
-	return true
-
 func template_for(row:Dictionary) -> Node3D:
 	if row.type==WATCHTOWER.TYPE: return game.watchtower.model(WATCHTOWER.tier(row))
 	if storeys.KITS.has(row.type): return storeys.models.get(row.type)
@@ -692,16 +660,6 @@ func blocking(from: Vector2,to: Vector2,height: float,pad: float,escape: bool) -
 		var gap := _point_gap(to,a,b)
 		if gap<float(s[4])+pad and (not escape or gap<=_point_gap(from,a,b)+.0001): return true
 	return false
-
-func nearest_fence() -> String:
-	var near := 3.5
-	var id := ""
-	for row in records.values():
-		var d: float = _at(row).distance_to(game.position_xz)
-		if row.type=="fence" and row.hp>0 and d<=near:
-			id=row.id
-			near=d
-	return id
 
 func aim_point(pixel := Vector2.INF, ground_only := false) -> Vector2:
 	var cam: Camera3D = game.cam
@@ -762,7 +720,7 @@ func cancel_wall() -> void:
 	if wall_site.is_empty(): return
 	wall_site={}
 	wall_elapsed=0.0
-	game.crosshair.set_hold(0.0)
+	if is_instance_valid(game.crosshair): game.crosshair.set_hold(0.0)
 	if ghost_paint==WALL_RISING:
 		ghost_paint=-1
 		for part: MeshInstance3D in ghost.find_children("*","MeshInstance3D",true,false):
@@ -776,7 +734,7 @@ func tick_wall(dt: float) -> void:
 	wall_elapsed+=dt
 	if wall_elapsed+.000001<WALL_SECONDS:
 		var fraction:=wall_elapsed/WALL_SECONDS
-		game.crosshair.set_hold(fraction)
+		if is_instance_valid(game.crosshair): game.crosshair.set_hold(fraction)
 		wall_paint.set_shader_parameter("progress",fraction)
 		return
 	var site:=wall_site
@@ -1110,12 +1068,10 @@ func contribute_blueprint(id: String, inventory: Dictionary, maximum: int=1, for
 	var count := 0
 	var rest := blueprint_remaining(id)
 	for key in BILL_KEYS:
-		if key=="coins" and (for_crew or int(rest.get("wood",0))+int(rest.get("stone",0))+int(rest.get("shard",0))>count): continue
-		var available: int=int(game.progress.coins) if key=="coins" else int(inventory.get(key,0))
+		var available := int(inventory.get(key,0))
 		var add := mini(maximum-count,mini(available,int(rest.get(key,0))))
 		if add<=0: continue
-		if key=="coins": game.progress.coins-=add
-		else: inventory[key]-=add
+		inventory[key]-=add
 		row.paid[key]=int(row.paid.get(key,0))+add
 		count+=add
 	if count>0:
@@ -1154,7 +1110,6 @@ func cancel_near_blueprint(at: Vector2) -> bool:
 	if row.is_empty(): return false
 	for key in MATERIALS:
 		game.stock[key]+=int(row.paid.get(key,0))
-	game.progress.coins+=int(row.paid.get("coins",0))
 	blueprints.erase(row.id)
 	row.node.hide()
 	row.node.queue_free()
@@ -1231,7 +1186,7 @@ func bolts_action() -> bool:
 	return true
 
 func _rebuildable(row: Dictionary) -> bool:
-	return row.hp<=0 and row.type in ["wall","fence"] and not row.has("mount") and is_instance_valid(row.get("node"))
+	return row.hp<=0 and row.type=="wall" and not row.has("mount") and is_instance_valid(row.get("node"))
 
 # Building placement and servicing use the same center ray. The closest
 # intersection wins at corners and overlaps.
@@ -1246,7 +1201,7 @@ func _focus_hit(row: Dictionary, origin: Vector3, ray: Vector3) -> float:
 			var base := box
 			base.size.y=JOINT.cap_height(row.sockets)
 			var foot := _ray_distance(model,base,origin,ray)
-			if row.type=="fence" or row.sockets.x*row.sockets.y>0: return foot
+			if row.sockets.x*row.sockets.y>0: return foot
 			box.position.x=span.x
 			box.size.x=span.y-span.x
 			box.size.y=JOINT.height(row,0.0,height)
@@ -1283,7 +1238,7 @@ func _center_target() -> Dictionary:
 	var best := INF
 	var target := {}
 	for row in nearby(game.position_xz):
-		if row.hp <= 0 or not game.arcade_horde.PRICES.has(row.type): continue
+		if row.hp <= 0 or not game.arcade_horde.STRUCTURES.has(row.type): continue
 		if _at(row).distance_squared_to(game.position_xz) > SERVICE_RANGE * SERVICE_RANGE: continue
 		if not is_instance_valid(row.get("node")) or not row.node.is_visible_in_tree(): continue
 		var distance := _focus_hit(row, origin, ray)
@@ -1301,7 +1256,7 @@ func obstructs_placement(point: Vector2) -> bool:
 	var ray: Vector3 = game.cam.project_ray_normal(pixel)
 	var end := Vector3(point.x,game.ground(point),point.y)
 	for row in along(game.position_xz,point):
-		if row.hp <= 0 or not game.arcade_horde.PRICES.has(row.type): continue
+		if row.hp <= 0 or not game.arcade_horde.STRUCTURES.has(row.type): continue
 		var at := _at(row)
 		if at.distance_squared_to(game.position_xz) <= SERVICE_RANGE * SERVICE_RANGE: continue
 		if _point_gap(at,game.position_xz,point) > 2.0: continue
@@ -1404,7 +1359,7 @@ func _rebuild_panel(row: Dictionary, for_crew := false) -> bool:
 	row.hp=int(row.max_hp)
 	_apply_cost(cost)
 	game.events.append({"kind":"rebuildBreach","id":row.id,"hp":row.hp,"cost":cost,"crew":for_crew})
-	game._chips(_at(row),"wood" if row.type=="fence" else "stone")
+	game._chips(_at(row),"stone")
 	game._say(LANG.t("Пролом закрыт"))
 	last_grid=""
 	return true
@@ -1445,9 +1400,9 @@ func _crew_service_target(reload: bool, target := "") -> Dictionary:
 		if reload:
 			if row.type not in mounts.RIGS or row.hp<=0 or int(row.ammo)>=_rig_capacity(row): continue
 		elif game.arcade_horde:
-			if row.id==repair.id or not game.arcade_horde.PRICES.has(row.type) or row.hp<=0 or row.hp>=row.max_hp: continue
+			if row.id==repair.id or not game.arcade_horde.STRUCTURES.has(row.type) or row.hp<=0 or row.hp>=row.max_hp: continue
 		else:
-			if row.type not in ["wall","fence","gate"] or row.hp>=row.max_hp: continue
+			if row.type not in ["wall","gate"] or row.hp>=row.max_hp: continue
 			if row.hp<=0 and not _rebuildable(row): continue
 		var point:=_at(row)
 		var dist:=at.distance_to(point)

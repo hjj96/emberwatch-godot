@@ -150,7 +150,7 @@ func fan(s:Dictionary,muzzle:Vector3) -> void:
 		var aim:Vector2 = start+s.direction.rotated(i*(.41 if shatter else .25))*reach
 		var ray := _ray(s,start,aim,.21,"shard" if shatter else "knife")
 		ray.shard = shatter
-		ray.radius = .64 if shatter else .52
+		ray.radius = (.64 if shatter else .52)*s.get("area_scale",1.0)
 		ray.seen = seen
 		ray.damage = roundi(s.damage*.62) if shatter else s.damage
 		ray.rune = "I" if shatter else "Y"
@@ -182,7 +182,7 @@ func targets(s:Dictionary) -> Array[Dictionary]:
 		if s.id != 55 and selected.size() > 1: selected.resize(1)
 		for foe in selected: s.seen[foe.id] = true
 		if s.id == 18 and selected.is_empty():
-			s.radius = .55
+			s.radius = .55*s.get("area_scale",1.0)
 			c.fields.plant(s)
 	if s.id == 65:
 		# Reward long lanes, without scaling the bonus again on the aftershock.
@@ -228,7 +228,7 @@ func barrage(s:Dictionary,muzzle:Vector3) -> void:
 		var delay := .45+i*.36
 		var hit: Dictionary = c._queue(s,"meteor" if id == 35 else "area",delay,at)
 		hit.rune = "L" if id == 46 else "" if id == 37 else "F"
-		if id == 57: hit.radius = float(s.range)*(3.3+i*1.95)/7.2
+		if id == 57: hit.radius = float(s.range)*(3.3+i*1.95)/7.2*s.get("area_scale",1.0)
 		if id == 50:
 			hit.tone = Color.from_hsv(.03+i*.16,.63,1.0)
 			hit.lift_first = i == 0

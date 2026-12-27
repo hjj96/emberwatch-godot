@@ -10,6 +10,7 @@ var sun: DirectionalLight3D
 
 func _ready() -> void:
 	_create_lighting()
+	add_to_group(&"frontier_graphics")
 	var canvas := CanvasLayer.new()
 	add_child(canvas)
 	menu = preload("res://scenes/title_menu.gd").new()
@@ -23,6 +24,9 @@ func _ready() -> void:
 		load("res://tests/verify_mode_parity.gd").verify.call_deferred(self)
 	elif args.has("--verify-orc-motion") or args.has("--capture-orc-motion"):
 		load("res://tests/orc_pose_qa.gd").run.call_deferred(self,args.has("--capture-orc-motion"))
+
+func refresh_graphics() -> void:
+	sun.shadow_enabled=preload("res://scenes/video_options.gd").shadows>0
 
 func _create_lighting() -> void:
 	viewport_lighting = preload("res://scenes/fort_atmosphere.gd").new()

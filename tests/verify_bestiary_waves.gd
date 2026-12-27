@@ -15,11 +15,15 @@ func check(ok: bool, message: String) -> void:
 		push_error(message)
 
 func progression(mode: Node) -> void:
+	check(mode.PRESSURE.ROUND_SECONDS==1800 and mode.PRESSURE.BOSS_AT==1725, "round clock")
+	var round_enemies:=1 # The north-gate Warlord has a separate dispatch.
+	var available_xp:=XP.reward_for(6)
 	var previous_count := 0
 	var previous_share := 0.0
 	var previous_sides := []
-	var counts := [34,46,60,76,94,114,136,160,184,210,136,112]
-	for wave in range(1, 13):
+	var counts := [34,44,54,64,74,82,90,96,104,112,120,128,136,144,152,160,166,174,182,190,196,200,200,199]
+	var initial_bosses := ["B01-gorr","B02-matriarch","B03-lich","B04-crab","B05-elder","B06-eclipse","B07-kraken","B08-minotaur","B09-glacier"]
+	for wave in range(1, 25):
 		var plan: Dictionary = mode.plan(wave)
 		var ranged := 0
 		var heavy := 0
@@ -30,10 +34,13 @@ func progression(mode: Node) -> void:
 		var sides := []
 		var bosses := []
 		var leaders := 0
-		var toughness := 1.0 + mini(wave - 1, 9) * .022
+		var toughness := 1.0 + (wave - 1) * .022
 		var orc_hp := roundi(43 * toughness)
+		var last_at: float = (wave-1)*mode.PRESSURE.STAGE_SECONDS
 		check(plan.queue[2].type == "orc" and plan.queue[2].hp == roundi(roundi(orc_hp * 2.2) * .8), "reference orc HP")
 		for row in plan.queue:
+			check(row.startAt>=last_at and row.startAt<plan.started_at+mode.PRESSURE.ACTIVE_SECONDS,"dispatch outside assault")
+			last_at=row.startAt
 			if not sides.has(row.portal): sides.append(row.portal)
 			check(row.gate % 4 == row.portal, "gate / front mismatch")
 			if row.get("warlord",false): leaders += 1
@@ -49,21 +56,28 @@ func progression(mode: Node) -> void:
 				check(int(spec.get("debut", 1)) <= wave, "premature " + row.bestiary)
 				var previous_hp := orc_hp * (int(spec.hp) / 43) if int(spec.hp) % 43 == 0 else roundi(spec.hp * toughness)
 				var hp := roundi(roundi(previous_hp * (1.8 + .2 * spec.threat)) * .8)
-				var plate := ceili(hp*.20) if wave==8 and spec.threat in [4,5] and not ROSTER.shoots(row) else 0
+				var plate := ceili(hp*.20) if wave in [8,16] and spec.threat in [4,5] and not ROSTER.shoots(row) else 0
 				check(row.threat == spec.threat and row.get("plate",0)==plate and row.hp == hp+plate, "stats for " + row.bestiary)
 		var share: float = float(heavy) / plan.queue.size()
 		if wave == 1:
 			check(heavy == 0, "heavy enemies in scout wave")
 			check(reward == 6864, "first wave XP")
-		elif wave <= mode.PRESSURE.PEAK_WAVE:
+		elif wave <= 10:
 			check(heavy > previous_count and share > previous_share, "heavy ramp %d" % wave)
+		else:
+			check(absf(share-.27)<.01, "heavy share %d" % wave)
+		round_enemies+=plan.queue.size()
+		available_xp+=reward
+		check(plan.cap<=200 and plan.cap>=plan.queue.size(),"field cap %d"%wave)
+		if wave>=22:
+			check(plan.cap==200 and plan.queue.size()+int(wave==24)==200,"final waves")
 		previous_count = heavy
 		previous_share = share
 		check(plan.queue.size() == counts[wave-1], "population %d" % wave)
 		check(sides.size() == (2 if wave < 3 else 3 if wave < 5 else 4) and sides == plan.routes, "active fronts %d" % wave)
 		for side in previous_sides: check(side in sides, "closed an active front")
 		previous_sides = sides
-		check(bosses == {7:["B01-gorr"], 9:["B02-matriarch"]}.get(wave, []), "boss schedule %d" % wave)
+		check(bosses == ([initial_bosses[(wave-7)/2]] if wave>=7 and wave%2==1 else []), "boss schedule %d" % wave)
 		check(leaders == int(wave in [8,10]), "reinforcement leader %d" % wave)
 		var regular: int = plan.queue.size() - bosses.size()
 		check(ranged == roundi(regular * .30), "ranged share %d" % wave)
@@ -75,17 +89,26 @@ func progression(mode: Node) -> void:
 		check(plan.queue == mode.plan(wave).queue, "unstable queue %d" % wave)
 		print("Wave %d total=%d new=%d heavy=%d (%.1f%%) hp=%d xp=%d" % [
 				wave, plan.queue.size(), count, heavy, share * 100.0, total_hp, reward])
+	check(round_enemies==3102,"round population")
+	# Check the actual XP table against the scheduled mix, including bosses.
+	# Leave room for kills which have not reached the hearth at 30:00.
+	for percent in [70,80,90,100]:
+		var track:=XP.new()
+		track._credit(floori(available_xp*percent*.01))
+		check(track.level>=60 and track.level<=80,"round level at %d%% of available XP"%percent)
+		print("FRONTIER round enemies=",round_enemies," xp=",available_xp," collected=",percent,"% level=",track.level)
+		track.free()
 	var portals: Array = mode.g.data.meta.portals
 	var rotation := ["B03-lich","B04-crab","B05-elder","B06-eclipse","B07-kraken",
 			"B08-minotaur","B09-glacier","B10-dragon","B01-gorr","B02-matriarch"]
-	for wave in range(13, 55):
-		var stage: Dictionary = mode.PRESSURE.plan(wave, portals, true, 13)
+	for wave in range(25, 67):
+		var stage: Dictionary = mode.PRESSURE.plan(wave, portals, true, 25)
 		var named: Array = stage.queue.filter(func(row): return row.threat == 6)
-		var expected: String = rotation[floori((wave-14)/2.0) % rotation.size()] if wave % 2 == 0 else ""
+		var expected: String = rotation[floori((wave-26)/2.0) % rotation.size()] if wave % 2 == 0 else ""
 		var ranged: int = stage.queue.filter(ROSTER.shoots).size()
 		check(ranged == roundi((stage.queue.size() - named.size()) * .30), "endless ranged share %d" % wave)
 		check(named.size() == int(not expected.is_empty()) and (named.is_empty() or named[0].bestiary == expected), "endless boss %d" % wave)
-	var endless: Dictionary = mode.PRESSURE.plan(29, portals, true, 13)
+	var endless: Dictionary = mode.PRESSURE.plan(41, portals, true, 25)
 	var late := 0
 	for row in endless.queue:
 		if row.threat >= 4: late += 1

@@ -55,6 +55,10 @@ func update(time: float, camera: Camera3D) -> void:
 	for i in range(pending.size()-1,-1,-1):
 		var s: Dictionary = pending[i]
 		var age := time-float(s.order.contact)
+		# A contact on the current tick can differ from the accumulated
+		# clock by a fraction of a microsecond. Match the damage window
+		# before testing whether a removed order was interrupted.
+		if age<0.0 and age>=-.000001: age=0.0
 		if not _valid(s,age):
 			pending.remove_at(i)
 			continue

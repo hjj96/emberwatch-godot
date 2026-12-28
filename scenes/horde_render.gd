@@ -8,6 +8,7 @@ var accelerated := false
 
 class DrawGroup:
 	const COAT = preload("res://scenes/forge_coat.gdshader")
+	const Departure = preload("res://scenes/enemy_departure.gd")
 	var coat: ShaderMaterial
 	var mask_texture: ImageTexture
 	var masks := PackedByteArray()
@@ -23,6 +24,8 @@ class DrawGroup:
 	var capacity := 64
 	var uploader: RefCounted
 	var white: DrawGroup
+	var ash: DrawGroup
+	var settled := false
 	var instances: Array[MultiMeshInstance3D] = []
 	var matrices: Array[Transform3D] = []
 
@@ -41,6 +44,7 @@ class DrawGroup:
 	# Switch the actor between batches, preserving the original native
 	# transform format and drawing each piece only once, also on a kill.
 	func flash(points: Array, on: bool) -> void:
+		if points[0].has_meta(&"ember_age"): return
 		var before := self if on else white
 		var after := white if on else self
 		before.actors.erase(points)
@@ -49,6 +53,43 @@ class DrawGroup:
 		if white.actors.is_empty():
 			for instance in white.instances: instance.visible=on
 		after.actors.append(points)
+
+	# Only the settled pieces carry an age. Keep the living and flash
+	# buffers in their original layout for both native and script uploads.
+	func settle(points: Array) -> void:
+		var source:=white if points[0].has_meta(&"flash_until") else self
+		source.actors.erase(points)
+		if source.actors.is_empty():
+			for mesh in source.meshes: mesh.visible_instance_count=0
+		if not ash:
+			ash=DrawGroup.new()
+			ash.settled=true
+			ash.capacity=8
+			var cache:={}
+			for i in instances.size():
+				var piece:=instances[i]
+				var src:=piece.material_override
+				if not src: src=meshes[i].mesh.surface_get_material(0)
+				if src is BaseMaterial3D and src.transparency!=BaseMaterial3D.TRANSPARENCY_DISABLED: continue
+				if not cache.has(src): cache[src]=Departure.surface(src,true)
+				var layer:=MultiMeshInstance3D.new()
+				var batch:=MultiMesh.new()
+				batch.transform_format=MultiMesh.TRANSFORM_3D
+				batch.use_colors=true
+				batch.use_custom_data=true
+				batch.mesh=meshes[i].mesh
+				batch.instance_count=ash.capacity
+				batch.visible_instance_count=0
+				layer.multimesh=batch
+				layer.material_override=cache[src]
+				layer.layers=piece.layers
+				layer.cast_shadow=piece.cast_shadow
+				layer.lod_bias=piece.lod_bias
+				piece.get_parent().add_child(layer)
+				ash.meshes.append(batch)
+				ash.indices.append(indices[i])
+				ash.offsets.append(offsets[i])
+		ash.actors.append(points)
 
 	# One R8 texel per visible body, shared by every piece in this skin.
 	# Keep the original 12-float native transform buffer and flash group.
@@ -101,10 +142,14 @@ class DrawGroup:
 		if matrices.is_empty() and not actors.is_empty(): matrices.resize(actors[0].size())
 		for points in actors:
 			if not (points[0] as Node3D).is_visible_in_tree(): continue
+			var phase:=Color(points[0].get_meta(&"ember_age"),0,0) if settled else Color.BLACK
 			for i in matrices.size():
 				matrices[i] = to_local_space * (points[i] as Node3D).global_transform
 			for j in meshes.size():
 				meshes[j].set_instance_transform(count, matrices[indices[j]] * offsets[j])
+				if settled:
+					meshes[j].set_instance_color(count,Color.WHITE)
+					meshes[j].set_instance_custom_data(count,phase)
 			count += 1
 		for mesh in meshes:
 			if mesh.visible_instance_count != count: mesh.visible_instance_count = count
@@ -121,6 +166,7 @@ func _draw_skins() -> void:
 	for skin: DrawGroup in skins.values():
 		skin.draw(inverse)
 		if not skin.white.actors.is_empty(): skin.white.draw(inverse)
+		if skin.ash and not skin.ash.actors.is_empty(): skin.ash.draw(inverse)
 
 func prepare(source: Node3D, stash: Node3D, parts: Dictionary) -> void:
 	if parts.is_empty() or parts.size()>9: return
@@ -178,6 +224,7 @@ func prepare(source: Node3D, stash: Node3D, parts: Dictionary) -> void:
 		group.lod_bias = detail.lod_bias
 		add_child(group)
 		skin.meshes.append(mesh)
+		skin.instances.append(group)
 		skin.indices.append(pivots.find(parent))
 		skin.offsets.append(offset)
 		var lit := MultiMeshInstance3D.new()

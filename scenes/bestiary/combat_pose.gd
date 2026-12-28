@@ -9,6 +9,7 @@ var _style := CUT
 var _turn := 1.0
 var _mass := 0.0
 var _span := 0.0
+var _support := 1.0
 var _body := -1
 var _head := -1
 var _second := -1
@@ -29,6 +30,10 @@ func _init(id: String, rig: Skeleton3D) -> void:
 	_body = rig.get_bone_children(rig.find_bone(&"Motion"))[0]
 	_joints.append(_body)
 	var torso := rig.get_bone_name(_body)
+	# On these rigs the supporting feet, wheels or mantle are children of
+	# the torso too. Keep the authored ground contact under the added load.
+	if torso in [&"Thorax",&"Carapace",&"Axles",&"Belly",&"Bastion",&"Avalanche",&"Brew",&"Carriage",&"Burrow",&"Trebuchet"] or id=="16-snail":
+		_support = .08
 	if torso in [&"Body",&"Trunk",&"Stem",&"Toad"]:
 		_span = clampf(rig.get_bone_rest(_body).origin.y,.36,2.0)
 	for name in [&"HeadA",&"Head",&"Helmet",&"CapHinge",&"Neck",&"Skull",&"Hood",&"Chin",&"Sprout"]:
@@ -115,7 +120,7 @@ func strike(rig: Skeleton3D, frame: float, contact: float) -> void:
 		_:
 			move = Vector3(.09*_turn*weight,-.065*wind,.065*weight)
 			tilt = Vector3(.064*weight,.32*_turn*weight,-.15*_turn*weight)
-	_pose(rig,move,tilt,tilt*-.67)
+	_pose(rig,move,tilt*_support,tilt*-.67)
 
 func impact(local_push: Vector2, gain: float) -> void:
 	_push = local_push.normalized() if local_push.is_finite() else Vector2.ZERO

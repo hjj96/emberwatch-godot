@@ -5,6 +5,9 @@ const TideLocomotion = preload("res://scenes/orc_tide_locomotion.gd")
 const OrcPerformance = preload("res://scenes/orc_performance.gd")
 const OrcStance = preload("res://scenes/orc_stance.gd")
 const EnemyFall = preload("res://scenes/enemy_fall.gd")
+const Departure = preload("res://scenes/enemy_departure.gd")
+const Reach = preload("res://scenes/enemy_reach.gd")
+const Strike = preload("res://scenes/structure_strike.gd")
 const EnemyMelee = preload("res://scenes/enemy_melee.gd")
 const DamageType = preload("res://scenes/damage_type.gd")
 const ForgeMotion = preload("res://scenes/forge_motion.gd")
@@ -72,6 +75,7 @@ var throwers: Node3D
 var hexes: Node3D
 var rifts: Node3D
 var archers: Node3D
+var enemy_fx := preload("res://scenes/enemy_shot_fx.gd").new()
 var heavy_attacks: Node3D
 
 func setup(live: Node3D) -> void:
@@ -473,7 +477,9 @@ func _spawn(entry: Dictionary) -> bool:
 		foe.raid=entry.duplicate()
 		foe.raid_base_pace=entry.raid_pace
 		if entry.has("opening_rush"):
-			foe.hearth_ready=g.arcade_horde.PRESSURE.FIRST_HEARTH_HIT
+			# Stagger the two fronts. Long weapons now reach the near edge
+			# early, but only the lead scout opens the fight at 20 s.
+			foe.hearth_ready=g.arcade_horde.PRESSURE.FIRST_HEARTH_HIT+.17*spawn_index
 		foe.raid_link=family!="flyer"
 		foe.raid_axis=to_center
 		if not forest.is_empty() and family!="flyer":
@@ -502,6 +508,7 @@ func _spawn(entry: Dictionary) -> bool:
 			title.modulate=Color("#ffd17a")
 			model.add_child(title)
 			title.position=Vector3.UP*(2.84 if elite else 2.52)
+	Reach.bind(foe)
 	foe.crowd_radius=_crowd_radius(foe)
 	if entry.has("raid_pack") or entry.get("lab_scatter",false):
 		spawn=CrowdSpawn.place(g,foe,forest)
@@ -547,25 +554,27 @@ const NO_PANEL := {}
 
 func _near_panel(foe: Dictionary, toward: Vector2) -> Dictionary:
 	var at: Vector2=foe.at
-	var nearby: Array=g.build.nearby(at)
+	var span:=maxf(foe.wall_reach,foe.tower_reach)
+	var next:=at+toward*(span+Reach.STEP)
+	var nearby: Array=g.build.nearby(at) if span+1.3<=g.build.QUERY_PAD else g.build.along(at,next)
 	if nearby.is_empty(): return NO_PANEL
-	var next := at+toward*(float(foe.stats.radius)+.54)
 	var best := INF
 	var panel := {}
 	for row: Dictionary in nearby:
-		if _point(row).distance_squared_to(at)>9.0 or int(row.hp)<=0: continue
+		if int(row.hp)<=0 or _point(row).distance_squared_to(at)>(span+1.4)*(span+1.4): continue
 		if g.build.is_passable(row) or row.type=="parapet" or row.has("mount") or (g.build.storeys.KITS.has(row.type) and row.bottom>g.ground(at)+.6): continue
 		var shape: Array=g.build.shape(row)
 		var a := Vector2(shape[0],shape[1])
 		var b := Vector2(shape[2],shape[3])
-		var gap: float=g.build._point_gap(at,a,b)
-		if gap>float(shape[4])+float(foe.stats.reach): continue
-		if g.build._gap_line(at,next,a,b)>float(shape[4])+float(foe.stats.radius)+.05: continue
-		var ahead: float=g.build._point_gap(next,a,b)
-		if ahead>gap+.08: continue
-		# A wider formation straddles the seam between two sections. When
-		# both are in reach, breach the one directly across this route.
-		var score:=ahead if g.build.is_panel(row.type) else gap
+		var face:=Reach.foot(shape,at)
+		var radius:=float(shape[4])
+		var gap:=at.distance_to(face)-radius
+		if gap>Reach.edge(foe,shape)+Reach.STEP: continue
+		if (face-at).dot(toward)<0.: continue
+		if g.build._gap_line(at,next,a,b)>radius+float(foe.stats.radius)+.05: continue
+		# Prefer the near face. A wide swing across two wall sections
+		# must not select the tower standing behind them.
+		var score:=gap+.12*absf((face-at).cross(toward))
 		if score>=best: continue
 		best=score
 		panel=row
@@ -684,7 +693,8 @@ func _finish_bat_hunt(foe: Dictionary, order: Dictionary, blocked: bool) -> void
 	var here: Vector2=foe.at
 	var host: Vector2=g.position_xz
 	var struck:=false
-	if not blocked and here.distance_squared_to(host)<.86*.86 and g.air<.86:
+	var reach:=float(foe.melee_reach)+.05
+	if not blocked and order.mark.distance_squared_to(host)<.86*.86 and here.distance_squared_to(host)<reach*reach and g.air<.86:
 		var head:=_world(host,float(g.air)+.56)
 		if projectile_clear(_world(here,float(foe.lift)),head,""):
 			struck=g.hurt_hero(int(foe.stats.damage),String(foe.id))
@@ -703,12 +713,15 @@ func _bat_hunt_pose(foe: Dictionary, dt: float) -> void:
 	if order.done:
 		var u:=clampf((elapsed-float(order.climb))/BAT_CLIMB,0.0,1.0)
 		var away:=Vector2(-aim.y,aim.x)
-		var want: Vector2=order.exit+away*.85*u
-		var height:=lerpf(float(order.exit_lift),2.45,smoothstep(0.0,1.0,u))
+		# Pull straight up and back before banking. Turning immediately
+		# would sweep the inside wing through the hero after a clean bite.
+		var bank:=smoothstep(.34,.89,u)
+		var want: Vector2=order.exit+away*.85*bank-aim*.71*smoothstep(.0,.49,u)
+		var height:=lerpf(float(order.exit_lift),2.45,smoothstep(0.0,.78,u))
 		if projectile_clear(_world(from,float(foe.lift)),_world(want,height),""):
 			foe.at=want
 		foe.lift=height
-		_pose(foe,away,from.distance_to(foe.at),dt)
+		_pose(foe,aim.rotated(bank*PI*.5),from.distance_to(foe.at),dt)
 		if u>=1.0: foe.erase("bat_hunt")
 		return
 	if beat<BAT_TELEGRAPH:
@@ -718,8 +731,8 @@ func _bat_hunt_pose(foe: Dictionary, dt: float) -> void:
 		var ease:=u*u*(2.0-u)
 		var origin: Vector2=order.from
 		var mark: Vector2=order.mark
-		var want:=origin.lerp(mark,ease)
-		var height:=lerpf(float(order.height)+.27,.63,ease)
+		var want:=origin.lerp(mark-aim*float(foe.melee_reach),ease)
+		var height:=lerpf(float(order.height)+.27,1.08,ease)
 		if not projectile_clear(_world(from,float(foe.lift)),_world(want,height),""):
 			_finish_bat_hunt(foe,order,true)
 		else:
@@ -744,17 +757,25 @@ func _bat(foe: Dictionary, dt: float) -> void:
 		foe.stun-=dt
 		foe.at=from+foe.push*dt
 	else:
-		if gap<5.3 and elapsed>=foe.next:
-			foe.dive=elapsed
-			g.siege_audio.actors.enemy("attack",foe)
-			foe.next=elapsed+float(foe.stats.interval)+.75
-			foe.hit_on_dive=false
+		var reach: float=foe.hearth_reach
+		var speed:=float(foe.stats.speed)*_ice_speed(foe)
+		var body:=float(foe.stats.radius)
+		if gap<minf(5.3,reach+speed*.89) and elapsed>=foe.next:
+			var seat:=from.normalized()*reach
+			if g.build.blocking(seat,seat,.31,body,false):
+				# Bank around an occupied landing spot before descending.
+				direction=(direction.orthogonal()+direction*clampf(gap-reach-.42,-.5,.75)).normalized()
+			elif not g.build.blocking(from,from,.31,body,false):
+				foe.dive=elapsed
+				g.siege_audio.actors.enemy("attack",foe)
+				foe.next=elapsed+float(foe.stats.interval)+.75
+				foe.hit_on_dive=false
 		var stage := elapsed-float(foe.dive)
 		if stage<.35:
 			foe.lift=lerpf(2.45,.42,clampf(stage/.35,0,1))
 		elif stage<.80:
 			foe.lift=.42
-			if gap<2.1 and not foe.get("hit_on_dive",false):
+			if gap<=reach+Reach.STEP and not foe.get("hit_on_dive",false) and _at_hearth(foe) and not g.build.blocking(from,from,.31,body,false):
 				foe.hit_on_dive=true
 				_trace_swing(foe,{"contact":elapsed})
 				fire=maxi(0,fire-incoming_damage(foe.id,"hearth",int(foe.stats.damage)))
@@ -764,8 +785,16 @@ func _bat(foe: Dictionary, dt: float) -> void:
 			direction=-direction
 		else:
 			foe.lift=2.45+sin(elapsed*6.4+float(foe.stride)*.3)*.16
-		if gap>.89 or direction.dot(from)>0:
-			foe.at=from+direction*float(foe.stats.speed)*(1.32 if stage<.8 else .92)*dt*_ice_speed(foe)
+		if gap>reach or direction.dot(from)>0:
+			var stride:=speed*(1.32 if stage<.8 else .92)*dt
+			if direction.dot(from)<0: stride=minf(stride,gap-reach)
+			var want:=from+direction*stride
+			if stage<1.38 and g.build.blocking(from,want,maxf(0.,foe.lift-.17),body,true):
+				# Newly raised cover can still interrupt the descent. Continue
+				# from this height on the rising part of the same curve.
+				if stage<.80: foe.dive=elapsed-.8-.58*inverse_lerp(.42,2.45,foe.lift)
+			else:
+				foe.at=want
 	_pose(foe,direction,from.distance_to(foe.at),dt)
 
 func interrupt_hex(foe: Dictionary) -> void:
@@ -790,7 +819,7 @@ func _swing_cue(foe: Dictionary,start: float,contact: float,finish: float) -> vo
 	var armed:=EnemyMelee.uses_weapon(foe)
 	if not armed and not OrcPerformance.orc(foe):
 		if foe.has("hero_swing"): _trace_swing(foe,foe.hero_swing,"hero_swing")
-		else: _trace_swing(foe,{"contact":contact})
+		elif foe.has("wall_order"): _trace_swing(foe,foe.wall_order,"wall_order")
 		return
 	var previous: int=int(foe.get("attack_serial",0))
 	var style:=EnemyMelee.next_style(foe,previous) if armed else posmod(int(foe.march_id)+previous,3)
@@ -814,18 +843,24 @@ func _slow_attack(foe: Dictionary,dt: float) -> void:
 		return
 	var lag := dt*.56
 	if foe.next>elapsed-dt: foe.next+=lag
-	for key in ["hero_swing","wall_order","actor_attack","ranged_order","bow_order","heavy_order"]:
+	for key in ["hero_swing","wall_order","actor_attack","ranged_order","bow_order","heavy_order","hex_order","throw_order"]:
 		if not foe.has(key): continue
 		var order: Dictionary=foe[key]
 		if order.has("start"): order.start+=lag
 		order.contact+=lag
 		if order.has("end"): order.end+=lag
+		if key=="hex_order": foe.hex_end=order.contact
 
 func _stone_contact(foe: Dictionary,forward: Vector2,dt: float) -> bool:
 	if foe.family=="flyer" or foe.stun>0 or foe.has("gust") or foe.has("wall_order") or foe.has("hero_swing"): return false
+	# A stone raised during a draw must not replace the original order or
+	# suspend it past the projectile's release frame.
+	if foe.has("heavy_order") or foe.has("ranged_order") or foe.has("hex_order") or foe.has("bow_order") or foe.has("throw_order"): return false
+	if elapsed<foe.get("heavy_recover",0.) or elapsed<foe.get("wall_recover",0.) or elapsed<foe.get("hero_follow_until",0.): return false
 	var at: Vector2=foe.at
 	var radius:=float(foe.stats.radius)
-	var stone: Dictionary=g.battle_forge.combat.blocking_stone(at+forward*.42,radius)
+	var stone: Dictionary=g.battle_forge.combat.blocking_stone(at+forward*.35,maxf(radius,foe.tower_reach-.32))
+	if not stone.is_empty() and at.distance_to(stone.at)>stone.radius+foe.tower_reach+Reach.STEP: return false
 	if stone.is_empty(): return false
 	var toward := at.direction_to(stone.at)
 	if toward.dot(forward)<.3: return false
@@ -837,14 +872,7 @@ func _stone_contact(foe: Dictionary,forward: Vector2,dt: float) -> bool:
 	if absf(side.dot(forward))>.32 and _move(foe,at+side*travel):
 		_pose(foe,side,at.distance_to(foe.at),dt)
 		return true
-	if elapsed>=foe.next:
-		foe.next=elapsed+float(foe.stats.interval)
-		foe.strike=elapsed
-		_swing_cue(foe,elapsed-.10,elapsed,elapsed+.25)
-		if not _skip_melee(foe):
-			var damage := roundi(foe.stats.damage * ThreatRoster.DAMAGE_PERCENT[foe.threat - 1] / 100.0)
-			stone.hp=maxi(0,int(stone.hp)-damage)
-			g.events.append({"kind":"forgeStoneHit","source":foe.id,"at":stone.at,"hp":stone.hp})
+	Strike.stone(self,foe,stone)
 	_pose(foe,toward,0,dt)
 	return true
 
@@ -871,36 +899,10 @@ func _flee_as_sheep(foe: Dictionary,dt: float) -> bool:
 	return true
 
 func _wall_begin(foe: Dictionary,row: Dictionary,look: Vector2) -> void:
-	var duration:=OrcPerformance.wind_time(foe)
-	var end:=elapsed+duration
-	foe.wall_order={"row":row,"look":look,"start":elapsed,"contact":end}
-	foe.next=elapsed+float(foe.stats.interval)
-	_swing_cue(foe,elapsed,end,end+(.34 if foe.family=="champion" else .23))
-	g.events.append({"kind":"orcWallWindup","source":foe.id,"target":row.id,"at":elapsed,"contact":end})
+	Strike.panel(self,foe,row,look)
 
 func _wall_resolve(foe: Dictionary) -> Vector2:
-	var wind: Dictionary=foe.wall_order
-	var row: Dictionary=wind.row
-	var towards: Vector2=wind.look
-	if row.hp<=0 or g.build.is_passable(row):
-		foe.erase("wall_order")
-		foe.erase("actor_attack")
-		return towards
-	if elapsed+.000001<float(wind.contact): return towards
-	foe.erase("wall_order")
-	var found:=_near_panel(foe,towards)
-	if not found.is_empty() and str(found.id)==str(row.id):
-		foe.strike=elapsed
-		if _skip_melee(foe): return towards
-		_structure_hit(row,foe)
-		var cue: Dictionary=foe.actor_attack
-		g.events.append({"kind":"orcWallContact","source":foe.id,"target":row.id,"at":elapsed,"planned":wind.contact,
-			"style":cue.style,"wind":float(wind.contact)-float(wind.start)})
-		foe.wall_recover=elapsed+(.19 if foe.family=="champion" else .12)
-		foe.wall_aim=towards
-	else:
-		foe.erase("actor_attack")
-	return towards
+	return Strike.resolve(self,foe)
 
 func _interrupt_orc(foe: Dictionary) -> void:
 	ranged.interrupt(foe)
@@ -908,24 +910,26 @@ func _interrupt_orc(foe: Dictionary) -> void:
 	if foe.has("wall_order"):
 		var order: Dictionary=foe.wall_order
 		foe.erase("wall_order")
-		g.events.append({"kind":"orcWallInterrupted","source":foe.id,"target":order.row.id})
+		g.events.append({"kind":"orcWallInterrupted","source":foe.id,"target":order.target})
 	_cancel_hero_swing(foe)
 	if had: foe.erase("actor_attack")
 
 func _hero_attack(foe: Dictionary, forward := Vector2.ZERO) -> bool:
 	var at: Vector2=foe.at
-	var reach:=1.32+float(foe.stats.radius)*.30
+	var reach:=float(foe.melee_reach)+Reach.STEP
 	if foe.has("hero_swing"):
 		var order: Dictionary=foe.hero_swing
 		if elapsed<float(order.contact): return true
 		foe.erase("hero_swing")
 		foe.strike=elapsed
+		if foe.has("actor_attack"): foe.actor_attack.contact=elapsed
 		foe.hero_follow_until=elapsed+.22
 		foe.next=elapsed+float(foe.stats.interval)
 		var guest: bool=order.get("guest",false)
 		var target_at: Vector2=g.crew.at if guest else g.position_xz
 		var delta: Vector2=target_at-at
-		var in_arc: bool=delta.length_squared()<.04 or delta.normalized().dot(order.aim)>=.53
+		var in_arc: bool=delta.length_squared()<.04 or (delta.normalized().dot(order.aim)>=.53
+			and absf(delta.cross(order.aim))<=.52+.32*float(foe.stats.radius))
 		var struck:=false
 		if not _skip_melee(foe) and in_arc:
 			if guest:
@@ -953,16 +957,19 @@ func _hero_attack(foe: Dictionary, forward := Vector2.ZERO) -> bool:
 	if not host_open and not guest_open: return false
 	var guest: bool=guest_open and (not host_open or at.distance_squared_to(g.crew.at)<at.distance_squared_to(g.position_xz))
 	var target_at: Vector2=g.crew.at if guest else g.position_xz
-	var duration: float={"bone":.29,"brute":.35,"champion":.48,"mage":.34}.get(foe.family,.37)
+	var gap:=at.distance_to(target_at)
+	var duration:=Reach.wind_time(foe,gap,foe.melee_reach)
+	var start:=elapsed+Reach.preparation(foe,gap,foe.melee_reach,duration)
+	var contact:=elapsed+duration
 	var direction: Vector2=at.direction_to(target_at)
 	if direction.is_zero_approx(): direction=Vector2.UP.rotated(-float(foe.node.rotation.y))
 	foe.hero_aim=direction
-	foe.hero_swing={"start":elapsed,"contact":elapsed+duration,"aim":direction,"guest":guest,"seat":g.crew.seat_revision}
-	_swing_cue(foe,elapsed,elapsed+duration,elapsed+duration+(.34 if foe.family=="champion" else .25))
+	foe.hero_swing={"start":start,"contact":contact,"aim":direction,"guest":guest,"seat":g.crew.seat_revision}
+	_swing_cue(foe,start,contact,contact+(.34 if foe.family=="champion" else .25))
 	var cue: Dictionary=foe.get("actor_attack",{})
 	if cue.get("armed",false): foe.hero_swing.style=EnemyMelee.NAMES[int(cue.style)]
 	g.events.append({"kind":"enemySwingWindup","source":foe.id,"family":foe.family,"guest":guest,
-		"style":foe.hero_swing.get("style",&""),"at":elapsed,"planned":elapsed+duration})
+		"style":foe.hero_swing.get("style",&""),"at":elapsed,"planned":contact})
 	return true
 
 # Personal space is only used between enemies. Keep the smaller navigation
@@ -1093,7 +1100,7 @@ func _clear_span(start: Vector2, dest: Vector2, radius: float) -> bool:
 # slowdown alone, a wall or a nearby tree off the path cannot trigger it.
 func _clear_blocker(foe: Dictionary, forward: Vector2) -> bool:
 	var radius := float(foe.stats.radius)
-	if radius<=.48 or foe.stuck<2.0 or elapsed<foe.next or forward.is_zero_approx(): return false
+	if radius<=.48 or foe.stuck<2.0 or elapsed<foe.next or foe.has("wall_order") or forward.is_zero_approx(): return false
 	var at: Vector2=foe.at
 	var next := at+forward*.12
 	if g.build.blocking(at,next,0.0,radius,true): return false
@@ -1103,16 +1110,7 @@ func _clear_blocker(foe: Dictionary, forward: Vector2) -> bool:
 		if row.get("hp",0)<=0 or not row.has("hit_height") or row.type not in ["tree","rock"]: continue
 		var gap: float=g._gap(next,shape)
 		if gap>=float(shape[4])+radius or gap>=g._gap(at,shape): continue
-		foe.strike=elapsed
-		foe.next=elapsed+float(foe.stats.interval)
-		_swing_cue(foe,elapsed-.10,elapsed,elapsed+.25)
-		if not _skip_melee(foe): g.scenery.hit(row,foe.id)
-		if row.hp<=0:
-			foe.route=PackedVector2Array()
-			foe.point=0
-			foe.stuck=0.0
-			foe.probe_at=0.0
-			foe.replan=elapsed
+		Strike.scenery(self,foe,row,shape,forward)
 		return true
 	return false
 
@@ -1195,6 +1193,19 @@ func _lane_target(foe: Dictionary, goal: Vector2, probe:=false) -> Vector2:
 	var seek:=at+axis*4.5+lateral*clampf(offset,-2.8,2.8)
 	return seek
 
+func _at_rig(foe: Dictionary) -> bool:
+	var rig: Dictionary=g.build.records.get(foe.siege_target,{})
+	if rig.is_empty(): return false
+	var look:=Vector2(foe.at).direction_to(_point(rig))
+	return is_same(_near_panel(foe,look),rig)
+
+func _at_hearth(foe: Dictionary) -> bool:
+	var at: Vector2=foe.at
+	var reach:=float(foe.hearth_reach)+Reach.STEP
+	if at.length_squared()>reach*reach: return false
+	if g.build.records.is_empty(): return true
+	return projectile_clear(_world(at,.68),_world(at.normalized()*(Reach.HEARTH+.08),.68),"")
+
 func _enemy(foe: Dictionary, dt: float) -> void:
 	if foe.has("gust") and foe.has("axe_recoil"):
 		foe.erase("axe_recoil")
@@ -1275,26 +1286,14 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 	elif not foe.has("hex_order") and _hero_attack(foe,forward):
 		forward=foe.hero_aim
 	elif foe.family=="mage" and hexes.update(foe):
-		if not foe.hex_target.is_empty(): forward=at.direction_to(_point(foe.hex_target))
-	elif foe.has("siege_target") and at.distance_squared_to(foe.goal)<.04:
+		forward=foe.hex_aim
+	elif foe.has("siege_target") and at.distance_squared_to(foe.goal)<.04 and _at_rig(foe):
 		var rig:Dictionary=g.build.records[foe.siege_target]
 		forward=at.direction_to(_point(rig))
-		if elapsed>=foe.next and _near_panel(foe,forward).get("id","")==rig.id:
-			foe.strike=elapsed
-			foe.next=elapsed+float(foe.stats.interval)
-			_swing_cue(foe,elapsed-.10,elapsed,elapsed+.25)
-			if not _skip_melee(foe): _structure_hit(rig,foe)
-	elif not foe.has("siege_target") and at.distance_to(Vector2.ZERO)<2.13:
+		if foe.family not in ["guardian","brute"]: _wall_begin(foe,rig,forward)
+	elif not foe.has("siege_target") and _at_hearth(foe):
 		forward=at.direction_to(Vector2.ZERO)
-		# A clear approach can finish a few frames early. Only the opening
-		# scouts wait for this beat, and only when swinging at the hearth.
-		if elapsed>=foe.next and g.now+.000001>=foe.get("hearth_ready",0.0):
-			foe.strike=elapsed
-			foe.next=elapsed+float(foe.stats.interval)
-			_swing_cue(foe,elapsed-.11,elapsed,elapsed+.25)
-			if not _skip_melee(foe):
-				fire=maxi(0,fire-incoming_damage(foe.id,"hearth",int(foe.stats.damage)))
-				g.events.append({"kind":"hearthHit","source":foe.id,"hp":fire})
+		if foe.family not in ["guardian","brute"]: Strike.hearth(self,foe)
 	else:
 		var panel := _near_panel(foe,forward)
 		if (foe.has("arcade_detour") or foe.has("siege_target")) and foe.point<foe.route.size() and not panel.is_empty() and panel.type=="wall":
@@ -1348,17 +1347,10 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 			else:
 				foe.stuck=maxf(0.0,foe.stuck-dt*1.5)
 		else:
-			if elapsed>=foe.next:
-				# Later blows create their windup visually before that deadline.
-				if (OrcPerformance.orc(foe) or EnemyMelee.uses_weapon(foe)) and not foe.has("actor_attack"):
-					_swing_cue(foe,elapsed-.10,elapsed,elapsed+.25)
-				elif not foe.has("actor_attack"):
-					_trace_swing(foe,{"contact":elapsed})
-				foe.strike=elapsed
-				foe.next=elapsed+float(foe.stats.interval)
-				if not _skip_melee(foe): _structure_hit(panel,foe)
-			elif (OrcPerformance.orc(foe) or EnemyMelee.uses_weapon(foe)) and float(foe.next)-elapsed<=(OrcPerformance.wind_time(foe) if foe.family!="bone" else .24) and not foe.has("actor_attack"):
-				_swing_cue(foe,elapsed,float(foe.next),float(foe.next)+(.34 if foe.family=="champion" else .23))
+			forward=at.direction_to(Reach.foot(g.build.shape(panel),at))
+			if foe.family not in ["guardian","brute"]: _wall_begin(foe,panel,forward)
+	if foe.has("hero_swing") or foe.has("wall_order") or foe.has("heavy_order"):
+		Reach.brace(self,foe,dt)
 	if foe.has("raid") and not locomoting:
 		var old: Vector2=foe.get("tide_velocity",Vector2.ZERO)
 		foe.tide_velocity=old.move_toward(Vector2.ZERO,dt*19.0)
@@ -1393,6 +1385,7 @@ func _native_pose(foe: Dictionary, forward: Vector2, dist: float, dt: float, pas
 		if armed: pose=EnemyMelee.sample(foe,order,elapsed)
 	var overlay:=not pose.is_empty()
 	var contact: Vector4=foe.native_gait.pose(foe,forward,dist,dt,elapsed,bounce,overlay)
+	if not order.is_empty(): foe.node.rotation.x=EnemyMelee.LEAN*EnemyMelee.brace_weight(order,elapsed)
 	if armed and elapsed>=float(order.end): foe.erase("actor_attack")
 	if overlay:
 		for key in foe.parts: EnemyMelee.apply(key,foe.parts[key],pose,false)
@@ -1407,7 +1400,8 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 	if planning_steps and foe.has("walk_origin"):
 		var origin: Vector2=foe.walk_origin
 		var wish: Vector2=foe.at-origin
-		if dist>0.0 and not foe.has("axe_recoil") and not foe.has("bat_hunt") and foe.stun<=0:
+		if dist>0.0 and foe.stun<=0 and not foe.has("axe_recoil") and not foe.has("bat_hunt") \
+				and not foe.has("hero_swing") and not foe.has("wall_order") and not foe.has("heavy_order"):
 			var step: Vector2=motion.plan(foe,origin,wish,dt)
 			if not step.is_equal_approx(wish):
 				if foe.family!="flyer" and g._blocked(origin,origin+step,0.0,foe.stats.radius):
@@ -1420,6 +1414,8 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 	if foe.has("bestiary"):
 		node.position=_world(foe.at,float(foe.lift))
 		node.pose(foe,forward,dist,dt,elapsed)
+		if foe.has("ranged_order"): foe.ranged_order.from=node.cast_point()
+		if foe.has("hex_order"): foe.hex_order.from=node.cast_point()
 		return
 	var hurt: OrcHitActing=foe.get("hurt_acting")
 	if hurt and hurt.active: hurt.unapply()
@@ -1457,7 +1453,10 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 		forward=stance.steer(foe,forward,dist,dt,elapsed,sqrt(nearest2))
 	if foe.has("native_gait"):
 		_native_pose(foe,forward,dist,dt,passage,bounce,not recoil.is_empty(),stance,range2)
+		if foe.has("actor_attack"): EnemyMelee.close_quarters(foe,elapsed)
 		if foe.carries_bow: archers.pose(foe)
+		elif foe.thrower: throwers.pose(foe)
+		elif foe.family=="mage": hexes.pose(foe)
 		if foe.family=="brute": heavy_attacks.spider_pose(foe,dist,dt)
 		elif foe.family=="flyer": heavy_attacks.bat_pose(foe,dist,dt)
 		if foe.has("skeleton_rig"): foe.skeleton_rig.pose(foe,g,elapsed,dist,dt)
@@ -1476,11 +1475,11 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 	var run := minf(1.0,dist/maxf(.001,dt)/2.5)
 	var swing := sin(PI*clampf((elapsed-float(foe.strike))/.31,0.0,1.0))
 	var melee_wind := 0.0
-	if foe.has("hero_swing"):
-		var order: Dictionary=foe.hero_swing
-		melee_wind=smoothstep(0,.75,inverse_lerp(float(order.start),float(order.contact),elapsed))
-	var lean := -.15*melee_wind
-	node.rotation.x=lean+bounce.y if not recoil.is_empty() else lerpf(node.rotation.x,lean,1.0-exp(-10.0*dt))
+	if foe.has("actor_attack") and recoil.is_empty():
+		melee_wind=EnemyMelee.brace_weight(foe.actor_attack,elapsed)
+		node.rotation.x=EnemyMelee.LEAN*melee_wind
+	else:
+		node.rotation.x=bounce.y if not recoil.is_empty() else lerpf(node.rotation.x,0.,1.0-exp(-10.0*dt))
 	var grounding := {}
 	# The orc rigs share two authored boots. Other creatures have their own gait.
 	if foe.family in ["runner","orc","champion","mage"] and float(foe.lift)<.1 and recoil.is_empty():
@@ -1558,18 +1557,14 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 			float(beats.get("impact",0.0))<.035 and released<.02 and float(beats.get("cast",0.0))<.02)
 		_woodland_pose(foe,passage,dist,dt,false,relaxed)
 
+	if true_orc and foe.has("actor_attack"): EnemyMelee.close_quarters(foe,elapsed)
 	if foe.carries_bow: archers.pose(foe)
+	elif foe.thrower: throwers.pose(foe)
+	elif foe.family=="mage": hexes.pose(foe)
 	if foe.family=="brute": heavy_attacks.spider_pose(foe,dist,dt)
 	elif foe.family=="flyer": heavy_attacks.bat_pose(foe,dist,dt)
 	if foe.has("skeleton_rig"): foe.skeleton_rig.pose(foe,g,elapsed,dist,dt)
 	if hurt and hurt.active: hurt.sample(elapsed)
-
-	if true_orc and foe.has("throw_order") and is_instance_valid(foe.get("rock_prop")) and foe.parts.has("HandL") and foe.parts.has("HandR"):
-		var a: Node3D=foe.parts.HandL[0]
-		var b: Node3D=foe.parts.HandR[0]
-		var hold:=a.global_position.lerp(b.global_position,.5)
-		var ahead:=Vector3(forward.x,0,forward.y)*.17
-		foe.rock_prop.global_position=hold+Vector3.UP*.13+ahead
 
 func _line_clear(from: Vector2,to: Vector2, ignore: String, height: float, tower_aim := false) -> bool:
 	if not g.build.storeys.slots.is_empty(): return projectile_clear(_world(from,height),_world(to,height),ignore,"",0.0,tower_aim)
@@ -1863,15 +1858,17 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 			return
 		var landed := _body_landed.bind(node,foe.family,"")
 		node.set_meta("trial_effect",true)
+		for title in node.find_children("*","Label3D",true,false): title.hide()
 		var collapse := node.create_tween()
 		if foe.family=="guardian":
 			collapse.tween_interval(node.player.current_animation_length+.10)
 			# BodyPivot reaches the ground on frame 27 of Collapse, before it settles.
 			collapse.parallel().tween_callback(landed).set_delay(27.0/30.0)
 		else:
-			collapse.tween_method(fall.sample,0.0,1.0,fall.duration)
-			collapse.tween_callback(landed)
-		collapse.tween_callback(node.queue_free)
+			collapse.tween_method(fall.sample,0.0,1.0,fall.landing)
+			collapse.parallel().tween_callback(landed).set_delay(fall.contact*fall.landing)
+			collapse.tween_interval(.12)
+		Departure.finish(collapse,node,1.65 if foe.family=="guardian" else foe.crowd_radius*1.58)
 	else:
 		if not axe_recoil.is_empty():
 			foe.erase("actor_attack")
@@ -1918,6 +1915,13 @@ func axe(heading: float, style:=&"") -> int:
 	return mini(3,hits.size())
 
 func _special_attack_near(foe: Dictionary) -> bool:
+	# The native kernel is for marching only. Hand the final step to the
+	# same contact solver on every platform, including long-reach actors.
+	var at: Vector2=foe.at
+	var radius:=float(foe.melee_reach)+.20
+	if at.distance_squared_to(g.position_xz)<radius*radius or at.length_squared()<(foe.hearth_reach+.20)*(foe.hearth_reach+.20): return true
+	if not g.build.records.is_empty():
+		if foe.wall_reach+1.4>g.build.QUERY_PAD or not g.build.nearby(at).is_empty(): return true
 	if foe.has("native_march"):
 		if foe.has("ranged_order") or foe.has("hex_order") or elapsed<float(foe.get("charge_until",0.0)): return true
 		if ranged.PROFILES.has(foe.bestiary) and elapsed>=maxf(foe.next,foe.get("ranged_ready",0.0)): return true
@@ -1993,7 +1997,7 @@ func tick(dt: float) -> void:
 				approach+=foe.raid.opening_rush*smoothstep(14.0,33.0,distance)
 			foe.raid.raid_pace=foe.raid_base_pace*approach
 		_guide(foe)
-		if horde_kernel and not foe.has("forge_ice") and (foe.has("native_gait") or foe.has("native_march")) and not foe.has("siege_target") and not foe.has("arcade_detour") and not _special_attack_near(foe) and (not has_rocks or g.battle_forge.combat.blocking_stone(foe.at,1.8).is_empty()):
+		if horde_kernel and not foe.has("forge_ice") and (foe.has("native_gait") or foe.has("native_march")) and not foe.has("siege_target") and not foe.has("arcade_detour") and not _special_attack_near(foe) and (not has_rocks or g.battle_forge.combat.blocking_stone(foe.at,foe.tower_reach+.2).is_empty()):
 			var target: Vector2=foe.goal
 			foe.goal=_lane_target(foe,target)
 			var step: Vector3=horde_kernel.advance(foe,dt,raid_leads)

@@ -75,13 +75,29 @@ func cast(foe: Dictionary) -> void:
 	root.add_child(tower)
 	tower.add_to_group(&"emberwatch_towers")
 	tower.position = skill.to_global(Vector3(0,0,-13.0 if skill.web else -3.39))
+	var turret := MeshInstance3D.new()
+	turret.mesh = BoxMesh.new()
+	turret.position.y = .85
+	tower.add_child(turret)
+	var upgrade := Node3D.new()
+	tower.add_child(upgrade)
+	upgrade.hide()
+	upgrade.position.y = 2.
+	upgrade.add_child(turret.duplicate())
 	check(skill.cast(tower.position,[tower]),"cast "+foe.bestiary)
 	if skill.web:
+		skill._tick(.79)
+		check(not skill.orb.visible,"early web")
 		skill._tick(.8)
 		check(skill.orb.position.is_equal_approx(skill.FANGS*.5),"web starts at scaled fangs")
+		skill._tick(1.3499)
+		var at: Vector3=skill.orb.global_position
+		check(at.distance_to(tower.position+Vector3.UP*1.44)<.01,"web misses turret top")
+		check(skill.affected.is_empty(),"early web contact")
 	else:
 		check(skill.center.is_equal_approx(skill.CONTACT*.5),"shockwave starts at scaled hammer")
 	skill._tick(1.36)
+	check(not skill.orb.visible,"shot survived impact")
 	check(skill.affected.has(tower) and is_equal_approx(skill.radius,3.4 if skill.web else 5.3),"skill range "+foe.bestiary)
 	skill.cancel()
 	tower.free()

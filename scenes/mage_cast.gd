@@ -3,43 +3,15 @@ extends Node3D
 ## changes targets after release, and the marker follows the cast lifecycle.
 const ARC := .38
 const FLIGHT := .42
+const Reach = preload("res://scenes/enemy_reach.gd")
 var g: Node3D
 var siege: Node3D
 var shots: Array[Dictionary]=[]
 var reserved := {}
-var ring: TorusMesh
-var gem: SphereMesh
 
 func setup(live: Node3D, raid: Node3D) -> void:
 	g=live
 	siege=raid
-	var paint:=StandardMaterial3D.new()
-	paint.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	paint.albedo_color=Color("#c583f9")
-	ring=TorusMesh.new()
-	ring.inner_radius=.63
-	ring.outer_radius=.72
-	ring.rings=18
-	ring.ring_segments=6
-	ring.material=paint
-	var core:=paint.duplicate() as StandardMaterial3D
-	core.albedo_color=Color("#f0c5ff")
-	gem=SphereMesh.new()
-	gem.radius=.14
-	gem.height=.38
-	gem.radial_segments=7
-	gem.rings=4
-	gem.material=core
-
-func _mesh(form: Mesh, point: Vector3, size: float) -> MeshInstance3D:
-	if DisplayServer.get_name()=="headless": return null
-	var visual:=MeshInstance3D.new()
-	visual.mesh=form
-	visual.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(visual)
-	visual.position=point
-	visual.scale=Vector3.ONE*size
-	return visual
 
 func _target(foe: Dictionary) -> Dictionary:
 	var origin: Vector2=foe.at
@@ -51,7 +23,7 @@ func _target(foe: Dictionary) -> Dictionary:
 		var distance:=origin.distance_to(point)
 		if distance>=best or distance<=1.75: continue
 		var start: Vector3=siege._world(origin+origin.direction_to(point)*.36,1.30)
-		var end: Vector3=siege._world(point,.78)
+		var end: Vector3=siege._world(Reach.face(g.build.shape(row),origin),.78)
 		if not siege.projectile_clear(start,end,row.id,"",ARC): continue
 		best=distance
 		chosen={"wall":row,"from":start,"to":end}
@@ -60,8 +32,7 @@ func _target(foe: Dictionary) -> Dictionary:
 func clear_order(foe: Dictionary) -> void:
 	if foe.has("hex_order"):
 		var order: Dictionary=foe.hex_order
-		if is_instance_valid(order.mark): order.mark.queue_free()
-		if is_instance_valid(order.orb): order.orb.queue_free()
+		siege.enemy_fx.stop(order)
 		reserved.erase(order.wall.id)
 		foe.erase("hex_order")
 	foe.hex_target={}
@@ -75,13 +46,15 @@ func update(foe: Dictionary) -> bool:
 			clear_order(foe)
 			foe.hex_next=now+1.0
 			return true
-		var beat:=clampf(inverse_lerp(float(order.start),float(foe.hex_end),now),0,1)
-		if is_instance_valid(order.mark): order.mark.scale=Vector3.ONE*lerpf(1.48,.85,beat)
-		if is_instance_valid(order.orb):
-			order.orb.scale=Vector3.ONE*lerpf(.37,1.25,beat)
-			order.orb.position=order.from+Vector3.UP*sin(PI*beat)*.26
 		if now>=float(foe.hex_end):
+			foe.hex_aim=Vector2(foe.at).direction_to(Vector2(order.to.x,order.to.z))
+			if foe.has("bestiary"):
+				order.from=foe.node.release_cast(foe,foe.hex_aim,now)
+			else:
+				foe.node.rotation.y=siege._yaw(foe.hex_aim)
+				pose(foe)
 			order.launch=now
+			siege.enemy_fx.release(order,order.kind)
 			order.source=foe.id
 			order.damage=foe.stats.damage if foe.has("bestiary") else siege.db.mage.damage
 			order.last=order.from
@@ -90,7 +63,8 @@ func update(foe: Dictionary) -> bool:
 			foe.hex_end=-1.0
 			foe.hex_target={}
 			foe.hex_next=now+float(siege.db.mage.rest)
-			foe.strike=now
+			# A spell has its own recovery. Writing the melee marker here
+			# could replay the end of Attack after the cast was already over.
 			foe.cast_release=now
 			g.events.append({"kind":"hexLaunch","target":order.wall.id,"source":foe.id,"origin":foe.at})
 		return true
@@ -99,11 +73,16 @@ func update(foe: Dictionary) -> bool:
 	var order:=_target(foe)
 	if order.is_empty(): return false
 	order.start=now
-	order.mark=_mesh(ring,siege._world(Vector2(order.to.x,order.to.z),.14),1.48)
-	order.orb=_mesh(gem,order.from,.37)
 	foe.hex_order=order
 	foe.hex_target=order.wall
+	foe.hex_aim=Vector2(foe.at).direction_to(Vector2(order.to.x,order.to.z))
 	foe.hex_end=now+float(siege.db.mage.wind)
+	order.contact=foe.hex_end
+	order.kind="hex"
+	if foe.has("bestiary"): order.kind=siege.ranged.PROFILES[foe.bestiary][0]
+	order.arc=ARC
+	order.duration=FLIGHT
+	siege.enemy_fx.aim(siege,order,order.kind,.68)
 	reserved[order.wall.id]=foe.id
 	g.events.append({"kind":"hexWindup","target":order.wall.id,"wave":siege.wave,"source":foe.id})
 	return true
@@ -115,9 +94,6 @@ func tick() -> void:
 		var from: Vector3=shot.from
 		var to: Vector3=shot.to
 		var at:=from.lerp(to,beat)+Vector3.UP*sin(beat*PI)*ARC
-		if is_instance_valid(shot.orb):
-			shot.orb.position=at
-			shot.orb.rotation.z+=.28
 		var blocked: bool=not siege.projectile_clear(shot.last,at,shot.wall.id)
 		if not blocked and beat<1.0:
 			shot.last=at
@@ -127,17 +103,30 @@ func tick() -> void:
 			siege._structure_hit(shot.wall,{"id":shot.source},int(shot.damage))
 			g.events.append({"kind":"hexHit","target":shot.wall.id,"wave":siege.wave})
 		g.events.append({"kind":"hexImpact","source":shot.source,"target":shot.wall.id,"at":Vector2(at.x,at.z),"blocked":blocked,"hit":hit})
-		var pulse:=_mesh(ring,at,.28)
-		if is_instance_valid(pulse):
-			var bloom:=create_tween()
-			bloom.tween_property(pulse,"scale",Vector3(1.6,.38,1.6),.21).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-			bloom.tween_callback(pulse.queue_free)
+		siege.enemy_fx.hit(shot,shot.kind,at)
 		_discard(shot)
 		shots.remove_at(i)
 
+func pose(foe: Dictionary) -> void:
+	if not foe.parts.has_all(["HandL","HandR"]): return
+	var holding := foe.has("hex_order")
+	var age := float(siege.elapsed)-float(foe.get("cast_release",-10.))
+	if not holding and age>.34: return
+	var t := 1.
+	if holding: t=clampf(inverse_lerp(foe.hex_order.start,foe.hex_end,siege.elapsed),0.,1.)
+	var gather := smoothstep(.02,.68,t)
+	var thrust := smoothstep(.78,1.,t)
+	var influence := gather if holding else 1.-smoothstep(.055,.34,age)
+	var flick := 0. if holding else sin(PI*age/.34)
+	var wand: Node3D=foe.parts.HandR[0]
+	var offhand: Node3D=foe.parts.HandL[0]
+	wand.position=wand.position.lerp(Vector3(-.38+.19*thrust,1.78-.44*thrust,.12+.73*thrust),influence)
+	wand.rotation=wand.rotation.lerp(Vector3(-.85+.97*thrust+.18*flick,.25,.19),influence)
+	offhand.position=offhand.position.lerp(Vector3(.24+.32*thrust,1.24-.16*thrust,.61-.42*thrust),influence)
+	if holding: foe.hex_order.from=wand.to_global(Vector3(-.17,1.3,.54))
+
 func _discard(shot: Dictionary) -> void:
-	for node in [shot.mark,shot.orb]:
-		if is_instance_valid(node): node.queue_free()
+	siege.enemy_fx.stop(shot)
 	reserved.erase(shot.wall.id)
 
 func reset() -> void:

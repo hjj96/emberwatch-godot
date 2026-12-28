@@ -88,7 +88,7 @@ func boulder(foe:Dictionary,slot:String) -> Dictionary:
 	raid.throwers.add_child(model)
 	model.position = raid._world(foe.at,1.8)
 	var shot := {"model":model,"from":model.position,"to":raid._world(point(3.0),.3),
-		"source":foe.id,"mark":null,"age":0.0,"start":raid.elapsed,"wall":{},"slot":slot,"hero":true}
+		"source":foe.id,"age":0.0,"start":raid.elapsed,"wall":{},"slot":slot,"hero":true}
 	raid.throwers.reservations[slot] = foe.id
 	raid.throwers.shots.append(shot)
 	return shot
@@ -268,9 +268,10 @@ func basics() -> void:
 	reset(20)
 	front = enemy(5)
 	boulder(front,"first")
-	boulder(front,"second")
+	var intercepted:=boulder(front,"second")
 	advance(.1)
 	check(raid.throwers.shots.size()==1 and raid.throwers.reservations.size()==1,"one independent raven interception")
+	check(intercepted.has("stopped_at") and intercepted.model.is_queued_for_deletion(),"intercept ends the flight cue and detaches the rock")
 	advance(.36)
 	check(front.hp == HP-30,"returned stone hits thrower")
 	reset(22,true)
@@ -381,7 +382,15 @@ func cooperation() -> void:
 	if rock.is_empty(): return
 	back = enemy(6.23)
 	var hp: int = rock.hp
-	check(raid._stone_contact(back,-axis,STEP) and rock.hp<hp,"orc damages monolith")
+	for key in ["ranged_order","hex_order","bow_order","throw_order","heavy_order"]:
+		back[key]={"contact":raid.elapsed+.1}
+		check(not raid._stone_contact(back,-axis,STEP) and not back.has("wall_order"),"stone interrupted "+key)
+		back.erase(key)
+	check(raid._stone_contact(back,-axis,STEP) and rock.hp==hp,"monolith windup without early damage")
+	if back.has("wall_order"):
+		raid.elapsed=back.wall_order.contact
+		raid._wall_resolve(back)
+	check(rock.hp<hp,"orc damages monolith on contact")
 	rock.hp = 0
 	advance(.1)
 	check(c.stones.is_empty() and impacts("area")==1,"broken stone falls once")

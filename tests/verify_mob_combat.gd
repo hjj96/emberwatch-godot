@@ -60,6 +60,8 @@ func _spawn(data: Dictionary, at: Vector2) -> Dictionary:
 
 func _clear_actors() -> void:
 	raid.archers.reset()
+	raid.throwers.reset()
+	raid.hexes.reset()
 	raid.heavy_attacks.reset()
 	for foe in raid.enemies:
 		if is_instance_valid(foe.node): foe.node.queue_free()
@@ -89,6 +91,8 @@ func _archer(lane: Array[Vector2]) -> void:
 	raid.elapsed+=.72
 	raid._enemy(shot,STEP)
 	_check(raid.archers.shots.size()==1 and g.hp==full,"arrow is in flight before contact")
+	if not raid.archers.shots.is_empty():
+		_check(raid.archers.shots[0].from.distance_to(shot.parts.HandL[0].global_position)<.008,"arrow left the bow away from the grip")
 	raid._damage(shot,1000,lane[1],false)
 	for i in 28:
 		raid.elapsed+=STEP
@@ -121,6 +125,49 @@ func _archer(lane: Array[Vector2]) -> void:
 		panel.node.queue_free()
 		g.build.records.erase(id)
 		g.build.invalidate_index()
+	_clear_actors()
+
+func _mage(lane: Array[Vector2]) -> void:
+	var panel: Dictionary=g.build.snap("wall",lane[0].lerp(lane[1],.5),1)
+	var id: String=g.build._finish_ground(panel,false)
+	g.build.invalidate_index()
+	_check(not id.is_empty(),"missing spell target")
+	if id.is_empty(): return
+	var mage:=_spawn({"type":"runner","mage":true},lane[0])
+	g.position_xz=lane[1]+Vector2.RIGHT*4.
+	for i in 90:
+		raid.elapsed+=STEP
+		raid._enemy(mage,STEP)
+		if not raid.hexes.shots.is_empty(): break
+	_check(raid.hexes.shots.size()==1,"mage did not release the hex")
+	if not raid.hexes.shots.is_empty():
+		var gem: Vector3=mage.parts.HandR[0].to_global(Vector3(-.17,1.3,.54))
+		_check(raid.hexes.shots[0].from.distance_to(gem)<.008,"hex did not leave the posed staff")
+		_check(mage.strike<raid.elapsed-.75,"spell triggered a melee attack")
+	g.build.records[id].node.queue_free()
+	g.build.records.erase(id)
+	g.build.invalidate_index()
+	_clear_actors()
+
+func _throw(lane: Array[Vector2]) -> void:
+	var foe:=_spawn({"type":"runner","thrower":true,"palette":"Ash"},lane[0])
+	g.position_xz=lane[1]
+	raid._enemy(foe,STEP)
+	_check(foe.has("throw_order") and is_instance_valid(foe.get("rock_prop")),"missing held rock")
+	var held: Node3D=foe.get("rock_prop")
+	foe.forge_time=raid.elapsed+.5
+	for i in 75:
+		raid.elapsed+=STEP
+		raid._enemy(foe,STEP)
+		if not raid.throwers.shots.is_empty(): break
+	_check(raid.throwers.shots.size()==1,"no boulder after slowed windup")
+	if not raid.throwers.shots.is_empty():
+		var rock: Dictionary=raid.throwers.shots[0]
+		var grip: Vector3=foe.parts.HandL[0].global_position.lerp(foe.parts.HandR[0].global_position,.5)+Vector3.UP*.12
+		_check(rock.model==held and held.get_parent()==raid.throwers,"release swapped the held rock")
+		_check(rock.from.distance_to(grip)<.008 and rock.from.distance_to(rock.model.global_position)<.008,"rock jumped on release")
+		raid.throwers.reset()
+		_check(rock.has("stopped_at") and raid.throwers.reservations.is_empty(),"reset left a boulder cue")
 	_clear_actors()
 
 func _heavy(lane: Array[Vector2]) -> void:
@@ -180,10 +227,12 @@ func _intercept(lane: Array[Vector2]) -> void:
 	for i in 10: g.tick(STEP,Vector2.ZERO)
 	_check(foe.has("hero_swing") and g.hp==100,"blocking hero did not trigger a telegraphed attack")
 	for i in 70: g.tick(STEP,Vector2.ZERO)
-	_check(g.hp==86 and foe.at.distance_to(origin)<.02,"runner did not hold ground for a second attack")
+	var planted: Vector2=foe.at
+	var expected: Vector2=g.position_xz-forward*foe.melee_reach
+	_check(g.hp==86 and planted.distance_to(expected)<.02,"runner did not hold at blade distance for a second attack")
 	g.position_xz=origin+forward.orthogonal()*3.0
 	for i in 22: g.tick(STEP,Vector2.ZERO)
-	_check((foe.at-origin).dot(forward)>.25 and g.hp==86,"runner stayed locked after hero stepped aside")
+	_check((foe.at-planted).dot(forward)>.25 and g.hp==86,"runner stayed locked after hero stepped aside")
 	_clear_actors()
 
 func _run() -> void:
@@ -196,6 +245,8 @@ func _run() -> void:
 	_check(not lane.is_empty(),"open combat lane "+MAP_ID)
 	if not lane.is_empty():
 		_archer(lane)
+		_mage(lane)
+		_throw(lane)
 		_heavy(lane)
 		_intercept(lane)
 	fort._leave_live()
@@ -204,5 +255,5 @@ func _run() -> void:
 	_roster(8, ROLES, 4)
 	fort._leave_live()
 	await process_frame
-	print("MOB COMBAT ",MAP_ID," archer, spider, guardian, interception, errors=",errors.size())
+	print("MOB COMBAT ",MAP_ID," archer, mage, thrower, spider, guardian, interception, errors=",errors.size())
 	quit(int(not errors.is_empty()))

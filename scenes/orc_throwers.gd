@@ -3,25 +3,17 @@ extends Node3D
 ## Panels take priority. An exposed hero can be targeted when no panel is available.
 const LANG = preload("res://scenes/language.gd")
 const HERO_SLOT := "@hero"
+const Reach = preload("res://scenes/enemy_reach.gd")
 var g: Node3D
 var s: Node3D
 var cfg: Dictionary
 var reservations := {}
 var shots: Array=[]
-var ring: TorusMesh
-var paint: StandardMaterial3D
 
 func setup(live: Node3D, siege: Node3D) -> void:
 	g=live
 	s=siege
 	cfg=JSON.parse_string(FileAccess.get_file_as_string("res://data/orc-throwers-v430.json"))
-	ring=TorusMesh.new()
-	ring.inner_radius=float(cfg.radius)-.12
-	ring.outer_radius=float(cfg.radius)
-	paint=StandardMaterial3D.new()
-	paint.albedo_color=Color(cfg.ink)
-	paint.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	ring.material=paint
 
 func _xyz(at: Vector2, height: float) -> Vector3:
 	return Vector3(at.x,g.ground(at)+height,at.y)
@@ -37,12 +29,11 @@ func _target(foe: Dictionary) -> Dictionary:
 	for row in g.build.along(origin,Vector2.ZERO):
 		if not _panel(row) or reservations.has(row.id): continue
 		if s.hexes.reserved.has(row.id): continue
-		var center:=Vector2(row.x,row.z)
 		var shape: Array=g.build.shape(row)
 		var a:=Vector2(shape[0],shape[1])
 		var b:=Vector2(shape[2],shape[3])
 		if g.build._gap_line(origin,Vector2.ZERO,a,b)>float(shape[4])+.20: continue
-		var seat:=Geometry2D.get_closest_point_to_segment(origin,a,b).lerp(center,.22)
+		var seat:=Reach.face(shape,origin)
 		var distance:=origin.distance_to(seat)
 		if distance<float(cfg.near) or distance>float(cfg.far) or distance>=best: continue
 		if not s.projectile_clear(eye,_xyz(seat,.72),row.id): continue
@@ -73,15 +64,6 @@ func _has_arc(origin: Vector2,seat: Vector2,ignore: String, landing_height := .8
 		last=next
 	return true
 
-func _mark(at: Vector2) -> MeshInstance3D:
-	if DisplayServer.get_name()=="headless": return null
-	var mark:=MeshInstance3D.new()
-	mark.mesh=ring
-	mark.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mark)
-	mark.position=_xyz(at,.105)
-	return mark
-
 func _prop(foe: Dictionary) -> Node3D:
 	if not foe.has("rock_prop"):
 		var fresh: Node3D=g.build.field_model.duplicate(0)
@@ -95,7 +77,7 @@ func abort(foe: Dictionary,why: String) -> void:
 	if not foe.has("throw_order"): return
 	var order: Dictionary=foe.throw_order
 	reservations.erase(order.slot)
-	if is_instance_valid(order.mark): order.mark.queue_free()
+	s.enemy_fx.stop(order)
 	if is_instance_valid(foe.get("rock_prop")): foe.rock_prop.hide()
 	foe.erase("throw_order")
 	foe.throw_ready=float(s.elapsed)+float(cfg.interrupted)
@@ -106,7 +88,7 @@ func aim(foe: Dictionary, fallback: Vector2) -> Vector2:
 	if foe.has("throw_order"):
 		var point: Vector2=foe.throw_order.seat
 		return (foe.at as Vector2).direction_to(point)
-	return fallback
+	return foe.get("throw_aim",fallback)
 
 func update(foe: Dictionary) -> bool:
 	if not foe.get("thrower",false): return false
@@ -116,10 +98,6 @@ func update(foe: Dictionary) -> bool:
 		if (not order.hero and not _panel(order.wall)) or foe.at.distance_to(order.origin)>.76:
 			abort(foe,"target or stance lost")
 			return false
-		var beat:=clampf((now-float(order.start))/float(cfg.setup),0,1)
-		var prop:=_prop(foe)
-		prop.position.y=lerpf(1.02,1.86,smoothstep(0,.66,beat))
-		if is_instance_valid(order.mark): order.mark.scale=Vector3.ONE*lerpf(.72,1.0,beat)
 		if now+.000001>=float(order.end): _release(foe,order)
 		return true
 	if now<float(foe.get("throw_released",-5.0))+float(cfg.recovery): return true
@@ -134,7 +112,10 @@ func update(foe: Dictionary) -> bool:
 	choice.origin=foe.at
 	choice.start=now
 	choice.end=now+float(cfg.setup)
-	choice.mark=_mark(choice.seat)
+	choice.to=_xyz(choice.seat,.30 if choice.hero else .83)
+	choice.from=_xyz(foe.at,1.3)
+	choice.contact=choice.end
+	s.enemy_fx.aim(s,choice,"rock",cfg.radius)
 	foe.throw_order=choice
 	reservations[choice.slot]=foe.id
 	var prop:=_prop(foe)
@@ -144,20 +125,54 @@ func update(foe: Dictionary) -> bool:
 	g._say(LANG.t("Камнемет целится в тебя. Выйди из круга!") if choice.hero else LANG.t("Камнемет метит в стену. Сбей замах!"))
 	return true
 
+func pose(foe: Dictionary) -> void:
+	if not foe.parts.has_all(["HandL","HandR"]): return
+	var holding := foe.has("throw_order")
+	var age := float(s.elapsed)-float(foe.get("throw_released",-10.))
+	if not holding and age>=float(cfg.recovery): return
+	var t := 1.
+	if holding:
+		t=clampf(inverse_lerp(foe.throw_order.start,foe.throw_order.end,s.elapsed),0.,1.)
+	var load := smoothstep(.09,.68,t)
+	var sling := smoothstep(.78,1.,t)
+	var follow := 0. if holding else smoothstep(0.,.14,age)
+	var recover := 1. if holding else 1.-smoothstep(.14,cfg.recovery,age)
+	var carry := Vector3(0,1.08+.93*load-.38*sling-.56*follow,.45-.41*load+.75*sling+.12*follow)
+	for side in [-1,1]:
+		var joint: Node3D=foe.parts.HandL[0] if side>0 else foe.parts.HandR[0]
+		var grip := carry+Vector3(side*(.29+.16*follow),-.04,0)
+		joint.position=joint.position.lerp(grip,recover)
+		joint.rotation=joint.rotation.lerp(Vector3(-1.4*load+1.52*sling+.54*follow,-side*.43,side*.26),recover)
+	if holding:
+		var left: Node3D=foe.parts.HandL[0]
+		var right: Node3D=foe.parts.HandR[0]
+		var center:=left.global_position.lerp(right.global_position,.5)+Vector3.UP*.12
+		foe.rock_prop.global_position=center
+		foe.throw_order.from=center
+
 func _release(foe: Dictionary, order: Dictionary) -> void:
-	var direction:=aim(foe,Vector2.UP)
-	var muzzle: Vector2=(foe.at as Vector2)+direction*float(cfg.reach)
-	var projectile: Node3D=g.build.field_model.duplicate(0)
-	add_child(projectile)
-	projectile.position=_xyz(muzzle,float(cfg.lift))
-	projectile.scale*=float(cfg.rockRadius)/float(g.build.field_data.rockRadius)
-	shots.append({"model":projectile,"start":float(s.elapsed),"age":0.0,"from":projectile.position,
-		"to":_xyz(order.seat,.30 if order.hero else .83),"wall":order.wall,"slot":order.slot,
-		"hero":order.hero,"source":foe.id,"mark":order.mark})
+	foe.throw_aim=Vector2(foe.at).direction_to(order.seat)
+	foe.node.rotation.y=s._yaw(foe.throw_aim)
+	pose(foe)
+	var projectile: Node3D=foe.rock_prop
+	# Reparent the held object without changing its transform.
+	projectile.reparent(self,true)
+	foe.erase("rock_prop")
+	order.model=projectile
+	order.start=float(s.elapsed)
+	order.launch=order.start
+	order.from=projectile.position
+	order.last=order.from
+	order.source=foe.id
+	order.age=0.
+	order.duration=float(cfg.flight)
+	order.arc=float(cfg.apex)
+	shots.append(order)
+	s.enemy_fx.release(order,"rock")
 	foe.erase("throw_order")
-	foe.rock_prop.hide()
 	foe.throw_released=s.elapsed
 	foe.throw_ready=float(s.elapsed)+float(cfg.cooldown)
+	var muzzle:=Vector2(projectile.position.x,projectile.position.z)
 	g.events.append({"kind":"orcBoulderLaunch","target":foe.id,"wall":order.wall.get("id",""),"hero":order.hero,"origin":muzzle,"family":foe.family})
 
 func _at(shot: Dictionary,age: float) -> Vector3:
@@ -184,6 +199,7 @@ func tick() -> void:
 		if g.battle_forge and not g.battle_forge.combat.time_fields.is_empty() and g.battle_forge.combat.time_frozen(Vector2(last.x,last.z)):
 			# Retain the trajectory's local clock and the reserved landing slot.
 			shot.start = float(s.elapsed)-float(shot.age)
+			shot.launch = shot.start
 			continue
 		var blocked:=false
 		var n:=maxi(1,ceili((time-float(shot.age))/.03))
@@ -204,20 +220,23 @@ func tick() -> void:
 			var ground:=Vector2(last.x,last.z)
 			if shot.hero or not hit: g._chips(ground,"stone")
 			g.events.append({"kind":"orcBoulderImpact","target":shot.source,"wall":shot.wall.get("id",""),"hero":shot.hero,"blocked":blocked,"hit":hit,"at":ground})
-			reservations.erase(shot.slot)
-			if is_instance_valid(shot.mark): shot.mark.queue_free()
-			shot.model.queue_free()
-			shots.remove_at(i)
+			s.enemy_fx.hit(shot,"rock",last)
+			discard(i)
 		else:
 			shot.model.rotate_x((time-float(shot.age))*5.0)
 			shot.model.position=last
+			shot.last=last
 			shot.age=time
+
+func discard(i: int) -> void:
+	var shot: Dictionary=shots[i]
+	s.enemy_fx.stop(shot)
+	reservations.erase(shot.slot)
+	if is_instance_valid(shot.model): shot.model.queue_free()
+	shots.remove_at(i)
 
 func reset() -> void:
 	for foe in s.enemies:
 		if foe.has("throw_order"): abort(foe,"wave ended")
-	for shot in shots:
-		if is_instance_valid(shot.mark): shot.mark.queue_free()
-		shot.model.queue_free()
-	shots.clear()
+	for i in range(shots.size()-1,-1,-1): discard(i)
 	reservations.clear()

@@ -86,7 +86,7 @@ static func build(id: String, skeleton: Skeleton3D, src: Animation, marker: floa
 static func _inertia(bone: String, id: String) -> Vector3:
 	var sign_x: float=-1. if bone.ends_with("L") or "-1" in bone or bone.ends_with("0") else 1.
 	match bone:
-		"Head","HeadA","Skull","Crown","Visage","Helmet","Queen","Bull","Cyclops","Mammoth":
+		"Head","HeadA","Skull","Crown","Visage","Helmet","Queen","Bull","Cyclops":
 			return Vector3(12.,-9.,-5.)
 		"HeadB": return Vector3(-14.,21.,10.)
 		"GripL","GripR","HandL","HandR","Hand1","Hand-1","GauntletL","GauntletR","FistL","FistR":

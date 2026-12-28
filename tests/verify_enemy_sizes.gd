@@ -113,7 +113,19 @@ func check_catalogue() -> void:
 		var height: float = mesh.mesh.get_aabb().size.y * ROSTER.UNITS[id].scale
 		heights[id] = height
 		check(is_equal_approx(bounds.size.y,height) and bounds.position.y >= floor_y-.01, "scale/floor " + id)
-		check(is_equal_approx(bounds.end.y-floor_y,DAMAGE.crown(foe)), "crown " + id)
+		var top:=bounds.end.y-floor_y
+		if id=="B09-glacier":
+			# The boots stay on the ground while Avalanche carries the
+			# crystals higher. Measure the shift from the actual skin.
+			var attack: Animation=actor.player.get_animation(&"Attack")
+			var path:=NodePath(String(attack.track_get_path(0)).get_slice(":",0)+":Avalanche")
+			var track:=attack.find_track(path,Animation.TYPE_POSITION_3D)
+			var standing:=attack.position_track_interpolate(track,0.)
+			for slot in mesh.skin.get_bind_count():
+				if mesh.skin.get_bind_name(slot)!=&"Avalanche": continue
+				top+=(standing.y+mesh.skin.get_bind_pose(slot).origin.y)*actor.body_scale
+			check(top>height+.60,"glacier crown below crystals")
+		check(is_equal_approx(top,DAMAGE.crown(foe)), "crown " + id)
 		var aim: Vector3 = siege.arcade_volley.aim_point(foe)
 		check(aim.y > bounds.position.y and aim.y < bounds.end.y, "aim " + id)
 		check(foe.body_radius >= foe.stats.radius and foe.body_radius <= .90, "lane " + id)

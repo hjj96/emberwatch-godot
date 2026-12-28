@@ -32,7 +32,13 @@ func _init(id: String, rig: Skeleton3D) -> void:
 	var torso := rig.get_bone_name(_body)
 	# On these rigs the supporting feet, wheels or mantle are children of
 	# the torso too. Keep the authored ground contact under the added load.
-	if torso in [&"Thorax",&"Carapace",&"Axles",&"Belly",&"Bastion",&"Avalanche",&"Brew",&"Carriage",&"Burrow",&"Trebuchet"] or id=="16-snail":
+	if torso==&"Avalanche":
+		# All four boots are independent. Blend their last planted pose
+		# and the segmented trunk into the first keys of the next action.
+		_support=0.
+		for joint in [&"Thigh0",&"Thigh1",&"Thigh2",&"Thigh3",&"Mammoth",&"Trunk",&"Trumpet",&"Ear0",&"Ear1"]:
+			_joints.append(rig.find_bone(joint))
+	elif torso in [&"Thorax",&"Carapace",&"Axles",&"Belly",&"Bastion",&"Brew",&"Carriage",&"Burrow",&"Trebuchet"] or id=="16-snail":
 		_support = .08
 	if torso in [&"Body",&"Trunk",&"Stem",&"Toad"]:
 		_span = clampf(rig.get_bone_rest(_body).origin.y,.36,2.0)

@@ -71,7 +71,7 @@ const TIPS := {
 	"B06-eclipse": [&"LunarBlade-1", Vector3(0.3874, 2.3775, 0.0)],
 	"B07-kraken": [&"Anchor", Vector3(0.3124, 2.5857, 0.0)],
 	"B08-minotaur": [&"Labrys", Vector3(-0.7510, 3.8772, 0.2211)],
-	"B09-glacier": [&"Trumpet", Vector3(0.0740, 1.6752, -0.5230)],
+	"B09-glacier": [&"Trumpet", Vector3(0.0701, 1.6833, -0.1737)],
 	"B10-dragon": [&"Mandible", Vector3(0.0, -0.6394, -1.4540)],
 }
 

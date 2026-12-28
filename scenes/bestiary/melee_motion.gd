@@ -363,11 +363,6 @@ func _monsters(id: String) -> void:
 			_aim("Stampede",1.02,Vector3(13,-18,6),Vector3(-9,57,-14))
 			_move("Grip0",Vector3(.13,.07,.76),Vector3(-.1,.08,-.19),Vector3(0,-.13,.36),.84)
 			_turn("Roar",Vector3(-23,0,0),Vector3(-9,0,0),Vector3(3,0,0))
-		"B09-glacier":
-			_aim("Trunk",1.04,Vector3(23,9,0),Vector3(-41,-27,6))
-			_move("Mammoth",Vector3(0,.05,.38),Vector3(0,.08,-.17),Vector3(0,.04,.19))
-			_turn("Ear0",Vector3(0,29,9),Vector3(0,-27,-3),Vector3(0,-14,0))
-			_turn("Ear1",Vector3(0,-29,-9),Vector3(0,27,3),Vector3(0,14,0))
 		"B10-dragon":
 			_aim("Neck",1.24,Vector3(13,-14,0),Vector3(-21,9,0))
 			_turn("Mandible",Vector3(-26,0,0),Vector3(9,0,0),Vector3(-6,0,0))

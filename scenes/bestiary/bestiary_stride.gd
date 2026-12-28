@@ -4,6 +4,7 @@ extends RefCounted
 ## of a planted step, measured at the lowest vertices of each supporting bone.
 const Balance = preload("res://scenes/bestiary/bestiary_balance.gd")
 const Carriage = preload("res://scenes/bestiary/bestiary_carriage.gd")
+const Mammoth = preload("res://scenes/bestiary/mammoth_motion.gd")
 const CYCLE := .8
 const FEET := ["FootL","FootR"]
 const ALTERNATE := [0.0,.5]
@@ -61,10 +62,7 @@ func _init(id: String, rig: Skeleton3D, scale: float, serial := 0) -> void:
 			_shift(.17,0)
 		"B05-elder": _bind(rig,2.10,["Roots0","Roots1"],ALTERNATE)
 		"B08-minotaur": _bind(rig,3.54,["Hoof0","Hoof1"],ALTERNATE)
-		"B09-glacier":
-			_bind(rig,2.45,["Pillar0","Pillar1","Pillar2","Pillar3"],QUARTERS)
-			_contacts(0,-.63,-.63,true)
-			_shift(.12,.34)
+		Mammoth.ID: _bind(rig,2.45,Mammoth.THIGHS,Mammoth.SHIFTS)
 		"B10-dragon":
 			_bind(rig,2.4,["Hock-1","Hock1"],ALTERNATE)
 			_contacts(.41,-.47,-.47)

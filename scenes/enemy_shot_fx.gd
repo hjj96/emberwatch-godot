@@ -24,6 +24,38 @@ const FLAME := ["breath","fire","balefire"]
 const GLYPHS := ["shard","void","soul","time","rune","hex"]
 var canvas: Canvas
 
+# The short jets at the two planted forefeet are cosmetic. The larger
+# plume comes from the belly, exactly on the body's landing sound.
+func glacier(siege: Node3D, actor: Node3D, fallen: bool) -> void:
+	if not siege.g.battle_forge: return
+	canvas=siege.g.battle_forge.combat.fx
+	if not canvas.visible_fx: return
+	var marks:=PackedVector3Array()
+	if fallen:
+		marks.append(canvas._ground(actor.global_position))
+	else:
+		var rig: Skeleton3D=actor.rig
+		for boot in [&"Pillar1",&"Pillar3"]:
+			var pivot:=rig.get_bone_global_pose(rig.find_bone(boot)).origin
+			marks.append(canvas._ground(rig.to_global(pivot)))
+	canvas._cue(Canvas.Layer.DEBRIS,_snow,.48 if fallen else .32,{"marks":marks,"size":1.68 if fallen else .61})
+
+func _snow(c: Dictionary, t: float, _sec: float) -> void:
+	var fade:=1.-t
+	var open:=1.-fade*fade
+	var r: float=c.size
+	var tint:=Color("8de2ff")
+	for p: Vector3 in c.marks:
+		canvas._wave(p,r*(.72+.94*open),tint,.54*fade*fade)
+		if canvas.crowded: continue
+		for i in 8:
+			var dir:=canvas._dir(i*TAU/8.+.17)
+			var chip:=p+dir*r*(.72+(.63+.23*(i%3))*open)
+			var lift:=t*fade*(1.45+.64*(i%3))*r
+			var angle:=dir*(.4+.7*t)+UP*(.82-t)
+			canvas._rod(chip+UP*lift,chip+UP*lift+angle*(.23*r*fade),.115*r*fade,tint,Shape.CRYSTAL)
+			if i%2==0: canvas._mist(chip+UP*.17*r,1.04*r,Color("c8edff"),.64*fade)
+
 func slam(siege: Node3D, at: Vector2, radius: float) -> void:
 	if not siege.g.battle_forge: return
 	canvas=siege.g.battle_forge.combat.fx

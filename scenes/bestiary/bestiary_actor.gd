@@ -12,6 +12,7 @@ const ROSTER = preload("res://scenes/bestiary/threat_roster.gd")
 const CombatPose = preload("res://scenes/bestiary/combat_pose.gd")
 const Cast = preload("res://scenes/bestiary/cast_motion.gd")
 const MeleeMotion = preload("res://scenes/bestiary/melee_motion.gd")
+const Mammoth = preload("res://scenes/bestiary/mammoth_motion.gd")
 const Stride = preload("res://scenes/bestiary/bestiary_stride.gd")
 const BOSS_SCALE := .50
 # Main contact frame in each authored one-second attack.
@@ -31,7 +32,7 @@ const FALL_FRAME := {
 	"38-magma":14, "40-sand":18, "49-hydra":29, "50-worm":22, "51-cyclops":22,
 	"52-slime":32, "53-imp":18, "55-grinder":32, "56-ballista":31, "57-cauldron":27,
 	"58-book":29, "59-flail":30, "60-throne":27, "B02-matriarch":22, "B05-elder":29,
-	"B07-kraken":19, "B08-minotaur":20, "B09-glacier":32, "B10-dragon":13,
+	"B07-kraken":19, "B08-minotaur":20, Mammoth.ID:Mammoth.LAND, "B10-dragon":13,
 }
 static var _sources := {}
 static var _libraries := {}
@@ -124,10 +125,14 @@ func _init(id: String, serial: int) -> void:
 	_serial = serial
 	_mesh=actor.find_children("*","MeshInstance3D",true,false)[0]
 	eyes.bind(id,rig,_mesh)
+	crown_height=_mesh.mesh.get_aabb().end.y*body_scale
+	if id==Mammoth.ID: crown_height+=Mammoth.bind(rig)*body_scale
 	_gait = Stride.new(id,rig,body_scale,serial)
 	_stride = fposmod(serial * .305573, Stride.CYCLE)
 
 func _install_actions() -> void:
+	if _species==Mammoth.ID and not _libraries.has(_species):
+		_libraries[_species]=Mammoth.new().build(rig,player.get_animation(&"Move"))
 	if not _libraries.has(_species):
 		# Preserve the imported library for previews and other instances.
 		var library := AnimationLibrary.new()
@@ -149,16 +154,16 @@ func _ready() -> void:
 	# Mean horizontal half-extent, trimmed to the occupied silhouette.
 	# A weapon tip, wing or tail should not claim a whole empty lane.
 	crowd_radius = (bounds.size.x + bounds.size.z) * body_scale * .19
-	crown_height = bounds.end.y * body_scale
 	hit_height = (bounds.position.y + bounds.size.y * .52) * body_scale
 	_mesh.extra_cull_margin = 3.0 if skill else .6 * maxf(1.0, body_scale)
 	_sample(&"Move", _stride)
 
 func _sample(clip: StringName, moment: float, now := 0.0) -> void:
 	var previous := player.current_animation
-	if not _acting and clip in [&"Attack",&"Ranged",&"Hurt"]:
+	var blend_skill:=_species==Mammoth.ID and clip==&"Skill"
+	if not _acting and (blend_skill or clip in [&"Attack",&"Ranged",&"Hurt"]):
 		_acting = CombatPose.new(_species,rig)
-	if previous!=clip and _acting and clip!=&"Skill":
+	if previous!=clip and _acting and (clip!=&"Skill" or blend_skill):
 		_acting.capture(rig,clip,now)
 		# Restore prop scales and other channels absent from the imported clips.
 		if previous==&"Ranged" or previous==&"Attack": player.seek(0.,true)
@@ -169,7 +174,7 @@ func _sample(clip: StringName, moment: float, now := 0.0) -> void:
 		&"Move": _gait.apply(rig,moment,now)
 		&"Attack": _acting.strike(rig,moment,_impact)
 		&"Hurt": _acting.recoil(rig,moment)
-	if _acting and _acting.blending() and clip!=&"Skill":
+	if _acting and _acting.blending() and (clip!=&"Skill" or blend_skill):
 		var phase := moment/Cast.RELEASE if clip==&"Ranged" else moment/_impact if clip==&"Attack" else 0.0
 		_acting.blend(rig,now,phase)
 
@@ -205,7 +210,7 @@ func _casting(foe: Dictionary, now: float) -> bool:
 
 func sync_skill() -> void:
 	if skill and skill.is_casting() and not _dead:
-		_sample(&"Skill", skill.elapsed)
+		_sample(&"Skill", skill.elapsed, skill.elapsed)
 		_gaze = _gaze.lerp(Vector2(0,-.46),smoothstep(.0,.32,skill.elapsed))
 		eyes.apply(rig,_gaze)
 

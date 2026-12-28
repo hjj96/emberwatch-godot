@@ -1428,6 +1428,9 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float, planting :
 	if foe.has("bestiary"):
 		node.position=_world(foe.at,float(foe.lift))
 		node.pose(foe,forward,dist,dt,elapsed)
+		if foe.strike==elapsed and foe.bestiary==BestiaryActor.Mammoth.ID and foe.get("stamped",-1.)!=elapsed:
+			foe.stamped=elapsed
+			enemy_fx.glacier(self,node,false)
 		return
 	var hurt: OrcHitActing=foe.get("hurt_acting")
 	if hurt and hurt.active: hurt.unapply()
@@ -1770,6 +1773,7 @@ func _axe_impulse(foe: Dictionary) -> float:
 
 # The actor outlives its combat record. Read the actual landing point after the flight.
 func _body_landed(node: Node3D, family: String, species: String) -> void:
+	if species==BestiaryActor.Mammoth.ID: enemy_fx.glacier(self,node,true)
 	g.siege_audio.actors.enemy("land",{"at":Vector2(node.position.x,node.position.z),
 		"family":family,"bestiary":species})
 

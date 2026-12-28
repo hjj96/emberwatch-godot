@@ -972,7 +972,15 @@ func _hero_attack(foe: Dictionary, forward := Vector2.ZERO) -> bool:
 	var direction: Vector2=at.direction_to(target_at)
 	if direction.is_zero_approx(): direction=Vector2.UP.rotated(-float(foe.node.rotation.y))
 	foe.hero_aim=direction
+	var site:=Reach.side_plant(self,foe,target_at,direction)
+	if site.is_finite():
+		direction=site.direction_to(target_at)
+		start=elapsed+at.distance_to(site)/Reach.BACKSTEP
+		contact=maxf(contact,start+duration*.85)
 	foe.hero_swing={"start":start,"contact":contact,"aim":direction,"guest":guest,"seat":g.crew.seat_revision}
+	if site.is_finite():
+		foe.hero_swing.plant=site
+		foe.hero_swing.mark=target_at
 	_swing_cue(foe,start,contact,contact+(.34 if foe.family=="champion" else .25))
 	var cue: Dictionary=foe.get("actor_attack",{})
 	if cue.get("armed",false): foe.hero_swing.style=EnemyMelee.NAMES[int(cue.style)]

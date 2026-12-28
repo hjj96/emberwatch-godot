@@ -144,6 +144,25 @@ static func preparation(foe: Dictionary, gap: float, reach: float, duration: flo
 static func wind_time(foe: Dictionary, gap: float, reach: float) -> float:
 	return maxf(foe.windup,(reach-gap)/BACKSTEP+.12)
 
+# If a tower prevents a straight retreat, plant beside the base before
+# winding up. Pick a point on the attack circle once, so the hero is
+# still free to dodge the committed swing.
+static func side_plant(battle: Node3D, foe: Dictionary, mark: Vector2, aim: Vector2) -> Vector2:
+	var at: Vector2=foe.at
+	var radius: float=foe.melee_reach
+	var rear: float=foe.crowd_radius
+	if foe.get("bestiary","")=="41-copper":
+		# Leave space for both the winding key and the cocked spring glove.
+		rear=maxf(rear,1.55*foe.node.scale.y)
+	var end:=mark-aim*radius
+	if not battle.g._blocked(end,end,0.,rear): return Vector2.INF
+	for angle in [-.24,.24,-.40,.40,-.57,.57,-.72,.72]:
+		var site:=mark-aim.rotated(angle)*radius
+		if battle.g._blocked(site,site,0.,rear): continue
+		if battle.g._blocked(at,at.lerp(site,.5),0.,foe.stats.radius): continue
+		if battle.projectile_clear(battle._world(site,.58),battle._world(mark,.56),""): return site
+	return Vector2.INF
+
 # If a target walks in, or a crowd compresses the line during the wind-up,
 # take a short, collision-checked settling step. Never chase a dodging target.
 static func brace(battle: Node3D, foe: Dictionary, dt: float) -> void:
@@ -169,6 +188,10 @@ static func brace(battle: Node3D, foe: Dictionary, dt: float) -> void:
 	else:
 		return
 	var at: Vector2=foe.at
+	if order.has("plant") and not at.is_equal_approx(order.plant):
+		battle._move(foe,at.move_toward(order.plant,dt*BACKSTEP))
+		foe.hero_aim=Vector2(foe.at).direction_to(order.mark)
+		return
 	var delta:=target-at
 	var gap:=delta.length()
 	if gap>=radius-.0005 or delta.dot(aim)<gap*.85: return

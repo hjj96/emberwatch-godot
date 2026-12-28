@@ -59,9 +59,9 @@ func tick(foe: Dictionary) -> void:
 	g.now+=dt
 	raid._enemy(foe,dt)
 
-func gap(point: Vector3, kind: String, radius: float) -> float:
-	var x:=absf(point.x-PLACE.x)
-	var z:=PLACE.y-point.z
+func gap(point: Vector3, kind: String, radius: float, center: Vector2) -> float:
+	var x:=absf(point.x-center.x)
+	var z:=center.y-point.z
 	match kind:
 		"hero":
 			if point.y<0. or point.y>1.77: return INF
@@ -74,7 +74,7 @@ func gap(point: Vector3, kind: String, radius: float) -> float:
 			if point.y<0. or point.y>3.: return INF
 	return sqrt(x*x+z*z)-radius
 
-func surface(foe: Dictionary, kind: String, radius: float) -> float:
+func surface(foe: Dictionary, kind: String, radius: float, center := PLACE) -> float:
 	var model: Node3D=foe.node
 	if not foe.has("bestiary"):
 		var near:=INF
@@ -82,7 +82,7 @@ func surface(foe: Dictionary, kind: String, radius: float) -> float:
 			if not part.is_visible_in_tree() or not part.mesh or not part.mesh.get_surface_count(): continue
 			var mesh: PackedVector3Array=part.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 			for point: Vector3 in part.global_transform*mesh:
-				near=minf(near,gap(point,kind,radius))
+				near=minf(near,gap(point,kind,radius,center))
 		return near
 	var obj: MeshInstance3D=model._mesh
 	var rig: Skeleton3D=model.rig
@@ -103,7 +103,7 @@ func surface(foe: Dictionary, kind: String, radius: float) -> float:
 			for j in range(1,4):
 				var slot:=i*4+j
 				if weights[slot]>0.: point+=(xforms[bones[slot]]*points[i])*weights[slot]
-		smallest=minf(smallest,gap(point,kind,radius))
+		smallest=minf(smallest,gap(point,kind,radius,center))
 	return smallest
 
 func inspect(foe: Dictionary, kind: String, radius: float, tag: String) -> void:
@@ -177,6 +177,47 @@ func strike(entry: Dictionary, label: String, kind: String, row: Dictionary, clo
 		tests+=1
 	retire(foe)
 
+# A tower can obstruct a straight backstep. Keep the spring glove
+# and winding key clear of the base while the boxer turns to strike.
+func pinned() -> void:
+	g.position_xz=PLACE
+	var tower:=PLACE+Vector2.UP*4.
+	var row: Dictionary=g.build.snap("turret",tower,0)
+	if g.build._finish_ground(row,false).is_empty():
+		check(false,"no rear turret")
+		return
+	g.build.invalidate_index()
+	var radius:=float(g.build.shape(row)[4])
+	var foe:=spawn({"bestiary":"41-copper"})
+	var start:=PLACE+Vector2.UP*2.40
+	foe.at=start
+	check(not g._blocked(start,start,0.,foe.stats.radius,"",false),"blocked start")
+	check(g._blocked(start,PLACE+Vector2.UP*foe.melee_reach,0.,foe.stats.radius),"backstep unobstructed")
+	tick(foe)
+	check(foe.has("hero_swing") and foe.hero_swing.has("plant"),"no sidestep")
+	for i in 75:
+		tick(foe)
+		check(surface(foe,"turret",radius,tower)>=-.001,"backswing through rear tower")
+		if g.hp<1000: break
+	var clearance:=surface(foe,"hero",Reach.HERO)
+	check(g.hp<1000 and clearance>=-.001 and clearance<.09,"pinned impact gap "+str(clearance))
+	retire(foe)
+	# Dodge while the feet are still moving. The glove must hit the
+	# original mark, without turning to follow the hero.
+	foe=spawn({"bestiary":"41-copper"})
+	foe.at=start
+	tick(foe)
+	g.position_xz=PLACE+Vector2.RIGHT*1.5
+	for i in 75:
+		tick(foe)
+		if g.events.any(func(e): return e.kind=="enemySwingMiss"): break
+	clearance=surface(foe,"hero",Reach.HERO)
+	check(g.hp==1000 and clearance>=-.001 and clearance<.09,"sidestep chased a dodge")
+	retire(foe)
+	g.build.records.erase(row.id)
+	row.node.free()
+	g.build.invalidate_index()
+
 func dive() -> void:
 	var foe:=spawn({"type":"flyer"})
 	g.position_xz=PLACE
@@ -245,6 +286,7 @@ func run() -> void:
 			row.node.free()
 			g.build.invalidate_index()
 		await process_frame
+	pinned()
 	var total:=3*(Roster.UNITS.size()+KITS.size()*(3 if sweep else 1))+4
 	check(tests==total and contacts>=3*Roster.UNITS.size()+3,"incomplete catalogue")
 	if sweep:

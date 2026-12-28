@@ -9,7 +9,7 @@ const BEVELS = preload("res://scenes/structure_bevels.gd")
 const JOINT = preload("res://scenes/barrier_joint.gd")
 const PLATFORM = preload("res://scenes/forge_platform.gd")
 const NAMES := {"wall":"Каменная стена","turret":"Баллиста","catapult":"Катапульта","cannon":"Тяжёлая пушка","spikes":"Шипы","gustplate":"Вихревая плита","gate":"Ворота","parapet":"Парапет","snare":"Колючий ковёр","stoneBasket":"Корзина","watchtower":"Дозорная башня","rollstone":"Валун"}
-const SPECS := {"wall":[220,.27,1.89,1],"turret":[140,.92,100.0,1],"catapult":[146,1.04,100.0,1],"cannon":[230,1.10,100.0,1],"spikes":[80,.82,0.0,1],"gustplate":[82,.83,0.0,1],"rollstone":[126,.79,1.55,1],"stoneBasket":[72,.63,.58,1],"watchtower":[185,1.23,4.1,1]}
+const SPECS := {"wall":[220,.27,1.89,1],"turret":[140,.92*PLATFORM.FIELD_SCALE,100.0,1],"catapult":[146,1.04*PLATFORM.FIELD_SCALE,100.0,1],"cannon":[230,1.10*PLATFORM.FIELD_SCALE,100.0,1],"spikes":[80,.82,0.0,1],"gustplate":[82,.83,0.0,1],"rollstone":[126,.79,1.55,1],"stoneBasket":[72,.63,.58,1],"watchtower":[185,1.23,4.1,1]}
 const MATERIALS := ["wood","stone","shard"]
 var game: Node3D
 var db: Dictionary
@@ -642,12 +642,12 @@ func blocking(from: Vector2,to: Vector2,height: float,pad: float,escape: bool) -
 			return true
 	if not storeys.slots.is_empty() and storeys.blocking(from,to,game.ground(from)+height,pad,1.39 if escape else .06): return true
 	# Dynamic colliders never exceed this radius in live character calls.
-	var local: Array=nearby(to) if .58+pad<=QUERY_PAD else records.values()
+	var local: Array=nearby(to) if PLATFORM.MOUNT_RADIUS+pad<=QUERY_PAD else records.values()
 	for row in local:
 		if row.has("mount"):
-			if row.hp<=0 or to.distance_to(_at(row))>=.58+pad: continue
+			if row.hp<=0 or to.distance_to(_at(row))>=PLATFORM.MOUNT_RADIUS+pad: continue
 			var foot: float=game.ground(from)+height
-			if foot>=float(row.mount_y)-.24 and foot<float(row.mount_y)+1.48+PLATFORM.HEIGHT and to.distance_to(_at(row))<=from.distance_to(_at(row))+.0001: return true
+			if foot>=float(row.mount_y)-.24 and foot<float(row.mount_y)+1.48*PLATFORM.FIELD_SCALE+PLATFORM.HEIGHT and to.distance_to(_at(row))<=from.distance_to(_at(row))+.0001: return true
 			continue
 		if to.distance_squared_to(_at(row))>9 or row.hp<=0 or is_passable(row) or storeys.KITS.has(row.type): continue
 		var s := shape(row)

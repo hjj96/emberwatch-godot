@@ -54,7 +54,7 @@ func _standard_rounds() -> bool:
 	crowded = crowded or total >= 8
 	for shot: Dictionary in volley.bolts:
 		var p: Vector3 = shot.pos
-		var d := p.direction_to(shot.goal)
+		var d: Vector3 = shot.get("direction",p.direction_to(shot.goal))
 		var k := 1.3 if shot.branch == "power" else 1.0
 		var side := d.cross(UP).normalized()
 		var tail := p-d*minf(4.4,.65+shot.life*shot.speed)

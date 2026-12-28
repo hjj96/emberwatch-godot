@@ -47,7 +47,11 @@ func _verify(row: Dictionary, id: int) -> void:
 	var model: Node3D = row.node
 	model.rotation.y = .81
 	model.position = Vector3(3.2,PLAT.HEIGHT,-5.7)
+	var original := model.scale
 	var platform := PLAT.attach(model)
+	_check(model.scale.is_equal_approx(original*.7),id,"field scale")
+	_check(platform.global_basis.get_scale().is_equal_approx(Vector3.ONE*.7),id,"base scale")
+	_check(PLAT.attach(model) == platform and model.scale.is_equal_approx(original*.7),id,"scaled twice")
 	var rig := MOTION.fit(row)
 	if rig.get("id") != id:
 		_check(false,id,"missing or incorrect rig")

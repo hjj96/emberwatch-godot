@@ -21,13 +21,13 @@ static func add(tool: SurfaceTool,end: int,profile: Vector2,offset: float,lip: f
 	var strip := PackedVector2Array([Vector2(lip,-width),Vector2(offset,-width),
 		Vector2(offset,width),Vector2(lip,width)])
 	var bottom := -.04
-	var heights := [.334,PLATFORM.STONE_HEIGHT,PLATFORM.HEIGHT-.156,PLATFORM.HEIGHT]
+	var heights := [.334,PLATFORM.STONE_HEIGHT,PLATFORM.MESH_HEIGHT-.156,PLATFORM.MESH_HEIGHT]
 	for level in heights.size():
-		var top := minf(cap,heights[level]+profile.y)
+		var top := minf(cap,heights[level]*PLATFORM.FIELD_SCALE+profile.y)
 		if top<=bottom: continue
 		var hull := PackedVector2Array()
 		for point in _outlines[level]:
-			hull.append(Vector2(offset,0)+point.rotated(profile.x))
+			hull.append(Vector2(offset,0)+point.rotated(profile.x)*PLATFORM.FIELD_SCALE)
 		# Clip in the section's local plane and turn the finished part
 		# through 180 degrees for its left end. No shared vertex is moved.
 		for polygon in Geometry2D.clip_polygons(strip,hull):

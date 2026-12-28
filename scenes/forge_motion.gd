@@ -139,7 +139,8 @@ static func track(row: Dictionary, heading: Vector2, dt: float) -> bool:
 static func muzzle(row: Dictionary, heading: Vector2) -> Vector3:
 	var rig := fit(row)
 	if rig.is_empty():
-		return Vector3(row.get("x",0.0),float(row.get("mount_y",0.0))+1.49,row.get("z",0.0))
+		const Platform = preload("res://scenes/forge_platform.gd")
+		return Vector3(row.get("x",0.0),float(row.get("mount_y",0.0))+Platform.HEIGHT+1.49*Platform.FIELD_SCALE,row.get("z",0.0))
 	var model: Node3D = row.node
 	return model.to_global(Basis(Vector3.UP,_yaw(model,rig,heading)) * rig.port)
 

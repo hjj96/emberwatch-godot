@@ -51,6 +51,7 @@ func _profile(b: Node3D, row: Dictionary, id: int) -> void:
 		if game.siege.elapsed<float(row.get("eclipse_until",0.0)): reach*=.75
 		minimum=0.0
 		target_height=.93
+		arc=game.siege.arcade_volley.MAX_RISE
 	elif id<=3:
 		var p: Dictionary=game.siege.heavy.CONFIG[row.type]
 		reach=float(p.range)*b.upgrades.run_multiplier(row,"range")
@@ -137,6 +138,7 @@ func present(b: Node3D,row: Dictionary,model: Node3D) -> void:
 	paint.set_shader_parameter("minimum",minimum)
 	paint.set_shader_parameter("indirect",indirect)
 	paint.set_shader_parameter("arc",arc)
+	paint.set_shader_parameter("bolt_rise",b.game.siege.arcade_volley.RISE_PER_METRE if id==1 else 0.0)
 	paint.set_shader_parameter("muzzle",muzzle)
 	paint.set_shader_parameter("target_height",target_height)
 	if not indirect: _cover(b,row)
@@ -167,8 +169,8 @@ func _cover(b: Node3D,row: Dictionary) -> void:
 		if center.distance_squared_to(b._at(obstacle))>pow(reach+1.9,2): continue
 		var s: Array=b.shape(obstacle)
 		var base: float=obstacle.bottom if obstacle.has("bottom") else b.mounts.datum(obstacle)
-		var top: float=obstacle.get("top",base+(1.45+b.PLATFORM.HEIGHT if b.mounts.RIGS.has(obstacle.type) else float(s[5])))
-		_stamp(b,s,.61 if obstacle.has("mount") else float(s[4])+.04,top+.03,obstacle)
+		var top: float=obstacle.get("top",base+(b.PLATFORM.BLOCK_HEIGHT if b.mounts.RIGS.has(obstacle.type) else float(s[5])))
+		_stamp(b,s,b.PLATFORM.MOUNT_RADIUS+.03 if obstacle.has("mount") else float(s[4])+.04,top+.03,obstacle)
 	var image:=Image.create_from_data(width,width,false,Image.FORMAT_RF,heights.to_byte_array())
 	if field and field.get_width()==width: field.update(image)
 	else:

@@ -53,6 +53,49 @@ func _check_encounter(g: Node3D, initial: float) -> void:
 	_check(_zoom_after(g,10)>initial*1.12,"camera snapped in after combat")
 	_check(absf(_zoom_after(g,130)-initial)<.01,"camera did not settle after combat")
 
+func _check_volley(g: Node3D, initial: float) -> void:
+	# Test a real orthographic projection while keeping enemy simulation
+	# paused. The same shot must fit on screen without moving the reticle.
+	var tower: Vector2 = g.position_xz + Vector2(4,0)
+	var aim: Vector2 = g.position_xz + Vector2(15,0)
+	var goal := Vector3(aim.x,g.ground(aim)+.8,aim.y)
+	var frame := root.get_visible_rect()
+	var ray: Vector2 = g.build.aim_point()
+	_check(not frame.has_point(g.cam.unproject_position(goal)),"fixture should start offscreen")
+	var bolts: Array = g.siege.arcade_volley.bolts
+	bolts.append({"from":tower,"goal":goal})
+	var first := _zoom_after(g,3)
+	_check(first<initial*1.1,"volley snapped to full zoom")
+	var wide := _zoom_after(g,60)
+	_check(wide>initial and frame.has_point(g.cam.unproject_position(goal)),"bolt target still outside frame")
+	_check(ray.distance_to(g.build.aim_point())<.01,"volley moved the reticle")
+	bolts.clear()
+	_check(_zoom_after(g,16)>wide-.05,"camera pulsed between shots")
+	g.now+=2
+	_check(absf(_zoom_after(g,150)-initial)<.01,"camera did not settle after volley")
+	var heavy: Array = g.siege.heavy.in_flight
+	heavy.append({"src":Vector3(tower.x,2,tower.y),"aim":g.position_xz+Vector2(36,0)})
+	var limit := _zoom_after(g,70)
+	_check(limit>wide and limit<=initial*1.39,"extreme range made hero too small")
+	# A player zooming in deliberately must retain the old close-up even
+	# when an artillery shot calls for the widest view.
+	var original_distance: float = g.distance
+	g.distance = 4.5
+	_check(absf(_zoom_after(g,40)-6.37)<.01,"manual close-up lost to automatic framing")
+	_check(ray.distance_to(g.build.aim_point())<.01,"manual close-up shifted aim")
+	g.distance = original_distance
+	heavy.clear()
+	g.now+=2
+	var spells: Array = g.battle_forge.combat.pending
+	spells.append({"origin":g.position_xz+Vector2(31,0),"aim":g.position_xz+Vector2(33,0)})
+	_check(absf(_zoom_after(g,150)-initial)<.01,"remote fight pulled the camera")
+	spells[0].origin=tower
+	_check(_zoom_after(g,50)>initial*1.25,"forge projectile not framed")
+	spells.clear()
+	g.now+=2
+	_zoom_after(g,150)
+	print("VOLLEY CAMERA rest=%.2f opening=%.2f firing=%.2f limit=%.2f" % [initial,first,wide,limit])
+
 func _check_jump(g: Node3D) -> void:
 	var at_rest: float = g.cam.position.y
 	var rise := 0.0
@@ -116,9 +159,10 @@ func _run() -> void:
 	var cam: Camera3D = g.cam
 	var initial := cam.size
 	var center: Vector2 = g.aim_pixel()
-	_check(cam.projection==Camera3D.PROJECTION_ORTHOGONAL and is_equal_approx(initial,10.9),"default scale")
+	_check(cam.projection==Camera3D.PROJECTION_ORTHOGONAL and is_equal_approx(initial,13.5),"default scale")
 	_check(is_equal_approx(rad_to_deg(g.pitch),32.0),"default tilt")
 	_check_encounter(g,initial)
+	_check_volley(g,initial)
 	_check_jump(g)
 	var before := (cam.unproject_position(g.actor.global_position)-center)*cam.size
 	var start: Vector2 = g.position_xz

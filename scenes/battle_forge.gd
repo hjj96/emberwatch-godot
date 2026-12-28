@@ -14,7 +14,8 @@ var NO_FUSION: String:
 var NO_ROOM: String:
 	get: return LANG.t("Для поворота этого орудия не хватает места рядом с другой башней.")
 
-# Circumscribed radius in centimetres, measured in the installed scale.
+# Placement clearance in centimetres. Keep the original building density
+# and fusion space independent of the presentation scale.
 # Only used between rotating machines. Character and wall colliders stay small.
 const SWEEP_CM := [
 	0, 146,123,130,129,129,129,129,108,116,108,

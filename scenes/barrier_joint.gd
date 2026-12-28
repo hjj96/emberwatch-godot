@@ -1,14 +1,15 @@
 extends RefCounted
 ## Tower plinths stay put even when the weapon changes. Fit the end of the
 ## kit to the plinth and step the parapet back out of the swept volume.
+const SCALE := preload("res://scenes/forge_platform.gd").FIELD_SCALE
 const SNAP_RANGE := 1.10
 const STEP := .80
 const CAP := .86
 # The lower stones of forge_platform.gd stop at .496 + .487 metres.
 # A broad end shoe reaches that face without moving the two-metre grid.
-const STONE := .983
+const STONE := .983 * SCALE
 const LIP := 1.0 - STONE
-const HALF_SHOE := .085
+const HALF_SHOE := .085 + (.983-STONE)*.5
 const WALL_FACE := .24
 const POST_FACE := .195
 const BEVELS = preload("res://scenes/structure_bevels.gd")
@@ -21,7 +22,7 @@ static func reach(yaw: float, tower_yaw: float, wall: bool) -> float:
 	var axis := Vector2.RIGHT.rotated(yaw-tower_yaw)
 	var c := maxf(absf(axis.x),absf(axis.y))
 	var s := minf(absf(axis.x),absf(axis.y))
-	var cut := .078 if axis.x*axis.y>0 else .098
+	var cut := (.078 if axis.x*axis.y>0 else .098)*SCALE
 	var half_width := WALL_FACE if wall else POST_FACE
 	return LIP + minf((STONE+half_width*s)/c,STONE*c+(STONE-cut)*s)
 
@@ -39,7 +40,7 @@ static func side(section: Dictionary,tower: Dictionary) -> int:
 static func fit(section: Dictionary,end: int,rise: float,tower_yaw: float) -> void:
 	# Snap down in 5 cm increments so ordinary slopes share the same mesh.
 	var sockets: Vector2 = section.get("sockets",Vector2.ZERO)
-	sockets[end] = clampf(floorf((rise+.95)*20.0)/20.0,.30,CAP)
+	sockets[end] = clampf(floorf((rise+.95*SCALE)*20.0)/20.0,.30,CAP*SCALE)
 	section.sockets = sockets
 	var profiles: Array = section.get("joint_profiles",[Vector2.ZERO,Vector2.ZERO]).duplicate()
 	profiles[end] = Vector2(tower_yaw-section.yaw,rise)
@@ -140,7 +141,8 @@ static func _step_mesh(source: Mesh,wall: bool,sockets: Vector2) -> ArrayMesh:
 	batch.normals=data[Mesh.ARRAY_NORMAL]
 	batch.colors=data[Mesh.ARRAY_COLOR]
 	batch.triangles=ix
-	var width := (WALL_FACE if wall else POST_FACE)+HALF_SHOE*.35
+	var bevel := minf(.065,minf(HALF_SHOE,cap*.5+.02)*.35)
+	var width := (WALL_FACE if wall else POST_FACE)+bevel
 	for i in 2:
 		if not sockets[i]: continue
 		var post := Vector3((i*2-1)*(1.0+LIP-HALF_SHOE),0,0)

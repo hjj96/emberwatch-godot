@@ -59,12 +59,13 @@ func _run() -> void:
 				var deck: MeshInstance3D = platforms[0]
 				var plane: float = g.build.mounts.datum(rig)
 				_check(is_equal_approx(deck.global_position.y,plane),"floating foundation "+key)
-				_check(deck.global_basis.get_scale().is_equal_approx(Vector3.ONE),"scaled platform "+key)
+				_check(deck.global_basis.get_scale().is_equal_approx(Vector3.ONE*.70),"field scale of platform "+key)
 				_check(is_equal_approx(rig.node.position.y,plane+PLATFORM.HEIGHT),"bad mount offset "+key)
 				var bounds: AABB = deck.get_aabb()
-				_check(is_equal_approx(rig.node.position.y-plane,1.02),"expected 102 cm platform "+key)
+				bounds = Transform3D(Basis.from_scale(deck.global_basis.get_scale()),Vector3.ZERO)*bounds
+				_check(is_equal_approx(rig.node.position.y-plane,.714),"expected 71.4 cm platform "+key)
 				_check(bounds.position.y<=0 and bounds.end.y>=PLATFORM.HEIGHT,"foundation does not support rig "+key)
-				_check(bounds.size.x<=2.0 and bounds.size.z<=2.0,"platform overhang "+key)
+				_check(bounds.size.x<=1.4 and bounds.size.z<=1.4,"platform overhang "+key)
 			var motion := MOTION.fit(rig)
 			_check(motion.has("fittings") and motion.fittings.instance_count==2,"no runic fittings "+key)
 			b.elapsed = 3.0
@@ -124,7 +125,7 @@ func _run() -> void:
 					var copy: MeshInstance3D = fx.get_node_or_null("FlyingPayload")
 					_check(copy != null and copy.visible,"missing payload "+key)
 					if copy and id in [61,62]:
-						_check(copy.global_basis.get_scale().is_equal_approx(loaded.global_basis.get_scale()*.8),"scale "+key)
+						_check(copy.global_basis.get_scale().is_equal_approx(loaded.global_basis.get_scale()*(.8/.70)),"scale "+key)
 				if id == 61 and i == 13:
 					_check(fx.count[fx.Shape.RUNES]>0,"one hammer lost its impact ring "+key)
 				if id == 56 and i == 3:

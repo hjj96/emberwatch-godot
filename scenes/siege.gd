@@ -26,7 +26,7 @@ var arcade_volley: Node3D
 const REFERENCE := "res://data/normal-campaign.json"
 const DAMAGE_UNITS := 400 * 100
 const PLATFORM = preload("res://scenes/forge_platform.gd")
-const BOLT_LIFT := 1.49 + PLATFORM.HEIGHT
+const BOLT_LIFT := 1.49 * PLATFORM.FIELD_SCALE + PLATFORM.HEIGHT
 const MOTION_PARTS := ["FootL","FootR","HandL","HandR","BodyPivot","HeadPivot"]
 var g: Node3D
 var db: Dictionary
@@ -1625,9 +1625,9 @@ func projectile_clear(start: Vector3,finish: Vector3,ignore: String,own_deck := 
 		if g.build._point_gap(center,from,to)>=1.9: continue
 		var shape: Array=g.build.shape(row)
 		var bottom: float=row.bottom if row.has("bottom") else g.build.mounts.datum(row)
-		var top: float=row.get("top",bottom+(1.45 + PLATFORM.HEIGHT if row.has("mount") or g.build.mounts.RIGS.has(row.type) else float(shape[5])))
+		var top: float=row.get("top",bottom+(PLATFORM.BLOCK_HEIGHT if row.has("mount") or g.build.mounts.RIGS.has(row.type) else float(shape[5])))
 		if row.type=="deck": bottom=top-.17
-		var radius:=.61 if row.has("mount") else float(shape[4])+.04
+		var radius:=PLATFORM.MOUNT_RADIUS+.03 if row.has("mount") else float(shape[4])+.04
 		var a:=Vector2(shape[0],shape[1])
 		var b:=Vector2(shape[2],shape[3])
 		candidates.append([row, bottom-.03, top+.03, radius, a, b])
@@ -1672,7 +1672,8 @@ func _can_shoot(row: Dictionary,at: Vector2,foe: Dictionary) -> bool:
 	# A raised ballista can clear a nearby wall while the descending bolt
 	# still hits an identical wall closer to its target.
 	var source := ForgeMotion.muzzle(row,at.direction_to(foe.at))
-	return tower_clear(source,arcade_volley.aim_point(foe),row.id,row.get("mount",""),0.0,true)
+	var goal: Vector3 = arcade_volley.aim_point(foe)
+	return tower_clear(source,goal,row.id,row.get("mount",""),arcade_volley.bolt_arc(source,goal),true)
 
 func _target(row: Dictionary) -> Dictionary:
 	var cycle: Dictionary=g.build.upgrades.profile("turret",row.get("branch",""))

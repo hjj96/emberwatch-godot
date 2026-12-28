@@ -3474,3 +3474,180 @@ msgstr "Player 2"
 
 msgid "Пропустить остаток передышки"
 msgstr "Skip the rest of the break"
+
+msgid "%.2f с"
+msgstr "%.2f s"
+
+msgid "%s м"
+msgstr "%s m"
+
+msgid "+12 к здоровью и его пределу"
+msgstr "+12 current and maximum health"
+
+msgid "+2 здоровья за попадание в конце серии"
+msgstr "Heal 2 HP on a finishing hit"
+
+msgid "+5% к скорости атак"
+msgstr "+5% attack speed"
+
+msgid "+8% к урону оружия"
+msgstr "+8% weapon damage"
+
+msgid "Вернуться в бой  ·  Esc"
+msgstr "Back to battle  ·  Esc"
+
+msgid "Два быстрых разреза и круговой удар по шести врагам."
+msgstr "Two quick cuts and a whirlwind that hits up to six foes."
+
+msgid "Две рубки и удар сверху. Держи врагов перед собой."
+msgstr "Two chops and a heavy blow. Keep foes in front of you."
+
+msgid "Одно очко за волну. На третьем ранге открывается руна."
+msgstr "One point per wave. Reach rank three to unlock a rune."
+
+msgid "Замах с плеча и обвал. Ударная волна расходится от бойка."
+msgstr "A wide swing followed by a ground-shaking slam."
+
+msgid "Камера в движении"
+msgstr "Dynamic camera"
+
+msgid "Клык змея"
+msgstr "Serpent’s Fang"
+
+msgid "Копьё"
+msgstr "Spear"
+
+msgid "Кровь воина"
+msgstr "Warrior’s Blood"
+
+msgid "Мастерство"
+msgstr "Mastery"
+
+msgid "Меч"
+msgstr "Sword"
+
+msgid "Молот"
+msgstr "Maul"
+
+msgid "Оружие"
+msgstr "Weapons"
+
+msgid "Очки героя"
+msgstr "Hero points"
+
+msgid "ПКМ"
+msgstr "RMB"
+
+msgid "Потяни, чтобы повернуть героя"
+msgstr "Drag to rotate the hero"
+
+msgid "Раскат грома"
+msgstr "Thunderclap"
+
+msgid "Рывок  ·  ПКМ"
+msgstr "Dash  ·  RMB"
+
+msgid "Рывок"
+msgstr "Dash"
+
+msgid "Северный ветер"
+msgstr "North Wind"
+
+msgid "Серия ударов  ·  Пробел"
+msgstr "Preview combo  ·  Space"
+
+msgid "Сила"
+msgstr "Strength"
+
+msgid "Скол горы"
+msgstr "Mountain Splitter"
+
+msgid "Спокойная камера"
+msgstr "Steady camera"
+
+msgid "Первый удар за 0,66 с после рывка получает +%d%% урона."
+msgstr "Hit within 0.66 s after dashing for +%d%% damage."
+
+msgid "Стойкость"
+msgstr "Vitality"
+
+msgid "Темп"
+msgstr "Tempo"
+
+msgid "Топор"
+msgstr "Axe"
+
+msgid "Три выпада сквозь строй. Последний достаёт на 5 метров."
+msgstr "Three piercing thrusts. The last reaches 5 metres."
+
+msgid "Удерживай ЛКМ для серии ударов"
+msgstr "Hold LMB to chain attacks"
+
+msgid "после приёма"
+msgstr "queued"
+
+msgid "−0,25 с до нового рывка"
+msgstr "−0.25 s dash cooldown"
+
+msgid "Оружие и навыки"
+msgstr "Weapons and skills"
+
+msgid "Сменить оружие"
+msgstr "Switch weapon"
+
+msgid "Удерживай ЛКМ"
+msgstr "Hold LMB"
+
+msgid "Серия ударов"
+msgstr "Combo"
+
+msgid "Рывок или отмена постройки"
+msgstr "Dash or cancel placement"
+
+msgid "Навыки или смена оружия"
+msgstr "Skills or switch weapon"
+
+msgid "Раскол"
+msgstr "Sunder"
+
+msgid "Второе дыхание"
+msgstr "Second Wind"
+
+msgid "Передышка"
+msgstr "Respite"
+
+msgid "Натиск"
+msgstr "Onslaught"
+
+msgid "Ярость"
+msgstr "Fury"
+
+msgid "Последний удар серии наносит на 20% больше урона."
+msgstr "The last hit of each combo deals 20% more damage."
+
+msgid "Рывок сохраняет серию и даёт ещё 0,6 с на следующий удар."
+msgstr "Dashing keeps your combo and adds 0.6 s to continue it."
+
+msgid "В начале передышки герой восстанавливает 12 здоровья."
+msgstr "Heal 12 HP at the start of each break."
+
+msgid "Первый удар после рывка получает +50% урона вместо +25%."
+msgstr "The first attack after a dash now deals 50% extra damage."
+
+msgid "Если здоровья осталось меньше половины, лечение удваивается."
+msgstr "Double the healing from finishing hits below half health."
+
+msgid "Руна активна"
+msgstr "Rune active"
+
+msgid "Ранг 3"
+msgstr "Rank 3"
+
+msgid "Новое очко героя  ·  Нажми H"
+msgstr "New hero point  ·  Press H"
+
+msgid "Все очки получены. Распредели оставшиеся."
+msgstr "All points earned. Allocate the remaining points."
+
+msgid "Все навыки развиты до предела."
+msgstr "All skills at maximum rank."

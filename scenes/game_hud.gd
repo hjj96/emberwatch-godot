@@ -164,7 +164,7 @@ func _feedback() -> void:
 		if age >= 1: continue
 		var amount := float(snapshot[i])
 		var hurt := amount < _health_from[i]
-		var limit: float = g.HERO_MAX_HP if i == 0 else g.arcade_horde.CAMP_MAX
+		var limit: float = g.hero_kit.max_health() if i == 0 else g.arcade_horde.CAMP_MAX
 		var y := 41 + i*27
 		var tip := 60.0 + GAUGE_WIDTH*clampf(amount/limit,0,1)
 		var prev := 60.0 + GAUGE_WIDTH*clampf(_health_from[i]/limit,0,1)
@@ -236,7 +236,7 @@ func _status(top: int, label: String, current: int, limit: int, tint: Color) -> 
 
 func _header() -> void:
 	UI.plank(self,Rect2(UI.EDGE,14,GAUGE_WIDTH+68,86),9.0)
-	_status(19, LANG.t("Герой"), g.hp, g.HERO_MAX_HP, RUBY)
+	_status(19, LANG.t("Герой"), g.hp, g.hero_kit.max_health(), RUBY)
 	_status(46, LANG.t("Костёр"), g.siege.fire, g.arcade_horde.CAMP_MAX, UI.GOLD)
 	_wall_icon(Vector2(38,82),22)
 	# Remaining defence time stays visible during scouting and the final assault.

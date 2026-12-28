@@ -247,6 +247,11 @@ func _record_replant(game:Node3D,foot:Node3D,rest:Vector3,anchors:Array,phases:V
 
 # Scale the full melee timeline (wind-up, contact and recovery) together.
 # The authored keys below describe the original animation at 1x.
+const FORMS = preload("res://scenes/hero/forms.gd")
+const TECH = preload("res://scenes/hero/techniques.gd")
+var weapon:=TECH.AXE
+var chain_step:=-1
+var contact_hold:=0.
 const MELEE_RATE := .70
 const AXE_CHAIN: Array[StringName]=[&"side",&"rising",&"overhead"]
 const AXE_CONTACT := [.085,.110,.154]
@@ -271,6 +276,7 @@ func axe_timing(time: float,harvesting: bool) -> Vector2:
 
 func cancel_strike() -> void:
 	strike_from=-10.0
+	contact_hold=0.
 	strike_contact=-10.0
 	strike_end=-10.0
 	chain_next=0
@@ -284,6 +290,7 @@ func movement(displacement: Vector2,dt: float,time: float) -> void:
 func swing(bearing: float,time: float,contact: float,recover: float,hammer: bool) -> void:
 	strike_yaw=bearing
 	strike_from=time
+	contact_hold=0.
 	strike_contact=contact
 	strike_end=recover
 	heavy=hammer
@@ -484,12 +491,19 @@ func strike_pose(time: float) -> Dictionary:
 	if strike_from<0 or time<strike_from or time>=strike_end: return {}
 	var u:=clampf((time-strike_from)/maxf(.015,strike_contact-strike_from),0,1)
 	if time>=strike_contact:
-		u=1.0+clampf((time-strike_contact)/maxf(.02,strike_end-strike_contact),0,1)
+		# Hold the contact silhouette on real hits only. Never freeze the
+		# wave, the player's feet, the input queue or the next attack time.
+		u=1.0+clampf((time-strike_contact-contact_hold)/maxf(.02,strike_end-strike_contact-contact_hold),0,1)
+	var special:=weapon!=TECH.AXE and not heavy and chain_step>=0
+	if special and weapon==TECH.SWORD and chain_step==2: return FORMS.spin(u)
 	var keys:Array=TOOL_KEYS
-	match strike_style:
-		&"side": keys=SIDE_KEYS
-		&"rising": keys=RISING_KEYS
-		&"overhead": keys=OVERHEAD_KEYS
+	if special:
+		keys=FORMS.keys(weapon,chain_step)
+	else:
+		match strike_style:
+			&"side": keys=SIDE_KEYS
+			&"rising": keys=RISING_KEYS
+			&"overhead": keys=OVERHEAD_KEYS
 	var i:=0
 	while i<keys.size()-2 and u>float(keys[i+1][0]): i+=1
 	var a: Array=keys[i]
@@ -518,7 +532,10 @@ func strike_pose(time: float) -> Dictionary:
 		&"overhead",&"hammer":
 			guard=Vector3(-.263,.113,.176)*load_up+Vector3(.113,-.13,-.073)*through
 	hip.z=.143*through-.069*load_up
-	return {"pose":pose,"mix":mix,"hip":hip,"guard":guard}
+	if special and weapon==TECH.SPEAR:
+		hip.z+=through*(.29 if chain_step==2 else .153)-.08*load_up
+		hip.x*=.42
+	return {"pose":pose,"mix":mix,"hip":hip,"guard":guard,"u":u}
 
 ## Ascent is driven by actual vertical velocity. On a long fall hold the
 ## open pose until the ground approaches. Model-local +Z faces forward.

@@ -63,6 +63,10 @@ var now := 0.0
 var yaw := 0.0
 var visual_yaw := 0.0
 var hero_motion = preload("res://scenes/hero_motion.gd").new()
+var hero_kit := preload("res://scenes/hero/arsenal.gd").new()
+var hero_gear := preload("res://scenes/hero/gear.gd").new()
+var hero_action := preload("res://scenes/hero/action.gd").new()
+var hero_camera := preload("res://scenes/hero/camera_motion.gd").new()
 var hero_expression := preload("res://scenes/hero_expression.gd").new()
 const Mantle = preload("res://scenes/hero_mantle.gd")
 const Footing = preload("res://scenes/hero_footing.gd")
@@ -81,6 +85,7 @@ var _other_pitch := .38
 var distance := DEFAULT_DISTANCE
 var local_framing := Vector2.ZERO
 var local_zoom := 0.0
+var _steady_height := OVERHEAD_HEIGHT
 var _auto_zoom := 0.0
 var _threat_zoom := 0.0
 var _threat_timer := 0.0
@@ -104,6 +109,8 @@ var preview := preload("res://scenes/field_guide.gd").new()
 var shortcuts_open := false
 const UI = preload("res://scenes/ember_ui.gd")
 const BUILD_SLOTS := ["wall", "turret", "catapult", "cannon"]
+var armory: Control
+var hero_hud: Button
 var pause_menu: Control
 var field_hud: Control
 var summary: Control
@@ -208,6 +215,8 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 	rune_hammer=RUNE.new()
 	add_child(rune_hammer)
 	rune_hammer.setup(self)
+	hero_kit.setup(self)
+	hero_gear.fit(motion_keys,rune_hammer.axe_mesh)
 	field_stones=preload("res://scenes/field_stones.gd").new()
 	add_child(field_stones)
 	field_stones.setup(self)
@@ -231,6 +240,12 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 	add_child(experience)
 	experience.setup(self, ui)
 	if ui:
+		armory=preload("res://scenes/hero/armory.gd").new()
+		canvas.add_child(armory)
+		armory.setup(self)
+		hero_hud=preload("res://scenes/hero/hud.gd").new()
+		field_hud.add_child(hero_hud)
+		hero_hud.setup(self)
 		pause_menu = preload("res://scenes/pause_menu.gd").new()
 		canvas.add_child(pause_menu)
 		pause_menu.setup(self)
@@ -250,6 +265,7 @@ func refresh_language() -> void:
 	build.upgrades.refresh_language()
 	if not is_instance_valid(field_hud): return
 	engineering.refresh_language()
+	hero_hud.refresh()
 	field_hud.journal.text = LANG.t("Журнал рецептов")
 	field_hud.queue_redraw()
 	experience.overlay.queue_redraw()
@@ -384,10 +400,13 @@ func _gap(point: Vector2,s: Array) -> float:
 	if a.is_equal_approx(b): return point.distance_to(a)
 	return point.distance_to(Geometry2D.get_closest_point_to_segment(point,a,b))
 
-func _blocked(from: Vector2,to: Vector2,height: float, padding := .32, ignore := "", escape := true) -> bool:
+func _blocked(from: Vector2,to: Vector2,height: float, padding := .32, ignore := "", escape := true, camera_ray := false) -> bool:
 	if is_instance_valid(build) and build.blocking(from,to,height,padding,escape): return true
 	var key := Vector2i(floori(to.x/5.0),floori(to.y/5.0))
 	for s: Array in buckets.get(key,[]):
+		# The hearth's 100 m column prevents crossing the fire on foot.
+		# It's not an opaque pillar between the lens and the player.
+		if camera_ray and s.size()>7 and s[7]=="campfire": continue
 		if absf(to.x-float(s[0]))>float(s[4])+padding and s[0]==s[2]: continue
 		if absf(to.y-float(s[1]))>float(s[4])+padding and s[1]==s[3]: continue
 		var id: String = "" if s[6]==null else str(s[6])
@@ -462,7 +481,8 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 	experience.tick(dt)
 	var old := position_xz
 	var magnitude := input.length()
-	var steps := ceili(dt/.025)
+	var burst:=now-dt<hero_kit.dash_start+hero_kit.DASH_TIME
+	var steps := ceili(dt/(.008 if burst else .025))
 	var slice := dt/float(maxi(1,steps))
 	for i in steps:
 		if is_instance_valid(watchtower) and watchtower.climb_step(slice): continue
@@ -488,7 +508,12 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 			predicted=build.storeys.ceiling(position_xz,before,before+lift_velocity*slice-.5*gravity*slice*slice)
 			lift_velocity=0.0 if predicted==before and lift_velocity>0 else lift_velocity-gravity*slice
 		var move_height := maxf(0,predicted-old_ground)
-		var want := (position_xz+pace*slice).clamp(Vector2.ONE*-float(data.meta.limit),Vector2.ONE*float(data.meta.limit))
+		var offset:=pace*slice
+		var frame_start:=now-dt+slice*i
+		var lunge:=burst and frame_start<hero_kit.dash_start+hero_kit.DASH_TIME and hp>0
+		if lunge: offset=hero_kit.displacement(frame_start,frame_start+slice)
+		var slice_origin:=position_xz
+		var want := (position_xz+offset).clamp(Vector2.ONE*-float(data.meta.limit),Vector2.ONE*float(data.meta.limit))
 		if floor_id=="" and before>predicted and _blocked(position_xz,position_xz,move_height,.32,"",false) and not _blocked(position_xz,position_xz,air,.32,"",false):
 			predicted=before
 			move_height=air
@@ -500,6 +525,10 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 			var z := Vector2(position_xz.x,want.y)
 			if not _blocked(position_xz,x,move_height): position_xz=x
 			elif not _blocked(position_xz,z,move_height): position_xz=z
+		if lunge:
+			hero_kit.moved(position_xz.distance_to(slice_origin))
+			if is_instance_valid(melee_fx):
+				melee_fx.technique.step(frame_start,Vector3(slice_origin.x,before+.05,slice_origin.y),hero_kit.weapon)
 		var local_ground := ground(position_xz)
 		var landing: Array=build.storeys.contact(position_xz,before,predicted,grounded,floor_id)
 		if landing[0]=="" and is_instance_valid(watchtower):
@@ -518,6 +547,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 	if contact_at>=0 and now>=contact_at:
 		contact_at = -1
 		_impact()
+	hero_kit.tick()
 	if hp<=0 or build.selected!="":
 		cancel_melee_input()
 	elif melee_queued or melee_held:
@@ -544,7 +574,7 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 	if is_instance_valid(watchtower): watchtower.tick(dt)
 
 func jump() -> void:
-	if hp>0: jump_buffer = now+.17
+	if hp>0 and not hero_kit.dashing(): jump_buffer = now+.17
 
 # Melee requires reach, same elevation band and clear line at contact.
 func hero_melee_reachable(at: Vector2, reach: float) -> bool:
@@ -578,6 +608,7 @@ func hurt_hero(amount: int, source: String, impact_from := Vector2.INF, impact_s
 		attack_at=-1.0
 		last_attack=-10.0
 		hero_motion.cancel_strike()
+		hero_kit.cancel()
 		rune_hammer.thunder_end=-1.0
 		build.hide_selection()
 		events.append({"kind":"heroDown","source":source,"at":position_xz})
@@ -637,7 +668,7 @@ func _revive_hero(fallback: bool) -> void:
 				air=0.0
 				break
 		pace=Vector2.ZERO
-	hp=55
+	hp=roundi(hero_kit.max_health()*.55)
 	down_at=-1.0
 	rescue_since=-1.0
 	recover_at=now+1.25
@@ -651,7 +682,6 @@ func _pose(dt: float) -> void:
 	var action:Dictionary=hero_motion.strike_pose(now) if hp>0 and last_attack>=0 else {}
 	var active:=not action.is_empty()
 	var attack_mix:=float(action.get("mix",0.0))
-	var strike:Array=action.get("pose",[])
 	var stone: bool=not field_stones.windup.is_empty()
 	visual_yaw=hero_motion.facing(yaw,false,hp<=0,stone,field_stones.heading() if stone else yaw,now,dt)
 	actor.rotation.y=visual_yaw
@@ -749,7 +779,6 @@ func _pose(dt: float) -> void:
 	var breath:=sin(now*2.58+.19*sin(now*1.1))*idle
 	var glance:=float(hero_motion.glance)
 	var grip:=float(hero_motion.grip)
-	var chest_twist:=float(strike[0]) if active else 0.0
 	for key in ["HandR","HandL","BodyPivot","HeadPivot"]:
 		var row:Array=motion_keys.get(key,[])
 		if row.is_empty(): continue
@@ -766,20 +795,10 @@ func _pose(dt: float) -> void:
 				part.rotation.z+=float(j[k+2])*jump_arms
 				part.rotation.x+=float(jump_pose.axe)*(1.0 if weapon_hand else -.55)*jump_arms
 			if weapon_hand:
-				if active:
-					var power:=1.09 if hero_motion.heavy else 1.0
-					part.position.y+=float(strike[5])*power
-					part.position.z+=float(strike[6])*power
-					if strike.size()>9: part.position.x+=float(strike[9])*power
-					part.rotation+=Vector3(float(strike[2]),float(strike[3]),float(strike[4]))*power
 				part.rotation.x+=(-1.38*smoothstep(0,.8,stone_wind))+stone_release*.94-release*1.12
 				part.rotation.z+=catch_beat*.30
-			elif active:
-				part.position+=action.guard
-				part.position.z+=float(strike[8])
-				if strike.size()>10: part.position.y+=float(strike[10])
 		elif key=="BodyPivot":
-			part.rotation.y+=float(weight.chest_yaw)*(1.0-attack_mix*.9)+chest_twist+release*.24-catch_beat*.21
+			part.rotation.y+=float(weight.chest_yaw)*(1.0-attack_mix*.9)+release*.24-catch_beat*.21
 			part.rotation.y+=.36*stone_wind-.43*stone_release
 			if not j.is_empty():
 				part.rotation+=Vector3(float(j[7]),float(jump_pose.twist),float(jump_pose.tilt))*jump_arms
@@ -792,11 +811,6 @@ func _pose(dt: float) -> void:
 			part.position.x+=.057*idle+.071*glance-.07*grip
 			part.rotation.z+=-.058*idle-.056*glance
 			part.rotation.y+=.10*idle+.15*glance-.23*grip
-			if active:
-				part.position+=action.hip
-				part.rotation.x+=float(strike[1])
-				part.position.y+=float(strike[7])
-				if strike.size()>11: part.rotation.z+=float(strike[11])
 		else:
 			if not j.is_empty():
 				part.rotation+=Vector3(float(j[14]),-float(jump_pose.twist)*.8,-float(jump_pose.tilt)*.7)*jump_arms
@@ -804,9 +818,7 @@ func _pose(dt: float) -> void:
 			part.rotation.x+=float(weight.head_pitch)+breath*.032+.33*grip-.13*absf(glance)
 			part.rotation.z-=float(weight.chest_roll)*.76+.08*glance-.034*idle
 			part.rotation.y+=.35*glance-.31*grip-.10*idle-.81*float(weight.chest_yaw)*(1.0-attack_mix*.9)
-			# The shoulders carry the swing, but the eyes keep the target.
-			if strike.size()>11: part.rotation.z-=float(strike[11])*.74
-			part.rotation.y-=chest_twist*.98
+		if active: hero_action.strike_joint(key,part,action,hero_motion.heavy)
 
 		if not hurt.is_empty():
 			var axis:Vector2=hurt.axis
@@ -870,6 +882,7 @@ func _pose(dt: float) -> void:
 				part.position.y+=chin*.087-knee*.060
 				part.position.z+=chin*.037
 
+	hero_action.layer(self,dt,action,not stone and not rune_hammer.equipped,in_flight,not hurt.is_empty())
 	hero_motion.blend_launch(motion_keys,now,active or stone or not hurt.is_empty())
 	hero_expression.pose(now,dt,hero_motion,weight,attack_mix,hurt,hp>0,jump_pose)
 	woodland_walk.apply(self,position_xz,dt,now,hp>0 and not in_flight and floor_id=="" and
@@ -899,11 +912,12 @@ func _update_view(dt: float,snap := false) -> void:
 	if is_instance_valid(mantle):
 		mantle.follow(dt)
 		footing.follow(self,motion_keys,air,floor_id=="" and watchtower.climb.is_empty())
+	rune_hammer.pose()
+	field_stones.pose()
+	hero_gear.follow(self)
 	if is_instance_valid(melee_fx):
 		_melee_recovery_fx()
 		melee_fx.draw_tick(now,actor.position,hero_motion,cam,siege.elapsed)
-	rune_hammer.pose()
-	field_stones.pose()
 	_update_camera(dt,snap)
 	arcade_horde.lighting.sample(self)
 	if is_instance_valid(damage_type): damage_type.draw_at(now,cam)
@@ -971,7 +985,10 @@ func _update_camera(dt: float,snap: bool) -> void:
 	# Both views aim through the same point above the helmet. Changing the
 	# orthographic scale must not shift the build ghost under the reticle.
 	var target := Vector3(position_xz.x+local_framing.x,ground(position_xz)+2.35,position_xz.y+local_framing.y)
-	var axis := Basis(Vector3.UP,yaw)*Vector3(0,sin(pitch),cos(pitch))
+	hero_camera.sample(self,dt,snap)
+	target+=hero_camera.shift
+	var shot_pitch:=pitch+hero_camera.pitch_lift
+	var axis := Basis(Vector3.UP,yaw)*Vector3(0,sin(shot_pitch),cos(shot_pitch))
 	# Track a climb or a raised deck fully, but only a fraction of a jump
 	# above the takeoff surface. Keep tracking it while in the other view.
 	_camera_floor=air if floor_id!="" or not watchtower.climb.is_empty() else minf(_camera_floor,air)
@@ -979,27 +996,33 @@ func _update_camera(dt: float,snap: bool) -> void:
 		target.y+=lerpf(_camera_floor,air,.12)
 		var height := _overhead_height(dt)
 		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-		cam.size = height if snap else lerpf(cam.size,height,1.0-exp(-14.0*dt))
+		_steady_height = height if snap else lerpf(_steady_height,height,1.0-exp(-14.0*dt))
+		cam.size = _steady_height
 		# Retreat along the projection axis on shallow inclines. Otherwise
 		# the lower edge of the near plane can slice through the terrain.
 		var depth := maxf(9.0,cam.size*.5/tan(pitch))
 		cam.position = target+axis*depth
 		cam.look_at(target,Vector3.UP)
+		cam.size*=1.+hero_camera.zoom
+		cam.rotate_object_local(Vector3.BACK,hero_camera.roll)
 		_clear_near_plane()
 		return
 	cam.projection = Camera3D.PROJECTION_PERSPECTIVE
+	target.y-=hero_camera.close_frame(self)
 	target.y+=air*(1.0 if floor_id!="" or air>1.92 else .32)
-	var boom := axis*(distance+local_zoom)
+	var boom := axis*(distance+local_zoom)*(1.+hero_camera.zoom)
 	var wanted := target+boom
 	for i in range(1,15):
 		var t := float(i)/14.0
 		var pt := target.lerp(wanted,t)
 		var xz := Vector2(pt.x,pt.z)
-		if pt.y<ground(xz)+.28 or _blocked(xz,xz,pt.y-ground(xz),.14,"",false):
+		var height:=pt.y-ground(xz)
+		if height<.28 or _blocked(xz,xz,height,.14,"",false,true):
 			wanted = target.lerp(wanted,maxf(.19,t-.10))
 			break
 	cam.position = wanted if snap else cam.position.lerp(wanted,1-exp(-16.0*dt))
 	cam.look_at(target,Vector3.UP)
+	cam.rotate_object_local(Vector3.BACK,hero_camera.roll)
 
 func _toggle_camera() -> void:
 	overhead = not overhead
@@ -1037,6 +1060,7 @@ func pick() -> String:
 func cancel_melee_input() -> void:
 	melee_held=false
 	melee_queued=false
+	hero_kit.discard_dash()
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and not event.pressed:
@@ -1055,7 +1079,7 @@ func _try_melee() -> void:
 func attack(_id: String) -> bool:
 	if is_instance_valid(watchtower) and not watchtower.climb.is_empty(): return false
 	if hp<=0: return false
-	if now<attack_at or not rune_hammer.flight.is_empty() or not field_stones.windup.is_empty(): return false
+	if hero_kit.dashing() or now<attack_at or not rune_hammer.flight.is_empty() or not field_stones.windup.is_empty(): return false
 	build.cancel_repair()
 	target_id = ""
 	last_attack=now
@@ -1065,11 +1089,12 @@ func attack(_id: String) -> bool:
 		animation_end=now+float(rune_hammer.cfg.melee.finish)/hero_motion.MELEE_RATE
 		attack_at=animation_end if melee_held or melee_queued else now+float(rune_hammer.cfg.melee.period)/hero_motion.MELEE_RATE
 	else:
-		var timing:Vector2=hero_motion.axe_timing(now,false)
+		var timing:=hero_kit.begin()
 		contact_at=now+float(timing.x)
 		attack_at=now+float(timing.y)
 		animation_end=attack_at
-	hero_motion.swing(yaw,now,contact_at,animation_end,rune_hammer.equipped)
+	var heading:=yaw if rune_hammer.equipped else hero_kit.thrust_heading(yaw)
+	hero_motion.swing(heading,now,contact_at,animation_end,rune_hammer.equipped)
 	siege_audio.actor_cue("attack",position_xz,"hero",rune_hammer.equipped or hero_motion.strike_style==&"overhead")
 	return true
 
@@ -1078,10 +1103,17 @@ func _impact() -> void:
 		if rune_hammer.melee(hero_motion.strike_yaw)<=0: scenery.swing(hero_motion.strike_yaw)
 		elif lens: lens.impact()
 		return
-	if siege.axe(hero_motion.strike_yaw)<=0:
+	if siege.axe(hero_motion.strike_yaw,&"",hero_kit.move)<=0:
 		scenery.swing(hero_motion.strike_yaw)
 		return
-	if lens: lens.impact()
+	for strike:Dictionary in siege.last_axe_impacts:
+		if strike.actual_damage<=0: continue
+		hero_motion.contact_hold=[.032,.021,.027,.059][hero_kit.weapon]
+		if is_instance_valid(melee_fx): melee_fx.technique.hit(self,strike)
+		hero_kit.contact()
+		hero_camera.impact(self)
+		if lens: lens.impact()
+		break
 	if not is_instance_valid(melee_fx): return
 	var style:=StringName(hero_motion.get("strike_style"))
 	for i in range(siege.last_axe_impacts.size()):
@@ -1171,6 +1203,7 @@ func _say(what: String, seconds := 2.4) -> void:
 
 func _update_hud() -> void:
 	preview.visible=shortcuts_open
+	if is_instance_valid(hero_hud): hero_hud.refresh()
 	if is_instance_valid(crosshair):
 		var before: String = build.focused_id
 		build.update_focus()
@@ -1204,6 +1237,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					KEY_R: build.rotate_piece()
 					KEY_SPACE: jump()
 					KEY_G: hearth_call.cast()
+					KEY_F: hero_kit.next_weapon()
+					KEY_H: armory.open()
 					KEY_E: build.repair_action()
 					KEY_Q: build.begin_dismantle()
 					KEY_Z: arcade_horde.upgrade("power")
@@ -1214,13 +1249,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_LEFT:
 				if confirm_build_selection(): return
 				melee_held=true
-				if now<hero_motion.strike_end: melee_queued=true
+				if now<hero_motion.strike_end or now<attack_at or hero_kit.dashing(): melee_queued=true
 				else: _try_melee()
 			MOUSE_BUTTON_RIGHT:
 				if build.selected!="":
 					build.hide_selection()
 					arcade_horde.updated = -10.0
 					_update_hud()
+				else:
+					var direction:=Vector2(
+						float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),
+						float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
+					hero_kit.dash(direction.rotated(-yaw),true)
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
 				var step := 1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1
 				if build.selected in BUILD_SLOTS:

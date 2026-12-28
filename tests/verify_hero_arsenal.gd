@@ -256,6 +256,31 @@ func dash_and_perks() -> void:
 	g._revive_hero(true)
 	check(kit.points==saved and g.hp==75 and kit.weapon==T.SWORD,"revive preserves mastery and maximum health")
 
+func hearth_orbit() -> void:
+	# The real Frontier collider is as high as a tree to keep jumpers out.
+	# Orbit next to it in shoulder view, without touching the map's physics.
+	g.overhead=false
+	g.position_xz=Vector2(-1.6,.7)
+	g.distance=6.9
+	g.pitch=.5
+	g.yaw=-PI
+	g._update_view(.016,true)
+	check(g._blocked(Vector2(-2,0),Vector2.ZERO,3.),"hearth still stops a jump")
+	var focus:Vector3=g.actor.position+Vector3.UP*(2.35-g.hero_camera.close_frame(g))
+	var shortest:=INF
+	for i in 121:
+		g.yaw=-PI-PI*i/120.
+		g.now+=1./60.
+		g._update_camera(1./60.,false)
+		shortest=minf(shortest,g.cam.position.distance_to(focus))
+	check(shortest>6.5,"hearth cannot push camera into helmet")
+	var mid:Vector2=g.position_xz+Vector2.RIGHT*3.
+	var pillar:=[mid.x,mid.y,mid.x,mid.y,.51,100.,null,"rock"]
+	g.buckets.get_or_add(Vector2i((mid/5.).floor()),[]).append(pillar)
+	g.yaw=PI*.5
+	g._update_camera(.016,true)
+	check(g.cam.position.distance_to(focus)<3.5,"opaque cover still blocks camera")
+
 func director() -> void:
 	var cam:Camera3D=g.cam
 	var c:RefCounted=g.hero_camera
@@ -309,7 +334,7 @@ func run() -> void:
 	fort=load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
 	await process_frame
-	for test:Callable in [strikes,shapes,aiming,buffered_dodge,dash_and_perks,director]:
+	for test:Callable in [strikes,shapes,aiming,buffered_dodge,dash_and_perks,hearth_orbit,director]:
 		open()
 		test.call()
 		fort._leave_live()

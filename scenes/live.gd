@@ -400,10 +400,13 @@ func _gap(point: Vector2,s: Array) -> float:
 	if a.is_equal_approx(b): return point.distance_to(a)
 	return point.distance_to(Geometry2D.get_closest_point_to_segment(point,a,b))
 
-func _blocked(from: Vector2,to: Vector2,height: float, padding := .32, ignore := "", escape := true) -> bool:
+func _blocked(from: Vector2,to: Vector2,height: float, padding := .32, ignore := "", escape := true, camera_ray := false) -> bool:
 	if is_instance_valid(build) and build.blocking(from,to,height,padding,escape): return true
 	var key := Vector2i(floori(to.x/5.0),floori(to.y/5.0))
 	for s: Array in buckets.get(key,[]):
+		# The hearth's 100 m column prevents crossing the fire on foot.
+		# It's not an opaque pillar between the lens and the player.
+		if camera_ray and s.size()>7 and s[7]=="campfire": continue
 		if absf(to.x-float(s[0]))>float(s[4])+padding and s[0]==s[2]: continue
 		if absf(to.y-float(s[1]))>float(s[4])+padding and s[1]==s[3]: continue
 		var id: String = "" if s[6]==null else str(s[6])
@@ -1013,7 +1016,8 @@ func _update_camera(dt: float,snap: bool) -> void:
 		var t := float(i)/14.0
 		var pt := target.lerp(wanted,t)
 		var xz := Vector2(pt.x,pt.z)
-		if pt.y<ground(xz)+.28 or _blocked(xz,xz,pt.y-ground(xz),.14,"",false):
+		var height:=pt.y-ground(xz)
+		if height<.28 or _blocked(xz,xz,height,.14,"",false,true):
 			wanted = target.lerp(wanted,maxf(.19,t-.10))
 			break
 	cam.position = wanted if snap else cam.position.lerp(wanted,1-exp(-16.0*dt))

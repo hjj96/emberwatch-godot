@@ -141,7 +141,7 @@ func clear_spawns()->int:
 
 func heal()->void:
 	if g.hp<=0: g._revive_hero(false)
-	g.hp=g.HERO_MAX_HP
+	g.hp=g.hero_kit.max_health()
 	if g.siege.phase in ["wave","prep","rehearsal"]:
 		var arcade: Node=g.get("arcade_horde")
 		g.siege.fire=int(arcade.CAMP_MAX) if is_instance_valid(arcade) else int(g.siege.campaign.maxFire)

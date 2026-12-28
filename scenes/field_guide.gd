@@ -6,6 +6,8 @@ const GROUPS := [
 	[
 		["WASD", "Движение", "Shift", "Бег"],
 		["Пробел", "Прыжок", "Левая кнопка", "Удар"],
+		["H", "Оружие и навыки", "F", "Сменить оружие"],
+		["ПКМ", "Рывок", "Удерживай ЛКМ", "Серия ударов"],
 		["G", "Зов очага · Огненная волна от костра"],
 		["", "Радиус 12 м. Побеждай врагов для заряда."],
 	],
@@ -39,7 +41,7 @@ var _socket := UI.box(Color("#0b151e"),Color("#8b7454"),5)
 func _init() -> void:
 	name = "FieldGuide"
 	mouse_filter = MOUSE_FILTER_IGNORE
-	custom_minimum_size = Vector2(496,556)
+	custom_minimum_size = Vector2(496,577)
 
 func refresh_language() -> void:
 	_rows.clear()
@@ -84,7 +86,7 @@ func _draw() -> void:
 				var width := _keycap(row[i],x,y)
 				x+=maxf(width+9,62.0 if i==0 else 44.0)
 			draw_string(UI.body(),Vector2(x,y+5),label,HORIZONTAL_ALIGNMENT_LEFT,size.x-x-18,14 if hint else 15,UI.MUTED if hint else UI.TEXT)
-		y+=24
+		y+=23
 
 func _keycap(key: String, x: float, y: float) -> float:
 	var width := maxf(33,ceilf(UI.body().get_string_size(key,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x)+14)

@@ -1,16 +1,22 @@
 extends RefCounted
-## Record the Stoneborn cutting edge in world space. Only the fast forward
+## Record the active weapon edge in world space. Only the fast forward
 ## stroke writes samples. Recovery leaves the arc hanging for a few frames.
 const EDGE := Vector3(0,.551,-.624)
 const LIFE := .158
 const STEP := 1.0/180.0
-const MAX_POINTS := 36
+const MAX_POINTS := 64
+const T = preload("res://scenes/hero/techniques.gd")
+const SMITH = preload("res://scenes/hero/smith.gd")
 const COPPER := Color("#eb7025")
 const AMBER := Color("#ffb438")
 const LIGHT := Color("#fff9d8")
 
 var hand: Node3D
 var blade: Node3D
+var axe: Node3D
+var weapon:=T.AXE
+var tip:=EDGE
+var spin:=false
 var edge_local: Vector3
 var points := PackedVector3Array()
 var spans := PackedFloat32Array()
@@ -27,8 +33,16 @@ static func setup_grip(actor: Node3D) -> void:
 func setup(actor: Node3D) -> void:
 	hand=actor.find_child("HandR",true,false) as Node3D
 	blade=actor.find_child("Floating axe*",true,false) as Node3D
+	axe=blade
 	if hand and blade:
 		edge_local=hand.to_local(blade.to_global(EDGE))*hand.scale
+
+func _select(id:int) -> void:
+	clear()
+	weapon=id
+	blade=axe if id==T.AXE else hand.get_node_or_null(["","Blade","Spear","Maul"][id]) as Node3D
+	tip=EDGE if id==T.AXE else SMITH.TIPS[id]
+	if blade: edge_local=hand.to_local(blade.to_global(tip))*hand.scale
 
 func clear() -> void:
 	points.clear()
@@ -46,7 +60,10 @@ func _append(point: Vector3) -> void:
 	spans.append(dist if spans.is_empty() else spans[-1]+dist)
 
 func sample(time: float, motion: RefCounted, style: StringName) -> bool:
-	if not is_instance_valid(hand) or not is_instance_valid(blade) or not blade.is_visible_in_tree():
+	if not is_instance_valid(hand): return false
+	if weapon!=motion.weapon: _select(motion.weapon)
+	spin=weapon==T.SWORD and motion.chain_step==2
+	if not is_instance_valid(blade) or not blade.is_visible_in_tree():
 		clear()
 		return false
 	var parent:=hand.get_parent_node_3d().global_transform
@@ -56,8 +73,10 @@ func sample(time: float, motion: RefCounted, style: StringName) -> bool:
 	if time<=previous: return points.size()>1
 	var contact: float=motion.strike_contact
 	var wind:=.74 if style==&"overhead" else .58 if style==&"rising" else .51
+	if spin: wind=.45
+	elif weapon==T.SPEAR: wind=.66
 	var start:=lerpf(started,contact,wind)
-	var stop:=lerpf(contact,motion.strike_end,.17 if style==&"overhead" else .20)
+	var stop:=lerpf(contact,motion.strike_end,.55 if spin else .115 if weapon==T.SPEAR else .17 if style==&"overhead" else .20)
 	var a:=maxf(previous,start)
 	var b:=minf(time,stop)
 	if b>=a and previous<stop:
@@ -72,7 +91,7 @@ func sample(time: float, motion: RefCounted, style: StringName) -> bool:
 			for i in range(0 if points.is_empty() else 1,steps+1):
 				var t:=lerpf(a,b,float(i)/steps)
 				if i==steps and time<=stop:
-					_append(blade.to_global(EDGE))
+					_append(blade.to_global(tip))
 					continue
 				var key: Array=motion.strike_pose(t).pose
 				var root:=parent if previous==-INF else frame.interpolate_with(parent,inverse_lerp(previous,time,t))
@@ -86,9 +105,16 @@ func draw(fx: Node3D, camera: Camera3D, style: StringName, age: float) -> void:
 	var heavy:=style==&"overhead"
 	var upper:=style==&"rising"
 	var width:=.54 if heavy else .39 if upper else .43
-	var fade:=(1.0-smoothstep(.058,LIFE,age))*smoothstep(0,.68,spans[-1])
-	var tail:=smoothstep(.007,.16,age)*.92
+	if weapon==T.SPEAR: width=.246 if not heavy else .33
+	elif weapon==T.MAUL: width=.68 if heavy else .59
+	elif spin: width=.52
+	var fade:=(1.0-smoothstep(.094 if spin else .058,LIFE,age))*smoothstep(0,.68,spans[-1])
+	var tail:=smoothstep(.045 if spin else .007,.16,age)*.92
 	var rim:=AMBER if not heavy else Color("#ff9438")
+	var ink:=COPPER
+	if weapon!=T.AXE:
+		rim=T.TINT[weapon]
+		ink=T.DARK[weapon]
 	var last_edge:=Vector3.ZERO
 	var last_width:=Vector3.ZERO
 	var last_alpha:=0.0
@@ -103,10 +129,10 @@ func draw(fx: Node3D, camera: Camera3D, style: StringName, age: float) -> void:
 		var w:=normal*width*shape
 		var alpha:=fade*smoothstep(0,.24,u)*(1.-smoothstep(.86,1.,u)*.5)
 		if i>0 and u>0.:
-			# Broad copper wash, a white-hot bevel, and a separate narrow
+			# Broad coloured wash, a white-hot bevel, and a separate narrow
 			# filament. Their tips close back onto the real blade.
 			fx._quad(last_edge-last_width*.73,p-w*.73,p,last_edge,
-				Color(COPPER,0),Color(COPPER,0),Color(rim,alpha*.94),Color(rim,last_alpha*.94))
+				Color(ink,0),Color(ink,0),Color(rim,alpha*.94),Color(rim,last_alpha*.94))
 			fx._quad(last_edge,p,p+w*.22,last_edge+last_width*.22,
 				Color(LIGHT,last_alpha),Color(LIGHT,alpha),Color(rim,alpha*.82),Color(rim,last_alpha*.82))
 			if u>.14 and last_u<.84:

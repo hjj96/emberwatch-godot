@@ -16,6 +16,7 @@ static var shadows := 2
 static var brightness := 100
 static var sensitivity := 100
 static var invert_y := false
+static var dynamic_camera := true
 static var vsync := true
 static var max_fps := 0
 static var fullscreen := true
@@ -40,6 +41,7 @@ static func load_config(config: ConfigFile, window: Window) -> void:
 	brightness = _integer(config,"graphics","brightness",100,65,135)
 	sensitivity = _integer(config,"input","sensitivity",100,20,250)
 	invert_y = _flag(config,"input","invert_y",false)
+	dynamic_camera = _flag(config,"input","dynamic_camera",true)
 	vsync = _flag(config,"display","vsync",not OS.get_cmdline_args().has("--disable-vsync"))
 	max_fps = _integer(config,"display","max_fps",0,0,240)
 	if max_fps not in LIMITS: max_fps=0
@@ -65,6 +67,7 @@ static func write(config: ConfigFile) -> void:
 	config.set_value("graphics","brightness",brightness)
 	config.set_value("input","sensitivity",sensitivity)
 	config.set_value("input","invert_y",invert_y)
+	config.set_value("input","dynamic_camera",dynamic_camera)
 	config.set_value("display","vsync",vsync)
 	config.set_value("display","max_fps",max_fps)
 	if changed_display:

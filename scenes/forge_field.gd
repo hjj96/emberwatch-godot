@@ -48,10 +48,10 @@ func setup(id: int) -> void:
 	_grove()
 	tower = load("res://assets/forge/preview/%d.glb" % id).instantiate()
 	add_child(tower)
-	tower.position = station+UP*PLATFORM.HEIGHT
+	tower.position = station+UP*PLATFORM.MESH_HEIGHT
 	tower.rotation.y = -2.54 if kind in [19,57,58,59] else -1.99
 	tower.scale = Vector3.ONE * 1.18
-	PLATFORM.attach(tower)
+	PLATFORM.attach(tower,1.0)
 	_mount()
 	if tower.has_node("Payload"):
 		# Carry the original mesh from its mount through the entire shot.

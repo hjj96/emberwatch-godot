@@ -2,6 +2,10 @@ extends Node3D
 ## Pooled streaks. Ballista damage and recoil happen at the actual bolt contact.
 const COUNT := 56
 const BOLT_SPEED := 32.0
+# A low ballista needs a shallow arc to clear its own curtain wall. Short
+# shots stay flat and the descending bolt still meets distant cover.
+const RISE_PER_METRE := .11
+const MAX_RISE := 1.35
 const WIDTH := .060
 var battle: Node3D
 var g: Node3D
@@ -94,6 +98,9 @@ func _reserve_slot() -> int:
 func aim_point(foe: Dictionary, height := .93) -> Vector3:
 	return battle._world(foe.at,float(foe.get("hit_height",height))+float(foe.get("lift",0)))
 
+static func bolt_arc(muzzle: Vector3, goal: Vector3) -> float:
+	return minf(MAX_RISE,muzzle.distance_to(goal)*RISE_PER_METRE)
+
 func launch(row: Dictionary, foe: Dictionary, muzzle: Vector3, damage: int) -> void:
 	var from:=Vector2(row.x,row.z)
 	var branch: String=row.get("branch","")
@@ -113,7 +120,7 @@ func launch(row: Dictionary, foe: Dictionary, muzzle: Vector3, damage: int) -> v
 	var lifetime:=maxf(1.0,muzzle.distance_to(initial)*1.3/speed)
 	promised[key]=int(promised.get(key,0))+damage
 	var next: Vector3=muzzle.move_toward(initial,0.12)
-	bolts.append({"slot":slot,"key":key,"from":from,"pos":next,"goal":initial,"foe":foe,"rig":row.id,
+	bolts.append({"slot":slot,"key":key,"from":from,"pos":next,"line":next,"arc":bolt_arc(muzzle,initial),"goal":initial,"foe":foe,"rig":row.id,
 		"mount":row.get("mount",""),"projectile_scale":scale_at_launch,"damage":damage,"extra":extra,"style":style,"tone":tone,
 		"life":0.0,"lifetime":lifetime,"speed":speed,"branch":branch,"part":0 if branch=="power" else posmod(spin,3)})
 	_draw(slot,muzzle,next,tone,branch=="power",scale_at_launch)
@@ -154,9 +161,15 @@ func tick(dt: float) -> void:
 		if foe.hp>0: shot.goal=aim_point(foe)
 		var from: Vector3=shot.pos
 		var goal: Vector3=shot.goal
-		var next:=from.move_toward(goal,float(shot.speed)*dt)
+		# Home along the original line at the original speed. Apply lift only
+		# to the visible/colliding bolt, never to the next guidance step.
+		shot.line = Vector3(shot.line).move_toward(goal,float(shot.speed)*dt)
 		shot.life+=dt
-		var reaches:=next.distance_squared_to(goal)<.0001
+		var travelled: float = shot.life*shot.speed+.12
+		var remaining_distance: float = shot.line.distance_to(goal)
+		var progress := travelled/(travelled+remaining_distance)
+		var next: Vector3 = shot.line+Vector3.UP*float(shot.arc)*sin(PI*progress)
+		var reaches := remaining_distance < .01
 		var blocked: bool=battle.tower_blocked(from,next,shot.rig,shot.mount,shot)
 		if blocked: next=shot.get("stopped_at",next)
 		if blocked or reaches or shot.life>shot.lifetime:
@@ -180,5 +193,6 @@ func tick(dt: float) -> void:
 			if is_instance_valid(battle.tide_fx) and Vector2(next.x,next.z).distance_squared_to(g.position_xz)<529.0:
 				battle.tide_fx.pulse(next,shot.tone,.88 if shot.branch=="power" else .62,shot.branch=="power")
 			continue
+		shot.direction=from.direction_to(next)
 		shot.pos=next
 		_draw(shot.slot,from,next,shot.tone,shot.branch=="power",shot.projectile_scale)

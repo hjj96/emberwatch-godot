@@ -10,6 +10,7 @@ uniform float reach;
 uniform float minimum;
 uniform bool indirect;
 uniform float arc;
+uniform float bolt_rise;
 uniform float target_height;
 uniform vec3 muzzle;
 uniform vec3 clear_ink : source_color = vec3(.38, .97, .81);
@@ -32,14 +33,16 @@ void vertex() {
 		vec2 fwd = offset/d;
 		vec2 source = -fwd*muzzle.z + vec2(-fwd.y, fwd.x)*muzzle.x;
 		float finish = floor_y + target_height;
-		int steps = max(2, int(ceil(length(vec3(offset-source, finish-muzzle.y))/.24)));
+		float distance_to_target = length(vec3(offset-source, finish-muzzle.y));
+		float lift = bolt_rise > 0. ? min(arc, distance_to_target*bolt_rise) : arc;
+		int steps = max(2, int(ceil(distance_to_target/.24)));
 		for (int i=1; i<steps; i++) {
 			float u = float(i)/float(steps);
 			vec2 point = mix(source, offset, u);
 			float top = textureLod(cover,point/span+.5,0.).r;
 			if (top == 0.) continue;
 			top = top < 0. ? floor_at(point+MODEL_MATRIX[3].xz)-top : top-16.;
-			float y = mix(muzzle.y, finish, u) + sin(u*PI)*arc;
+			float y = mix(muzzle.y, finish, u) + sin(u*PI)*lift;
 			if (top >= y) {
 				blocked = 1.;
 				break;

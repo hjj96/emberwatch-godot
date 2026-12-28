@@ -40,7 +40,7 @@ func seam(panel: Dictionary,axis: Vector2) -> void:
 	var center: Vector2=b._at(panel)
 	var end := center-axis
 	for i in 17:
-		var point := (AT+axis*.88).lerp(end,i/16.0)
+		var point := (AT+axis*.61).lerp(end,i/16.0)
 		check(b.blocking(point+axis.orthogonal(),point,0,.24,false),"walkable seam at "+str(point))
 	var top := 0.0
 	var tip := -INF
@@ -51,7 +51,7 @@ func seam(panel: Dictionary,axis: Vector2) -> void:
 			var relative := Vector2(p.x,p.z)-center
 			tip=maxf(tip,-relative.dot(axis))
 			if (relative+center-AT).length()<1.69: top=maxf(top,p.y)
-	check(absf(tip-1.017)<.001 and top>.4 and top<.96,"contact and gun clearance "+str([tip,top]))
+	check(absf(tip-(2.0-.983*.70))<.001 and top>.4 and top<.68,"contact and gun clearance "+str([tip,top]))
 
 func sight(panel: Dictionary) -> void:
 	for x in [3.5,4.6]:
@@ -93,7 +93,7 @@ func stone_hull(rig: Dictionary,upper := false) -> PackedVector2Array:
 	var stones := PackedVector2Array()
 	for v: Vector3 in platform.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
 		if (upper and v.y>.34 and v.y<.65) or (not upper and v.y<.30):
-			stones.append(Vector2(v.x,v.z))
+			stones.append(Vector2(v.x,v.z)*platform.global_basis.get_scale().x)
 	return Geometry2D.convex_hull(stones)
 
 func headings(rig: Dictionary) -> void:
@@ -109,7 +109,7 @@ func headings(rig: Dictionary) -> void:
 			var tip: float=plan.x-AT.x-faces[kind].x
 			var gap := tip-stone_edge(hull,rig.yaw,faces[kind].y)
 			check(absf(gap)<.001,"%s at %d degrees gap %.5f"%[kind,degree,gap])
-			var point := AT+Vector2.RIGHT*(tip+.92)*.5
+			var point := AT+Vector2.RIGHT*(tip+.64)*.5
 			check(b.blocking(AT,point,0,.24,false),"no passage at "+str(degree))
 	rig.yaw=0.0
 
@@ -181,10 +181,10 @@ func exercise() -> void:
 func trim_edge(mesh: Mesh, direction: int) -> float:
 	if mesh.get_surface_count()<2: return -INF
 	var vertices: PackedVector3Array=mesh.surface_get_arrays(1)[Mesh.ARRAY_VERTEX]
-	var origin := Vector3(3*direction,.5,0)
+	var origin := Vector3(3*direction,.35,0)
 	var extent := 0.0
 	for i in range(0,vertices.size(),3):
-		var hit = Geometry3D.segment_intersects_triangle(origin,Vector3(0,.5,0),
+		var hit = Geometry3D.segment_intersects_triangle(origin,Vector3(0,.35,0),
 			vertices[i],vertices[i+1],vertices[i+2])
 		if hit != null: extent=maxf(extent,absf(hit.x))
 	return extent
@@ -245,11 +245,13 @@ func reverse(kind: String,turns: float,card: int) -> void:
 			g.position_xz=hero
 			b.preview()
 		var shown: Vector3=b.ghost.position
+		var preview_scale: Vector3=b.ghost.scale
 		var before: int=b.records.size()
 		g.confirm_build_selection()
 		if not check(b.records.size()==before+1 and forge.card_count(card)==1-end,"confirm "+kind): return
 		var rig: Dictionary=b.records.values().back()
 		installed.append(rig)
+		check(rig.node.scale.is_equal_approx(preview_scale),"preview scale differs from installed tower")
 		check(rig.node.position.distance_to(shown)<.001 and is_zero_approx(angle_difference(-rig.node.rotation.y,deg_to_rad(angle))),
 			"preview differs from placed tower")
 		check(b._at(section).is_equal_approx(center) and section.node.position.is_equal_approx(fixed),"moved "+kind)

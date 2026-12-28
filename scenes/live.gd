@@ -76,8 +76,9 @@ var melee_fx: Node3D
 var last_enemy_contact: Dictionary={}
 var tide_stride := {}
 const TideLocomotion = preload("res://scenes/orc_tide_locomotion.gd")
-# The angled view starts at the same scale as the wide tower showcases.
-const OVERHEAD_HEIGHT := 10.9
+const TowerFraming = preload("res://scenes/tower_framing.gd")
+const OVERHEAD_HEIGHT := TowerFraming.BASE_HEIGHT
+var _tower_framing := TowerFraming.new()
 const DEFAULT_DISTANCE := 7.7
 var overhead := true
 var pitch := deg_to_rad(32.0)
@@ -944,15 +945,19 @@ func _overhead_height(dt: float) -> float:
 		_threat_timer-=dt
 		if _threat_timer<=0.0:
 			_threat_timer=.125
-			_threat_zoom=_nearby_threat_zoom()
+			_threat_zoom=maxf(_nearby_threat_zoom(),_tower_framing.sample(self))
 		# Measure actual travel, not the run key (also used for wheel zoom).
 		var travel := .22*smoothstep(1.0,HERO_RUN_SPEED*arcade_horde.SPEED,stride_speed)
 		var wanted := maxf(travel,_threat_zoom)
 		# Open quickly for a charge, ease back slowly between small steps.
 		var rate := 4.0 if wanted>_auto_zoom else 2.1
 		_auto_zoom=lerpf(_auto_zoom,wanted,1.0-exp(-rate*dt))
+	# Preserve the old close-up at the near wheel stop. Zooming in also
+	# lets the player opt out of automatic framing for precision work.
 	var manual := distance/DEFAULT_DISTANCE
-	return OVERHEAD_HEIGHT*(manual+minf(manual,1.0)*_auto_zoom)+local_zoom
+	var adapt := clampf(inverse_lerp(4.5,DEFAULT_DISTANCE,distance),0.0,1.0)
+	if distance<DEFAULT_DISTANCE: manual=lerpf(6.37/OVERHEAD_HEIGHT,1.0,adapt)
+	return OVERHEAD_HEIGHT*(manual+adapt*_auto_zoom)+local_zoom
 
 # On a river bank the terrain at the lower corners of the view may be
 # several metres higher than the target. Move back along the orthographic

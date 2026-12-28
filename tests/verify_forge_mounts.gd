@@ -121,7 +121,7 @@ func _verify(g: Node3D, fixture: Dictionary, kind: String) -> void:
 	var second: Dictionary = s.enemies[1]
 	var base: Transform3D = rig.node.transform
 	var muzzle := MOTION.muzzle(rig,Vector2.UP)
-	_check(absf(muzzle.y-deck.top-PLATFORM.HEIGHT-LIFT[kind])<.003,"wrong muzzle height")
+	_check(absf(muzzle.y-deck.top-PLATFORM.HEIGHT-LIFT[kind]*.7)<.003,"wrong muzzle height")
 	if kind=="turret":
 		_check(AIM.wait_for_shot(s,rig),"no mounted bolt launch")
 		_check(first.hp==100 and second.hp==100,"damage before bolt arrival")

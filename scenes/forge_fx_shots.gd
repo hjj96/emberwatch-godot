@@ -1,6 +1,8 @@
 extends "res://scenes/forge_fx_trails.gd"
 ## Flight paths are sampled in siege seconds, including delayed volleys. Only
 ## loaded, detachable GLB models need a node. All other ammunition is batched.
+const RIG_SCALE := preload("res://scenes/forge_platform.gd").FIELD_SCALE
+
 func projectile(a: Vector3,b: Vector3,age: float,delay: float,tone: Color,radius: float,arc: float,s: Dictionary={}) -> void:
 	if not visible_fx: return
 	var id := int(s.get("id",0))
@@ -60,7 +62,7 @@ func _carry(row: Dictionary,a: Vector3,b: Vector3,age: float,delay: float,arc: f
 		a = original.to_global(pivot)
 	if id == 62: b = _ground(b,1.08)
 	_cue(Layer.FLIGHT,_model,age+extra,{"model":model,"a":a,"b":b,"arc":arc,"duration":age,
-		"axes":original.global_basis,"id":id,"shot":s,"pivot":pivot,"axis":launch_axis},delay)
+		"axes":original.global_basis.scaled_local(ONE/RIG_SCALE),"id":id,"shot":s,"pivot":pivot,"axis":launch_axis},delay)
 	return true
 
 func _model(c: Dictionary,_u: float,sec: float) -> void:

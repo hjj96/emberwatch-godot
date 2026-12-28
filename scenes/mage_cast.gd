@@ -120,9 +120,19 @@ func pose(foe: Dictionary) -> void:
 	var flick := 0. if holding else sin(PI*age/.34)
 	var wand: Node3D=foe.parts.HandR[0]
 	var offhand: Node3D=foe.parts.HandL[0]
-	wand.position=wand.position.lerp(Vector3(-.38+.19*thrust,1.78-.44*thrust,.12+.73*thrust),influence)
-	wand.rotation=wand.rotation.lerp(Vector3(-.85+.97*thrust+.18*flick,.25,.19),influence)
-	offhand.position=offhand.position.lerp(Vector3(.24+.32*thrust,1.24-.16*thrust,.61-.42*thrust),influence)
+	var grip:=Vector3(-.38+.19*thrust,1.78-.44*thrust,.12+.73*thrust)
+	var roll:=Vector3(-.85+.97*thrust+.18*flick,.25,.19)
+	var palm:=Vector3(.24+.32*thrust,1.24-.16*thrust,.61-.42*thrust)
+	if foe.get("sweep_staff",false):
+		# Trace an arc outside the right shoulder, with the empty hand
+		# guiding the aim. Settle into the same socket on the release key.
+		var sweep:=1.-smoothstep(.64,1.,t)
+		grip+=Vector3(-.40,-.65,.34)*sweep
+		roll+=Vector3(.87,-.46,.90)*sweep
+		palm+=Vector3(.27,.31,.27)*sweep
+	wand.position=wand.position.lerp(grip,influence)
+	wand.rotation=wand.rotation.lerp(roll,influence)
+	offhand.position=offhand.position.lerp(palm,influence)
 	if holding: foe.hex_order.from=wand.to_global(Vector3(-.17,1.3,.54))
 
 func _discard(shot: Dictionary) -> void:

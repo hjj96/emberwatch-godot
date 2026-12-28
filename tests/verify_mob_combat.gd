@@ -127,19 +127,24 @@ func _archer(lane: Array[Vector2]) -> void:
 		g.build.invalidate_index()
 	_clear_actors()
 
-func _mage(lane: Array[Vector2]) -> void:
+func _mage(lane: Array[Vector2], palette: String) -> void:
 	var panel: Dictionary=g.build.snap("wall",lane[0].lerp(lane[1],.5),1)
 	var id: String=g.build._finish_ground(panel,false)
 	g.build.invalidate_index()
 	_check(not id.is_empty(),"missing spell target")
 	if id.is_empty(): return
-	var mage:=_spawn({"type":"runner","mage":true},lane[0])
+	var mage:=_spawn({"type":"runner","mage":true,"palette":palette},lane[0])
 	g.position_xz=lane[1]+Vector2.RIGHT*4.
+	var raised:=false
 	for i in 90:
 		raid.elapsed+=STEP
 		raid._enemy(mage,STEP)
+		if not raised and mage.has("hex_order") and raid.elapsed>=lerpf(mage.hex_order.start,mage.hex_end,.62):
+			var wand: Node3D=mage.parts.HandR[0]
+			_check(wand.position.y<1.32 if palette=="Slate" else wand.position.y>1.62,"wrong staff wind-up "+palette)
+			raised=true
 		if not raid.hexes.shots.is_empty(): break
-	_check(raid.hexes.shots.size()==1,"mage did not release the hex")
+	_check(raised and raid.hexes.shots.size()==1,"missing staff motion or hex "+palette)
 	if not raid.hexes.shots.is_empty():
 		var gem: Vector3=mage.parts.HandR[0].to_global(Vector3(-.17,1.3,.54))
 		_check(raid.hexes.shots[0].from.distance_to(gem)<.008,"hex did not leave the posed staff")
@@ -149,18 +154,27 @@ func _mage(lane: Array[Vector2]) -> void:
 	g.build.invalidate_index()
 	_clear_actors()
 
-func _throw(lane: Array[Vector2]) -> void:
-	var foe:=_spawn({"type":"runner","thrower":true,"palette":"Ash"},lane[0])
+func _throw(lane: Array[Vector2], palette: String) -> void:
+	var foe:=_spawn({"type":"runner","thrower":true,"palette":palette},lane[0])
 	g.position_xz=lane[1]
 	raid._enemy(foe,STEP)
 	_check(foe.has("throw_order") and is_instance_valid(foe.get("rock_prop")),"missing held rock")
 	var held: Node3D=foe.get("rock_prop")
 	foe.forge_time=raid.elapsed+.5
+	var loaded:=false
 	for i in 75:
 		raid.elapsed+=STEP
 		raid._enemy(foe,STEP)
 		if not raid.throwers.shots.is_empty(): break
-	_check(raid.throwers.shots.size()==1,"no boulder after slowed windup")
+		if not foe.has("throw_order") or not is_instance_valid(held): continue
+		var carry: Vector3=foe.parts.HandR[0].get_parent().to_local(held.global_position)
+		# Expand the torso capsule (rounded at eye level) by the boulder radius.
+		var core:=Vector3(carry.x,maxf(0.,carry.y-1.75),carry.z)
+		_check(core.length()>.45+float(raid.throwers.cfg.rockRadius),"stone crosses torso or helmet "+palette+" "+str(carry))
+		if not loaded and raid.elapsed>=lerpf(foe.throw_order.start,foe.throw_order.end,.66):
+			_check(carry.y>2.5 if palette=="Ash" else carry.x<-.83,"wrong boulder wind-up "+palette)
+			loaded=true
+	_check(loaded and raid.throwers.shots.size()==1,"missing slowed motion or boulder "+palette)
 	if not raid.throwers.shots.is_empty():
 		var rock: Dictionary=raid.throwers.shots[0]
 		var grip: Vector3=foe.parts.HandL[0].global_position.lerp(foe.parts.HandR[0].global_position,.5)+Vector3.UP*.12
@@ -245,8 +259,10 @@ func _run() -> void:
 	_check(not lane.is_empty(),"open combat lane "+MAP_ID)
 	if not lane.is_empty():
 		_archer(lane)
-		_mage(lane)
-		_throw(lane)
+		_mage(lane,"CreamCrest")
+		_mage(lane,"Slate")
+		_throw(lane,"Ash")
+		_throw(lane,"CreamCrest")
 		_heavy(lane)
 		_intercept(lane)
 	fort._leave_live()
@@ -254,6 +270,8 @@ func _run() -> void:
 	_open()
 	_roster(8, ROLES, 4)
 	fort._leave_live()
+	fort.queue_free()
+	await process_frame
 	await process_frame
 	print("MOB COMBAT ",MAP_ID," archer, mage, thrower, spider, guardian, interception, errors=",errors.size())
 	quit(int(not errors.is_empty()))

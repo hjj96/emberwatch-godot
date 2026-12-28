@@ -137,12 +137,26 @@ func pose(foe: Dictionary) -> void:
 	var sling := smoothstep(.78,1.,t)
 	var follow := 0. if holding else smoothstep(0.,.14,age)
 	var recover := 1. if holding else 1.-smoothstep(.14,cfg.recovery,age)
-	var carry := Vector3(0,1.08+.93*load-.38*sling-.56*follow,.45-.41*load+.75*sling+.12*follow)
+	var carry: Vector3
+	var bank:=0.
+	if foe.get("shoulder_throw",false):
+		# Load beside the right pauldron. Turn the grip around the stone
+		# as it sweeps forwards, following through across the chest.
+		bank=load*(1.-sling)
+		var arc:=sling*PI*.5
+		carry=Vector3(-.98*load*cos(arc)+.44*follow,1.03+.44*load+.20*sling-.58*follow,
+			.89-.45*load*(1.-sin(arc))+.13*sin(PI*load)+.08*follow)
+	else:
+		# Lift in front of the face before taking the weight overhead.
+		# Lead with the hands on the way down, clearing the helmet rim.
+		var back:=smoothstep(.68,1.,load)*(1.-smoothstep(0.,.68,sling))
+		carry=Vector3(0,1.08+1.59*load-1.0*sling-.63*follow,
+			.89-.78*back+.13*sin(PI*load)+.12*follow)
 	for side in [-1,1]:
 		var joint: Node3D=foe.parts.HandL[0] if side>0 else foe.parts.HandR[0]
-		var grip := carry+Vector3(side*(.29+.16*follow),-.04,0)
+		var grip:=carry+Vector3(side*(.29+.16*follow),-.04+.10*side*bank,0).rotated(Vector3.UP,-.78*bank)
 		joint.position=joint.position.lerp(grip,recover)
-		joint.rotation=joint.rotation.lerp(Vector3(-1.4*load+1.52*sling+.54*follow,-side*.43,side*.26),recover)
+		joint.rotation=joint.rotation.lerp(Vector3(-1.4*load+1.52*sling+.54*follow+.86*bank,-side*.43-.78*bank,side*.26),recover)
 	if holding:
 		var left: Node3D=foe.parts.HandL[0]
 		var right: Node3D=foe.parts.HandR[0]

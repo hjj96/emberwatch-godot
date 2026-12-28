@@ -473,6 +473,8 @@ func _spawn(entry: Dictionary) -> bool:
 		foe.stride=fposmod(int(entry.lab_tag)*2.399963,TAU)
 	if skin.is_empty() and model_key in ["_runner_orc__Slate","_runner_orc__RedAsh"]:
 		foe.short_blade=true
+	if model_key=="_runner_orc_thrower_CreamCrest": foe.shoulder_throw=true
+	if model_key=="_runner_orc_mage_Slate": foe.sweep_staff=true
 	if entry.has("raid_pack"):
 		foe.raid=entry.duplicate()
 		foe.raid_base_pace=entry.raid_pace

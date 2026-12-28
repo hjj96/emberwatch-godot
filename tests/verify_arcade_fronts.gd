@@ -69,9 +69,10 @@ func test(fort: Node3D, map_id: String) -> void:
 	b.departure_delay=10.0
 	check(SIGNS.forecast(h).is_empty(),map_id+" deferred spawns must not show warnings too early")
 	b.departure_delay=0.0
+	var allowed: int=b.opening.cap
 	b.opening.cap=0
 	check(SIGNS.forecast(h).is_empty(),map_id+" stalled cap must not promise incoming enemies")
-	b.opening.cap=150
+	b.opening.cap=allowed
 	# Use the same card deployment path as the quick slots.
 	g.battle_forge.grant_base("turret",2)
 	var rigs: Array[Dictionary]=[]

@@ -96,11 +96,13 @@ func _pick(g: Node3D, round_index: int) -> void:
 			_check(CARDS.get(card.tower)==card.kind, "wrong family or non-placeable card")
 		else:
 			var visual: Button = xp.overlay.cards[i]
-			_check(visual.reward=="+%d%%"%card.percent and visual.art==null, "card doesn't show its exact bonus")
+			var value: String = "×%d"%card.count if card.stat=="walls" else "+%d%%"%card.percent
+			_check(visual.reward==value and visual.art==null, "card doesn't show its exact bonus")
 			_check(visual.accessibility_name.contains(visual.reward),"missing accessible bonus")
 	var pending: int = xp.pending
 	var hand: Dictionary = g.battle_forge.hand.duplicate()
 	var expected: Array = xp.boosts.duplicate(true)
+	var sections: int = g.arcade_horde.sections
 	for step in 2:
 		var index := (round_index+step)%4
 		var selected: Dictionary = xp.choices[index]
@@ -121,10 +123,12 @@ func _pick(g: Node3D, round_index: int) -> void:
 		if selected.stat=="base":
 			var key: String = BASE[selected.kind] if selected.tower <= 3 else str(selected.tower)
 			hand[key] = int(hand.get(key,0))+1
+		elif selected.stat=="walls":
+			sections += selected.count
 		else:
 			expected.append(selected)
 			_check(not is_same(xp.boosts.back(),selected),"stored boost shares the offered dictionary")
-		_check(xp.boosts==expected and g.battle_forge.hand==hand,"wrong inventory")
+		_check(xp.boosts==expected and g.battle_forge.hand==hand and g.arcade_horde.sections==sections,"wrong inventory")
 		if step==0:
 			_check(xp.choices==draft and xp.picked==[index] and not xp.choose(index),"first reward lost or duplicated")
 		if paused:
@@ -200,6 +204,7 @@ func _next_wave(g: Node3D) -> void:
 	var wave: int = s.wave
 	var level: int = xp.level
 	var earned: Array = xp.boosts.duplicate(true)
+	var inventory: Array = g.battle_forge.cards.duplicate(true)
 	var hand: Dictionary = g.battle_forge.hand.duplicate()
 	for i in 1800:
 		for foe in s.enemies:
@@ -207,7 +212,7 @@ func _next_wave(g: Node3D) -> void:
 		if not _advance(s): return
 		if s.wave!=wave or s.phase!="wave": break
 	if not _check(s.wave==wave+1 and s.phase=="wave","next stage did not start"): return
-	_check(g.battle_forge.cards.size()==7 and xp.boosts==earned and g.battle_forge.hand==hand,"inventory reset with wave")
+	_check(g.battle_forge.cards==inventory and xp.boosts==earned and g.battle_forge.hand==hand,"inventory reset with wave")
 	var next_level: int = xp.level + 1
 	if not _kill_to_level(s, next_level): return
 	_check(xp.level==next_level and xp.pending==next_level-level,"rewards lost across waves")
@@ -218,7 +223,7 @@ func _next_wave(g: Node3D) -> void:
 
 func _curve() -> void:
 	tag = "main level curve"
-	var milestones := {8:1, 9:2, 16:2, 17:3, 24:3, 25:4, 32:4, 33:5, 41:5, 42:6, 300:34, 500:54, 700:72, 1000:97}
+	var milestones := {8:1, 9:2, 17:2, 18:3, 27:3, 28:4, 39:4, 40:5, 300:18, 500:25, 700:30, 1000:37, 3100:70}
 	var xp := preload("res://scenes/hero_experience.gd").new()
 	xp._rng.seed = 430
 	_check(xp.XP_BY_THREAT.size()==PREVIOUS_XP.size(),"unexpected threat count")
@@ -232,10 +237,10 @@ func _curve() -> void:
 	var cost := xp.required()
 	_check(cost==1800,"initial level threshold")
 	var spent := 0
-	for kills in range(1,1001):
+	for kills in range(1,3101):
 		xp.award_kill()
 		if xp.required()!=cost:
-			_check(xp.required()==cost+10, "level threshold increment")
+			_check(xp.required()==cost+235, "level threshold increment")
 			spent += cost
 			cost = xp.required()
 			_check(xp.pending==xp.level-1,"lost a queued level")
@@ -272,6 +277,10 @@ func _drafts(g: Node3D) -> void:
 	var offered := {}
 	var patterns := {}
 	var chosen := {}
+	var packs := 0
+	var sections := 0
+	var sizes := {}
+	var quantities := {}
 	for earned in range(2,total+2):
 		var tier := 1 if earned<30 else 2 if earned<50 else 3 if earned<80 else 4
 		if earned in [2,29,30,31,49,50,51,79,80,81]:
@@ -290,10 +299,19 @@ func _drafts(g: Node3D) -> void:
 				_check(not towers.has(id) and xp.RECIPES.chain(id).size()<=tier and card.kind==xp.RECIPES.family(id), "duplicate or locked tower")
 				offered[id]=true
 				towers[id]=true
+			elif card.stat=="walls":
+				_check(not boosts.has(card.stat) and card.count==[5,10,20,20][tier-1],"pack at wrong level")
+				quantities[card.count]=true
+				boosts[card.stat]=true
+			elif card.stat=="size":
+				_check(not boosts.has(card.stat) and xp.valid_boost(card) and card.percent==[30,60,100,100][tier-1],"projectile at wrong level")
+				sizes[card.percent]=true
+				boosts[card.stat]=true
 			else:
 				var bounds: Vector2i = intervals[tier-1][stats.find(card.stat)]
 				_check(not boosts.has(card.stat) and xp.valid_boost(card) and card.percent>=bounds.x and card.percent<=bounds.y, "boost at wrong level")
 				boosts[card.stat]=true
+		if (earned-2)%5==0: _check(boosts.has("walls"),"no wall opportunity for five levels")
 		patterns[boosts.size()]=true
 		_check(towers.size()>=2 and boosts.size()<=2 and towers.size()+boosts.size()==4,"wrong composition")
 		_check(not xp.choose(-1) and not xp.choose(4), "invalid index accepted")
@@ -305,12 +323,17 @@ func _drafts(g: Node3D) -> void:
 			if slot==0: _check(not xp.choose(slot),"repeat pick accepted")
 			if card.stat=="base":
 				_check(g.battle_forge.cards.back()==card.tower,"wrong tower")
+			elif card.stat=="walls":
+				packs+=1
+				sections+=card.count
+				_check(g.arcade_horde.sections==sections,"missing section pack")
 			else:
 				_check(xp.boosts.back()==card and not is_same(xp.boosts.back(),card),"lost or shared bonus")
 		chosen[types]=true
 	g.siege.wave = original_wave
 	_check(patterns.has_all([0,1,2]) and chosen.has_all([0,1,2]) and offered.size()==95, "unreachable rewards")
-	_check(xp.pending==0 and xp.choices.is_empty() and g.battle_forge.cards.size()==1+2*total, "lost rewards in queue")
+	_check(xp.pending==0 and xp.choices.is_empty() and g.battle_forge.cards.size()+packs==1+2*total, "lost rewards in queue")
+	_check(quantities.has_all([5,10,20]) and sizes.has_all([30,60,100]), "unreachable pack or shot tier")
 	print("DRAFTS levels=",total," towers=",offered.size()," boosts=",patterns.keys())
 
 func _simultaneous(g: Node3D) -> void:
@@ -331,7 +354,7 @@ func _simultaneous(g: Node3D) -> void:
 	g.siege.wave += 1
 	xp.tick(1.0)
 	var remaining := total
-	for i in range(1,xp.level): remaining-=1800+10*(i-1)
+	for i in range(1,xp.level): remaining-=1800+235*(i-1)
 	_check(xp.pending==xp.level-1 and xp.xp==remaining and xp.orbs.flights.is_empty(),"simultaneous arrival")
 	xp.tick(1.0)
 	_check(xp.xp==remaining, "duplicate absorption")

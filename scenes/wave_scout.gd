@@ -13,7 +13,7 @@ const BOSS := {
 	"B09-glacier":"Живой ледник","B10-dragon":"Пожиратель солнца",
 }
 var report := {}
-var bonus := 0
+var can_skip := false
 var seconds_left := 0
 
 static func summarize(plan: Dictionary, wave: int) -> Dictionary:
@@ -62,11 +62,11 @@ func _ready() -> void:
 	offset_bottom=14
 	hide()
 
-func show_wave(data: Dictionary, gold: int, seconds := 0) -> void:
-	if is_same(data,report) and bonus==gold and seconds_left==seconds: return
+func show_wave(data: Dictionary, skip: bool, seconds := 0) -> void:
+	if is_same(data,report) and can_skip==skip and seconds_left==seconds: return
 	visible=not data.is_empty()
 	report=data
-	bonus=gold
+	can_skip=skip
 	seconds_left=seconds
 	if visible:
 		var height := 38 if report.tags.is_empty() else 60
@@ -133,9 +133,9 @@ func _draw() -> void:
 	var y:=size.y-33
 	draw_line(Vector2(24,y-5),Vector2(size.x-24,y-5),Color(UI.LINE,.7),1)
 	var clock:=LANG.t("Передышка  %02d:%02d")%[floori(seconds_left/60.0),seconds_left%60]
-	draw_string(UI.body(),Vector2(12,y+16),clock,HORIZONTAL_ALIGNMENT_CENTER,144 if bonus>0 else size.x-24,15,UI.GOLD)
-	if bonus<=0: return
-	var label:=LANG.t("Начать сейчас    +")+UI.coins(bonus)
+	draw_string(UI.body(),Vector2(12,y+16),clock,HORIZONTAL_ALIGNMENT_CENTER,144 if can_skip else size.x-24,15,UI.GOLD)
+	if not can_skip: return
+	var label:=LANG.t("Начать сейчас")
 	px=15
 	while px>11 and UI.body().get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>size.x-228: px-=1
 	draw_style_box(UI.box(UI.RAISED,UI.GOLD,4),Rect2(158,y,50,21))

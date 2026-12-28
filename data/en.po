@@ -7,60 +7,6 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-msgid "УПРАВЛЕНИЕ     ·     F1"
-msgstr "CONTROLS     ·     F1"
-
-msgid "WASD   Движение      Shift   Бег"
-msgstr "WASD   Move      Shift   Sprint"
-
-msgid "Пробел   Прыжок      Левая кнопка   Удар"
-msgstr "Space   Jump      Left click   Attack"
-
-msgid "3–9, 0   Карты над шкалой опыта"
-msgstr "3–9, 0   Select a card above the XP bar"
-
-msgid "На земле   Выбери карту башни для установки"
-msgstr "On the ground   Pick a tower card to build"
-
-msgid "На башне   Нажми цифру сияющей карты для улучшения"
-msgstr "Aim at a tower   Press a glowing card’s key to upgrade"
-
-msgid "Колесо   Страницы карт     Shift + колесо   Камера"
-msgstr "Scroll   Card pages     Shift + scroll   Camera"
-
-msgid "1   Забор     2   Стена · удерживай левую кнопку 3 секунды"
-msgstr "1   Fence     2   Wall · hold left mouse for 3 seconds"
-
-msgid "Колесо   Поворот   ·   Shift + колесо   Точно   ·   R   90°"
-msgstr "Scroll   Rotate   ·   Shift   Fine rotation   ·   R   90°"
-
-msgid "Левая кнопка   Поставить     Правая   Отмена"
-msgstr "Left click   Place     Right click   Cancel"
-
-msgid "У (E)   Удерживай для ремонта · 20% прочности в секунду"
-msgstr "E   Hold to repair · 20% durability per second"
-
-msgid "Й (Q)   Разобрать · держать 0,5 с"
-msgstr "Q   Dismantle · Hold for 0.5s"
-
-msgid "Z   Мощь      X   Контроль"
-msgstr "Z   Power      X   Control"
-
-msgid "Tab   Журнал рецептов      F3   Инженерное меню"
-msgstr "Tab   Recipe Journal      F3   Engineering"
-
-msgid "V   Вид камеры     F2   Второй игрок     F5   Звук"
-msgstr "V   Camera view     F2   Player 2     F5   Sound"
-
-msgid "Backspace   Начать заново     Esc   Пауза"
-msgstr "Backspace   Restart     Esc   Pause"
-
-msgid "Enter   Начать волну досрочно и получить монеты"
-msgstr "Enter   Start the wave early for bonus coins"
-
-msgid "Монеты за победу над врагом начисляются сразу"
-msgstr "Defeating enemies earns you coins instantly"
-
 msgid "Досрочный старт   +"
 msgstr "Early start   +"
 
@@ -73,9 +19,6 @@ msgstr "Run over"
 msgid "Недоступно в этом режиме"
 msgstr "Unavailable in this mode"
 
-msgid "Не хватает монет"
-msgstr "Not enough coins"
-
 msgid "Подойди и наведи точку на орудие"
 msgstr "Move closer and aim at the tower"
 
@@ -84,9 +27,6 @@ msgstr "This tower already has an upgrade path"
 
 msgid "Нужно "
 msgstr "Requires "
-
-msgid "∞ монет"
-msgstr "∞ coins"
 
 msgid "КОСТЁР ПОГАС   ·   %s"
 msgstr "CAMPFIRE OUT   ·   %s"
@@ -114,15 +54,6 @@ msgstr "Player 2 is back in the fight"
 
 msgid "Геймпад отключён · F2 — подключить второго игрока"
 msgstr "Controller disconnected · F2 to rejoin"
-
-msgid "монеты"
-msgstr "coins"
-
-msgid "монета"
-msgstr "coin"
-
-msgid "монет"
-msgstr "coins"
 
 msgid "секунда"
 msgstr "second"
@@ -231,9 +162,6 @@ msgstr "Cancel building"
 
 msgid "Установка или улучшение"
 msgstr "Build or upgrade"
-
-msgid "Забор / Стена · держи ЛКМ 3 с"
-msgstr "Fence / Wall · hold LMB for 3s"
 
 msgid "Колесо мыши / R"
 msgstr "Scroll / R"
@@ -481,9 +409,6 @@ msgstr "Could not save graphics settings (%s)"
 msgid "Назад   ·   Esc"
 msgstr "Back   ·   Esc"
 
-msgid "Забор"
-msgstr "Fence"
-
 msgid "Каменная стена"
 msgstr "Stone Wall"
 
@@ -655,9 +580,6 @@ msgstr "Kit ready · "
 msgid "Построено: "
 msgstr "Built · "
 
-msgid "Подойди к своему забору"
-msgstr "Move closer to your fence"
-
 msgid "Для усиления нужно 2 дерева и 2 камня"
 msgstr "Upgrade requires 2 wood and 2 stone"
 
@@ -796,12 +718,6 @@ msgstr "ENGINEERING PANEL"
 msgid "Закрыть  ·  F3"
 msgstr "Close  ·  F3"
 
-msgid "Бесконечное золото"
-msgstr "Infinite Gold"
-
-msgid "Строительство и улучшения без списания монет."
-msgstr "Build and upgrade without spending coins."
-
 msgid "Автоматические волны"
 msgstr "Automatic Waves"
 
@@ -847,9 +763,6 @@ msgstr "Add"
 msgid "Восстановить здоровье героя и костра"
 msgstr "Restore Hero and Campfire HP"
 
-msgid "Монеты идут в кошелёк. Склад и сумка учитываются отдельно."
-msgstr "Coins go to your wallet. Storage and bag items are tracked separately."
-
 msgid "Открыть все базовые башни и выдать по %d карт"
 msgstr "Unlock all base towers and grant %d cards each"
 
@@ -885,12 +798,6 @@ msgstr "Changes apply to this run only."
 
 msgid "∞  (в запасе %s)"
 msgstr "∞  (%s in reserve)"
-
-msgid "%s   ·   Волна %d   ·   Враги  %d   ·   Монеты  %s"
-msgstr "%s   ·   Wave %d   ·   Enemies  %d   ·   Coins  %s"
-
-msgid "Монеты не тратятся. Подобранное золото остаётся в запасе."
-msgstr "Spending is free. Collected coins stay in reserve."
 
 msgid "Обычные цены восстановлены."
 msgstr "Normal prices restored."
@@ -937,9 +844,6 @@ msgstr "Breach and Rebuild"
 msgid "Репетиция…"
 msgstr "Run Drill…"
 
-msgid "Короткий обход, закрытый фланг, новый забор за 5 монет."
-msgstr "Watch the detour, block the flank and rebuild the wall for 5 coins."
-
 msgid "Повторить…"
 msgstr "Retry…"
 
@@ -957,9 +861,6 @@ msgstr "No open area found for the test."
 
 msgid "Разведчик не вышел на поле."
 msgstr "The scout failed to spawn."
-
-msgid "Разведчик ищет свободный край забора."
-msgstr "The scout is looking for a way around the wall."
 
 msgid "Пролом подтверждён. Площадка освобождена для ремонта."
 msgstr "Breach confirmed. The site is clear for repairs."
@@ -990,9 +891,6 @@ msgstr "Flanks blocked. Watch where the squad strikes."
 
 msgid "Пока нельзя построить. "
 msgstr "Cannot build yet. "
-
-msgid "Тестовый отряд выбыл до цели. Волна и монеты не начислены."
-msgstr "Squad lost before reaching the target. No wave progress or coins awarded."
 
 msgid "  Повтори через F3."
 msgstr "  Press F3 to retry."
@@ -1050,9 +948,6 @@ msgstr "From the east woods"
 
 msgid "Из южного леса"
 msgstr "From the south woods"
-
-msgid "Монеты"
-msgstr "Coins"
 
 msgid "Дерево"
 msgstr "Wood"
@@ -1183,9 +1078,6 @@ msgstr "Watchtower Ruins Cache"
 msgid "Клад старого карьера"
 msgstr "Old Quarry Cache"
 
-msgid "монеты +%d"
-msgstr "coins +%d"
-
 msgid "%s · Уже открыт"
 msgstr "%s · Already opened"
 
@@ -1230,6 +1122,9 @@ msgstr "Damage"
 
 msgid "Скорострельность"
 msgstr "Fire Rate"
+
+msgid "Темп огня"
+msgstr "Fire rate"
 
 msgid "Дальность"
 msgstr "Range"
@@ -1627,17 +1522,11 @@ msgstr "+45 Campfire HP"
 msgid "P · Улучшить костёр (%s)"
 msgstr "P · Upgrade Campfire (%s)"
 
-msgid "Костёр: дерево %d / камень %d / монеты %d"
-msgstr "Campfire · Wood %d / Stone %d / Coins %d"
-
 msgid "Костёр улучшается рядом с ним между волнами"
 msgstr "Stand by the Campfire between waves to upgrade it"
 
 msgid "Костёр уже на максимальном уровне"
 msgstr "Campfire is already at max level"
-
-msgid "Костёр: %d дерева, %d камня, %d монет"
-msgstr "Campfire · %d wood, %d stone, %d coins"
 
 msgid "Костёр II: открыт Мьёльнир. После первой волны нажми 5 у верстака"
 msgstr "Campfire II · Mjolnir unlocked. After Wave 1, press 5 at the workbench."
@@ -1690,11 +1579,8 @@ msgstr "Not enough materials in the chest"
 msgid "Подойди к орудию на его уровне"
 msgstr "Move closer on the same floor as the weapon"
 
-msgid " / %d монет"
-msgstr " / %d coins"
-
-msgid "%s %s (дерево ×%d / камень ×%d / осколки ×%d%s)"
-msgstr "%s %s (wood ×%d / stone ×%d / shards ×%d%s)"
+msgid "%s %s (дерево ×%d / камень ×%d / осколки ×%d)"
+msgstr "%s %s (wood ×%d / stone ×%d / shards ×%d)"
 
 msgid "Стена этажа"
 msgstr "Upper Wall"
@@ -1840,20 +1726,20 @@ msgstr "Fires faster and stuns enemies on hit"
 msgid "Одиночный выстрел"
 msgstr "Single shot"
 
-msgid "Баллиста быстро добивает ближайшего орка на линии огня. Каждый болт находит одну цель."
-msgstr "Quickly picks off the nearest orc in the line of fire. Each bolt hits one target."
+msgid "Баллиста бьёт по ближайшему орку на линии огня. Увеличенный болт наносит половину урона соседним целям."
+msgstr "The ballista targets the nearest orc in its line of fire. Larger bolts also deal half damage to nearby enemies."
 
-msgid "Ставь у пролома, где мимо тяжёлых орудий проскальзывают бегуны."
-msgstr "Place it by a breach to catch runners slipping past the heavy guns."
+msgid "Расчисти линию огня от деревьев и валунов."
+msgstr "Clear trees and boulders from its line of fire."
 
 msgid "Удар по группе"
 msgstr "Group attack"
 
-msgid "Катапульта бросает камень в группу из двух и более врагов. Сильнее всего достаётся тем, кто в центре."
-msgstr "Lobs a rock at groups of two or more enemies. Those at the center take the most damage."
+msgid "На земле катапульта бьёт по группам от двух врагов. В воздухе хватает одной летучей мыши. Минимальная дальность — 4,7 м. В центре взрыва урон выше."
+msgstr "Targets groups of at least two ground enemies or a single bat. Minimum range is 4.7 m. The blast deals more damage at the center."
 
-msgid "Оставь 4,7 метра до цели. Вблизи и по одиночке катапульта не стреляет."
-msgstr "Leave at least 4.7 m to the target. Catapults ignore lone enemies and groups that get too close."
+msgid "Бьёт по группам с 4,7 м. Одиночных орков встречай топором."
+msgstr "Hits groups at least 4.7 m away. Use your axe on lone orcs."
 
 msgid "Прямой огонь"
 msgstr "Direct fire"
@@ -1861,8 +1747,8 @@ msgstr "Direct fire"
 msgid "Ядро бьёт по первому врагу и взрывается. Все в радиусе 2,65 метра получают равный урон, если их не прикрывает преграда."
 msgstr "The cannonball explodes on the first enemy it hits. Everyone within 2.65 m takes equal damage unless protected by cover."
 
-msgid "Оставь прямой прострел перед стволом. Для навесного огня выбирай катапульту."
-msgstr "Keep the firing lane clear. Use a Catapult to shoot over obstacles."
+msgid "Заманивай орков в одну точку под взрыв ядра."
+msgstr "Lure orcs together so the blast catches the whole group."
 
 msgid "Баллиста с ядом"
 msgstr "Poison Ballista"
@@ -2764,8 +2650,8 @@ msgstr "Ice Longship"
 msgid "Бортовой залп"
 msgstr "Broadside"
 
-msgid "Ледяной след замедляет врагов без урона. Драккар разворачивается бортом и наносит урон отдельным огненным залпом."
-msgstr "An icy wake slows enemies without dealing damage. The longship turns broadside and deals damage with a separate volley of fire."
+msgid "Ледяной след замедляет без урона. Драккар бьёт огнём по дальнему ряду. Повторные попадания в ту же цель за один залп наносят половину базового урона."
+msgstr "The icy wake slows without dealing damage. A fiery broadside hits the back row. Repeat hits on the same enemy in one volley deal half base damage."
 
 msgid "Выбирай прямой подход. Нос корабля разводит толпу, а три ядра накрывают дальний ряд. После залпа лёд трескается."
 msgstr "Choose a straight lane. The bow parts the crowd and three cannonballs hit the back row. The ice cracks after the volley."
@@ -2817,6 +2703,9 @@ msgstr "The longer the column, the stronger the blast. The beam pierces every en
 
 msgid "У Воронов Одина и Огненной мельницы одна основа. Совмести обе схемы крестом."
 msgstr "Odin's Ravens and the Fire Mill share a base. Overlap the two patterns to form a cross."
+
+msgid "Шире зона попадания"
+msgstr "Wider hit area"
 
 msgid "Усиление одной башни"
 msgstr "Boost for one tower"
@@ -3289,9 +3178,6 @@ msgstr "Set up the rebirth near a wounded enemy."
 msgid "до %d целей за атаку"
 msgstr "up to %d targets per attack"
 
-msgid "G   Зов очага   ·   Огненная волна от костра"
-msgstr "G   Hearth Call   ·   Fire wave from the campfire"
-
 msgid "Эффекты экрана"
 msgstr "Screen effects"
 
@@ -3327,3 +3213,264 @@ msgstr "Colour grading and hit feedback without blur."
 
 msgid "Мягкое свечение, эффект ударной волны и размытие фона за картами."
 msgstr "Soft glow, shockwave effects and background blur behind cards."
+
+msgid "%s   ·   Волна %d   ·   Враги  %d   ·   Секции  %s"
+msgstr "%s   ·   Wave %d   ·   Enemies  %d   ·   Sections  %s"
+
+msgid "V   Сменить вид камеры      ·      Shift + колесо   Масштаб"
+msgstr "V   Switch camera      ·      Shift + wheel   Zoom"
+
+msgid "Авто"
+msgstr "Auto"
+
+msgid "Без ограничений"
+msgstr "Unlimited"
+
+msgid "Бесконечные секции"
+msgstr "Unlimited sections"
+
+msgid "В окне"
+msgstr "Windowed"
+
+msgid "В полноэкранном режиме разрешение меняет детализацию 3D. Интерфейс остаётся чётким."
+msgstr "In fullscreen, resolution adjusts 3D detail. Menus and text stay sharp."
+
+msgid "Вертикальная синхронизация"
+msgstr "VSync"
+
+msgid "Вкл."
+msgstr "On"
+
+msgid "Вождь повержен · Костёр восстановлен"
+msgstr "Warlord defeated · Campfire restored"
+
+msgid "Возврат прежних настроек через %d с"
+msgstr "Reverting in %d s"
+
+msgid "Волна"
+msgstr "Wave"
+
+msgid "Волна началась досрочно"
+msgstr "Wave started early"
+
+msgid "Время"
+msgstr "Time"
+
+msgid "Высокое"
+msgstr "High"
+
+msgid "Графика"
+msgstr "Graphics"
+
+msgid "Громкость музыки, окружения и эффектов регулируется отдельно."
+msgstr "Adjust the music, ambience and sound effects independently."
+
+msgid "Детальные"
+msgstr "Detailed"
+
+msgid "Запас секций не расходуется."
+msgstr "Wall stock is no longer consumed."
+
+msgid "Изменения видны сразу. Для более плавной игры снизь масштаб 3D и качество теней."
+msgstr "Changes apply immediately. Lower 3D scale and shadow quality for smoother play."
+
+msgid "Инверсия мыши по вертикали"
+msgstr "Invert vertical mouse"
+
+msgid "КОСТЁР ПОГАС"
+msgstr "THE FIRE WENT OUT"
+
+msgid "Каменная стена · клавиша 2"
+msgstr "Stone wall · key 2"
+
+msgid "Качество графики"
+msgstr "Graphics quality"
+
+msgid "Качество текстур"
+msgstr "Texture quality"
+
+msgid "Короткий обход, закрытый фланг, новая секция стены."
+msgstr "A quick detour, a closed flank and a new wall section."
+
+msgid "Мягкие"
+msgstr "Soft"
+
+msgid "На весь экран"
+msgstr "Fullscreen"
+
+msgid "Наборы секций стены выпадают в картах"
+msgstr "Wall packs appear as level-up cards"
+
+msgid "Начать сейчас"
+msgstr "Start now"
+
+msgid "Нет секций · Выбери набор при повышении уровня"
+msgstr "No sections · Pick a wall pack at level-up"
+
+msgid "Низкое"
+msgstr "Low"
+
+msgid "ОБОРОНА ВЫСТОЯЛА"
+msgstr "THE FORT HELD"
+
+msgid "Одна секция на каждый участок стены."
+msgstr "Each piece of wall uses one section."
+
+msgid "Отменить   ·   Esc"
+msgstr "Cancel   ·   Esc"
+
+msgid "Отряд можно вызвать и без волн. На поле помещается до 200 врагов."
+msgstr "You can summon a squad even with waves off. The field holds up to 200 enemies."
+
+msgid "Побеждено"
+msgstr "Defeated"
+
+msgid "Продержись 30 минут · 24 волны"
+msgstr "Survive 30 minutes · 24 waves"
+
+msgid "Продолжить в бесконечном режиме"
+msgstr "Continue in Endless Mode"
+
+msgid "Разведчик ищет свободный край стены."
+msgstr "The scout seeks an open end of the wall."
+
+msgid "Размер снаряда"
+msgstr "Projectile size"
+
+msgid "Разобрано · %s"
+msgstr "Dismantled · %s"
+
+msgid "Разрешение"
+msgstr "Resolution"
+
+msgid "Режим экрана"
+msgstr "Window mode"
+
+msgid "Сбросить раздел"
+msgstr "Reset tab"
+
+msgid "Свои настройки · выбранные параметры сохраняются автоматически."
+msgstr "Custom settings · changes are saved automatically."
+
+msgid "Секции  ×%s"
+msgstr "Sections  ×%s"
+
+msgid "Секции снова расходуются."
+msgstr "Walls use sections again."
+
+msgid "Секции стен"
+msgstr "Wall sections"
+
+msgid "Секция возвращена в запас"
+msgstr "Section returned to stock"
+
+msgid "Сохранить"
+msgstr "Keep"
+
+msgid "Сохранить режим экрана?"
+msgstr "Keep these display settings?"
+
+msgid "Среднее"
+msgstr "Medium"
+
+msgid "Стена · держи ЛКМ 3 с"
+msgstr "Wall · hold LMB for 3 s"
+
+msgid "Стены не расходуют запас секций."
+msgstr "Build walls without spending sections."
+
+msgid "Тени"
+msgstr "Shadows"
+
+msgid "Тестовый отряд выбыл до цели. Волна не засчитана."
+msgstr "Test squad lost before reaching its target. No wave progress."
+
+msgid "Ультра"
+msgstr "Ultra"
+
+msgid "Управление"
+msgstr "Controls"
+
+msgid "Уровень"
+msgstr "Level"
+
+msgid "Частота кадров"
+msgstr "Frame rate"
+
+msgid "Чувствительность влияет на поворот и наклон обеих камер."
+msgstr "Sensitivity changes how quickly both cameras turn and tilt."
+
+msgid "Чувствительность мыши"
+msgstr "Mouse sensitivity"
+
+msgid "Экран"
+msgstr "Display"
+
+msgid "Яркость"
+msgstr "Brightness"
+
+msgid "Движение"
+msgstr "Move"
+
+msgid "Бег"
+msgstr "Sprint"
+
+msgid "Удар"
+msgstr "Attack"
+
+msgid "Зов очага · Огненная волна от костра"
+msgstr "Hearth Call · Fire wave from the campfire"
+
+msgid "Карты над шкалой опыта"
+msgstr "Cards above the XP bar"
+
+msgid "На земле"
+msgstr "Ground"
+
+msgid "Выбери карту башни для установки"
+msgstr "Choose a tower card to build"
+
+msgid "На башне"
+msgstr "Tower"
+
+msgid "Нажми цифру сияющей карты для улучшения"
+msgstr "Press a glowing card’s key to upgrade"
+
+msgid "Страницы карт"
+msgstr "Card pages"
+
+msgid "Shift + колесо"
+msgstr "Shift + scroll"
+
+msgid "Масштаб"
+msgstr "Zoom"
+
+msgid "Масштаб вне строительства"
+msgstr "Zoom outside build mode"
+
+msgid "Каменная стена · удерживай левую кнопку 3 секунды"
+msgstr "Stone wall · hold the left mouse button for 3 s"
+
+msgid "Поворот"
+msgstr "Rotate"
+
+msgid "Точнее"
+msgstr "Fine rotation"
+
+msgid "Поставить"
+msgstr "Place"
+
+msgid "Удерживай для ремонта · 20% прочности в секунду"
+msgstr "Hold to repair · 20% durability per second"
+
+msgid "Разобрать · держать 0,5 с"
+msgstr "Dismantle · hold for 0.5 s"
+
+msgid "Вид камеры"
+msgstr "Camera view"
+
+msgid "Второй игрок"
+msgstr "Player 2"
+
+msgid "Пропустить остаток передышки"
+msgstr "Skip the rest of the break"

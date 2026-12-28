@@ -32,17 +32,6 @@
     "kind": "building",
     "camp": 2
   },
-  "fence": {
-    "name": "Fence ×2",
-    "description": "Funnels enemies into ballista fire.",
-    "cost": {
-      "wood": 4,
-      "stone": 0,
-      "shard": 0
-    },
-    "kind": "building",
-    "amount": 2
-  },
   "gate": {
     "name": "Gate",
     "description": "Opens for your team. Enemies must go around or break it.",
@@ -56,7 +45,7 @@
   },
   "wall": {
     "name": "Stone Wall",
-    "description": "A sturdier barrier that holds longer than a fence.",
+    "description": "Spend one wall section to block a lane.",
     "cost": {
       "wood": 4,
       "stone": 6,

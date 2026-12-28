@@ -430,6 +430,27 @@ func frost() -> void:
 	advance(.5)
 	check(target.hp==HP and rear.hp<HP and rear.get("forge_burn",0.0)>raid.elapsed,"independent fire volley")
 
+	# Three large fireballs overlap on the rear target. Each flank target
+	# sees one shell, and the burn from the first hit affects both repeats.
+	reset(62)
+	rig.boosts = {"size":100}
+	target = enemy(5,0,"champion")
+	# A champion stays in place when the hull pushes lighter enemies aside.
+	rear = enemy(8,0,"champion")
+	var left := enemy(8,-4)
+	var right := enemy(8,4)
+	fire(target)
+	advance(1.3)
+	var direct := roundi(104*1.2)
+	var repeat_damage := roundi(52*1.2)
+	check(HP-left.hp==direct and HP-right.hp==direct,"one full hit for each new broadside target")
+	check(HP-rear.hp==direct+3*repeat_damage,"two half hits plus vulnerability on overlapping blasts")
+	advance(2.8)
+	var prior: int = rear.hp
+	fire(target)
+	advance(1.3)
+	check(prior-rear.hp==direct+3*repeat_damage,"next broadside is independent")
+
 func control() -> void:
 	reset(41)
 	fire(enemy(5))

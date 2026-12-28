@@ -5,11 +5,13 @@ const UI = preload("res://scenes/ember_ui.gd")
 const GUIDES := [
 	["WASD   /   Shift", "Движение и бег"],
 	["Пробел", "Прыжок"],
+	["V", "Вид камеры"],
+	["Shift + колесо", "Масштаб вне строительства"],
 	["G", "Зов очага · волна огня"],
 	["Левая кнопка", "Удар или установка"],
 	["Правая кнопка", "Отменить строительство"],
 	["3–9, 0", "Установка или улучшение"],
-	["1   /   2", "Забор / Стена · держи ЛКМ 3 с"],
+	["2", "Стена · держи ЛКМ 3 с"],
 	["Колесо мыши / R", "Поворот · с Shift точнее"],
 	["У (E)", "Бесплатный ремонт · до 5 с"],
 	["Й (Q)", "Разобрать за 0,5 секунды"],
@@ -123,12 +125,12 @@ func setup(live: Node3D) -> void:
 	guide.set_anchors_preset(Control.PRESET_CENTER)
 	guide.offset_left = panel.offset_right + 16
 	guide.offset_right = guide.offset_left + 458
-	guide.offset_top = -201
-	guide.offset_bottom = 201
+	guide.offset_top = -207
+	guide.offset_bottom = 207
 	guide.hide()
 	_label("УПРАВЛЕНИЕ",Vector2(28,20),22,UI.GOLD,true,guide)
 	for i in GUIDES.size():
-		var y := 58 + i*23
+		var y := 56 + i*21
 		_label(GUIDES[i][0],Vector2(28,y),15,UI.MINT,false,guide)
 		_label(GUIDES[i][1],Vector2(190,y),15,UI.TEXT,false,guide)
 
@@ -152,7 +154,7 @@ func _toggle_guide() -> void:
 	guide.visible = not guide.visible
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO,size),Color("#1c0d082e"))
+	draw_rect(Rect2(Vector2.ZERO,size),Color("#06132789"))
 
 func open_menu() -> void:
 	if opened or get_tree().paused or not g.play_focused: return

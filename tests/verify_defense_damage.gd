@@ -36,29 +36,29 @@ func paint(row: Dictionary) -> Material:
 
 func exercise() -> void:
 	g.position_xz=Vector2(4,2)
-	g.progress.coins=250
+	g.arcade_horde.sections=250
 	var forge: Node=g.battle_forge
 	var b: Node=g.build
 	var h: Node=g.arcade_horde
 	forge.grant_card(1,2)
 	var id: String=forge.place_card(1,AT)
 	var west: String=h.place("wall",AT+Vector2.LEFT*2,0)
-	var east: String=h.place("fence",AT+Vector2.RIGHT*2,0)
+	var east: String=h.place("wall",AT+Vector2.RIGHT*2,0)
 	if not check(id!="" and west!="" and east!="","initial construction"): return
 	var gun: Dictionary=b.records[id]
 	var wall: Dictionary=b.records[west]
-	var fence: Dictionary=b.records[east]
+	var neighbor: Dictionary=b.records[east]
 	sample()
 	check(not defense.smoke and defense.critical.is_empty(),"idle smoke allocated")
-	for row: Dictionary in [gun,wall,fence]:
+	for row: Dictionary in [gun,wall,neighbor]:
 		check(not paint(row),"wear on new "+row.type)
 		g.siege._structure_hit(row,{"id":"test"},9)
 	sample()
-	for row: Dictionary in [gun,wall,fence]:
+	for row: Dictionary in [gun,wall,neighbor]:
 		check(paint(row)!=null and paint(row).get_shader_parameter("severity")==1,"initial mark "+row.type)
 		row.hp=floori(row.max_hp*.6)
 	sample()
-	for row: Dictionary in [gun,wall,fence]:
+	for row: Dictionary in [gun,wall,neighbor]:
 		check(paint(row)!=null and paint(row).get_shader_parameter("severity")==2,"medium wear "+row.type)
 		row.hp=floori(row.max_hp*.3)
 	check(defense.critical.is_empty() and not defense.smoke,"premature warning")
@@ -72,14 +72,14 @@ func exercise() -> void:
 		check(old==defense.smoke.get_instance_transform(0),"animation ignored paused clock")
 		sample()
 		check(old!=defense.smoke.get_instance_transform(0),"stationary smoke")
-	for row: Dictionary in [gun,wall,fence]:
+	for row: Dictionary in [gun,wall,neighbor]:
 		check(paint(row)!=null and paint(row).get_shader_parameter("severity")==3,"critical wear "+row.type)
 	await capture("critical")
 	var original: Node3D=gun.node
 	check(forge.fuse(id,1) and gun.node!=original,"fusion")
 	sample()
 	check(paint(gun)!=null and defense.outlets.size()==1,"lost or doubled effects on fusion")
-	check(g.siege.dismantle(fence),"dismantle")
+	check(g.siege.dismantle(neighbor),"dismantle")
 	sample()
 	check(defense.breaches.is_empty() and defense.critical.size()==2,"dismantle flagged as breach")
 	g.siege._structure_hit(wall,{"id":"orc"},10000)
@@ -101,7 +101,7 @@ func exercise() -> void:
 	check(gun.hp==gun.max_hp and b.repair_id=="","complete repair")
 	sample()
 	check(paint(gun)==null and defense.smoke.visible_instance_count==0 and defense.critical.is_empty(),"repair left effects")
-	var fresh: String=h.place("fence",Vector2(wall.x,wall.z),0)
+	var fresh: String=h.place("wall",Vector2(wall.x,wall.z),0)
 	sample()
 	check(fresh!="" and defense.breaches.is_empty(),"rebuilt opening still marked")
 	g.siege._structure_hit(gun,{"id":"orc"},10000)

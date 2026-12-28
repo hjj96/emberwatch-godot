@@ -87,7 +87,7 @@ func _reserve_slot() -> int:
 		streaks.instance_count *= 2
 		for i in range(slot,streaks.instance_count): _hide(i)
 		for shot in bolts:
-			_draw(shot.slot,shot.pos,shot.pos.move_toward(shot.goal,.12),shot.tone,shot.branch=="power")
+			_draw(shot.slot,shot.pos,shot.pos.move_toward(shot.goal,.12),shot.tone,shot.branch=="power",shot.projectile_scale)
 	return slot
 
 # The sight line must match the path as the bolt descends past cover.
@@ -105,6 +105,7 @@ func launch(row: Dictionary, foe: Dictionary, muzzle: Vector3, damage: int) -> v
 	elif posmod(spin,4)==0: style=&"overhead"
 	var tone:=Color("#ffe49e") if branch=="" else Color("#ff904a") if branch=="power" else Color("#83f3ff")
 	var slot:=_reserve_slot()
+	var scale_at_launch: float=g.build.upgrades.projectile_scale(row)
 	serial+=1
 	var key: int=foe.node.get_instance_id()
 	var extra: String=row.get("forge_spares","")
@@ -113,22 +114,38 @@ func launch(row: Dictionary, foe: Dictionary, muzzle: Vector3, damage: int) -> v
 	promised[key]=int(promised.get(key,0))+damage
 	var next: Vector3=muzzle.move_toward(initial,0.12)
 	bolts.append({"slot":slot,"key":key,"from":from,"pos":next,"goal":initial,"foe":foe,"rig":row.id,
-		"mount":row.get("mount",""),"damage":damage,"extra":extra,"style":style,"tone":tone,
+		"mount":row.get("mount",""),"projectile_scale":scale_at_launch,"damage":damage,"extra":extra,"style":style,"tone":tone,
 		"life":0.0,"lifetime":lifetime,"speed":speed,"branch":branch,"part":0 if branch=="power" else posmod(spin,3)})
-	_draw(slot,muzzle,next,tone,branch=="power")
+	_draw(slot,muzzle,next,tone,branch=="power",scale_at_launch)
 	g.battle_forge.combat.fx.standard_cast(muzzle,initial,"turret",branch)
 	g.events.append({"kind":"arcadeBoltLaunch","source":row.id,"target":foe.id,"at":from,"branch":branch})
 	if is_instance_valid(battle.tide_fx) and from.distance_squared_to(g.position_xz)<361.0:
 		battle.tide_fx.pulse(muzzle,tone,.37,false)
 
-func _draw(slot: int, from: Vector3, to: Vector3, color: Color, power: bool) -> void:
+func _draw(slot: int, from: Vector3, to: Vector3, color: Color, power: bool, factor: float) -> void:
 	if not streaks or from.distance_squared_to(to)<.00001: return
 	var aim:=from.direction_to(to)
-	var tail:=to-aim*(1.42 if power else 1.10)
+	var tail:=to-aim*factor*(1.42 if power else 1.10)
 	var axes:=Basis.looking_at(aim,Vector3.UP if absf(aim.y)<.96 else Vector3.RIGHT)
-	var line_width:=WIDTH*(1.36 if power else 1.0)
+	var line_width:=WIDTH*factor*(1.36 if power else 1.0)
 	streaks.set_instance_color(slot,color)
 	streaks.set_instance_transform(slot,Transform3D(axes*Basis.from_scale(Vector3(line_width,line_width,to.distance_to(tail))),to.lerp(tail,.5)))
+
+# A wider single-target round can clip neighbours on impact. Use the
+# actual contact heights, so a bat cannot hit the ground column below it.
+func graze(foe: Dictionary, factor: float) -> Array[Dictionary]:
+	var contacts: Array[Dictionary]=[]
+	var gain: float=factor/g.build.upgrades.PROJECTILE_SCALE-1.0
+	if gain<=.00001: return contacts
+	var radius:=.72+.78*gain
+	var point:=aim_point(foe)
+	for other: Dictionary in battle.enemies:
+		if other.hp<=0 or is_same(foe,other): continue
+		if foe.at.distance_squared_to(other.at)>radius*radius: continue
+		var tip:=aim_point(other)
+		if point.distance_squared_to(tip)<=radius*radius and battle.tower_clear(point,tip,""):
+			contacts.append(other)
+	return contacts
 
 func tick(dt: float) -> void:
 	for i in range(bolts.size()-1,-1,-1):
@@ -149,7 +166,11 @@ func tick(dt: float) -> void:
 			bolts.remove_at(i)
 			if not blocked and reaches and foe.hp>0:
 				var prior: int=foe.hp
+				var nearby:=graze(foe,shot.projectile_scale)
 				battle._damage(foe,shot.damage,shot.from,true,shot.style,shot.part)
+				for other in nearby:
+					battle._damage(other,roundi(shot.damage*.5),shot.from,false)
+					if g.arcade_horde: g.arcade_horde.targets.fired(other,shot.rig)
 				if not shot.extra.is_empty() and g.battle_forge:
 					g.battle_forge.bolt_contact(shot.extra,foe,shot.from,shot.damage)
 				g.events.append({"kind":"arcadeBoltHit","source":shot.rig,"target":foe.id,"at":foe.at,
@@ -160,4 +181,4 @@ func tick(dt: float) -> void:
 				battle.tide_fx.pulse(next,shot.tone,.88 if shot.branch=="power" else .62,shot.branch=="power")
 			continue
 		shot.pos=next
-		_draw(shot.slot,from,next,shot.tone,shot.branch=="power")
+		_draw(shot.slot,from,next,shot.tone,shot.branch=="power",shot.projectile_scale)

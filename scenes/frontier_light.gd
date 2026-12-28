@@ -110,7 +110,8 @@ func sample(g: Node3D) -> void:
 		bounce.y=0.
 		lantern.global_position=g.actor.global_position+Vector3.UP*2.7+bounce.normalized()*1.85
 		lantern.light_energy=.45+.52*night+.28*sunset
-		local_shadows.sample(g,night,sunset)
+		local_shadows.visible=preload("res://scenes/video_options.gd").shadows==2
+		if local_shadows.visible: local_shadows.sample(g,night,sunset)
 		landscape.sample(g,sun.global_basis.z,night,sunset,wave.front,wave.intensity)
 		_mantle(g.mantle,wave,g.now)
 		if g.crew.local_player: _mantle(g.crew.mantle,wave,g.now)

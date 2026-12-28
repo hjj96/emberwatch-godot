@@ -58,26 +58,26 @@ func capture(label: String) -> void:
 	g._set_play_focus(true)
 
 func rosters() -> void:
-	var kinds:={3:"bats",5:"rush",6:"siege",8:"armor"}
-	for wave in range(1,14):
+	var kinds:={3:"bats",5:"rush",6:"siege",8:"armor",12:"rush",14:"siege",16:"armor",18:"bats",20:"rush",22:"siege"}
+	for wave in range(1,25):
 		var plan: Dictionary=mode.plan(wave)
 		var data:=SCOUT.summarize(plan,wave)
 		check(plan.event==kinds.get(wave,""),"event "+str(wave))
-		check(data.total==plan.queue.size()+int(wave==12),"total %d"%wave)
-		check(not data.chief.is_empty()==(wave in [7,8,9,10,12]),"boss %d"%wave)
+		check(data.total==plan.queue.size()+int(wave==24),"total %d"%wave)
+		check(not data.chief.is_empty()==(wave in [7,8,9,10,11,13,15,17,19,21,23,24]),"boss %d"%wave)
 		for side in 4:
 			var count: int=plan.queue.filter(func(r): return r.portal==side).size()
-			check(data.fronts[side]==count+int(wave==12 and side==0),"front %d of %d"%[side,wave])
+			check(data.fronts[side]==count+int(wave==24 and side==0),"front %d of %d"%[side,wave])
 		check(data.bats==plan.queue.filter(func(r): return r.type=="flyer").size(),"bats")
 		if wave==3: check(data.bats>=10,"small swarm")
 		if wave in [5,6,8]: check(data.special>=10,"specialists")
 		if wave in kinds: print("Wave ",wave," ",data.heading," ",data.tags," fronts=",data.fronts)
 	for step in 20:
-		var plan:=PRESSURE.plan(13+step,g.data.meta.portals,true,13)
+		var plan:=PRESSURE.plan(25+step,g.data.meta.portals,true,25)
 		check(plan.event==["bats","","rush","","siege","","armor",""][step%8],"endless %d"%step)
 		check(plan.queue.any(func(r): return r.threat==6)==(step%2==1),"endless boss %d"%step)
 		if step%2==1:
-			check(SCOUT.summarize(plan,13+step).chief in SCOUT.BOSS.values(),"named warning %d"%step)
+			check(SCOUT.summarize(plan,25+step).chief in SCOUT.BOSS.values(),"named warning %d"%step)
 
 func spawned_modifiers() -> void:
 	var rush: Dictionary=mode.plan(5).queue.filter(func(r): return r.get("haste",false) and not r.has("bestiary")).front()
@@ -101,11 +101,11 @@ func spawned_modifiers() -> void:
 
 func controls() -> void:
 	key(KEY_ENTER)
-	check(raid.wave==2 and mode.skipped_breaks==0 and g.progress.coins==18,"early outside respite")
+	check(raid.wave==2 and mode.skipped_breaks==0 and g.arcade_horde.sections==0,"early outside respite")
 	advance_to_rest()
 	check(mode.scout.report.heading.contains("мышей") and mode.scout.report.bats>0,"swarm forecast")
 	var pending: Dictionary=mode.next_plan
-	var before: float=g.progress.coins
+	var before: float=g.arcade_horde.sections
 	await capture("wave-scout")
 	key(KEY_ENTER,true)
 	check(raid.wave==2,"keyboard repeat")
@@ -118,33 +118,33 @@ func controls() -> void:
 	g.tick(.5,Vector2.ZERO)
 	g._update_hud()
 	key(KEY_ENTER)
-	check(raid.wave==2 and not mode.scout.visible and g.progress.coins==before,"disabled waves")
+	check(raid.wave==2 and not mode.scout.visible and g.arcade_horde.sections==before,"disabled waves")
 	g.engineering.spawn_switch.button_pressed=true
 	g.tick(STEP,Vector2.ZERO)
 	g._update_hud()
-	check(mode.scout.visible and mode.scout.bonus==5,"resume")
+	check(mode.scout.visible and mode.scout.can_skip and mode.scout.seconds_left==45,"resume")
 	mode.award({"id":"champion","type":"champion","family":"champion","at":Vector2(12,9)})
-	check(g.progress.coins==before+4,"kill paid during break")
+	check(g.arcade_horde.sections==before,"kill changed stock during break")
 	var t: float=g.now
 	var live: float=raid.elapsed
 	key(KEY_ENTER)
 	key(KEY_ENTER)
 	check(raid.wave==3 and is_same(pending,raid.opening) and raid.opening.event=="bats","consume preview")
 	check(g.now==t and raid.elapsed==live,"live clocks")
-	check(g.progress.coins==before+4+5 and not mode.scout.visible and mode.break_left==0,"one bonus")
+	check(g.arcade_horde.sections==before and not mode.scout.visible and mode.break_left==0,"early wave preserves stock")
 	g.tick(STEP,Vector2.ZERO)
 	check(raid.spawn_index>0 and raid.assault_time()<raid.opening.started_at,"immediate dispatch")
 	advance_to_rest(10.0)
-	check(mode.scout.bonus==2,"reward boundary")
-	before=g.progress.coins
+	check(mode.scout.seconds_left==10 and mode.scout.can_skip,"ten seconds left")
+	before=g.arcade_horde.sections
 	key(KEY_KP_ENTER)
-	check(raid.wave==4 and g.progress.coins==before+2 and mode.skipped_breaks>54,"accumulated offset")
+	check(raid.wave==4 and g.arcade_horde.sections==before and mode.skipped_breaks>54,"accumulated offset")
 	advance_to_rest(.05)
-	check(mode.scout.bonus==1,"last second")
-	before=g.progress.coins
+	check(mode.scout.seconds_left==1,"last second")
+	before=g.arcade_horde.sections
 	for i in 2: g.tick(STEP,Vector2.ZERO)
 	g._update_hud()
-	check(raid.wave==5 and raid.spawn_index>0 and g.progress.coins==before and not mode.scout.visible,"ordinary transition after voluntary ones")
+	check(raid.wave==5 and raid.spawn_index>0 and g.arcade_horde.sections==before and not mode.scout.visible,"ordinary transition after voluntary ones")
 	advance_to_rest()
 	raid.fire=0
 	g.tick(STEP,Vector2.ZERO)
@@ -152,20 +152,25 @@ func controls() -> void:
 	check(raid.phase=="lose" and not mode.scout.visible and not mode.start_early(),"defeat")
 
 func finale() -> void:
-	open_run(11)
+	open_run(23)
 	check(mode.skipped_breaks==0 and mode.forecast.is_empty(),"reset")
 	advance_to_rest()
 	await capture("wave-chief")
-	check(mode.forecast.total==113 and mode.forecast.chief.contains("Вождь"),"north reinforcement")
+	check(mode.forecast.total==200 and mode.forecast.chief.contains("Вождь"),"north reinforcement")
 	key(KEY_ENTER)
 	g.tick(STEP,Vector2.ZERO)
-	check(raid.wave==12 and mode.warlord.boss.hp>0 and raid.spawn_index>0,"early boss with escort")
-	advance_to_rest()
-	check(mode.forecast.total==112 and mode.next_plan.event=="","escort forecast")
+	check(raid.wave==24 and mode.warlord.boss.hp>0 and raid.spawn_index>0,"early boss with escort")
+	raid.elapsed+=PRESSURE.ACTIVE_SECONDS
+	g.tick(STEP,Vector2.ZERO)
+	check(mode.break_left==0 and not mode.start_early() and mode.forecast.is_empty(),"no early finale")
 	raid._damage(mode.warlord.boss,99999,Vector2.ZERO,false)
 	g._update_hud()
-	check(mode.forecast.total==168 and mode.next_plan.event=="bats","forecast after boss death")
-	check(mode.start_early() and raid.wave==13 and raid.opening.endless,"early endless")
+	check(mode.warlord.summoned and mode.warlord.boss.is_empty() and not mode.start_early(),"boss defeated")
+	raid.elapsed=PRESSURE.ROUND_SECONDS-mode.skipped_breaks
+	g.tick(STEP,Vector2.ZERO)
+	check(raid.phase=="victory","earned victory")
+	mode.continue_endless()
+	check(raid.wave==25 and raid.opening.endless and raid.opening.event=="bats","endless from results")
 	check(g.events.filter(func(e): return e.kind=="arcadeBoss").size()==1,"unique boss")
 
 func run() -> void:

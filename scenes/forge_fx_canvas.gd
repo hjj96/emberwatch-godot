@@ -34,6 +34,11 @@ var count := PackedInt32Array()
 var clips: Array = [[], [], []]
 var view := Basis.IDENTITY
 var crowded := false
+# Local coordinates for the parts of one moving round. Never scale the
+# world-space destination, trail path, artillery mount or the next clip.
+var _shot_pivot := Vector3.ZERO
+var _shot_scale := 1.0
+
 var night := 0.0
 var shade: ColorRect
 var skipped := 0
@@ -47,6 +52,10 @@ var _camera: Camera3D
 var marks: MARKS
 var _animated: Array[ShaderMaterial] = []
 var singularity:=Vector4.ZERO
+
+func _begin_round(point: Vector3, shot: Dictionary) -> void:
+	_shot_pivot=point
+	_shot_scale=shot.get("projectile_scale",1.0)
 
 func setup(layer: Node3D, force_draw := false) -> void:
 	combat = layer
@@ -252,6 +261,7 @@ func _process(_delta: float) -> void:
 			any = true
 			if sec >= 0.0:
 				clip.render.call(clip,sec/float(clip.life),sec)
+				_shot_scale=1.0
 	for i in batches.size():
 		batches[i].visible_instance_count = count[i]
 	for slot in lights.size(): lights[slot].visible = _strength[slot] > 0
@@ -280,6 +290,9 @@ func _draw_part(shape: Shape,p: Vector3,size: Vector3,paint: Color,axes := Basis
 		skipped += 1
 		return
 	count[shape] = index + 1
+	if _shot_scale!=1.0:
+		p=_shot_pivot+(p-_shot_pivot)*_shot_scale
+		size*=_shot_scale
 	buffer.set_instance_color(index,paint)
 	buffer.set_instance_transform(index,Transform3D(axes.scaled_local(size.max(ONE*.001)),p))
 

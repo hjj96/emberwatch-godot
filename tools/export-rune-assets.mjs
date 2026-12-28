@@ -21,5 +21,5 @@ const raw=await new GLTFExporter().parseAsync(scene,{binary:true});
 await writeFile(join('assets','rune-hammer.glb'),Buffer.from(raw));
 const g=createGame(0,null,{quickBuild:true,armySiege:true,endless:true});
 const costs=Object.fromEntries(['mjolnir','upgradeMjolnir'].map(key=>[key,craftPrice(g,key)]));
-const camp=Object.fromEntries([2,3].map(n=>{const {description,...cost}=campUpgradeCost(g,n);return [n,cost];}));
+const camp=Object.fromEntries([2,3].map(n=>{const {description,coins,...cost}=campUpgradeCost(g,n);return [n,cost];}));
 await writeFile(join('data','rune-v430.json'),JSON.stringify({commit,costs,camp,melee:MJOLNIR,arc:STORM_RUNE,flight:RUNE_FLIGHT,thunder:THUNDER},null,2)+'\n');

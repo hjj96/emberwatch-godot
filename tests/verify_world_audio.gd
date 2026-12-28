@@ -84,11 +84,11 @@ func _tower() -> void:
 	_expect("fuse",at)
 	_check(not forge.fuse(id,1),"invalid fusion")
 	_expect()
-	for stat: String in ["damage","rate","range"]:
-		var card := {"stat":stat,"percent":50}
+	for stat: String in ["damage","rate","range","size"]:
+		var card := {"stat":stat,"percent":30 if stat=="size" else 50}
 		g.experience.boosts.append(card)
 		_check(forge.apply_boost(id,card),"apply "+stat)
-		_expect("boost_"+stat,at)
+		_expect("boost_range" if stat=="size" else "boost_"+stat,at)
 		_check(not forge.apply_boost(id,card),"reuse "+stat)
 		_expect()
 	_check(g.arcade_horde.upgrade("control"),"control")
@@ -141,11 +141,9 @@ func _orc() -> void:
 func _rewards() -> void:
 	var at: Vector2 = g.position_xz + Vector2.RIGHT*45
 	g.arcade_horde.award({"id":"orc","type":"orc","family":"orc","at":at})
-	_expect("coin",g.position_xz)
+	_expect()
 	g.arcade_horde.award({"id":"mage","type":"mage","family":"mage","at":at})
-	_expect("coin",g.position_xz)
-	g.progress._pickup({"at":at,"value":2,"node":null})
-	_expect("coin",at)
+	_expect()
 	var xp: Node = g.experience
 	xp.xp = xp.required()-xp.XP_PER_KILL
 	xp.award_kill()
@@ -167,17 +165,16 @@ func _run() -> void:
 	g = fort.session
 	g.set_physics_process(false)
 	g._set_play_focus(true)
-	g.progress.coins = 100
+	g.arcade_horde.sections = 100
 	_check(g.siege.begin(),"start wave")
 	cursor = g.events.size()
-	_barrier("fence",Vector2(1,4),"wood")
 	_barrier("wall",Vector2(-3,4),"stone")
 	_tower()
 	_cover("tree-0","wood_hit","tree_fall")
 	_cover("rock-0","stone_hit","rock_break")
 	_orc()
 	_rewards()
-	_check(heard.size()==18,"missing cues "+str(heard.keys()))
+	_check(heard.size()==16 and not heard.has("coin"),"missing cues "+str(heard.keys()))
 	print("WORLD AUDIO Frontier cues=",heard.size()," errors=",errors)
 	fort.queue_free()
 	await process_frame

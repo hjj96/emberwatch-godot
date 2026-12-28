@@ -88,31 +88,29 @@ func _aim(at:Vector2,yaw:=0.0,pitch:=.68) -> void:
 func _try_branch(layout:String,id:int,alt:bool,branch:String) -> void:
 	if not _deploy(layout,id,alt):return
 	var info:Dictionary=g.build.upgrades.offer(rig,branch)
-	var price:=int(g.arcade_horde.UPGRADE[rig.type]) if g.arcade_horde else int(info.late)
 	var original:Dictionary=g.stock.duplicate()
-	g.progress.coins=price-1
+	g.arcade_horde.sections=0
 	_aim(Vector2(rig.x,rig.z)+Vector2.DOWN*2)
 	_check(g.build.focused_id==rig.id,"wrong upgrade target")
-	_check(not _buy(branch) and g.progress.coins==price-1 and g.stock==original and rig.get("branch","")=="","insufficient funds")
-	g.progress.coins=price+30
+	_check(rig.get("branch","")=="" and g.stock==original,"initial branch")
 	g._update_hud()
 	var hint:String=g.crosshair.hint.get_parsed_text()
 	_check(g.crosshair.hint.visible and hint.begins_with(forge._rig_name(rig)) and
 		not hint.contains("Z") and not hint.contains("X") and not hint.contains("монет"),"unexpected upgrade details in focus")
-	_check(_buy(branch) and g.progress.coins==30 and rig.branch==branch,"charged once")
+	_check(_buy(branch) and g.arcade_horde.sections==0 and rig.branch==branch,"free branch choice")
 	var applied:Dictionary=g.stock.duplicate()
 	for key in info.cost:
 		_check(applied[key]==original[key]-(0 if g.arcade_horde else int(info.cost[key])),"wrong material bill")
 	var part:Node3D=rig.node.find_child("Upgrade_"+branch+"*",true,false)
 	_check(is_instance_valid(part) and part.visible,"missing branch visual")
-	_check(not _buy("power" if branch=="control" else "control") and g.progress.coins==30 and g.stock==applied,"second charge")
+	_check(not _buy("power" if branch=="control" else "control") and g.arcade_horde.sections==0 and g.stock==applied,"second branch")
 	if id>3:
 		var cycle:float=forge.combat.ATTACKS[id][2]
 		_check(is_equal_approx(forge.combat._cooldown(rig,id),cycle*(.89 if branch=="control" else 1.0)),"interval")
 	if id==4:
 		forge.grant_card(1)
 		_check(forge.fuse(rig.id,1) and rig.forge_id==18 and rig.branch==branch and rig.node.find_child("Upgrade_"+branch+"*",true,false).visible,"fusion keeps upgrades")
-		_check(g.progress.coins==30 and g.stock==applied,"refit duplicated payment")
+		_check(g.arcade_horde.sections==0 and g.stock==applied,"refit consumed material")
 	count+=1
 	_retire()
 
@@ -130,22 +128,22 @@ func _adjacent_upgrades(game:Node3D) -> void:
 	var other:=location+Vector2.RIGHT*4
 	var midpoint:=(location+other)*.5+Vector2.DOWN*1.5
 	g.position_xz=midpoint
-	g.progress.coins=100
+	g.arcade_horde.sections=100
 	forge.clear_hand()
 	forge.grant_base("turret",2)
 	var left:String=forge.place_base("turret",location)
 	var right:String=forge.place_base("turret",other)
-	_check(forge.base_count("turret")==0 and g.progress.coins==100,"adjacent towers used incorrect payment")
+	_check(forge.base_count("turret")==0 and g.arcade_horde.sections==100,"adjacent towers used incorrect payment")
 	_check(left!="" and right!="","place adjacent ballistas")
 	if left=="" or right=="":
 		_retire()
 		return
-	var before:float=g.progress.coins
+	var before:float=g.arcade_horde.sections
 	_aim(midpoint)
 	_check(g.build.focused_id=="" and not g.crosshair.hint.visible,"gap should not offer upgrades")
 	game._live_key(g,KEY_Z)
 	game._live_key(g,KEY_X)
-	_check(g.progress.coins==before and not g.build.records[left].has("branch") and
+	_check(g.arcade_horde.sections==before and not g.build.records[left].has("branch") and
 		not g.build.records[right].has("branch"),"upgrade through empty space")
 	for i in 2:
 		# Stand closer to the unselected gun, then aim at the farther one.
@@ -158,7 +156,7 @@ func _adjacent_upgrades(game:Node3D) -> void:
 		_check(g.build.focused_id==expected,"did not aim at farther ballista")
 		game._live_key(g,KEY_Z if i==0 else KEY_X)
 		_check(g.build.records[expected].get("branch","")==branch and
-			g.progress.coins==before-(i+1)*mode.UPGRADE.turret,"wrong targeted upgrade or charge")
+			g.arcade_horde.sections==before,"wrong targeted upgrade or charge")
 	_check(g.build.records[left].get("branch","")=="power" and g.build.records[right].get("branch","")=="control",
 		"adjacent upgrades did not remain independent")
 	_retire()

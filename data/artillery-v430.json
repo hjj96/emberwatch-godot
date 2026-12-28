@@ -20,8 +20,7 @@
           "wood": 3,
           "stone": 3,
           "shard": 1
-        },
-        "late": 3
+        }
       },
       "control": {
         "flying": true,
@@ -35,8 +34,7 @@
           "wood": 4,
           "stone": 2,
           "shard": 1
-        },
-        "late": 3
+        }
       }
     },
     "catapult": {
@@ -67,8 +65,7 @@
           "wood": 2,
           "stone": 3,
           "shard": 1
-        },
-        "late": 4
+        }
       },
       "control": {
         "capacity": 9,
@@ -84,8 +81,7 @@
           "wood": 3,
           "stone": 2,
           "shard": 1
-        },
-        "late": 4
+        }
       }
     },
     "cannon": {
@@ -111,8 +107,7 @@
           "wood": 2,
           "stone": 3,
           "shard": 1
-        },
-        "late": 5
+        }
       },
       "control": {
         "capacity": 10,
@@ -127,8 +122,7 @@
           "wood": 3,
           "stone": 2,
           "shard": 1
-        },
-        "late": 5
+        }
       }
     }
   }

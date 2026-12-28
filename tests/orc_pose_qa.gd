@@ -65,6 +65,7 @@ static func run(root: Node3D,capture: bool) -> void:
 	if float(measures.runner.swing)<=float(measures.champion.swing)*1.17:
 		errors.append("light and heavy gait are not readable")
 	g.position_xz=Vector2(6,-6)
+	g.arcade_horde.grant_sections(1)
 	var wall_id:String=g.arcade_horde.place("wall",Vector2(1,-6))
 	var timings := {}
 	for family in acquired:

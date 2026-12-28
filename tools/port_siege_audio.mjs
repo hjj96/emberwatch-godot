@@ -36,6 +36,6 @@ function write(name,source){
 }
 const tones=["waveOpen","waveWind","wallBreak","wallRepair","thunderOn","runeSeat","runeArc"];
 for(const key of tones)write(key,oscillatorPreset(key));
-for(const key of ["axeContact","woodCut","stoneChip","coinCatch"])write(key,actionSample(key,rate));
+for(const key of ["axeContact","woodCut","stoneChip"])write(key,actionSample(key,rate));
 for(const key of ["torsion","lever","stoneSettle","emberKick","emberScatter","socketLatch"])write(key,artillerySample(key,rate));
 for(const key of ["siegeBreath","siegeHeld"])write(key,siegeClearSample(key,rate));

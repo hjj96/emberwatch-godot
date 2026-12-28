@@ -127,7 +127,7 @@ func _reject() -> void:
 func _apply() -> void:
 	_view()
 	var hand: Dictionary = forge.hand.duplicate()
-	var coins: float = g.progress.coins
+	var sections: float = g.arcade_horde.sections
 	var first := stock[0]
 	var duplicate_card := stock[1]
 	_key(KEY_3)
@@ -152,7 +152,7 @@ func _apply() -> void:
 	hand.B -= 1
 	_check(not paused and rig.forge_id==16 and rig.boosts==expected and stock.size()==3 and
 		forge.hand==hand and neighbor.forge_id==1 and neighbor.get("boosts",{}).is_empty() and
-		g.progress.coins==coins and g.build.selected=="","fusion changed boosts, inventory or neighbor")
+		g.arcade_horde.sections==sections and g.build.selected=="","fusion changed boosts, inventory or neighbor")
 
 func _run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()

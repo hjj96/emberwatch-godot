@@ -48,6 +48,7 @@ func build_and_service() -> void:
 	var id: String=forge.place_card(1,AT)
 	check(id!="","place a tower")
 	if id=="": return
+	mode.grant_sections(1)
 	check(mode.place("wall",AT-Vector2.RIGHT*2)!="","place a wall")
 	check(forge.fuse(id,1),"fusion")
 	var r: Dictionary=g.build.records[id]
@@ -59,10 +60,10 @@ func build_and_service() -> void:
 	g.pitch=.68
 	g._update_view(STEP,true)
 	g._update_hud()
-	var before: float=g.progress.coins
+	var before: float=g.arcade_horde.sections
 	check(g.build.repair_action() and g.build.repair_id==r.id,"start repair in respite")
 	g.build.tick_repair(5.0)
-	check(r.hp==r.max_hp and g.progress.coins==before,"free repair")
+	check(r.hp==r.max_hp and g.arcade_horde.sections==before,"free repair")
 	check(r.forge_id==16 and r.boosts.damage==15,"repair lost weapon or boost")
 
 func first_wave() -> void:
@@ -81,14 +82,14 @@ func first_wave() -> void:
 	# Leave due orders in the old queue and free a slot on the EXACT boundary.
 	raid.opening.cap=1
 	g.tick(STEP,Vector2.ZERO)
-	check(mode.break_left==0 and raid.spawn_index==1 and raid.departure_delay>0,"cap before break")
+	check(mode.break_left==0 and raid.spawn_index==1 and raid.departure_delay==0,"cap before break")
 	raid.opening.cap=30
 	g.tick(STEP,Vector2.ZERO)
 	g._update_hud()
 	check(raid.phase=="wave" and raid.wave==1 and raid.enemies.has(survivor),"entry lost survivor")
 	check(raid.spawn_index==1 and is_equal_approx(mode.break_left,45.0) and mode.scout.seconds_left==45,"first frame of rest")
-	check(mode.scout.visible and mode.scout.report.wave==2 and mode.scout.bonus==5,"next wave and early start bonus")
-	check(g.progress.coins==25 and raid.fire==348,"bonus and hearth repair on entry")
+	check(mode.scout.visible and mode.scout.report.wave==2 and mode.scout.can_skip,"next wave and early start")
+	check(g.arcade_horde.sections==0 and raid.fire==348,"hearth repair on entry")
 	check(mode.approaches.cues.is_empty() and raid.rifts.charge_index==-1,"false arrival warning")
 	check(g.engineering.lab.spawn(0,0,1)==0 and raid.enemies.size()==1,"manual spawn bypass")
 	await capture()
@@ -115,7 +116,7 @@ func first_wave() -> void:
 	check(raid.spawn_index==1 and mode.break_left==frozen and survivor.at!=old,"spawn toggle froze actors or changed countdown")
 	g.engineering.spawn_switch.button_pressed=true
 	build_and_service()
-	var balance: float=g.progress.coins
+	var balance: float=g.arcade_horde.sections
 	var leaked:=false
 	var missed:=false
 	for i in range(1,roundi(PRESSURE.BREAK_SECONDS/STEP)):
@@ -124,20 +125,20 @@ func first_wave() -> void:
 		if i%40==0:
 			g._update_hud()
 			var left:=PRESSURE.BREAK_SECONDS-i*STEP
-			if not mode.scout.visible or mode.scout.seconds_left!=ceili(left) or mode.scout.bonus!=mini(5,ceili(left/5.0)): missed=true
-	check(not leaked and not missed,"45 seconds of quiet and correct early start rewards")
+			if not mode.scout.visible or mode.scout.seconds_left!=ceili(left) or not mode.scout.can_skip: missed=true
+	check(not leaked and not missed,"45 seconds of quiet and correct countdown")
 	check(raid.enemies.has(survivor) and survivor.at!=old,"lost active orc")
 	check(raid.rifts.charge_index==-1 and mode.approaches.cues.is_empty(),"stale forecast at end of break")
-	check(g.progress.coins==balance and raid.fire==348,"repeated bonus")
+	check(g.arcade_horde.sections==balance and raid.fire==348,"repeated repairs")
 	g.tick(STEP,Vector2.ZERO)
 	g._update_hud()
 	check(raid.wave==2 and raid.spawn_index>0 and raid.enemies.size()>1 and raid.enemies.has(survivor),"new wave with survivor")
 	check(mode.break_left==0 and not mode.scout.visible and mode.scout.report.is_empty(),"stale forecast")
-	check(g.progress.coins==balance and raid.fire==348,"double payout at start")
+	check(g.arcade_horde.sections==balance and raid.fire==348,"double payout at start")
 	check(g.events.filter(func(e): return e.kind=="arcadeBreak").size()==1,"duplicated rest event")
 	raid.elapsed=PRESSURE.STAGE_SECONDS+PRESSURE.ACTIVE_SECONDS+raid.held_spawns
 	g.tick(STEP,Vector2.ZERO)
-	check(mode.last_bonus==9 and g.progress.coins==balance+9,"second rest reward")
+	check(g.arcade_horde.sections==balance,"second rest stock")
 	raid.fire=0
 	g.tick(STEP,Vector2.ZERO)
 	g._update_hud()
@@ -165,7 +166,7 @@ func clear_during_break() -> void:
 
 func boss_and_endless() -> void:
 	open_run()
-	check(mode.break_left==0 and mode.last_bonus==0 and g.progress.coins==18,"restart")
+	check(mode.break_left==0 and g.arcade_horde.sections==0,"restart")
 	raid.wave=PRESSURE.BOSS_WAVE-1
 	raid.begin()
 	raid.elapsed=PRESSURE.BOSS_AT-PRESSURE.BREAK_SECONDS-STEP
@@ -175,19 +176,21 @@ func boss_and_endless() -> void:
 	for i in roundi(PRESSURE.BREAK_SECONDS/STEP)-1: g.tick(STEP,Vector2.ZERO)
 	check(raid.enemies.is_empty() and mode.warlord.boss.is_empty(),"early escort or warlord")
 	g.tick(STEP,Vector2.ZERO)
-	check(not mode.warlord.boss.is_empty() and raid.wave==12,"warlord on schedule")
+	check(not mode.warlord.boss.is_empty() and raid.wave==24,"warlord on schedule")
 	if mode.warlord.boss.is_empty(): return
 	var boss: Dictionary=mode.warlord.boss
 	raid.elapsed=PRESSURE.BOSS_AT+PRESSURE.ACTIVE_SECONDS
 	g.tick(STEP,Vector2.ZERO)
-	check(raid.enemies.has(boss) and mode.break_left>44.9,"despawned boss")
+	check(raid.enemies.has(boss) and mode.break_left==0 and not mode.start_early(),"despawned boss")
 	raid._damage(boss,boss.hp,Vector2.ZERO,false)
 	var count: int=raid.spawn_index
 	g.tick(.5,Vector2.ZERO)
-	check(raid.spawn_index==count and mode.break_left>44,"killing boss broke timer")
+	check(raid.spawn_index>=count and mode.break_left==0 and mode.warlord.boss.is_empty(),"killing boss broke timer")
 	raid.elapsed=PRESSURE.BOSS_AT+PRESSURE.STAGE_SECONDS
 	g.tick(STEP,Vector2.ZERO)
-	check(raid.wave==13 and raid.opening.endless and mode.break_left==0,"endless restart")
+	check(raid.wave==24 and raid.phase=="victory","expected finale")
+	mode.continue_endless()
+	check(raid.wave==25 and raid.opening.endless and mode.break_left==0,"endless restart")
 	raid.elapsed+=PRESSURE.ACTIVE_SECONDS
 	g.tick(STEP,Vector2.ZERO)
 	check(mode.break_left>44.9 and g.events.filter(func(e): return e.kind=="arcadeBoss").size()==1,"endless rest or repeat boss")

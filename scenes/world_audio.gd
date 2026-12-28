@@ -1,5 +1,5 @@
 extends RefCounted
-## World cues follow committed actions. Build previews and refused purchases stay silent.
+## World cues follow committed actions. Build previews and cancelled placements stay silent.
 const MASONRY := ["wall","edge_wall","parapet","rollstone","gustplate","cannon"]
 
 static func _building(g: Node3D, id: String, sample: String, pitch := 1.0) -> Array:
@@ -18,7 +18,6 @@ static func cue(ev: Dictionary, g: Node3D) -> Array:
 					var pitch := 1.08 if ev.type=="turret" else .94 if ev.type=="catapult" else .83
 					return ["build_rig",at,4,pitch,0.0]
 				_: return ["build_stone" if ev.type in MASONRY else "build_wood",at,4,1.0,0.0]
-		"fortify": return _building(g,ev.id,"build_stone")
 		"rebuildBreach","repairHit": return _building(g,ev.id,"repair")
 		"repaired":
 			# A held repair already sounded on every hammer contact.
@@ -37,16 +36,11 @@ static func cue(ev: Dictionary, g: Node3D) -> Array:
 		"forgeInstalled":
 			if ev.fusion: return _building(g,ev.source,"fuse")
 		"towerBoost":
+			if ev.stat=="size": return _building(g,ev.source,"boost_range",.82)
 			if ev.stat in ["damage","rate","range"]: return _building(g,ev.source,"boost_"+ev.stat)
 		"arcadeUpgrade","rigUpgrade":
 			return _building(g,ev.target,"boost_damage" if ev.branch=="power" else "boost_rate",.92)
-		"arcadeCoin":
-			# Frequent kill payouts share the coin cooldown and yield to weapons.
-			return ["coin",ev.at,2,1.0 if ev.value==1 else 1.12,-6.0]
-		"coinPickup":
-			return ["coin",ev.at,3,1.0 if ev.value==1 else 1.12,-1.0]
-		"treasure_claim":
-			if ev.reward.get("coins",0)>0: return ["coin",ev.at,4,.9,0.0]
+		"treasure_claim": return ["card",ev.at,4,.9,0.0]
 		"levelUp": return ["level",null,5,1.0,0.0]
 		"rewardChosen": return ["card",null,4,1.0,0.0]
 	return []

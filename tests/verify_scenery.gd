@@ -123,7 +123,7 @@ func _run() -> void:
 	check(g.terrain.find_children("Field stone*","Node3D",true,false).is_empty(),"baked throwing stone on Frontier")
 	for stone: Node3D in g.field_stones.get_children():
 		check(not stone.visible,"visible throwing stone at spawn")
-	var gold: float = g.progress.coins
+	var reserve: float = g.arcade_horde.sections
 	var stock: Dictionary = g.stock.duplicate()
 	var bag: Dictionary = g.bag.duplicate()
 	# Keep the real opening scouts out of the axe/cover fixtures. The shorter
@@ -142,7 +142,7 @@ func _run() -> void:
 	var at := Vector2(rock.x,rock.z)
 	var hit := {}
 	check(siege.projectile_clear(siege._world(at+Vector2.UP*3,.7),siege._world(at+Vector2.DOWN*3,.7),"","",3.0,false,hit),"clear arc hit low rock")
-	check(g.progress.coins==gold and g.stock==stock and g.bag==bag and g.experience.xp==0 and siege.kills==0,"unearned rewards")
+	check(g.arcade_horde.sections==reserve and g.stock==stock and g.bag==bag and g.experience.xp==0 and siege.kills==0,"unearned rewards")
 	print("SCENERY Frontier contact, cover and inventory errors=",errors)
 	fort.queue_free()
 	await process_frame

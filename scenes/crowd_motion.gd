@@ -2,6 +2,7 @@ extends RefCounted
 ## Plan the mover's own displacement. Every half-plane includes zero:
 ## a neighbour can constrain a step, never initiate one or push from behind.
 const CELL := 2.4
+const NO_PEERS := []
 var cells: Dictionary={}
 var cell_size:=CELL
 var normals:=PackedVector2Array()
@@ -25,6 +26,12 @@ func plan(foe: Dictionary, from: Vector2, wish: Vector2, dt: float) -> Vector2:
 	if speed<.00001: return Vector2.ZERO
 	var cell:=Vector2i((from/cell_size).floor())
 	var radius: float=foe.crowd_radius
+	var lift: float=foe.lift
+	var body: float=foe.body_radius
+	var origin2:=from.length_squared()
+	# begin() sizes the grid for two of the widest bodies plus the .42 m contact margin.
+	# Reject distant pairs before looking up their individual radii.
+	var reach2:=cell_size*cell_size
 	var axis:=wish/speed
 	if foe.point<foe.route.size() and not foe.has("bypass_heading"):
 		var heading:=from.direction_to(foe.route[foe.point])
@@ -36,22 +43,22 @@ func plan(foe: Dictionary, from: Vector2, wish: Vector2, dt: float) -> Vector2:
 	ceilings.clear()
 	for z in range(cell.y-1,cell.y+2):
 		for x in range(cell.x-1,cell.x+2):
-			var key:=Vector2i(x,z)
-			if not cells.has(key): continue
-			for peer: Dictionary in cells[key]:
-				var diff: Vector2=peer.at-from
-				var range_sum:=radius+float(peer.crowd_radius)
+			for peer: Dictionary in cells.get(Vector2i(x,z),NO_PEERS):
+				var pos: Vector2=peer.at
+				var diff:=pos-from
 				var d2:=diff.length_squared()
-				if d2>(range_sum+.42)*(range_sum+.42) or absf(foe.lift-peer.lift)>=1.32 or peer.hp<=0: continue
-				if is_same(foe,peer) or d2<.00000001: continue
+				if d2>reach2 or d2<.00000001: continue
+				var range_sum:=radius+float(peer.crowd_radius)
+				if d2>(range_sum+.42)*(range_sum+.42) or absf(lift-peer.lift)>=1.32 or peer.hp<=0: continue
+				if is_same(foe,peer): continue
 				var d:=sqrt(d2)
 				var n:=diff/d
 				var ahead:=axis.dot(n)
-				var hard:=float(foe.body_radius)+float(peer.body_radius)+.045
+				var hard:=body+float(peer.body_radius)+.045
 				var gap:=maxf(0.0,d-hard)
 				# Reserve room for the actor nearer the objective to turn.
 				# The next rank brakes early instead of wedging both shoulders.
-				var follows: bool=from.length_squared()>peer.at.length_squared()
+				var follows:=origin2>pos.length_squared()
 				var other: Vector2=peer.get("walk_velocity",Vector2.ZERO)
 				if follows:
 					var room:=gap-(.20 if hard<1.0 else .31)

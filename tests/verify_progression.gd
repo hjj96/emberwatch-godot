@@ -83,13 +83,13 @@ func _run() -> void:
 		g.position_xz = SITE + Vector2.DOWN*2
 		_check(f.hand.size()==1 and id in [1,2,3] and f.card_count(id)==1,"one starting card per run")
 		_check(g.experience.boosts.is_empty(),"clean restart")
-		g.progress.coins = 0
+		g.arcade_horde.sections = 0
 		if i==0:
 			_boosts(g)
 		elif i==1:
 			_axe(fort,g)
 		else:
-			_check(f.place_card(id,SITE)!="" and f.card_count(id)==0 and g.progress.coins==0,"free deployment")
+			_check(f.place_card(id,SITE)!="" and f.card_count(id)==0 and g.arcade_horde.sections==0,"free deployment")
 		fort._leave_live()
 		await process_frame
 	print("PROGRESSION checks=",checks," errors=",errors)

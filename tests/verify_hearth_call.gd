@@ -60,7 +60,7 @@ func _run() -> void:
 	paused=true
 	_check(not skill.cast() and skill.charge==1.0,"no activation through pause")
 	paused=false
-	var balance: int=g.progress.coins
+	var balance: int=g.arcade_horde.sections
 	var count: int=g.arcade_horde.total_kills
 	_press(KEY_G)
 	_check(skill.age==0.0 and skill.charge==0.0 and not skill.cast(),"G starts one wave")
@@ -76,7 +76,7 @@ func _run() -> void:
 	_check(near.hp==28 and edge.hp>near.hp and edge.hp<100,"falloff and no repeat hits")
 	_check(boss.hp==475 and boss.push.is_zero_approx(),"no boss knockback or lethal burst")
 	_check(lab.hp==1 and beyond.hp==1,"lab and distant enemies remain intact")
-	_check(victim.hp==0 and g.progress.coins>balance and g.arcade_horde.total_kills==count+1,"real death and rewards")
+	_check(victim.hp==0 and g.arcade_horde.sections==balance and g.arcade_horde.total_kills==count+1,"real death and rewards")
 	_check(skill.charge==0.0,"cannot charge itself")
 	raid._damage(near,100,Vector2.ZERO,false)
 	for i in 24: g.tick(STEP,Vector2.ZERO)

@@ -5,12 +5,14 @@ const UI = preload("res://scenes/ember_ui.gd")
 const RECIPES = preload("res://scenes/fusion_recipes.gd")
 const TIER_TONES := {1:UI.MUTED,2:Color("#98dcff"),3:Color("#ddafff"),4:UI.GOLD}
 const ICONS := {
+	"size":preload("res://assets/rewards/projectile.svg"),
+	"walls":preload("res://assets/rewards/sections.svg"),
 	"damage":preload("res://assets/rewards/axe.svg"),
 	"rate":preload("res://assets/rewards/rate.svg"),
 	"range":preload("res://assets/rewards/range.svg"),
 }
-const TRAIT := {"damage":"Урон", "rate":"Скорострельность", "range":"Дальность выстрела"}
-const TONES := {"base":UI.GOLD, "damage":Color("#ff7247"), "rate":Color("#4effc8"), "range":Color("#c795ff")}
+const TRAIT := {"size":"Размер снаряда", "walls":"Секции стен", "damage":"Урон", "rate":"Скорострельность", "range":"Дальность выстрела"}
+const TONES := {"size":Color("#6dcaff"), "walls":Color("#ffd29c"), "base":UI.GOLD, "damage":Color("#ff7247"), "rate":Color("#4effc8"), "range":Color("#c795ff")}
 const ELEMENTS := {4:Color("#b0fd4b"), 5:Color("#e995ff"), 11:Color("#ff963a"),
 	14:Color("#52cfff"), 51:Color("#89faff"), 66:Color("#62e9ff"), 67:Color("#ffd464")}
 const FACE := Vector2(304,376)
@@ -42,6 +44,7 @@ var kind: String
 var stat: String
 var reward: String
 var title: String
+var _usage: String
 var art: Texture2D
 var _tower := 0
 var _tier := 0
@@ -90,13 +93,18 @@ func configure(slot: int, track: Node) -> void:
 		title = row.name
 		art = load("res://assets/forge/%d.webp" % _tower)
 		reward = LANG.t(ATTACK.get(_tower,row.role))
+		_usage = LANG.t("Построй или объедини") if _tier==1 else LANG.t("Готовая башня")
 		tone = ELEMENTS.get(_tower, UI.GOLD)
 	else:
 		art = null
 		_tier = 0
 		title = LANG.t(TRAIT[stat])
-		reward = "+%d%%" % item.percent
-	accessibility_name = "%d. %s. %s" % [slot_number, title, reward]
+		reward = "×%d" % item.count if stat == "walls" else "+%d%%" % item.percent
+		match stat:
+			"walls": _usage = LANG.t("Каменная стена · клавиша 2")
+			"size": _usage = LANG.t("Шире зона попадания")
+			_: _usage = LANG.t("Усиление одной башни")
+	accessibility_name = "%d. %s. %s. %s" % [slot_number, title, reward, _usage]
 	if art: accessibility_name += ". " + LANG.t("УРОВЕНЬ  %d") % _tier
 	_age = -.065*slot
 	_choice = 0.0
@@ -183,13 +191,20 @@ func _face(t: float, lift: float) -> void:
 	_well.border_color = UI.LINE.lerp(UI.GOLD,lift*.75)
 	draw_style_box(_well,well)
 	var center := CENTER-_lean*5.0
-	glow(self,center,Vector2(292,222),Color(UI.LINE,.59))
+	glow(self,center,Vector2(292,222),Color(tone,.26))
 	if lift>.01:
 		glow(self,center,Vector2(216,202),Color(tone,.30*lift))
 	for i in 12:
 		var phase := fposmod(t*(.14+.025*(i%4))+i*.618,1.0)
 		var p := Vector2(30+fmod(i*113.3,247)+sin(t+i)*4,219-170*phase)
 		draw_circle(p,1.2+(i%3)*.36,Color(UI.MINT,sin(phase*PI)*(.24+.54*lift)),true,-1,true)
+	# Facets catch the element colour even before mouse focus.
+	for i in 4:
+		var a := PI*.5*i
+		draw_arc(CENTER,94,a+.13,a+PI*.5-.13,22,Color(tone,.24+.14*lift),1.3,true)
+		var point := CENTER+Vector2.from_angle(a)*94
+		draw_circle(point,2.8,Color(tone,.74),true,-1,true)
+	UI.divider(self,Vector2(size.x*.5,232),86,tone)
 	_line(title,261,27,UI.TEXT,size.x-35)
 	_line(reward,302,20 if art else 43,UI.MINT if art else UI.GOLD,size.x-36,art!=null)
 	if disabled:
@@ -198,9 +213,7 @@ func _face(t: float, lift: float) -> void:
 		var y := 344+(title_font.get_ascent(20)-title_font.get_descent(20))*.5
 		draw_string(title_font,Vector2(53,y),LANG.t("В запасе").to_upper(),HORIZONTAL_ALIGNMENT_CENTER,size.x-106,20,UI.INK)
 	else:
-		var use := LANG.t("Усиление одной башни")
-		if art: use = LANG.t("Построй или объедини") if _tier==1 else LANG.t("Готовая башня")
-		_line(use,345,18,UI.MUTED,249,true)
+		_line(_usage,345,18,UI.MUTED,249,true)
 
 # Draw the key and tier above the illustration, even during a tilt.
 func _badges() -> void:
@@ -235,7 +248,7 @@ func _power(center: Vector2, lift: float) -> void:
 					draw_arc(center,90,end-.16,end,6,Color(tone,hot*f),14*f,true)
 					draw_arc(center,93,end-.16,end,6,Color(UI.MINT,hot*f),5*f,true)
 				star(self,center+Vector2.from_angle(tip)*92,13*hot,Color.WHITE)
-		"range":
+		"size", "walls", "range":
 			var r := 114.0-27.0*smoothstep(0,.27,t)+sin(t*5)*3
 			for i in 4:
 				var axis := Vector2.from_angle(PI*.25+i*PI*.5)

@@ -29,6 +29,10 @@ func _press(id: String) -> void:
 
 func _select(id: String) -> void:
 	var button := _menu.find_child(id, true, false) as Button
+	var settings := button.find_parent("SettingsOverlay")
+	for i in settings._pages.size():
+		if settings._pages[i].is_ancestor_of(button): _press("Page%d" % i)
+	_check(button.is_visible_in_tree(), "Control hidden on its page " + id)
 	button.button_pressed = true
 	button.pressed.emit()
 
@@ -66,9 +70,13 @@ func _check_layout() -> void:
 		var bounds := panel.get_global_rect()
 		_check(_host.get_global_rect().encloses(bounds), "Graphics panel out of bounds at %s" % dims)
 		_check(not settings.is_visible_in_tree(), "Title buttons still active behind settings")
-		for child in panel.find_children("*","Button",true,false):
-			_check(bounds.encloses(child.get_global_rect()), "Option outside graphics panel: "+str(child.name))
-
+		for i in 4:
+			_press("Page%d" % i)
+			await process_frame
+			for child in panel.find_children("*","Control",true,false):
+				if not child.is_visible_in_tree(): continue
+				if child is BaseButton or child is Slider:
+					_check(bounds.grow(1).encloses(child.get_global_rect()), "Option outside panel at %s: %s" % [dims,child.name])
 		_press("Back")
 		_check(settings.has_focus(), "Closing settings did not restore focus")
 

@@ -16,7 +16,7 @@ func setup(s: Node3D,game: Node3D) -> void:
 
 func _cluster_radius(row: Dictionary) -> float:
 	var branch: Dictionary=g.build.upgrades.profile(row.type,row.get("branch",""))
-	return (float(branch.radius)+.32*String(row.get("forge_spares","")).count("K"))*.76
+	return (float(branch.radius)+.32*String(row.get("forge_spares","")).count("K"))*.76*g.build.upgrades.run_multiplier(row,"size")
 
 func closest_target(row: Dictionary) -> Dictionary:
 	var from := Vector2(row.x,row.z)
@@ -91,6 +91,8 @@ func launch(row: Dictionary,shot: Dictionary) -> void:
 	row.erase("heavy_tracking")
 	shot.extra=row.get("forge_spares","")
 	shot.damage_scale=g.build.upgrades.damage_multiplier(row)
+	shot.projectile_scale=g.build.upgrades.projectile_scale(row)
+	shot.area_scale=g.build.upgrades.run_multiplier(row,"size")
 	shot.src=muzzle
 	shot.start=battle.elapsed
 	shot.last=shot.src
@@ -106,7 +108,7 @@ func impact(shot: Dictionary,p: Vector3,covered: bool) -> void:
 	var branch: Dictionary=g.build.upgrades.profile(shot.type,shot.get("branch",""))
 	var extra: String=shot.get("extra","")
 	var damage_scale:=float(shot.get("damage_scale",1.0))
-	var radius: float=branch.radius+.32*extra.count("K")
+	var radius: float=(branch.radius+.32*extra.count("K"))*shot.get("area_scale",1.0)
 	var primary: Dictionary={}
 	var best := INF
 	var primary_damage := 0

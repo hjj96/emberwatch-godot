@@ -13,30 +13,26 @@ const STAGE_SECONDS := ACTIVE_SECONDS + BREAK_SECONDS
 # Added to march pace for the leading ranks on each opening front.
 const OPENING_RUSH := [4.2,1.35,.8]
 const FIRST_HEARTH_HIT := 20.0 # From entering the run, including preparation.
-# Entries are scheduled enemies and the live cap, one pair per wave.
+# A regular siege lasts 24 complete stages. The Warlord takes one of
+# the last 200 places. Cap is high enough to dispatch even slow packs.
 const OPENING := [
-	Vector2i(34,30), Vector2i(46,39), Vector2i(60,48),
-	Vector2i(76,57), Vector2i(94,69), Vector2i(114,82),
-	Vector2i(136,96), Vector2i(160,112), Vector2i(184,130),
-	Vector2i(210,150), Vector2i(136,135),
+	34, 44, 54, 64, 74, 82, 90, 96,
+	104, 112, 120, 128, 136, 144, 152, 160,
+	166, 174, 182, 190, 196, 200, 200, 199,
 ]
-const PEAK_WAVE := 10
-const BOSS_WAVE := PEAK_WAVE+2
+const PEAK_WAVE := 22
+const BOSS_WAVE := 24
 const BOSS_AT := (BOSS_WAVE-1)*STAGE_SECONDS
-const ESCORT := Vector2i(112,118)
+const ROUND_SECONDS := BOSS_WAVE*STAGE_SECONDS
+const MAX_ENEMIES := 200
 const GATES_PER_PORTAL := 5 # RaidForest: gate = route + 4 * mouth
 
 static func plan(number: int, portals: Array, perimeter := true, endless_from := 0) -> Dictionary:
 	var wave := maxi(1, number)
 	var endless := endless_from>0 and wave>=endless_from
 	var endless_step := maxi(0,wave-endless_from) if endless else 0
-	var pressure := ESCORT
-	if wave<BOSS_WAVE:
-		pressure=OPENING[wave-1]
-	elif endless:
-		pressure=Vector2i(168+mini(endless_step,12)*7,130+mini(endless_step,5)*4)
-	var count := pressure.x
-	var cap := pressure.y
+	var count: int = OPENING[wave-1] if wave<=BOSS_WAVE else MAX_ENEMIES
+	var cap := mini(MAX_ENEMIES, count+12)
 	var chapter := mini(wave-1,7)
 	var routes := _routes(portals, wave)
 	var fronts := []
@@ -115,11 +111,11 @@ static func plan(number: int, portals: Array, perimeter := true, endless_from :=
 	EVENTS.apply(queue,reserved,result.event)
 	var first: float = queue.front().startAt
 	var span := maxf(.01,float(queue.back().startAt)-first)
-	# The main escalation is the composition and density. Keep per-target
-	# durability tame while players are accumulating and fusing cards.
-	var strength_step := mini(wave-1,PEAK_WAVE-1)+mini(endless_step,14)
-	var toughness := 1.0 + strength_step*.022
-	var pace := 1.0+mini(strength_step,18)*.006
+	# Build pressure gradually. Late ranks need combined fire from several
+	# towers, while the speed ceiling keeps the last approach readable.
+	var strength_step := mini(wave-1,BOSS_WAVE-1)+mini(endless_step,14)
+	var toughness := 1.0 + strength_step*(.066 + .001*strength_step)
+	var pace := 1.0 + mini(strength_step,22)*.0145
 	for row in queue:
 		var fraction := (float(row.startAt)-first)/span
 		row.startAt = snappedf(started_at+lerpf(.55 if wave==1 else 0.0,ACTIVE_SECONDS-.35,fraction),.001)

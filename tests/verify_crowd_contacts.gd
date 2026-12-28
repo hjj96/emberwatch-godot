@@ -40,6 +40,11 @@ func _limits(planner: RefCounted) -> void:
 	_check(planner.plan(a,a.at,wish,STEP).length()<.006,"two flyers at one height")
 	b.hp=0
 	_check(planner.plan(a,a.at,wish,STEP).is_equal_approx(wish),"dead blocker")
+	# The cell expands for large actors. Their contact can be beyond 2.4 m.
+	a=_actor(Vector2(0,6),1.3)
+	b=_actor(Vector2(0,3.35),1.3)
+	planner.begin([a,b])
+	_check(planner.plan(a,a.at,wish,STEP).length()<.006,"large neighbours missed across a cell boundary")
 
 # Approach a 2.8 m opening between solid banks. Two large bodies cannot
 # fit abreast. Both ranks must slow down, pass and spread out again.
@@ -88,6 +93,44 @@ func _passage() -> void:
 	_check(passed.size()==36 and closest>.04 and not crossed and fastest<.055,"narrow mixed passage")
 	print("MIXED PASSAGE passed=",passed.size()," min_gap=",closest," max_step=",fastest)
 
+# Large actors converging at the bend on the south-east approach
+# used to hold the sixth wave in the trees until the end of the round.
+func _forest_bend() -> void:
+	g.arcade_horde.auto_spawn=false
+	var queue: Array=g.arcade_horde.plan(6).queue
+	var rows:=[4,49,52]
+	var start:=[Vector2(23.65417,18.32644),Vector2(24.66223,17.53149),Vector2(25.96161,18.16045)]
+	var goals:=[Vector2(.404129,4.058417),Vector2(2.517723,1.50322),Vector2(3.326101,.534581)]
+	for i in rows.size():
+		raid.spawn_index=rows[i]
+		var row: Dictionary=queue[rows[i]]
+		var unit: Dictionary=row.duplicate()
+		unit.erase("raid_pack")
+		unit.erase("gate")
+		var e:=_spawn(unit,start[i])
+		e.raid=row
+		e.raid_link=true
+		e.raid_axis=e.at.normalized()
+		e.raid_base_pace=row.raid_pace
+		e.goal=goals[i]
+		e.march_axis=e.at.direction_to(e.goal)
+		e.route=PackedVector2Array([start[1 if i==0 else i-1],goals[i]])
+		e.point=0
+	raid.spawn_index=0
+	var cleared:={}
+	var max_step:=0.0
+	var turning:=0
+	for frame in 1000:
+		g.tick(STEP,Vector2.ZERO)
+		for e in raid.enemies:
+			if e.at.length_squared()<23*23: cleared[e.id]=true
+			max_step=maxf(max_step,e.at.distance_to(e.walk_origin))
+		if cleared.size()==rows.size(): break
+	for e in raid.enemies: turning+=int(e.get("queue_turn",0))
+	_check(cleared.size()==rows.size() and max_step<.14 and turning>0,"ground column stalled or teleported at the bend")
+	print("FOREST BEND passed=",cleared.size()," turns=",turning," max_step=",max_step)
+	_clear_actors()
+
 func _run() -> void:
 	fort=load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
@@ -121,6 +164,11 @@ func _run() -> void:
 	_check(changed>100 and worst<.0001,"planner coverage or drift %d / %f"%[changed,worst])
 	print("CROWD MOTION 4 x 300 native=",raid.horde_kernel!=null," slowed=",changed," max_delta=",worst," errors=",errors.size())
 	_passage()
+	fort._leave_live()
+	await process_frame
+	_open()
+	_check(raid.begin(),"forest approach")
+	_forest_bend()
 	fort._leave_live()
 	await process_frame
 	quit(0 if errors.is_empty() else 1)

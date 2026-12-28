@@ -11,7 +11,7 @@ const UPGRADES = preload("res://scenes/rig_upgrades.gd")
 const DEMO = preload("res://scenes/forge_demo.gd")
 const DESIGN := Vector2(1440,810)
 const FILTERS := ["Все", "Основы", "1 слияние", "2 слияния", "3 слияния"]
-const BRASS := Color("#733b16")
+const BRASS := Color("#384754")
 
 var game: Node3D
 var active: int = 1
@@ -36,7 +36,7 @@ func _ready() -> void:
 	for id in _catalog:
 		_icons[id] = load("res://assets/forge/%d.webp" % id)
 	var shade := ColorRect.new()
-	shade.color = Color("#140c08c4")
+	shade.color = Color("#060e1ac4")
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_window = Panel.new()

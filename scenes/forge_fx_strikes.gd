@@ -58,7 +58,8 @@ func _standard_rounds() -> bool:
 		var k := 1.3 if shot.branch == "power" else 1.0
 		var side := d.cross(UP).normalized()
 		var tail := p-d*minf(4.4,.65+shot.life*shot.speed)
-		_streak(tail,p,.78*k,shot.tone,.86)
+		_streak(tail,p,.78*k*float(shot.get("projectile_scale",1.0)),shot.tone,.86)
+		_begin_round(p,shot)
 		_rod(p-d*.61*k,p,.37*k,PEARL,Shape.CONE)
 		if not crowded:
 			# Brass arrowhead, fletching and a double pressure wake.
@@ -70,8 +71,10 @@ func _standard_rounds() -> bool:
 				_rod(p-d*1.32*k,p-d*1.78*k+wing*.28,.20,shot.tone,Shape.CONE)
 				_streak(p-d*.29*k,tail+wing*.59,.26,shot.tone,.91)
 			_halo(p,1.67*k,shot.tone,.74)
+		_shot_scale=1.0
 	for shot: Dictionary in heavy.in_flight:
 		var p: Vector3 = shot.last
+		_begin_round(p,shot)
 		var stone: bool = shot.type == "catapult"
 		var tone := _standard_tone(shot.type,shot.branch)
 		var k := 1.3 if shot.branch == "power" else 1.0
@@ -96,6 +99,7 @@ func _standard_rounds() -> bool:
 			if not crowded:
 				_wave(p-tangent*.49,.58*k,tone,.96,tangent)
 				_rod(p-tangent*.43+view.z*.25,p-tangent*1.39*k+view.z*.19,.28*k,PEARL,Shape.CONE)
+		_shot_scale=1.0
 		var prev := p
 		for i in (3 if crowded else 6):
 			var t := maxf(0,u-(i+1)*(.067 if stone else .126))

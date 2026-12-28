@@ -1,6 +1,7 @@
 extends "res://tests/verify_xp_towers.gd"
 ## Calibrate opening hits against real Frontier profiles and measure complete
 ## attack cycles (including effects) with one and four stationary targets.
+## Add -- --size-sweep for all four shot scales, including eight spread targets.
 const RECIPES = preload("res://scenes/fusion_recipes.gd")
 const STEP := .025
 const DURATION := 40.0
@@ -28,6 +29,7 @@ func _run() -> void:
 	_opening()
 	_pool()
 	var reports := {}
+	var sizes:=OS.get_cmdline_user_args().has("--size-sweep")
 	for id in range(1,96):
 		_equip(id)
 		for branch in ["","power","control"]:
@@ -37,12 +39,31 @@ func _run() -> void:
 			elif RECIPES.PAIRS.has(id):
 				var pair: Array = RECIPES.PAIRS[id]
 				check(base > _power(pair[0],branch) and base > _power(pair[1],""),"non-increasing damage "+branch)
-		if DisplayServer.get_name() == "headless" or OS.get_environment("EMBERWATCH_DPS") == "1":
+		if DisplayServer.get_name() == "headless" or sizes or OS.get_environment("EMBERWATCH_DPS") == "1":
 			var solo := _sample(1)
 			var pack := _sample(4)
 			reports[id] = [solo,pack]
-			if OS.get_environment("EMBERWATCH_DPS") == "1":
+			if sizes or OS.get_environment("EMBERWATCH_DPS") == "1":
 				print("DPS ",id," ",solo," ",pack)
+			if sizes:
+				var series := [pack]
+				var ranks := [_sample(8)]
+				for percent in [30,60,100]:
+					rig.boosts={"size":percent}
+					var boosted:=_sample(4)
+					check(boosted>=0.0 and is_finite(boosted),"invalid damage at size +%d"%percent)
+					if _status_key(id).is_empty():
+						check(boosted>0,"no group hit at size +%d"%percent)
+					else:
+						check(boosted==0,"size caused direct status damage")
+					series.append(boosted)
+					var wide := _sample(8)
+					check(is_finite(wide) and wide>=0.0,"invalid damage on a wide front")
+					if not _status_key(id).is_empty(): check(wide==0.0,"size converted a control effect into damage")
+					ranks.append(wide)
+				rig.erase("boosts")
+				print("SIZES ",id," ",series)
+				print("RANKS ",id," ",ranks)
 		if id % 8 == 0: await process_frame
 	for id in reports:
 		if not _status_key(id).is_empty():
@@ -160,11 +181,23 @@ func _fusion_damage() -> void:
 func _sample(count: int) -> float:
 	_reset()
 	combat.fit_model(rig)
+	# Spawn indices affect approach goals and target priorities. Start each
+	# sample from the same formation and weapon bearing, even in a sweep.
+	siege.spawn_index=0
 	var points := [Vector2(6,0),Vector2(5.2,.25),Vector2(6.6,-.65),Vector2(6.25,1.1)]
 	if rig.forge_id==62: points[3]=Vector2(8.2,.25)
+	if count==8:
+		# An identical formation for every tower. Leave a body-width between
+		# neighbours and keep a second rank for flank and broadside attacks.
+		points = [
+			Vector2(5.2,0),Vector2(5.2,-1.4),Vector2(5.2,1.4),
+			Vector2(6.7,0),Vector2(6.7,-2.1),Vector2(6.7,2.1),
+			Vector2(8.2,-.7),Vector2(8.2,.7),
+		]
 	for i in count:
 		_spawn(AT+points[i])
 		siege.enemies[i].hp = HEALTH
+	check(AIM.face(rig,siege.enemies[0]),"failed to align the test rig")
 	for i in roundi(DURATION/STEP):
 		siege.elapsed += STEP
 		if rig.forge_id == 1:

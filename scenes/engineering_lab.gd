@@ -3,8 +3,8 @@ extends RefCounted
 const LANG = preload("res://scenes/language.gd")
 const FOES:=["Рядовой","Вожак","Метатель","Маг","Скелет","Паук","Летучая мышь"]
 const POINTS:=["Вокруг героя","Перед героем","Из северного леса","Из западного леса","Из восточного леса","Из южного леса"]
-const LIMIT:=150
-const NAMES:={"coins":"Монеты","wood":"Дерево","stone":"Камень","shard":"Осколки","bolts":"Болты","firebolts":"Огненные болты","repair":"Набор для ремонта","upgradeTurret":"Комплект усиления","slingstones":"Снаряды","acorns":"Жёлуди","deck":"Настил","stairs":"Лестница","spring":"Пружина","lobber":"Метатель","cannonballs":"Ядра","boulders":"Валуны","support":"Опора"}
+const LIMIT:=preload("res://scenes/arcade_pressure.gd").MAX_ENEMIES
+const NAMES:={"sections":"Секции стен","wood":"Дерево","stone":"Камень","shard":"Осколки","bolts":"Болты","firebolts":"Огненные болты","repair":"Набор для ремонта","upgradeTurret":"Комплект усиления","slingstones":"Снаряды","acorns":"Жёлуди","deck":"Настил","stairs":"Лестница","spring":"Пружина","lobber":"Метатель","cannonballs":"Ядра","boulders":"Валуны","support":"Опора"}
 var g:Node3D
 var sequence:=0
 var hero_speed:=1.0
@@ -56,7 +56,7 @@ func impact(foe:Dictionary)->float:
 	return clampf(knockback/(orc_mass if is_orc(foe) else 1.),0.,6.)
 
 func supply_keys()->Array:
-	var keys:Array=["coins"]
+	var keys:Array=["sections"]
 	for k in g.stock: keys.append("stock:"+str(k))
 	for k in g.bag: keys.append("bag:"+str(k))
 	for k in g.build.items: keys.append("item:"+str(k))
@@ -71,9 +71,9 @@ func supply_name(key:String)->String:
 func grant(key:String,count:int)->int:
 	if count<=0 or not key in supply_keys(): return 0
 	var old:int
-	if key=="coins":
-		var credit:=mini(clampi(count,1,9999),maxi(0,99999-ceili(g.progress.coins)))
-		g.progress.coins+=credit
+	if key=="sections":
+		var credit:=mini(clampi(count,1,9999),maxi(0,99999-g.arcade_horde.sections))
+		g.arcade_horde.grant_sections(credit)
 		edited=true
 		return credit
 	var table:Dictionary=g.stock if key.begins_with("stock:") else g.bag if key.begins_with("bag:") else g.build.items

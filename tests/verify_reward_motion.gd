@@ -41,6 +41,7 @@ func _click(point: Vector2) -> void:
 		root.push_input(event, true)
 
 func _expect(expected: Array, card: Dictionary) -> void:
+	if card.stat=="walls": return # Granted directly to section stock.
 	expected.append(card.tower if card.stat=="base" else card.duplicate())
 
 func _bounds(hud: Control) -> void:

@@ -20,7 +20,7 @@ const GAP := {"sheep":.9,"raven":.58,"wolf":.82,"horn":.76,"dragon":.6,"breath":
 	"hero_step":.13,"foe_step":.17,"foe_attack":.32,"foe_hurt":.29,"foe_death":.42,
 	"chitter":.35,"carapace":.28,"brush":1.5,"finch":9.0,"ember_pop":.41,
 	"hero_attack":.15,"hero_hurt":.22,"hero_death":.6,"throw":.23,"land":.19,"bow":.14,
-	"cast":.22,"slam":.26,"coin":.14,"card":.05,"level":.35,"wood_hit":.16,"stone_hit":.16,
+	"cast":.22,"slam":.26,"card":.05,"level":.35,"wood_hit":.16,"stone_hit":.16,
 	"tree_fall":.35,"rock_break":.29,"collapse_stone":.3,"collapse_wood":.3}
 const ACTORS := {
 	"hero_step":[2,-7.0],"hero_attack":[4,0.0],"hero_hurt":[5,-1.0],"hero_death":[6,2.0],

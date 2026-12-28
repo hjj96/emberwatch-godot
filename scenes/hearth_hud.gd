@@ -3,8 +3,8 @@ extends Control
 const UI = preload("res://scenes/ember_ui.gd")
 const LANG = preload("res://scenes/language.gd")
 const PRESSURE = preload("res://scenes/arcade_pressure.gd")
-const LEATHER := Color("#21110d")
-const COPPER := Color("#884727")
+const LEATHER := Color("#0b1521")
+const COPPER := Color("#93653d")
 const EMBER := Color("#ff8035")
 const RED := Color("#d74225")
 const TOP := Vector2(308, 62)
@@ -26,10 +26,13 @@ func setup(game: Node3D) -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
 
+func _duration() -> float:
+	return PRESSURE.STAGE_SECONDS if g.siege.wave == PRESSURE.BOSS_WAVE else PRESSURE.ACTIVE_SECONDS
+
 func _seconds_left() -> float:
 	var spent: float = g.siege.assault_time() + g.arcade_horde.skipped_breaks
-	var stop: float = g.siege.wave * PRESSURE.STAGE_SECONDS - PRESSURE.BREAK_SECONDS
-	return clampf(stop - spent, 0.0, PRESSURE.ACTIVE_SECONDS)
+	var stop: float = (g.siege.wave - 1) * PRESSURE.STAGE_SECONDS + _duration()
+	return clampf(stop - spent, 0.0, _duration())
 
 func _process(_delta: float) -> void:
 	if not is_visible_in_tree(): return
@@ -74,8 +77,12 @@ func _watch(p: Vector2) -> void:
 		accent = UI.DANGER
 	UI.plank(self, Rect2(p,TOP), 9)
 	draw_texture_rect(UI.HELM, Rect2(p+Vector2(12,13), Vector2(50,30)), false)
-	draw_string(UI.heading(), p+Vector2(68,27), (LANG.t("Волна %d") % g.siege.wave).to_upper(),
-		HORIZONTAL_ALIGNMENT_LEFT,148,23,accent)
+	var wave_text := (LANG.t("Волна %d") % g.siege.wave).to_upper()
+	if g.siege.wave <= PRESSURE.BOSS_WAVE: wave_text += " / %d" % PRESSURE.BOSS_WAVE
+	var wave_size := 21
+	while wave_size>16 and UI.heading().get_string_size(wave_text,HORIZONTAL_ALIGNMENT_LEFT,-1,wave_size).x>148:
+		wave_size-=1
+	draw_string(UI.heading(), p+Vector2(68,27), wave_text, HORIZONTAL_ALIGNMENT_LEFT,150,wave_size,accent)
 	draw_string(UI.body(), p+Vector2(68,44), text, HORIZONTAL_ALIGNMENT_LEFT,152,14,accent if alarm else UI.TEXT)
 	draw_line(p+Vector2(220,11),p+Vector2(220,43),UI.LINE,1)
 	var left := _seconds_left()
@@ -83,7 +90,7 @@ func _watch(p: Vector2) -> void:
 	var time := "%02d:%02d" % [floori(seconds/60.0), seconds%60]
 	draw_string(UI.heading(), p+Vector2(221,35), time, HORIZONTAL_ALIGNMENT_CENTER,73,21,UI.TEXT)
 	# Drains toward the next respite in five-second lengths.
-	var span := int(PRESSURE.ACTIVE_SECONDS / 5.0)
+	var span := int(_duration() / 5.0)
 	var unit := (TOP.x - 42) / span
 	for i in span:
 		var at := p+Vector2(21+i*unit,50)

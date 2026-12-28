@@ -99,7 +99,7 @@ func tick(dt: float) -> void:
 	age+=dt
 	if old_age<TRAVEL:
 		_sweep(front)
-		# Kills earn the usual coins and experience, but cannot power another blast.
+		# Kills earn the usual experience, but cannot power another blast.
 		_observed=g.arcade_horde.total_kills
 	if age>=TRAVEL+AFTERGLOW:
 		age=-1.0

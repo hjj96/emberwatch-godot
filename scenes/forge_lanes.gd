@@ -62,9 +62,12 @@ func launch(s:Dictionary,mode:String,muzzle:Vector3) -> void:
 		62:
 			var hull := _ray(s,start,at,.54,mode,"I")
 			c.projectile(hull,muzzle,c._world(at,.26),.54,0.0,.38,.38)
+			# A larger blast may cover the same enemy with all three shells.
+			var broadside_hits := {}
 			for n in [-1,0,1]:
 				var aim := at+axis*3.0+side*float(n)*2.1
 				var volley: Dictionary = c._queue(s,"ship_volley",.89+absf(n)*.12,aim)
+				volley.broadside_hits = broadside_hits
 				c.projectile(volley,c._world(at,1.1),c._world(aim,.7),.24,.65+absf(n)*.12,.23,0.0,
 					"broadside" if n == 0 else "")
 		63,64,65:
@@ -150,7 +153,7 @@ func fan(s:Dictionary,muzzle:Vector3) -> void:
 		var aim:Vector2 = start+s.direction.rotated(i*(.41 if shatter else .25))*reach
 		var ray := _ray(s,start,aim,.21,"shard" if shatter else "knife")
 		ray.shard = shatter
-		ray.radius = .64 if shatter else .52
+		ray.radius = (.64 if shatter else .52)*s.get("area_scale",1.0)
 		ray.seen = seen
 		ray.damage = roundi(s.damage*.62) if shatter else s.damage
 		ray.rune = "I" if shatter else "Y"
@@ -182,7 +185,7 @@ func targets(s:Dictionary) -> Array[Dictionary]:
 		if s.id != 55 and selected.size() > 1: selected.resize(1)
 		for foe in selected: s.seen[foe.id] = true
 		if s.id == 18 and selected.is_empty():
-			s.radius = .55
+			s.radius = .55*s.get("area_scale",1.0)
 			c.fields.plant(s)
 	if s.id == 65:
 		# Reward long lanes, without scaling the bonus again on the aftershock.
@@ -228,7 +231,7 @@ func barrage(s:Dictionary,muzzle:Vector3) -> void:
 		var delay := .45+i*.36
 		var hit: Dictionary = c._queue(s,"meteor" if id == 35 else "area",delay,at)
 		hit.rune = "L" if id == 46 else "" if id == 37 else "F"
-		if id == 57: hit.radius = float(s.range)*(3.3+i*1.95)/7.2
+		if id == 57: hit.radius = float(s.range)*(3.3+i*1.95)/7.2*s.get("area_scale",1.0)
 		if id == 50:
 			hit.tone = Color.from_hsv(.03+i*.16,.63,1.0)
 			hit.lift_first = i == 0

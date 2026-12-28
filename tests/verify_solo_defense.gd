@@ -34,17 +34,17 @@ func _solo(g: Node3D) -> void:
 func _retired_keys(fort: Node3D, g: Node3D) -> void:
 	var start: Vector2 = g.position_xz
 	g.position_xz = Vector2(g.data.meta.camp.x,g.data.meta.camp.z)
-	var coins: int = g.progress.coins
-	g.progress.coins = 100
+	var sections: int = g.arcade_horde.sections
+	g.arcade_horde.sections = 100
 	var stock: Dictionary = g.stock.duplicate()
 	var bag: Dictionary = g.bag.duplicate()
 	var before: String = g.message
 	fort._live_key(g,KEY_K)
 	fort._live_key(g,KEY_B)
-	_check(g.progress.coins==100 and g.stock==stock and g.bag==bag,"K or B spent resources")
+	_check(g.arcade_horde.sections==100 and g.stock==stock and g.bag==bag,"K or B spent resources")
 	_check(g.message==before,"K or B still issued a command")
 	_solo(g)
-	g.progress.coins = coins
+	g.arcade_horde.sections = sections
 	g.position_xz = start
 
 func _run() -> void:

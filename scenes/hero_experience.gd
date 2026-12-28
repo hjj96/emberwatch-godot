@@ -6,6 +6,8 @@ const RECIPES = preload("res://scenes/fusion_recipes.gd")
 const CARD_COUNT := 4
 const PICK_COUNT := 2
 const MILESTONES := [30, 50, 80]
+const PACK_SIZES := [5, 10, 20]
+const SHOT_SIZES := [30, 60, 100]
 # Inclusive steps at the level milestones, independent of the wave clock.
 const BOOST_RANGES := {
 	"damage":[Vector2i(10,20), Vector2i(20,30), Vector2i(30,40), Vector2i(40,50)],
@@ -38,8 +40,13 @@ func setup(game: Node3D, ui: bool) -> void:
 		game.canvas.add_child(overlay)
 		overlay.setup(game, self)
 
+# A near-perfect 24-wave defence can reach the last card tier in time
+# for the finale. The first level-up still costs 1,800 points.
+static func level_cost(current: int) -> int:
+	return 1800 + 235 * (current - 1)
+
 func required() -> int:
-	return 1800 + 10 * (level - 1)
+	return level_cost(level)
 
 static func reward_for(threat: int) -> int:
 	return XP_BY_THREAT[clampi(threat, 1, XP_BY_THREAT.size()) - 1]
@@ -73,8 +80,12 @@ static func tower_tier(earned_level: int) -> int:
 static func boost_range(stat: String, earned_level: int) -> Vector2i:
 	return BOOST_RANGES[stat][tower_tier(earned_level)-1]
 
+static func pack_size(earned_level: int) -> int:
+	return PACK_SIZES[mini(tower_tier(earned_level), PACK_SIZES.size())-1]
+
 static func valid_boost(card: Dictionary) -> bool:
 	if card.size()!=2 or not card.get("stat") is String or not card.get("percent") is int: return false
+	if card.stat == "size": return card.percent in SHOT_SIZES
 	if not BOOST_RANGES.has(card.stat) or card.percent % 5 != 0: return false
 	var limits: Array = BOOST_RANGES[card.stat]
 	return card.percent >= limits.front().x and card.percent <= limits.back().y
@@ -92,14 +103,26 @@ func _deal() -> void:
 	var earned_level := level - pending + 1
 	var towers := tower_pool(earned_level)
 	var stats := BOOST_RANGES.keys()
-	var upgrades := _rng.randi_range(0, 2)
+	stats.append("size")
+	# At least one chance to build every five levels, starting at level 2.
+	# Both kinds of non-tower card share the two optional slots.
+	var pack := (earned_level-2)%5 == 0 or _rng.randf() < .12
+	var optional := _rng.randi_range(int(pack), 2)
 	for slot in CARD_COUNT:
-		if _rng.randi_range(0, CARD_COUNT-slot-1) < upgrades:
-			upgrades -= 1
+		if _rng.randi_range(0, CARD_COUNT-slot-1) < optional:
+			optional -= 1
+			if pack and _rng.randi_range(0,optional) == 0:
+				choices.append({"stat":"walls","count":pack_size(earned_level)})
+				pack = false
+				continue
 			var stat: String = stats.pop_at(_rng.randi_range(0, stats.size()-1))
-			var bounds := boost_range(stat, earned_level)
-			var percent := 5 * _rng.randi_range(bounds.x / 5, bounds.y / 5)
-			choices.append({"stat":stat, "percent":percent})
+			if stat == "size":
+				var tier := mini(tower_tier(earned_level),SHOT_SIZES.size())
+				choices.append({"stat":stat,"percent":SHOT_SIZES[tier-1]})
+			else:
+				var bounds := boost_range(stat, earned_level)
+				var percent := 5 * _rng.randi_range(bounds.x / 5, bounds.y / 5)
+				choices.append({"stat":stat, "percent":percent})
 		else:
 			var id: int = towers.pop_at(_rng.randi_range(0, towers.size()-1))
 			choices.append({"kind":RECIPES.family(id), "stat":"base", "tower":id})
@@ -110,6 +133,9 @@ func choose(index: int) -> bool:
 	if card.stat == "base":
 		if not _forge or not RECIPES.is_tower(card.tower): return false
 		_forge.grant_card(card.tower)
+	elif card.stat == "walls":
+		if not _game or card.get("count",0) != pack_size(level-pending+1): return false
+		_game.arcade_horde.grant_sections(card.count)
 	else:
 		if not valid_boost(card): return false
 		if _game and _game.experience == self: _forge.grant_boost(card.duplicate())

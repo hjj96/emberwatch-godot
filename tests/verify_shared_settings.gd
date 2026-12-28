@@ -19,6 +19,12 @@ func _bind(panel: Control) -> void:
 	panel.audio_path = profile + "-audio.cfg"
 
 func _press(button: Button) -> void:
+	var settings := button.find_parent("SettingsOverlay")
+	if settings and not button.is_visible_in_tree():
+		for i in settings._pages.size():
+			if settings._pages[i].is_ancestor_of(button):
+				settings._tabs[i].pressed.emit()
+				break
 	_check(button.is_visible_in_tree() and not button.disabled, "Unavailable button " + str(button.name))
 	if button.toggle_mode: button.button_pressed = true
 	button.pressed.emit()

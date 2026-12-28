@@ -32,7 +32,7 @@ func tower_cards(fort:Node3D)->void:
 	var g:Node3D=fort.session
 	g.set_physics_process(false)
 	g._set_play_focus(true)
-	g.progress.coins=0
+	g.arcade_horde.sections=0
 	var forge:Node=g.battle_forge
 	var p:Control=g.engineering
 	ok(starter(forge),"one basic starter card")
@@ -41,37 +41,37 @@ func tower_cards(fort:Node3D)->void:
 	press(KEY_F3)
 	await process_frame
 	await process_frame
-	click(p.gold_switch)
+	click(p.sections_switch)
 	press(KEY_F3)
-	g.select_build_slot(4)
-	ok(g.arcade_horde.infinite_gold and g.build.selected=="" and forge.pending.is_empty() and g.build_slot_price(4)=="Нет карты","infinite gold cannot replace a tower card")
+	g.select_build_slot(3)
+	ok(g.arcade_horde.infinite_sections and g.build.selected=="" and forge.pending.is_empty() and g.build_slot_price(3)=="Нет карты","infinite sections cannot replace a tower card")
 	press(KEY_F3)
 	await process_frame
 	await process_frame
-	click(p.gold_switch)
+	click(p.sections_switch)
 	click(p.tabs[1])
 	await process_frame
 	await process_frame
 	click(p.tower_cards)
-	ok(paused and p.opened and p.lab.edited and not g.arcade_horde.infinite_gold,"grant preserves pause and gold mode")
+	ok(paused and p.opened and p.lab.edited and not g.arcade_horde.infinite_sections,"grant preserves pause and reserve mode")
 	ok(forge.hand.size()==10,"all ten deployable towers")
 	ok(forge.cards.size()==102 and forge.cards.slice(2,12)==forge.RECIPES.BASES,"F3 delivers complete sets in order")
 	for id in forge.RECIPES.BASES:
 		ok(forge.card_count(id)==(12 if id==11 else 10),"all bases +10, preserve prior cards")
-	ok(g.build_slot_price(4)=="Карта ×10","tower grant updates HUD")
+	ok(g.build_slot_price(3)=="Карта ×10","tower grant updates HUD")
 	await capture("engineering-cards")
 	click(p.tower_cards)
 	for id in forge.RECIPES.BASES:
 		ok(forge.card_count(id)==(22 if id==11 else 20),"repeat grant is additive")
 	press(KEY_F3)
-	for slot in [4,3,2]:
+	for slot in [3,2,1]:
 		g.select_build_slot(slot)
 		var kind:String=g.BUILD_SLOTS[slot]
 		var before:int=forge.base_count(kind)
 		for at in [Vector2(4,4),Vector2(-4,4),Vector2(4,-4),Vector2(-4,-4)]:
 			forge.place(at,0)
 			if forge.pending.is_empty(): break
-		ok(forge.base_count(kind)==before-1 and g.progress.coins==0,"one card per placement "+kind)
+		ok(forge.base_count(kind)==before-1 and g.arcade_horde.sections==0,"one card per placement "+kind)
 	ok(g.build.records.size()==3 and forge.card_count(11)==22,"all three bases deploy without consuming elemental cards")
 	# Deploy one full test pack across the clearing, including the 13th rig.
 	for z in range(-14,15,4):
@@ -80,9 +80,9 @@ func tower_cards(fort:Node3D)->void:
 			if count>=30: break
 			var at:=Vector2(x,z)
 			g.position_xz=at+Vector2.DOWN*2.7
-			g.select_build_slot(2+count%3)
+			g.select_build_slot(1+count%3)
 			forge.place(at,0)
-	ok(g.build.records.size()==30 and g.progress.coins==0,"30 rigs without a quantity cap or extra payment")
+	ok(g.build.records.size()==30 and g.arcade_horde.sections==0,"30 rigs without a quantity cap or extra payment")
 	for id in forge.RECIPES.BASES:
 		ok(forge.card_count(id)==(10 if id<=3 else 22 if id==11 else 20),"spent only the 30 selected cards")
 	fort._leave_live()
@@ -102,11 +102,11 @@ func switches(fort:Node3D)->void:
 	press(KEY_F3)
 	await process_frame
 	await process_frame
-	ok(p.spawn_switch.button_pressed and not p.gold_switch.button_pressed,"switch defaults")
+	ok(p.spawn_switch.button_pressed and not p.sections_switch.button_pressed,"switch defaults")
 	ok(p.spawn_switch.text=="Автоматические волны","automatic wave toggle title")
 	click(p.spawn_switch)
-	click(p.gold_switch)
-	ok(paused and not mode.auto_spawn and mode.infinite_gold and p.lab.edited,"F3 switch clicks")
+	click(p.sections_switch)
+	ok(paused and not mode.auto_spawn and mode.infinite_sections and p.lab.edited,"F3 switch clicks")
 	await capture("engineering")
 	press(KEY_F3)
 	var prep:float=mode.due-g.now
@@ -118,11 +118,11 @@ func switches(fort:Node3D)->void:
 	ok(mode.approaches.cues.is_empty() and not mode.scout.visible and g.readout.text.contains("∞"),"quiet HUD")
 	await capture("quiet-frontier")
 	press(KEY_F3)
-	ok(not p.spawn_switch.button_pressed and p.gold_switch.button_pressed,"F3 state survives reopening")
+	ok(not p.spawn_switch.button_pressed and p.sections_switch.button_pressed,"F3 state survives reopening")
 	click(p.spawn_switch)
 	press(KEY_F3)
 	g.tick(prep-.1,Vector2.ZERO)
-	ok(raid.phase=="prep" and mode.infinite_gold,"no missed wave or coupled switches")
+	ok(raid.phase=="prep" and mode.infinite_sections,"no missed wave or coupled switches")
 	g.tick(.15,Vector2.ZERO)
 	ok(raid.phase=="wave","resume prep")
 	for i in 70:
@@ -159,7 +159,7 @@ func switches(fort:Node3D)->void:
 	await process_frame
 	await process_frame
 	var fresh:Node3D=fort.session
-	ok(fresh!=g and fresh.arcade_horde.auto_spawn and not fresh.arcade_horde.infinite_gold and fresh.progress.coins==18,"restart clears overrides")
+	ok(fresh!=g and fresh.arcade_horde.auto_spawn and not fresh.arcade_horde.infinite_sections and fresh.arcade_horde.sections==0,"restart clears overrides")
 	fresh.set_physics_process(false)
 	fresh._set_play_focus(true)
 	press(KEY_F3)
@@ -191,12 +191,12 @@ func run()->void:
 	press(KEY_ESCAPE);ok(not p.opened and not paused and fort.session==g,id+" Esc returns to same match")
 	g._set_play_focus(true)
 	press(KEY_F3);ok(p.opened and paused,id+" F3 reopens after Escape")
-	var starting_coins:int=g.progress.coins
-	p.tabs[1].pressed.emit();p.amount.value=55;p.supply();ok(g.progress.coins==starting_coins+55,id+" real wallet")
+	var starting_sections:int=g.arcade_horde.sections
+	p.tabs[1].pressed.emit();p.amount.value=55;p.supply();ok(g.arcade_horde.sections==starting_sections+55,id+" real stock")
 	for test in [["stock:wood",g.stock,"wood"],["bag:shard",g.bag,"shard"],["item:bolts",g.build.items,"bolts"]]:
 		var previous:=int(test[1][test[2]])
 		ok(lab.grant(test[0],13)==13 and int(test[1][test[2]])==previous+13,id+" "+test[0])
-	ok(lab.grant("stock:unknown",20)==0 and lab.grant("coins",-2)==0,id+" reject invalid resource/count")
+	ok(lab.grant("stock:unknown",20)==0 and lab.grant("sections",-2)==0,id+" reject invalid resource/count")
 	var normal_speed:float=g.siege.db.stats.runner.speed
 	p.sliders.hero_speed[0].value=2.;p.sliders.orc_speed[0].value=1.5
 	ok(not p.sliders.has("ally_speed"),id+" obsolete ally control")
@@ -205,7 +205,7 @@ func run()->void:
 	p.sliders.orc_mass[0].value=2.;p.sliders.hero_mass[0].value=3.;p.sliders.knockback[0].value=3.
 	ok(lab.hero_speed==2. and lab.mass(1,{})==3.,id+" hero speed/mass")
 	var queue_cursor:int=g.siege.spawn_index
-	var old_coins:int=g.progress.coins;var kinds:=0
+	var old_sections:int=g.arcade_horde.sections;var kinds:=0
 	for i in lab.FOES.size(): kinds+=lab.spawn(i,i%6,1)
 	ok(kinds==7 and g.siege.phase=="wave" and g.siege.spawn_index==queue_cursor,id+" all seven real types; no queue consumed")
 	var foe:Dictionary=g.siege.enemies[0]
@@ -217,7 +217,7 @@ func run()->void:
 	ok(foe.hp==hp-1 and is_equal_approx(foe.push.length(),3.9*1.5),id+" actual shove obeys scale/mass")
 	g.siege._damage(foe,foe.hp,foe.at)
 	ok(g.siege.kills==0 and g.experience.xp==0 and g.experience.orbs.flights.is_empty() and
-		g.arcade_horde.total_kills==0 and g.progress.coins==old_coins,id+" test kills produce no progress")
+		g.arcade_horde.total_kills==0 and g.arcade_horde.sections==old_sections,id+" test kills produce no progress")
 	p.spawn_switch.button_pressed=true
 	for step in 120:
 		g.siege.tick(.025)
@@ -228,7 +228,7 @@ func run()->void:
 	ok(authored>0,id+" authored wave running")
 	var huge:int=lab.spawn(0,0,1000);ok(huge>0 and huge<=100,id+" bounded batch")
 	lab.spawn(0,1,1000)
-	ok(g.siege.enemies.size()<=150 and g.siege.enemies.size()>=100,id+" concurrent cap")
+	ok(g.siege.enemies.size()==lab.LIMIT,id+" concurrent cap")
 	lab.clear_spawns();ok(g.siege.enemies.size()==authored,id+" clear preserves wave")
 	g.hp=0;g.siege.fire=1;p.heal();ok(g.hp==g.HERO_MAX_HP and g.siege.fire==g.arcade_horde.CAMP_MAX,id+" healing")
 	p.reset();ok(lab.hero_speed==1. and g.siege.db.stats.runner.speed==normal_speed and not lab.weighted and lab.knockback==1.,id+" reset")

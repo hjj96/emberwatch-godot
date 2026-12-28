@@ -44,7 +44,7 @@ func _soar(c: Dictionary,p: Vector3,d: Vector3,size: float,bank: float,sec: floa
 	else:
 		var wings := MYTHIC.phoenix_wings(sin(sec*16.)*.68)
 		for i in 2: model.get_child(i+1).transform = wings[i]
-	axes = axes.scaled_local(ONE*size)
+	axes = axes.scaled_local(ONE*size*_shot_scale)
 	model.global_transform = Transform3D(axes,p-axes*center)
 	model.show()
 	_halo(p,2.6*size,c.tone,.54)
@@ -71,6 +71,7 @@ func _resonant_flight(c: Dictionary,t: float,sec: float) -> void:
 	var tone: Color = c.tone
 	var spin := sec*24.
 	_flight_trail(c,b,p,side,t,sec)
+	_begin_round(p,c.shot)
 	match c.id:
 		66,69,75:
 			var normal := side if c.id==69 else UP.rotated(d,.38)
@@ -78,7 +79,9 @@ func _resonant_flight(c: Dictionary,t: float,sec: float) -> void:
 		67:
 			var center := _ground(a,.24)
 			var radius := center.distance_to(_ground(b,.24))*t
+			_shot_scale=1.0
 			_wave(center,radius,tone,.8)
+			_begin_round(p,c.shot)
 			_wave(p,.32+t*.58,PEARL,.88,d)
 			_ring(p,.42+t*.58,tone,d,1.9)
 		79,91:
@@ -89,7 +92,9 @@ func _resonant_flight(c: Dictionary,t: float,sec: float) -> void:
 			_wave(p,.81,PEARL,.77,d)
 		68,87:
 			var tip: Vector3 = p+d*.67
+			_shot_scale=1.0
 			_rod(a,p,.056 if c.id==68 else .11,GOLD,Shape.METAL)
+			_begin_round(p,c.shot)
 			_rod(p-d*.66,tip,.16,PEARL)
 			_ring(p-d*.54,.22,tone,d)
 			for signum in [-1,1]:
@@ -128,7 +133,9 @@ func _resonant_flight(c: Dictionary,t: float,sec: float) -> void:
 				var tip: Vector3 = p+side*offset*bend*(1.16 if c.id==76 else .69)
 				if c.id==76: _saw(tip,.43,tone,spin*(1 if i else -1))
 				elif c.id in [84,74]:
+					_shot_scale=1.0
 					_arc(a,tip,.072,tone,sec)
+					_begin_round(p,c.shot)
 					_orb(tip,.26,PEARL)
 				else:
 					_rod(tip-d*.69,tip+d*.69,.18,tone,Shape.GEM)

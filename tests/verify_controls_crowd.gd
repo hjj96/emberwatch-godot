@@ -48,19 +48,19 @@ func inputs() -> void:
 	check(seen.size()==held+2 and absf(seen[-1]-deadline)<.017,"only one extra at recovery")
 	print("LMB ",seen)
 	var b:Node3D=g.build
-	var coins:int=g.progress.coins
+	var sections:int=g.arcade_horde.sections
 	for down in [true,false]:
 		var key:=InputEventKey.new()
-		key.physical_keycode=KEY_1
+		key.physical_keycode=KEY_2
 		key.pressed=down
 		root.push_input(key,true)
 	b.preview()
-	check(b.selected=="fence" and is_instance_valid(b.ghost) and b.ghost.visible,"1 previews a fence")
+	check(b.selected=="wall" and is_instance_valid(b.ghost) and b.ghost.visible,"2 previews a wall")
 	mouse(MOUSE_BUTTON_RIGHT)
 	mouse(MOUSE_BUTTON_RIGHT,false)
 	steps(4)
 	check(b.selected=="" and is_instance_valid(b.ghost) and not b.ghost.visible,"right click cancels the preview")
-	check(b.records.is_empty() and g.progress.coins==coins,"cancelled selection placed a fence or spent coins")
+	check(b.records.is_empty() and g.arcade_horde.sections==sections,"cancelled selection placed a wall or spent sections")
 	check(not g.melee_held and not g.melee_queued and seen.size()==held+2,"selection or cancellation triggered a strike")
 	click()
 	steps(50)

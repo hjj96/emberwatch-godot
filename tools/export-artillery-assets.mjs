@@ -11,7 +11,6 @@ const T=await web('vendor/three.module.js');
 const {GLTFExporter}=await import(pathToFileURL(resolve(exporter)));
 const {makeBuilding,poseRigBranch}=await web('art.js');
 const {RIG_PATHS,ballistaCycle,heavyCycle,stoneBranch,emberBranch}=await web('artillery-upgrade.js');
-const {siegePrice}=await web('siege-purse.js');
 globalThis.FileReader=class { async readAsArrayBuffer(blob){this.result=await blob.arrayBuffer();this.onloadend?.();} };
 const scene=new T.Scene();
 for(const kind of ['turret','catapult','cannon']){
@@ -31,7 +30,6 @@ for(const kind of ['turret','catapult','cannon']){
 const raw=await new GLTFExporter().parseAsync(scene,{binary:true});
 await writeFile(join('assets','artillery-v430.glb'),Buffer.from(raw));
 
-const camp={armySiege:true,wave:4};
 const names={turret:['Железный клык','Дозор'],catapult:['Камнелом','Болотная праща'],cannon:['Огненная корона','Грозовой колокол']};
 const descriptions={turret:['60 урона по земле','Сбивает летучих мышей, стреляет дальше и чаще'],catapult:['Больше урон и радиус','Слизь замедляет врагов на 3,45 с'],cannon:['62 урона, шире взрыв','Чаще залпы, удар сковывает врагов']};
 const balance={};
@@ -43,7 +41,7 @@ for (const kind of ['turret','catapult','cannon']){
   balance[kind][path]={...kind==='turret'?ballistaCycle(rig):
    {...heavyCycle(rig),...(kind==='catapult'?stoneBranch(rig.branch):emberBranch(rig.branch))},
    ...(info?{name:names[kind][i-1],description:descriptions[kind][i-1],camp:info.camp,
-    cost:info.cost,late:siegePrice(camp,kind,info.cost,true).coins}:{}),
+    cost:info.cost}:{}),
   };
  }
 }

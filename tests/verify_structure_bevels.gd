@@ -96,7 +96,9 @@ func verify_slate(model: Node3D, label: String) -> void:
 func run() -> void:
 	for kit in ["live-kits","storey-v430"]:
 		var stash: Node3D = load("res://assets/%s.glb" % kit).instantiate()
-		var names := ["Kit_wall","Kit_fence"] if kit == "live-kits" else ["Storey_frame","Storey_wall","Storey_deck","Storey_stairs"]
+		if kit == "live-kits":
+			check(stash.find_child("Kit_fence",true,false) == null,"retired kit included in game")
+		var names := ["Kit_wall"] if kit == "live-kits" else ["Storey_frame","Storey_wall","Storey_deck","Storey_stairs"]
 		for label: String in names:
 			var model := stash.find_child(label,true,false) as Node3D
 			check(model != null,label + " missing")

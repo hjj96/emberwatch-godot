@@ -11,9 +11,10 @@ const STARTER_SLOT := Vector2(66, 62)
 const GAP := 4
 const PAGE_WIDTH := 60
 const RIBBON_TOP := UI.GAUGE_BOTTOM + UI.GAUGE_SIZE.y + GAP + STARTER_SLOT.y
+const GAUGE_WIDTH := 212.0
 const RUBY := Color("#ef3e31")
 const BRASS := Color("#b47129")
-const SHADE := Color("#1b0c08")
+const SHADE := Color("#091320")
 var g: Node3D
 var journal := Button.new()
 var snapshot := []
@@ -25,7 +26,7 @@ var _icons := {}
 var _gray_icons := {}
 var _targeting_tower := false
 var _active_slot := -1
-var plate := UI.box(Color("#29150f"), UI.LINE, 5)
+var plate := UI.box(Color("#0b1523"), UI.LINE, 5)
 var chosen := UI.box(UI.RAISED, UI.GOLD, 5, 0, 0, 2)
 var number := UI.box(SHADE,BRASS,4)
 var keycap := UI.box(UI.GOLD,BRASS,5)
@@ -36,14 +37,14 @@ var _pick_age := 1.0
 var _pick_frame := Rect2()
 var _aura := GradientTexture2D.new()
 var _halo := UI.box(Color(UI.MINT,.08),Color(UI.MINT,.18),8)
-var match_frame := UI.box(Color("#573017"), UI.MINT, 5, 0, 0, 2)
+var match_frame := UI.box(Color("#184549"), UI.MINT, 5, 0, 0, 2)
 
 func setup(game: Node3D) -> void:
 	g = game
 	name = "FieldHUD"
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for label: Label in [g.readout, g.prompt, g.preview]:
+	for label: Label in [g.readout, g.prompt]:
 		label.reparent(self, false)
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		label.add_theme_font_override("font", UI.body())
@@ -63,9 +64,8 @@ func setup(game: Node3D) -> void:
 	g.prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	g.prompt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	g.prompt.add_theme_stylebox_override("normal", UI.box(Color(UI.INK, .96), UI.LINE, 7, 15, 5))
+	g.preview.reparent(self, false)
 	g.preview.position = Vector2(UI.EDGE, 111)
-	g.preview.add_theme_stylebox_override("normal", UI.oak_box(20,18))
-	g.preview.add_theme_constant_override("line_spacing", 4)
 	g.preview.hide()
 	_setup_journal()
 	_aura.width = 64
@@ -129,11 +129,11 @@ func refresh() -> void:
 			if not cache.has(card): cache[card] = forge.compatible(rig,card)
 			compatible.append(cache[card])
 	var active: int = g.BUILD_SLOTS.find(g.build.selected)
-	if active >= 2:
+	if active >= 1:
 		var offset: int = forge.pending.get("slot",-1) - start
-		active = offset+2 if offset >= 0 else -1
+		active = offset+1 if offset >= 0 else -1
 	var state := [g.hp,g.siege.fire,active,cards,compatible,targeting,
-		forge.page,forge.page_count(),g.arcade_horde.infinite_gold,g.progress.coins]
+		forge.page,forge.page_count(),g.arcade_horde.infinite_sections,g.arcade_horde.sections,g.arcade_horde.round_clock()]
 	if state == snapshot: return
 	if not snapshot.is_empty():
 		for i in 2:
@@ -166,8 +166,8 @@ func _feedback() -> void:
 		var hurt := amount < _health_from[i]
 		var limit: float = g.HERO_MAX_HP if i == 0 else g.arcade_horde.CAMP_MAX
 		var y := 41 + i*27
-		var tip := 60.0 + 170.0*clampf(amount/limit,0,1)
-		var prev := 60.0 + 170.0*clampf(_health_from[i]/limit,0,1)
+		var tip := 60.0 + GAUGE_WIDTH*clampf(amount/limit,0,1)
+		var prev := 60.0 + GAUGE_WIDTH*clampf(_health_from[i]/limit,0,1)
 		var trail := lerpf(prev,tip,smoothstep(.15,.92,age))
 		var ink := Color(UI.DANGER if hurt else UI.MINT,1-age)
 		gleam.draw_line(Vector2(tip,y),Vector2(trail,y),ink,6)
@@ -180,7 +180,7 @@ func _feedback() -> void:
 
 func _slot_size() -> Vector2:
 	# Keep every page the same size once paging starts, including the last one.
-	var count := inventory.size()+2
+	var count := inventory.size()+1
 	if _pages == 1 and count * (STARTER_SLOT.x+GAP)-GAP <= UI.RIBBON_WIDTH:
 		return STARTER_SLOT
 	return SLOT
@@ -191,13 +191,6 @@ func _text(at: Vector2, value: String, px: int, color: Color, width := -1.0, ali
 
 func _diamond(p: Vector2, radius: float, color: Color) -> void:
 	draw_colored_polygon(PackedVector2Array([p+Vector2.UP*radius,p+Vector2.RIGHT*radius,p+Vector2.DOWN*radius,p+Vector2.LEFT*radius]), color)
-
-func _coin(center: Vector2, radius: float) -> void:
-	draw_circle(center+Vector2.DOWN,radius+1,SHADE,true,-1,true)
-	draw_circle(center,radius,BRASS,true,-1,true)
-	draw_circle(center+Vector2.UP,radius-1,UI.GOLD,true,-1,true)
-	draw_circle(center,radius*.64,BRASS,true,-1,true)
-	_diamond(center,radius*.47,UI.MINT)
 
 func _crest(center: Vector2, hero: bool) -> void:
 	draw_set_transform(center)
@@ -222,30 +215,35 @@ func _crest(center: Vector2, hero: bool) -> void:
 func _status(top: int, label: String, current: int, limit: int, tint: Color) -> void:
 	_crest(Vector2(39,top+13),label == LANG.t("Герой"))
 	_text(Vector2(57,top+14), label, 15, UI.TEXT)
-	_text(Vector2(128,top+14), "%d / %d" % [maxi(0,current),limit], 15, UI.TEXT, 105, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(Vector2(128,top+14), "%d / %d" % [maxi(0,current),limit], 15, UI.TEXT, GAUGE_WIDTH-65, HORIZONTAL_ALIGNMENT_RIGHT)
 	var start := Vector2(60,top+22)
-	var finish := start + Vector2(170,0)
+	var finish := start + Vector2(GAUGE_WIDTH,0)
 	# A dark recessed track remains visible when the gauge is empty.
 	draw_line(start,finish,SHADE,10,true)
 	for point in [start,finish]:
 		draw_circle(point,5,SHADE,true,-1,true)
-	var filled := 170.0*clampf(float(current)/limit,0,1)
+	var filled := GAUGE_WIDTH*clampf(float(current)/limit,0,1)
 	if filled > 0.0:
 		var tip := start + Vector2(filled,0)
-		var pigment := UI.DANGER if filled < 42.5 else tint
+		var pigment := UI.DANGER if filled < GAUGE_WIDTH*.25 else tint
 		draw_line(start,tip,pigment,6,true)
 		for point in [start,tip]:
 			draw_circle(point,3,pigment,true,-1,true)
 		draw_line(start+Vector2.UP*1.5,tip+Vector2.UP*1.5,pigment.lightened(.58),1.2,true)
 	for i in range(1,4):
-		var mark := start + Vector2(42.5*i,0)
+		var mark := start + Vector2(GAUGE_WIDTH*.25*i,0)
 		draw_line(mark-Vector2(0,4),mark+Vector2(0,4),Color(SHADE,.56),1.5)
 
 func _header() -> void:
-	UI.plank(self,Rect2(UI.EDGE,14,238,86),9.0)
+	UI.plank(self,Rect2(UI.EDGE,14,GAUGE_WIDTH+68,86),9.0)
 	_status(19, LANG.t("Герой"), g.hp, g.HERO_MAX_HP, RUBY)
 	_status(46, LANG.t("Костёр"), g.siege.fire, g.arcade_horde.CAMP_MAX, UI.GOLD)
-	_coin(Vector2(39,83),9)
+	_wall_icon(Vector2(38,82),22)
+	# Remaining defence time stays visible during scouting and the final assault.
+	draw_line(Vector2(190,75),Vector2(190,90),UI.LINE,1)
+	draw_circle(Vector2(206,82),7,UI.MUTED,false,1.5,true)
+	draw_polyline(PackedVector2Array([Vector2(206,77),Vector2(206,82),Vector2(210,84)]),UI.GOLD,1.5,true)
+	_text(Vector2(213,88),g.arcade_horde.round_clock(),16,UI.TEXT,59,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func _badge(p: Vector2, text: String, tint: Color, width: float) -> void:
 	draw_style_box(number, Rect2(p,Vector2(width,16)))
@@ -265,8 +263,8 @@ func _tower_icon(index: int) -> Texture2D:
 	return _gray_icons[id]
 
 func _ribbon() -> void:
-	# Two permanent barrier keys plus at most eight separate rewards.
-	var count := inventory.size()+2
+	# One permanent wall key plus at most eight separate rewards.
+	var count := inventory.size()+1
 	# Centre the visible slots and include the page indicator in their width.
 	var tile := _slot_size()
 	var extra := tile.x-SLOT.x
@@ -276,7 +274,7 @@ func _ribbon() -> void:
 	_pick_frame = Rect2()
 	for slot in count:
 		var active := slot==_active_slot
-		var ready := slot>=2 and matches[slot-2]
+		var ready := slot>=1 and matches[slot-1]
 		var rect := Rect2(pos,tile)
 		if ready or active:
 			for ring in [4,2]:
@@ -285,28 +283,26 @@ func _ribbon() -> void:
 		UI.plank(self,rect,7.0,false)
 		draw_style_box(match_frame if ready else chosen if active else plate,rect.grow(-3))
 		var center := rect.get_center()
-		if slot<2:
-			_barrier_icon(slot,center+Vector2(3,-4),34+extra)
-			var cost: int = g.arcade_horde.coin_cost(g.arcade_horde.PRICES[g.BUILD_SLOTS[slot]])
-			var price := "∞" if g.arcade_horde.infinite_gold else str(cost)
-			_badge(pos+Vector2(16+extra*.5,tile.y-18),price,UI.GOLD if g.progress.coins>=cost else UI.DANGER,17)
-			_coin(pos+Vector2(39+extra*.5,tile.y-10),4.5)
+		if slot==0:
+			_wall_icon(center+Vector2(3,-4),34+extra)
+			var stock: String = g.arcade_horde.stock_text()
+			_badge(pos+Vector2(6+extra*.5,tile.y-18),"×"+stock,UI.MINT if stock!="0" else UI.MUTED,36)
 		else:
-			var card = inventory[slot-2]
+			var card = inventory[slot-1]
 			if card is int:
 				var tier := RECIPES.chain(card).size() if RECIPES.PAIRS.has(card) else 1
 				var ink: Color = UI.MUTED if _targeting_tower and not ready else CARD.TIER_TONES[tier]
 				if not _targeting_tower or ready:
 					draw_texture_rect(_aura,rect.grow(-3),false,ink)
 				var icon := Vector2.ONE * (tile.y-6)
-				draw_texture_rect(_tower_icon(slot-2),Rect2(center+Vector2(2,0)-icon*.5,icon),false)
+				draw_texture_rect(_tower_icon(slot-1),Rect2(center+Vector2(2,0)-icon*.5,icon),false)
 				if tier > 1:
 					draw_line(pos+Vector2(20,5),pos+Vector2(tile.x-9,5),ink,2)
 					_badge(rect.end-Vector2(22,18),["II","III","IV"][tier-2],ink,20)
 			else:
 				CARD.draw_boost(self,card.stat,center+Vector2(4,-7),25+extra)
 				_badge(pos+Vector2(2+extra*.5,tile.y-18),"+%d%%"%card.percent,CARD.TONES[card.stat],44)
-		var legend := str((slot+1)%10)
+		var legend := str((slot+2)%10)
 		if active:
 			draw_style_box(keycap,Rect2(pos+Vector2(2,2),Vector2(17,17)))
 			draw_string(UI.body(),pos+Vector2(2,16),legend,HORIZONTAL_ALIGNMENT_CENTER,17,14,SHADE)
@@ -319,20 +315,10 @@ func _ribbon() -> void:
 		_text(pos+Vector2(0,19),"%d/%d"%[_page+1,_pages],14,UI.GOLD,PAGE_WIDTH,HORIZONTAL_ALIGNMENT_CENTER)
 		_text(pos+Vector2(0,35),LANG.t("Колесо"),13,UI.MUTED,PAGE_WIDTH,HORIZONTAL_ALIGNMENT_CENTER)
 
-func _barrier_icon(slot: int, center: Vector2, width: float) -> void:
+func _wall_icon(center: Vector2, width: float) -> void:
 	var unit := width * .01
 	var iron := Color("#554943")
 	var oak := Color("#ae5926")
-	if slot == 0:
-		for y in [-18,14]:
-			_block(center, unit, Vector3(0,y,-4), Vector3(98,13,9), oak)
-		for x in [-35,35]:
-			_block(center, unit, Vector3(x,0,6), Vector3(13,71,13), Color("#d98236"))
-			for y in [-29,26]:
-				_block(center, unit, Vector3(x,y,6), Vector3(16,6,16), iron)
-			for y in [-18,14]:
-				_block(center, unit, Vector3(x,y,14), Vector3(5,5,3), UI.MINT)
-		return
 	_block(center, unit, Vector3(0,-29,0), Vector3(88,10,31), Color("#393f4a"))
 	for course in 3:
 		var seams := [-42,-16,13,42] if course != 1 else [-42,-29,0,29,42]

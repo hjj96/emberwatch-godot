@@ -49,14 +49,14 @@ func headings() -> void:
 				check(delta.distance_to(Vector2.RIGHT.rotated(yaw)*2.0)<.0001,"collision at "+str(degree))
 
 func joints() -> void:
-	var coins: int = g.progress.coins
+	var sections: int = g.arcade_horde.sections
 	var next: Dictionary = g.build.snap("wall",center+axis*2.0+outward*.24,TURNS)
 	check(Vector2(next.x,next.z).distance_to(center+axis*2.0)<.001,"endpoint snap")
 	var corner: Dictionary = g.build.snap("wall",center+axis+Vector2.RIGHT,0)
 	check(Vector2(corner.x,corner.z).distance_to(center+axis+Vector2.RIGHT)<.001,"return to a cardinal heading")
 	check(mode.place("wall",center,TURNS+2.0).is_empty(),"reverse duplicate")
 	check(mode.place("wall",center+outward*.25,TURNS+1.0).is_empty(),"crossing wall")
-	check(g.progress.coins==coins and g.build.records.size()==1,"rejected wall billed")
+	check(g.arcade_horde.sections==sections and g.build.records.size()==1,"rejected wall billed")
 
 func sight() -> void:
 	# The real tip lies outside a horizontal wall of the same length.
@@ -76,7 +76,7 @@ func sight() -> void:
 	var path: PackedVector2Array = mode.targets._path(start,slot-outward,slot,.44)
 	check(path.size()>1 and path[-1]==slot,"reachable tower attack position")
 	for point in path:
-		check(mode._fence_leg(start,point,.44),"tower approach cuts the wall")
+		check(mode._wall_leg(start,point,.44),"tower approach cuts the wall")
 		start=point
 
 func spawn(at: Vector2) -> Dictionary:
@@ -100,7 +100,7 @@ func detour() -> void:
 		gap=minf(gap,clearance(foe))
 		if outward.dot(foe.at-center)<-.8: break
 	check(gap>=-.001 and outward.dot(foe.at-center)<-.8,"orc did not safely round the end")
-	check(wall.hp==wall.max_hp and g.events.any(func(e): return e.kind=="arcadeFenceDetour" and e.fence==wall.id),"unnecessary attack")
+	check(wall.hp==wall.max_hp and g.events.any(func(e): return e.kind=="arcadeWallDetour" and e.wall==wall.id),"unnecessary attack")
 	foe.node.queue_free()
 	siege.enemies.clear()
 
@@ -121,7 +121,7 @@ func breach() -> void:
 	check(gap>=-.001,"crowd pushed into solid wall by %.4f m" % -gap)
 	if not check(wall.hp==0 and g.events.any(func(e): return e.kind=="raidHit" and e.target==wall.id) and
 		g.events.any(func(e): return e.kind=="breach" and e.target==wall.id),"pack failed to breach the middle"): return
-	check(clear_shot(center,.8) and mode._fence_leg(center+outward,center-outward,.44),"broken wall still blocks")
+	check(clear_shot(center,.8) and mode._wall_leg(center+outward,center-outward,.44),"broken wall still blocks")
 	var crossed := false
 	for i in 480:
 		g.tick(STEP,Vector2.ZERO)
@@ -133,7 +133,7 @@ func breach() -> void:
 	var rebuilt := place(center)
 	if rebuilt.is_empty(): return
 	check(not clear_shot(center,.8) and siege.dismantle(rebuilt) and clear_shot(center,.8) and
-		mode._fence_leg(center+outward,center-outward,.44),"manual dismantling left an obstacle")
+		mode._wall_leg(center+outward,center-outward,.44),"manual dismantling left an obstacle")
 
 func run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
@@ -146,7 +146,7 @@ func run() -> void:
 	siege=g.siege
 	mode=g.arcade_horde
 	mode.auto_spawn=false
-	g.progress.coins=36
+	g.arcade_horde.sections=36
 	g.position_xz=Vector2(3,5)
 	headings()
 	wall=place(outward*7)

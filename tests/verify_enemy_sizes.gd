@@ -75,13 +75,29 @@ func cast(foe: Dictionary) -> void:
 	root.add_child(tower)
 	tower.add_to_group(&"emberwatch_towers")
 	tower.position = skill.to_global(Vector3(0,0,-13.0 if skill.web else -3.39))
+	var turret := MeshInstance3D.new()
+	turret.mesh = BoxMesh.new()
+	turret.position.y = .85
+	tower.add_child(turret)
+	var upgrade := Node3D.new()
+	tower.add_child(upgrade)
+	upgrade.hide()
+	upgrade.position.y = 2.
+	upgrade.add_child(turret.duplicate())
 	check(skill.cast(tower.position,[tower]),"cast "+foe.bestiary)
 	if skill.web:
+		skill._tick(.79)
+		check(not skill.orb.visible,"early web")
 		skill._tick(.8)
 		check(skill.orb.position.is_equal_approx(skill.FANGS*.5),"web starts at scaled fangs")
+		skill._tick(1.3499)
+		var at: Vector3=skill.orb.global_position
+		check(at.distance_to(tower.position+Vector3.UP*1.44)<.01,"web misses turret top")
+		check(skill.affected.is_empty(),"early web contact")
 	else:
 		check(skill.center.is_equal_approx(skill.CONTACT*.5),"shockwave starts at scaled hammer")
 	skill._tick(1.36)
+	check(not skill.orb.visible,"shot survived impact")
 	check(skill.affected.has(tower) and is_equal_approx(skill.radius,3.4 if skill.web else 5.3),"skill range "+foe.bestiary)
 	skill.cancel()
 	tower.free()
@@ -97,7 +113,19 @@ func check_catalogue() -> void:
 		var height: float = mesh.mesh.get_aabb().size.y * ROSTER.UNITS[id].scale
 		heights[id] = height
 		check(is_equal_approx(bounds.size.y,height) and bounds.position.y >= floor_y-.01, "scale/floor " + id)
-		check(is_equal_approx(bounds.end.y-floor_y,DAMAGE.crown(foe)), "crown " + id)
+		var top:=bounds.end.y-floor_y
+		if id=="B09-glacier":
+			# The boots stay on the ground while Avalanche carries the
+			# crystals higher. Measure the shift from the actual skin.
+			var attack: Animation=actor.player.get_animation(&"Attack")
+			var path:=NodePath(String(attack.track_get_path(0)).get_slice(":",0)+":Avalanche")
+			var track:=attack.find_track(path,Animation.TYPE_POSITION_3D)
+			var standing:=attack.position_track_interpolate(track,0.)
+			for slot in mesh.skin.get_bind_count():
+				if mesh.skin.get_bind_name(slot)!=&"Avalanche": continue
+				top+=(standing.y+mesh.skin.get_bind_pose(slot).origin.y)*actor.body_scale
+			check(top>height+.60,"glacier crown below crystals")
+		check(is_equal_approx(top,DAMAGE.crown(foe)), "crown " + id)
 		var aim: Vector3 = siege.arcade_volley.aim_point(foe)
 		check(aim.y > bounds.position.y and aim.y < bounds.end.y, "aim " + id)
 		check(foe.body_radius >= foe.stats.radius and foe.body_radius <= .90, "lane " + id)

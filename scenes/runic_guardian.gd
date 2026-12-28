@@ -175,6 +175,7 @@ func _place(system:Node3D, at:Vector2, facing:Vector2, dt:float, snap:=false) ->
 
 func begin_raid_attack(slam: bool) -> void:
 	_play(&"GroundSlam" if slam else &"CrossStrike",.09)
+	player.speed_scale=0.
 	if is_instance_valid(tell):
 		tell.mesh=slam_shape if slam else cross_shape
 		tell.show()
@@ -183,14 +184,27 @@ func hide_raid_tell() -> void:
 	if is_instance_valid(tell): tell.hide()
 
 func raid_pose(foe: Dictionary, time: float, distance: float, dt: float) -> void:
-	var order: Dictionary=foe.get("heavy_order",{})
-	if not order.is_empty():
-		var length := SLAM_TIME if order.slam else CROSS_TIME
-		player.speed_scale=length/maxf(.05,float(order.contact)-time+player.current_animation_position)
-		player.speed_scale=clampf(player.speed_scale,.54,1.1)
+	var order: Dictionary=foe.get("heavy_order",foe.get("wall_order",{}))
+	var recovering := time<maxf(foe.get("heavy_recover",0.),foe.get("wall_recover",0.))
+	# Stones and scenery use the common obstruction order. A direct
+	# cross-strike here has no area marker and cannot also hit the hero.
+	if foe.has("wall_order") and state!=&"CrossStrike":
+		_play(&"CrossStrike",.09)
+	if (not order.is_empty() or recovering) and state in [&"GroundSlam",&"CrossStrike"]:
+		# The siege advances in substeps, independent of render FPS.
+		var marker := SLAM_TIME if state==&"GroundSlam" else CROSS_TIME
+		var progress := 1. if order.is_empty() else clampf(inverse_lerp(order.start,order.contact,time),0.,1.)
+		var age := maxf(0.,time-float(foe.strike)) if order.is_empty() else 0.
+		var sample_at := minf(marker*progress+age,player.current_animation_length-.001)
+		player.speed_scale=1.
+		player.advance(maxf(0.,sample_at-player.current_animation_position))
+		player.speed_scale=0.
+		var load := smoothstep(.12,.69,progress)*(1.-smoothstep(.73,1.,progress))
+		var strike := smoothstep(.76,1.,progress)*(1.-smoothstep(.05,.42,age))
+		actor.position=Vector3(0,-.07*load,.16*strike-.11*load)
 		if is_instance_valid(tell):
-			var progress:=clampf(1.0-(float(order.contact)-time)/length,0,1)
 			cue_paint.albedo_color.a=lerpf(.18,.58,progress)
 		return
-	if time<float(foe.get("heavy_recover",0.0)) or foe.stun>0: return
+	actor.position=Vector3.ZERO
+	if recovering or foe.stun>0: return
 	_walk(distance,dt)

@@ -41,14 +41,22 @@ func step(f: Dictionary) -> void:
 	if f.family=="guardian": f.node.player.advance(STEP)
 	g._update_view(STEP,true)
 
-func capture(label: String, reverse: bool) -> void:
+func capture(label: String, reverse: bool, foe: Dictionary) -> void:
 	if gallery.is_empty(): return
 	# Side angle makes it possible to inspect the weapon endpoint, which
 	# the player normally sees end-on or behind the helmet.
 	var dir := -1.0 if reverse else 1.0
-	g.cam.position=Vector3(dir*3.9,2.4,AT.y-1.6)
-	g.cam.look_at(Vector3(0,1.22,AT.y+.65))
+	# The live camera is orthographic. Moving it closer cannot zoom in.
+	var at: Vector2=AT.lerp(foe.at,.5)
+	var large:=label in ["troll","cross","slam"]
+	var center:=Vector3(at.x,1.42 if large else 1.06,at.y)
+	g.cam.size=4.7 if large else 3.65
+	g.cam.position=center+Vector3(dir*5.6,1.45,-1.2 if label=="dive" else -2.55)
+	g.cam.look_at(center)
 	fx.draw_tick(g.now,g.actor.position,g.hero_motion,g.cam,b.elapsed)
+	# A whole attack ran between renders. Flush the previous actor
+	# and let the new MultiMesh appear without advancing combat.
+	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	check(root.get_texture().get_image().save_png(gallery.path_join(label+".png"))==OK,label+" screenshot")
 
@@ -87,7 +95,7 @@ func strike(label: String, entry: Dictionary, style := -1, pair := false) -> voi
 		fx.draw_tick(g.now,g.actor.position,g.hero_motion,g.cam,b.elapsed)
 		check(before==s.paths[0],label+" advanced while paused")
 		seen=true
-		await capture(label,label in ["cross","slam","reaver"])
+		await capture(label,label in ["cross","slam","reaver","dive"],f)
 		break
 	check(seen,label+" missing at contact")
 	for i in 15: step(f)

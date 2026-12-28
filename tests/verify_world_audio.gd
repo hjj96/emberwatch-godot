@@ -121,21 +121,42 @@ func _cover(id: String, hit: String, final: String) -> void:
 	g.scenery.hit(row,"hero")
 	_expect()
 
+func _orc_contact(foe: Dictionary, sample: String, at: Vector2) -> void:
+	const STEP := .025
+	var raid: Node3D = g.siege
+	raid._enemy(foe,STEP)
+	_expect()
+	if not _check(foe.has("wall_order"),"missing wind-up for "+sample): return
+	var contact: float = foe.wall_order.contact
+	if not _check(is_finite(contact) and contact>raid.elapsed,"invalid contact for "+sample): return
+	_check(foe.wall_order.point.is_equal_approx(at),"wrong target for "+sample)
+	# Neither choosing the target nor raising the weapon makes a hit sound.
+	while raid.elapsed+.000001<contact:
+		raid.elapsed += STEP
+		g.now += STEP
+		raid._enemy(foe,STEP)
+		if raid.elapsed+.000001<contact: _expect()
+	_check(foe.strike==raid.elapsed and not foe.has("wall_order"),"late impact for "+sample)
+	_expect(sample,at)
+	raid.elapsed += STEP
+	g.now += STEP
+	raid._enemy(foe,STEP)
+	_expect()
+
 func _orc() -> void:
 	var raid: Node3D = g.siege
 	raid._spawn({"type":"orc","x":0.0,"z":1.8,"portal":0,"palette":"Moss"})
 	var foe: Dictionary = raid.enemies.back()
 	foe.goal = Vector2.ZERO
-	raid._enemy(foe,.025)
-	_expect("wood_hit",Vector2.ZERO)
+	_orc_contact(foe,"wood_hit",Vector2.ZERO)
 	# A summoned monolith has its own collision and hit event.
 	var stone := Vector2(0,1.05)
 	var rocks: Dictionary = g.battle_forge.combat.stones
 	rocks["test"] = {"at":stone,"radius":.74,"hp":2*foe.stats.damage}
 	for sound in ["stone_hit","rock_break"]:
+		g.now += foe.next+.1-raid.elapsed
 		raid.elapsed = foe.next+.1
-		raid._enemy(foe,.025)
-		_expect(sound,stone)
+		_orc_contact(foe,sound,stone)
 	rocks.clear()
 
 func _rewards() -> void:

@@ -2,9 +2,9 @@ extends Node3D
 ## Ground attacks lock their area before contact. The pose, marker and
 ## damage all use the same siege clock, including when a rune slows it.
 const GUARDIAN = preload("res://scenes/runic_guardian.gd")
+const Reach = preload("res://scenes/enemy_reach.gd")
 const SPIDER_WINDUP := .50
 const SPIDER_RADIUS := 1.17
-const SPIDER_REACH := 2.45
 var battle: Node3D
 var g: Node3D
 var spider_ring: TorusMesh
@@ -36,7 +36,7 @@ func update(foe: Dictionary, forward: Vector2) -> bool:
 	var time: float=battle.elapsed
 	if foe.has("heavy_order"):
 		var order: Dictionary=foe.heavy_order
-		if time>=order.contact:
+		if time+.000001>=order.contact:
 			_finish(foe,order)
 		return true
 	if time<float(foe.get("heavy_recover",0.0)): return true
@@ -46,23 +46,32 @@ func update(foe: Dictionary, forward: Vector2) -> bool:
 	var mark: Vector2=g.position_xz
 	var kind := "hero"
 	var panel := {}
-	var reach:=SPIDER_REACH if spider else 2.22
-	if g.hp<=0 or g.now<g.recover_at or g.air>.83 or at.distance_squared_to(mark)>reach*reach or not _clear(at,mark,g.air+.64):
-		if at.length_squared()<2.13*2.13:
+	var reach:=float(foe.melee_reach)
+	var acquire:=reach+Reach.STEP
+	if g.hp<=0 or g.now<g.recover_at or g.air>.83 or at.distance_squared_to(mark)>acquire*acquire or not _clear(at,mark,g.air+.64):
+		if not foe.has("siege_target") and battle._at_hearth(foe):
 			kind="hearth"
 			mark=Vector2.ZERO
+			reach=foe.hearth_reach
 		else:
+			# At the assigned slot the remaining travel vector is zero.
+			# Test the lane towards the tower, including any intervening wall.
+			if foe.has("siege_target") and at.distance_squared_to(foe.goal)<.04:
+				var rig: Dictionary=g.build.records.get(foe.siege_target,{})
+				if not rig.is_empty(): forward=at.direction_to(battle._point(rig))
 			panel=battle._near_panel(foe,forward)
 			if panel.is_empty(): return false
 			kind="wall"
-			mark=Vector2(panel.x,panel.z)
+			var shape: Array=g.build.shape(panel)
+			mark=Reach.foot(shape,at)
+			reach=Reach.edge(foe,shape)+float(shape[4])
 	var heading:=at.direction_to(mark)
 	if heading.is_zero_approx(): heading=forward if not forward.is_zero_approx() else Vector2.DOWN
 	var slam := not spider and int(foe.get("guardian_strikes",0))%2==1
 	var duration := SPIDER_WINDUP if spider else GUARDIAN.SLAM_TIME if slam else GUARDIAN.CROSS_TIME
 	var marker:=_ring(mark) if spider else null
 	foe.heavy_order={"start":time,"contact":time+duration,"mark":mark,"target":kind,"panel":panel,
-		"aim":heading,"marker":marker,"slam":slam}
+		"aim":heading,"marker":marker,"slam":slam,"reach":reach}
 	foe.heavy_aim=heading
 	battle._trace_swing(foe,foe.heavy_order,"heavy_order")
 	if not spider:
@@ -79,16 +88,14 @@ func _clear(from: Vector2,to: Vector2,height: float) -> bool:
 func _finish(foe: Dictionary, order: Dictionary) -> void:
 	var time: float=battle.elapsed
 	var spider: bool=foe.family=="brute"
-	var reach := SPIDER_REACH if spider else GUARDIAN.SLAM_REACH if order.slam else GUARDIAN.CROSS_REACH
+	var reach := GUARDIAN.SLAM_REACH if order.slam else float(foe.melee_reach)+.05
 	var at: Vector2=foe.at
 	var current: Vector2=g.position_xz
 	var hit:=false
 	var damage:=int(foe.stats.damage)
 	if not spider and order.slam: damage+=5
-	if spider and order.target=="hero":
-		# A short lunge follows the telegraph; the normal collision query
-		# stops its body at newly placed cover.
-		battle._move(foe,at.move_toward(order.mark,.49))
+	# The spider's reach comes from its forelegs. Moving its collider here
+	# used to skip the last half metre in a single simulation step.
 	_clear_order(foe)
 	foe.strike=time
 	foe.next=time+float(foe.stats.interval)
@@ -106,11 +113,13 @@ func _finish(foe: Dictionary, order: Dictionary) -> void:
 					battle._structure_hit(panel,foe,damage)
 					hit=true
 			"hearth":
-				if at.length_squared()<=2.13*2.13:
+				if battle._at_hearth(foe):
 					battle.fire=maxi(0,battle.fire-battle.incoming_damage(foe.id,"hearth",damage))
 					g.events.append({"kind":"hearthHit","source":foe.id,"hp":battle.fire})
 					hit=true
-	if order.slam and DisplayServer.get_name()!="headless": g._chips(at,"stone")
+	if order.slam and DisplayServer.get_name()!="headless":
+		battle.enemy_fx.slam(battle,at,GUARDIAN.SLAM_REACH)
+		g._chips(at,"stone")
 	g.events.append({"kind":"spiderContact" if spider else "guardianRaidContact","source":foe.id,
 		"target":order.target,"hit":hit,"slam":order.slam,"at":order.mark})
 
@@ -203,7 +212,7 @@ class SpiderSteps:
 				leg.transform=Transform3D(facing,at)
 
 func spider_pose(foe: Dictionary, travel: float, dt: float) -> void:
-	var order: Dictionary=foe.get("heavy_order",{})
+	var order: Dictionary=foe.get("heavy_order",foe.get("wall_order",{}))
 	var time: float=battle.elapsed
 	var age:=time-float(foe.strike)
 	var free:bool=foe.stun<=0 and not foe.has("gust") and not foe.has("axe_recoil")
@@ -228,9 +237,11 @@ func spider_pose(foe: Dictionary, travel: float, dt: float) -> void:
 	var node:Node3D=foe.node
 	var pitch:=.40*rear-.14*coil-.155*snap
 	var rise:=.128*rear-.061*coil-.043*snap
+	var surge := .42*snap-.13*rear-.06*coil
 	if free:
 		node.position.y+=rise
 		node.rotation.x=pitch
+		node.position+=Vector3.FORWARD.rotated(Vector3.UP,node.rotation.y)*surge
 	var unpitch:=Basis(Vector3.RIGHT,-pitch)
 	for i in 8:
 		var data: Array=foe.parts["Leg%d"%i]
@@ -241,9 +252,10 @@ func spider_pose(foe: Dictionary, travel: float, dt: float) -> void:
 		# brace the body while the forelegs fan out and reach the marker.
 		var mount:=unpitch*(rest-Vector3.UP*rise)
 		var claw:=1.0 if i%4==0 else .44 if i%4==1 else 0.0
-		var sweep:=claw*(.72*snap+.15*rear-.17*coil)
+		var sweep:=claw*(1.12*snap+.15*rear-.17*coil)
 		var lift:=claw*(.94*rear+.08*coil+.07*snap)
-		mount+=Vector3(side*.06*rear,.34*rear,-.37*snap+.21*coil-.095*rear)*claw
+		mount+=Vector3(side*(.07*rear-.13*snap),.34*rear+.08*snap,-.4*snap+.21*coil-.095*rear)*claw
+		mount+=unpitch*Vector3.BACK*surge*(1.-claw)
 		leg.transform=Transform3D(unpitch*Basis.from_euler(Vector3(0,side*sweep,side*lift)),mount)
 
 class Flight:
@@ -275,7 +287,7 @@ func bat_pose(foe: Dictionary, travel: float, dt: float) -> void:
 	if not order.is_empty():
 		if order.done:
 			var u:=clampf((time-float(order.climb))/battle.BAT_CLIMB,0.0,1.0)
-			tuck=1.0-smoothstep(.0,.18,u)
+			tuck=1.0-smoothstep(.02,.31,u)
 			rise=sin(PI*smoothstep(0,.92,u))
 		else:
 			var age:=time-float(order.start)

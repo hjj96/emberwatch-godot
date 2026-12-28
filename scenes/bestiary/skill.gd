@@ -13,6 +13,8 @@ signal landed(where: Vector3)
 @export var net_height := 3.1
 const CONTACT = Vector3(0,0,-6.78)
 const HAMMER_TIME := 1.1
+const WEB_RELEASE := .8
+const WEB_CONTACT := 1.35
 const FANGS = Vector3(0,4.406,-4.52)
 # Authored attachment points follow Body. The area and timing are in world units.
 @onready var hammer_contact: Vector3 = $Body.transform * CONTACT
@@ -24,6 +26,9 @@ var targets: Array = []
 var affected: Array = []
 var expires := {}
 var center: Vector3
+var web_end: Vector3
+var web_arc: float
+var silk_heights := {}
 var field: Node3D
 var ink: ImmediateMesh
 var brush: StandardMaterial3D
@@ -47,10 +52,13 @@ func _ready():
 	brush.cull_mode=BaseMaterial3D.CULL_DISABLED
 	orb=MeshInstance3D.new()
 	orb.mesh=SphereMesh.new()
+	orb.mesh.radial_segments=16
+	orb.mesh.rings=8
 	var coat=StandardMaterial3D.new()
-	coat.albedo_color=Color("#f0ceff")
+	coat.albedo_color=Color("#754b9b")
 	coat.emission_enabled=true
-	coat.emission=Color("#814b9c")
+	coat.emission=Color("#572778")
+	coat.roughness=.32
 	orb.material_override=coat
 	field.add_child(orb)
 	orb.hide()
@@ -68,6 +76,16 @@ func cast(aim: Vector3, candidates: Array) -> bool:
 	center=field.to_local(aim) if web else hammer_contact
 	center.y=0.0
 	center=center.limit_length(15.)
+	if web:
+		# The targeting circle stays on the floor. The first threads catch
+		# the top of the weapon, even on a tower standing on a platform.
+		silk_heights.clear()
+		web_end=center+Vector3.UP*.055
+		for actor in targets:
+			if actor.global_position.is_equal_approx(aim):
+				web_end=field.to_local(aim)+Vector3.UP*(_height(actor)+.09)
+				break
+		web_arc=clampf(1.2+web_origin.distance_to(web_end)*.10,1.25,2.7)
 	elapsed=0.0
 	previous=-1.0
 	remaining=cooldown
@@ -91,6 +109,7 @@ func _exit_tree():
 func _release():
 	for actor in affected.duplicate():
 		_unmark(actor)
+	silk_heights.clear()
 
 func _unmark(actor):
 	affected.erase(actor)
@@ -104,7 +123,7 @@ func cancel():
 	targets.clear()
 	if is_instance_valid(ink):ink.clear_surfaces()
 	if is_instance_valid(orb):orb.hide()
-	if is_instance_valid(player) and player.current_animation=="Skill":player.stop()
+	if is_instance_valid(player) and player.current_animation=="Skill":player.stop(true)
 
 func _process(delta):
 	if manual:return
@@ -119,7 +138,7 @@ func _tick(t: float):
 	elapsed=t
 	# Keep exact frame boundaries stable for repeated fractional time steps.
 	t=roundf(t*10000000.)/10000000.
-	var hit=1.35 if web else HAMMER_TIME
+	var hit=WEB_CONTACT if web else HAMMER_TIME
 	var age=t-hit
 	var life=duration if web else duration+.42
 	if t>=hit and previous<hit:landed.emit(field.to_global(center))
@@ -167,12 +186,58 @@ func _ring(c,r,width,col,n=48,gaps=false):
 		if gaps and i%3==2:continue
 		_line(c+_p(i*TAU/n,r),c+_p((i+1)*TAU/n,r),width,col)
 
+# Sample each tower once per cast. Rigs have their origin on the deck.
+func _height(actor: Node3D) -> float:
+	if silk_heights.has(actor): return silk_heights[actor]
+	var height:=float(actor.get_meta("net_height",0.))
+	if height<=0.:
+		for mesh: MeshInstance3D in actor.find_children("*","MeshInstance3D",true,false):
+			# Upgrade branches can have visible children under a hidden parent.
+			if not mesh.is_visible_in_tree() or not mesh.mesh: continue
+			var bounds:=mesh.global_transform*mesh.get_aabb()
+			height=maxf(height,bounds.end.y-actor.global_position.y)
+	silk_heights[actor]=clampf(height,.55,4.8) if height>0. else net_height
+	return silk_heights[actor]
+
+func _flight(u: float) -> Vector3:
+	return web_origin.lerp(web_end,u)+Vector3.UP*web_arc*sin(PI*u)
+
+# Unlike ground markings, a moving thread can be seen edge-on.
+func _thread(a: Vector3,b: Vector3,width: float,col: Color) -> void:
+	var dir:=a.direction_to(b)
+	var side:=dir.cross(Vector3.RIGHT if absf(dir.y)>.9 else Vector3.UP).normalized()*width*.5
+	for d: Vector3 in [side,dir.cross(side)]:
+		_triangle(a-d,a+d,b+d,col)
+		_triangle(b+d,b-d,a-d,col)
+
+# Three wraps of spun silk, each on a different plane, pull threads
+# behind the knot. The strands shorten to the fangs on the first frame.
+func _silk(u: float) -> void:
+	var axis: Vector3=(web_end-web_origin+Vector3.UP*web_arc*PI*cos(PI*u)).normalized()
+	var side:=axis.cross(Vector3.UP).normalized()
+	if side.is_zero_approx(): side=Vector3.RIGHT
+	var radius:=orb.scale.x*.55
+	for i in 3:
+		var ray:=side.rotated(axis,u*6.+TAU*i/3.)
+		var hoop:=axis.rotated(ray,.57)
+		var last:=orb.position+ray*radius
+		for j in range(1,17):
+			var a:=TAU*j/16.
+			var next:=orb.position+(ray*cos(a)+hoop*sin(a))*radius
+			_thread(last,next,.035,Color("f5e8ff"))
+			last=next
+		for j in range(1,7):
+			var r:=j/6.
+			var next:=_flight(maxf(0.,u-.34*r))+ray.rotated(axis,r*3.)*radius*(1.-r*r)
+			_thread(last,next,.067-.044*r,Color(.93,.72,1.,1.-r*.67))
+			last=next
+
 func _draw(t,age,life):
 	var c=center+Vector3.UP*.055
 	var tint=Color("#e4abff") if web else Color("#ffad4b")
 	var fade=clampf((life-age)*3.3,0.,1.)
 	ink.clear_surfaces()
-	orb.visible=web and t>=.8 and age<0.
+	orb.visible=web and t>=WEB_RELEASE and age<0.
 	ink.surface_begin(Mesh.PRIMITIVE_TRIANGLES,brush)
 	if age<0.:
 		var ratio=t/(t-age)
@@ -180,12 +245,25 @@ func _draw(t,age,life):
 		_ring(c,radius*(1.-ratio)+.01,.04,Color(tint,.78))
 		for j in 36:
 			_triangle(c,c+_p(j*TAU/36,radius),c+_p((j+1)*TAU/36,radius),Color(tint,.09+.07*ratio))
-		if orb.visible:
-			var u=(t-.8)/.55
-			orb.position=web_origin.lerp(c,u)+Vector3.UP*2.7*sin(PI*u)
-			orb.scale=Vector3.ONE*(.67+.34*u)
+		if web and t>.27 and t<WEB_RELEASE:
+			var tighten:=smoothstep(.27,WEB_RELEASE,t)
+			for i in 3:
+				_ring(web_origin+Vector3.UP*(i-1)*.11*tighten,(.5-.24*tighten)*(.8+.1*i),.035,Color(tint,tighten),18,true)
+		elif orb.visible:
+			var u=(t-WEB_RELEASE)/(WEB_CONTACT-WEB_RELEASE)
+			orb.position=_flight(u)
+			orb.scale=Vector3.ONE*(.54+.31*u)
+			_silk(u)
 	elif web:
 		var spread=radius*(.29+.71*minf(1.,age*5.5))
+		if age<.29:
+			var unroll:=float(age)/.29
+			for i in 12:
+				var az:=i*TAU/12.
+				var end: Vector3=web_end.lerp(c,smoothstep(0.,.66,unroll))+_p(az,spread*.78)
+				var peak: Vector3=web_end.lerp(c,unroll)+_p(az+.11,spread*.67)+Vector3.UP*(.16+.9*sin(PI*unroll))
+				_thread(web_end,peak,.069,Color(1.,.94,1.,1.-unroll))
+				_thread(peak,end,.046,Color(tint,1.-unroll))
 		for j in 12:
 			var dir=_p(j*TAU/12,1.)
 			_line(c,c+dir*spread,.069,Color("#eeeeff",.95*fade))
@@ -212,14 +290,14 @@ func _draw(t,age,life):
 		var point=field.to_local(actor.global_position)
 		if web:
 			# A net follows the tower, not the position of a moving unit.
-			var h=float(actor.get_meta("net_height",net_height))
-			var width=float(actor.get_meta("net_radius",1.82))
-			var grow=clampf((t-1.35)*5.0,0.,1.)
+			var h:=_height(actor)
+			var grow=smoothstep(0.,.21,age)
+			var width=float(actor.get_meta("net_radius",1.82))*lerpf(.18,1.,grow)
 			var thread=Color("#ece2ff",.88*fade)
 			for k in 6:
 				var level=k*.2
 				var r=width*(.72+.36*sin(level*PI)-.5*pow(level,6))
-				var top=point+Vector3.UP*(.09+h*grow*level)
+				var top=point+Vector3.UP*(.09+h*(1.-grow+grow*level))
 				_ring(top,r,.055,thread,12)
 				if k==5:break
 				var r2=width*(.72+.36*sin((level+.2)*PI)-.5*pow(level+.2,6))

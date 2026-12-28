@@ -37,7 +37,12 @@ func obstacle(foe: Dictionary, row: Dictionary) -> void:
 	foe.stuck=2.1
 	check(not siege._clear_blocker(foe,-axis) and row.hp==hp,"attacked behind actor")
 	for i in hp:
-		check(siege._clear_blocker(foe,axis) and row.hp==hp-i-1,"expected one contact on "+row.id)
+		check(siege._clear_blocker(foe,axis) and row.hp==hp-i,"premature damage on "+row.id)
+		check(foe.has("wall_order"),"no wind-up on "+row.id)
+		if not foe.has("wall_order"): return
+		siege.elapsed=foe.wall_order.contact
+		siege._wall_resolve(foe)
+		check(row.hp==hp-i-1,"expected one contact on "+row.id)
 		check(not siege._clear_blocker(foe,axis),"ignored attack cooldown")
 		siege.elapsed=foe.next+.001
 	check(foe.at==at and foe.stuck==0.0 and foe.route.is_empty(),"no route refresh")

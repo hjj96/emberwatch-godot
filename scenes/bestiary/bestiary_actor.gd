@@ -2,20 +2,26 @@ extends Node3D
 ## One shared PackedScene per species, one skinned mesh per instance.
 ## The siege clock drives living actors. Death continues after removal from enemies.
 const EnemyFall = preload("res://scenes/enemy_fall.gd")
+const FallMotion = preload("res://scenes/bestiary/fall_motion.gd")
+const Departure = preload("res://scenes/enemy_departure.gd")
 const MELEE = preload("res://scenes/enemy_melee.gd")
 const LOOK = preload("res://scenes/mob_gaze.gd")
 const RALLY = preload("res://scenes/bestiary/rally.gd")
 const BOSSES := {"B01-gorr":"B01", "B02-matriarch":"B02"}
 const ROSTER = preload("res://scenes/bestiary/threat_roster.gd")
 const CombatPose = preload("res://scenes/bestiary/combat_pose.gd")
+const Cast = preload("res://scenes/bestiary/cast_motion.gd")
+const MeleeMotion = preload("res://scenes/bestiary/melee_motion.gd")
+const Mammoth = preload("res://scenes/bestiary/mammoth_motion.gd")
 const Stride = preload("res://scenes/bestiary/bestiary_stride.gd")
 const BOSS_SCALE := .50
 # Main contact frame in each authored one-second attack.
 const IMPACT := {
 	"01-drummer":.49, "02-horn":.56, "03-sapper":.43, "04-trapper":.57,
-	"05-cook":.56, "06-climber":.36, "07-ironmaw":.39, "08-reaver":.40,
+	"05-cook":.56, "06-climber":.28, "07-ironmaw":.39, "08-reaver":.50,
 	"09-abyss":.49, "10-troll":.56, "11-stinger":.46, "12-hexer":.44,
-	"13-stump":.45, "14-toad":.49, "15-cap":.48, "B01-gorr":.56, "B02-matriarch":.51,
+	"13-stump":.45, "14-toad":.49, "15-cap":.48, "27-reaper":.44,
+	"51-cyclops":.47, "54-gorgon":.45, "B01-gorr":.56, "B02-matriarch":.51,
 }
 # First body contact or compression in the 30 fps Death clips, before the rebound.
 # Most rigs fall on frame 25. The final frames are the settling pose.
@@ -26,9 +32,10 @@ const FALL_FRAME := {
 	"38-magma":14, "40-sand":18, "49-hydra":29, "50-worm":22, "51-cyclops":22,
 	"52-slime":32, "53-imp":18, "55-grinder":32, "56-ballista":31, "57-cauldron":27,
 	"58-book":29, "59-flail":30, "60-throne":27, "B02-matriarch":22, "B05-elder":29,
-	"B07-kraken":19, "B08-minotaur":20, "B09-glacier":32, "B10-dragon":13,
+	"B07-kraken":19, "B08-minotaur":20, Mammoth.ID:Mammoth.LAND, "B10-dragon":13,
 }
 static var _sources := {}
+static var _libraries := {}
 static var _loading := {}
 var rig: Skeleton3D
 var eyes := preload("res://scenes/bestiary/eye_rig.gd").new()
@@ -37,6 +44,7 @@ var _serial := 0
 var _next_look := 0.0
 var _last_look := -1.0
 var cast_bone := -1
+var _cast_offset := Vector3.ZERO
 var actor: Node3D
 var skill: Node3D
 var player: AnimationPlayer
@@ -46,6 +54,7 @@ var crown_height := 2.0
 var crowd_radius := 0.0
 var hit_height := .93
 var _impact := .5
+var _mass := 0.
 var _fall_frame := 25
 var _stride := 0.0
 var _gait: Stride
@@ -104,34 +113,60 @@ func _init(id: String, serial: int) -> void:
 		actor.scale *= body_scale
 	add_child(actor)
 	_impact = IMPACT.get(id, .5)
+	_mass = smoothstep(1.,6.,ROSTER.UNITS[id].threat)
 	_fall_frame = FALL_FRAME.get(id, 25)
 	rig = actor.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
-	cast_bone = rig.find_bone("Mandible" if id == "08-reaver" else "CastPoint")
+	if Cast.SOCKETS.has(id):
+		cast_bone = rig.find_bone(Cast.SOCKETS[id][0])
+		_cast_offset = Cast.SOCKETS[id][1]
+	else:
+		cast_bone = rig.find_bone(&"CastPoint")
 	_species = id
 	_serial = serial
 	_mesh=actor.find_children("*","MeshInstance3D",true,false)[0]
 	eyes.bind(id,rig,_mesh)
+	crown_height=_mesh.mesh.get_aabb().end.y*body_scale
+	if id==Mammoth.ID: crown_height+=Mammoth.bind(rig)*body_scale
 	_gait = Stride.new(id,rig,body_scale,serial)
 	_stride = fposmod(serial * .305573, Stride.CYCLE)
+
+func _install_actions() -> void:
+	if _species==Mammoth.ID and not _libraries.has(_species):
+		_libraries[_species]=Mammoth.new().build(rig,player.get_animation(&"Move"))
+	if not _libraries.has(_species):
+		# Preserve the imported library for previews and other instances.
+		var library := AnimationLibrary.new()
+		for key in player.get_animation_list():
+			if key not in ["Attack","Death"]: library.add_animation(key,player.get_animation(key))
+		library.add_animation(&"Death",FallMotion.build(_species,rig,player.get_animation(&"Death"),_fall_frame/30.))
+		library.add_animation(&"Attack",MeleeMotion.new().build(_species,rig,player,_impact,body_scale))
+		if ROSTER.RANGED.PROFILES.has(_species):
+			library.add_animation(&"Ranged",Cast.new().build(_species,rig,player.get_animation(&"Move")))
+		_libraries[_species] = library
+	player.remove_animation_library(&"")
+	player.add_animation_library(&"",_libraries[_species])
 
 func _ready() -> void:
 	player = actor.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	_install_actions()
 	var bounds:=_mesh.mesh.get_aabb()
 	# Mean horizontal half-extent, trimmed to the occupied silhouette.
 	# A weapon tip, wing or tail should not claim a whole empty lane.
 	crowd_radius = (bounds.size.x + bounds.size.z) * body_scale * .19
-	crown_height = bounds.end.y * body_scale
 	hit_height = (bounds.position.y + bounds.size.y * .52) * body_scale
 	_mesh.extra_cull_margin = 3.0 if skill else .6 * maxf(1.0, body_scale)
 	_sample(&"Move", _stride)
 
 func _sample(clip: StringName, moment: float, now := 0.0) -> void:
 	var previous := player.current_animation
-	if not _acting and (clip==&"Attack" or clip==&"Hurt"):
+	var blend_skill:=_species==Mammoth.ID and clip==&"Skill"
+	if not _acting and (blend_skill or clip in [&"Attack",&"Ranged",&"Hurt"]):
 		_acting = CombatPose.new(_species,rig)
-	if previous!=clip and _acting and clip!=&"Skill":
+	if previous!=clip and _acting and (clip!=&"Skill" or blend_skill):
 		_acting.capture(rig,clip,now)
+		# Restore prop scales and other channels absent from the imported clips.
+		if previous==&"Ranged" or previous==&"Attack": player.seek(0.,true)
 	if previous==&"Move": _gait.release(rig)
 	if previous!=clip: player.play(clip, 0.0)
 	player.seek(moment, true)
@@ -139,12 +174,43 @@ func _sample(clip: StringName, moment: float, now := 0.0) -> void:
 		&"Move": _gait.apply(rig,moment,now)
 		&"Attack": _acting.strike(rig,moment,_impact)
 		&"Hurt": _acting.recoil(rig,moment)
-	if _acting and _acting.blending() and clip!=&"Skill":
-		_acting.blend(rig,now,moment/_impact if clip==&"Attack" else 0.0)
+	if _acting and _acting.blending() and (clip!=&"Skill" or blend_skill):
+		var phase := moment/Cast.RELEASE if clip==&"Ranged" else moment/_impact if clip==&"Attack" else 0.0
+		_acting.blend(rig,now,phase)
+
+func cast_point() -> Vector3:
+	return rig.global_transform * (rig.get_bone_global_pose(cast_bone) * _cast_offset)
+
+# Orders resolve before pose() on each simulation step. Sample the release
+# explicitly even when a long frame steps over the deadline.
+func release_cast(foe: Dictionary, aim: Vector2, now: float) -> Vector3:
+	rotation.y = -atan2(aim.x,-aim.y)
+	foe.cast_release = now
+	_sample(&"Ranged",Cast.RELEASE,now)
+	return cast_point()
+
+func _casting(foe: Dictionary, now: float) -> bool:
+	var order: Dictionary = foe.get("ranged_order",foe.get("hex_order",{}))
+	var frame: float
+	if not order.is_empty():
+		var end: float = order.get("contact",foe.get("hex_end",now))
+		frame = Cast.RELEASE * clampf(inverse_lerp(order.start,end,now),0.,1.)
+	else:
+		var release: float = foe.get("cast_release",-5.)
+		if release<_hurt_at or release<foe.strike or foe.has("hero_swing") or foe.has("wall_order"):
+			foe.erase("cast_release")
+			return false
+		frame = Cast.RELEASE + now - release
+		if frame>=Cast.LENGTH-.00001:
+			foe.erase("cast_release")
+			return false
+	_sample(&"Ranged",frame,now)
+	if not order.is_empty(): order.from=cast_point()
+	return true
 
 func sync_skill() -> void:
 	if skill and skill.is_casting() and not _dead:
-		_sample(&"Skill", skill.elapsed)
+		_sample(&"Skill", skill.elapsed, skill.elapsed)
 		_gaze = _gaze.lerp(Vector2(0,-.46),smoothstep(.0,.32,skill.elapsed))
 		eyes.apply(rig,_gaze)
 
@@ -167,34 +233,27 @@ func die(landed := Callable(), fall: EnemyFall = null) -> void:
 	if not fall:
 		rotation.x = 0.0
 		rotation.z = 0.0
-	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
-	player.play(&"Death", .06)
 	if DisplayServer.get_name() == "headless":
+		player.play(&"Death",0.)
+		player.seek(0.,true)
 		queue_free()
 		return
 	var collapse := create_tween()
-	collapse.tween_interval(player.get_animation(&"Death").length + .10)
-	if fall:
-		collapse.parallel().tween_method(fall.skinned_pose,0.0,1.0,_fall_frame / 30.0)
-	if landed.is_valid():
-		collapse.parallel().tween_callback(landed).set_delay(_fall_frame / 30.0)
-	collapse.tween_callback(queue_free)
+	FallMotion.new().play(collapse,self,landed,fall)
+	Departure.finish(collapse,self,maxf(crown_height*.55,crowd_radius*1.26),rig)
 
 func _attack(foe: Dictionary, now: float) -> float:
 	# Follow the lighting-up of the actual attack marker, including clock slows.
 	var order: Dictionary
 	var contact := -1.0
-	if foe.has("ranged_order"):
-		order = foe.ranged_order
-		contact = order.contact
-	elif foe.has("hex_order"):
-		order = foe.hex_order
-		contact = foe.hex_end
-	elif foe.has("throw_order"):
+	if foe.has("throw_order"):
 		order = foe.throw_order
 		contact = order.end
 	elif foe.has("heavy_order"):
 		order = foe.heavy_order
+		contact = order.contact
+	elif foe.has("wall_order"):
+		order = foe.wall_order
 		contact = order.contact
 	elif foe.has("actor_attack"):
 		order = foe.actor_attack
@@ -203,10 +262,16 @@ func _attack(foe: Dictionary, now: float) -> float:
 		order = foe.hero_swing
 		contact = order.contact
 	if contact > now:
-		return _impact * clampf(inverse_lerp(float(order.start), contact, now), 0.0, 1.0)
-	var last := maxf(float(foe.strike), float(foe.get("throw_released", -5.0)))
-	if last < 0.0 or last < _hurt_at or now - last >= .39: return -1.0
-	return lerpf(_impact, 1.0, (now - last) / .39)
+		if now<order.start: return -1.
+		var u := clampf(inverse_lerp(float(order.start), contact, now), 0., 1.)
+		# Load early, hang at the apex, accelerate into the last third.
+		var load := sin(TAU*u)*lerpf(.035,.075,_mass)
+		return _impact*(u+load)
+	var last := float(foe.strike)
+	var recovery := lerpf(.31,.5,_mass)
+	if last < 0.0 or last < _hurt_at or now-last>=recovery: return -1.0
+	var u := clampf(inverse_lerp(.012+.023*_mass,recovery,now-last),0.,1.)
+	return lerpf(_impact,1.,u*(1.+.29*(1.-u)))
 
 func _look(foe: Dictionary, forward: Vector2, now: float) -> void:
 	if now<_next_look: return
@@ -218,11 +283,11 @@ func _look(foe: Dictionary, forward: Vector2, now: float) -> void:
 	var delta:=clampf(now-_last_look,0.0,.12)
 	_last_look=now
 	_next_look=now+(.05 if gap>196.0 else .015)
-	var focus:=foe.has("hero_swing") or foe.has("ranged_order") or foe.has("wall_order") or foe.has("actor_attack")
+	var focus:=foe.has("hero_swing") or foe.has("ranged_order") or foe.has("hex_order") or foe.has("wall_order") or foe.has("actor_attack")
 	var side:=Vector2(cos(rotation.y),-sin(rotation.y)).dot(forward)
 	var aim:=Vector2(clampf(side*1.7,-.85,.85),0)
-	if foe.has("ranged_order"):
-		var to: Vector3=foe.ranged_order.to
+	if foe.has("ranged_order") or foe.has("hex_order"):
+		var to: Vector3=foe.ranged_order.to if foe.has("ranged_order") else foe.hex_order.to
 		aim.y=clampf((to.y-global_position.y-hit_height)*.32,-.6,.6)
 	elif focus:
 		aim.y=clampf((1.05-hit_height)*.68,-.58,.44)
@@ -251,11 +316,13 @@ func pose(foe: Dictionary, forward: Vector2, distance: float, dt: float, now: fl
 		facing.x = 0.0
 		facing.z = 0.0
 	if rotation!=facing: rotation=facing
+	if (foe.has("ranged_order") or foe.has("hex_order") or foe.has("cast_release")) and _casting(foe,now): return
 	# Only a newer wind-up can supersede an earlier flinch. A fresh
 	# interruption during a swing must still display the Hurt clip.
 	if now - _hurt_at < .42:
 		var latest := float(foe.get("strike",-1.0))
 		if foe.has("hero_swing"): latest=maxf(latest,foe.hero_swing.start)
+		if foe.has("wall_order"): latest=maxf(latest,foe.wall_order.start)
 		if latest <= _hurt_at:
 			_sample(&"Hurt", now - _hurt_at, now)
 			return

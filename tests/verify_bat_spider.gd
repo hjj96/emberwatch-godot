@@ -39,6 +39,29 @@ func _flight() -> void:
 		raid._pose(a,heading,0,DT)
 	_check(a.node.rotation.x>.19,"no pull-up after dive")
 
+func _guarded_fire() -> void:
+	_clear_actors()
+	g.position_xz=Vector2(8,6)
+	var bat:=_spawn({"type":"flyer"},Vector2(0,-4))
+	var panel:Dictionary=g.build.snap("wall",Vector2(0,-2),0)
+	var key: String=g.build._finish_ground(panel,false)
+	g.build.invalidate_index()
+	_check(not key.is_empty(),"cannot place bat obstacle")
+	if key.is_empty(): return
+	var old:int=raid.fire
+	bat.next=raid.elapsed
+	for i in 186:
+		raid.elapsed+=DT
+		raid._bat(bat,DT)
+		if bat.lift<1.6:
+			_check(not g.build.blocking(bat.at,bat.at,maxf(0.,bat.lift-.17),bat.stats.radius,false),"bat dived into the wall")
+		if raid.fire<old: break
+	_check(raid.fire<old and absf(bat.at.length()-bat.hearth_reach)<.055,"bat did not bank into an open approach")
+	g.build.records[key].node.queue_free()
+	g.build.records.erase(key)
+	g.build.invalidate_index()
+	_clear_actors()
+
 func _claws() -> void:
 	var spider:=_spawn({"type":"brute"},Vector2(1,-6))
 	spider.node.rotation.y=PI
@@ -69,6 +92,7 @@ func _run() -> void:
 	raid.begin()
 	g.arcade_horde.auto_spawn=false
 	_flight()
+	_guarded_fire()
 	_claws()
 	_clear_actors()
 	fort._leave_live()

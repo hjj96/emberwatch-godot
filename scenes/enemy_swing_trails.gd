@@ -55,6 +55,10 @@ func update(time: float, camera: Camera3D) -> void:
 	for i in range(pending.size()-1,-1,-1):
 		var s: Dictionary = pending[i]
 		var age := time-float(s.order.contact)
+		# A contact on the current tick can differ from the accumulated
+		# clock by a fraction of a microsecond. Match the damage window
+		# before testing whether a removed order was interrupted.
+		if age<0.0 and age>=-.000001: age=0.0
 		if not _valid(s,age):
 			pending.remove_at(i)
 			continue
@@ -148,12 +152,16 @@ func _sample(s: Dictionary) -> void:
 func draw(fx: Node3D, camera: Camera3D) -> void:
 	for s in visible:
 		var fade := smoothstep(-s.lead,-.012,s.age)*(1.0-smoothstep(.04,LIFE,s.age))
+		var frost: bool=s.foe.get("bestiary","")=="B09-glacier"
 		for path in s.paths:
-			if path.size() >= 2: _ribbon(fx,camera,path,fade,float(s.size))
+			if path.size() >= 2: _ribbon(fx,camera,path,fade,float(s.size),frost)
 
 # A thin cream cutting edge and a copper wake that narrows at both ends.
 # Orient the width towards the viewer even for a straight thrust.
-func _ribbon(fx: Node3D, camera: Camera3D, path: PackedVector3Array, fade: float, size: float) -> void:
+func _ribbon(fx: Node3D, camera: Camera3D, path: PackedVector3Array, fade: float, size: float, frost: bool) -> void:
+	var edge:=Color("edffff") if frost else EDGE
+	var glow:=Color("72eaff") if frost else GLOW
+	var wake:=Color("438af5",0.) if frost else WAKE
 	var eye := camera.global_position if camera else path[0]+Vector3.BACK
 	var segments := clampi((path.size()-1)*2,6,14)
 	var prev := path[0]
@@ -182,8 +190,8 @@ func _ribbon(fx: Node3D, camera: Camera3D, path: PackedVector3Array, fade: float
 		var line := tip+normal*(w*.18)
 		var tail := tip+normal*w
 		var alpha := fade*taper
-		fx._quad(prev,rim,line,tip,Color(EDGE,strength*.94),Color(GLOW,strength*.82),Color(GLOW,alpha*.82),Color(EDGE,alpha*.94))
-		fx._quad(rim,inner,tail,line,Color(GLOW,strength*.82),WAKE,WAKE,Color(GLOW,alpha*.82))
+		fx._quad(prev,rim,line,tip,Color(edge,strength*.94),Color(glow,strength*.82),Color(glow,alpha*.82),Color(edge,alpha*.94))
+		fx._quad(rim,inner,tail,line,Color(glow,strength*.82),wake,wake,Color(glow,alpha*.82))
 		prev = tip
 		rim = line
 		inner = tail

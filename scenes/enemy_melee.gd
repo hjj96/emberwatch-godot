@@ -3,6 +3,7 @@ extends RefCounted
 ## The GLB wrists face +Z below PoseRoot. A positive local X crosses from
 ## the equipped right hand towards the outside of the left shoulder.
 const NAMES := [&"side", &"overhead", &"rising"]
+const LEAN := -.112
 const SIDE := [
 	[0.0, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO],
 	[.55, Vector3(-.25,.27,-.32), Vector3(-.19,-1.20,.50), Vector3(-.07,-.69,.19)],
@@ -67,11 +68,21 @@ static func next_style(foe: Dictionary, serial: int) -> int:
 	var sequence: Array=CHIEF if foe.family=="champion" else BONE if foe.family=="bone" else STANDARD
 	return sequence[posmod(int(foe.march_id)%2+serial,sequence.size())]
 
+# The chest must reach the same plane on a panel and a Viking. Driving
+# this lean from an expiring hero order lost up to 19 cm on a tower and
+# gave the native gait a different contact point at lower frame rates.
+static func brace_weight(order: Dictionary, time: float) -> float:
+	var load:=smoothstep(order.start,lerpf(order.start,order.contact,.83),time)
+	return load*(1.-smoothstep(order.contact,order.end,time))
+
 static func sample(foe: Dictionary, order: Dictionary, time: float) -> Dictionary:
 	if order.is_empty() or time<float(order.start) or time>=float(order.end): return {}
 	var contact: float=order.contact
 	var phase:=clampf(inverse_lerp(float(order.start),contact,time),0.0,1.0)
-	if time>=contact: phase=1.0+clampf(inverse_lerp(contact,float(order.end),time),0.0,1.0)
+	if time>=contact:
+		# Let the edge bite for a beat before the follow-through.
+		var hold := .025 if foe.family=="champion" else .017
+		phase=1.0+clampf(inverse_lerp(contact+hold,float(order.end),time),0.0,1.0)
 	var style: int=order.style
 	# A chief loads the blade early and keeps it poised, while the
 	# scout flicks it through a shorter recovery. Contact remains 1.
@@ -81,7 +92,7 @@ static func sample(foe: Dictionary, order: Dictionary, time: float) -> Dictionar
 	if phase<1.0:
 		phase+=sin(PI*phase)*(.094 if heavy else -.038 if quick else 0.0)
 	else:
-		phase+=sin(PI*(phase-1.0))*(-.065 if heavy else .069 if quick else 0.0)
+		phase+=sin(PI*(phase-1.0))*(-.012 if heavy else .069 if quick else 0.0)
 	var keys: Array=STANCES[style]
 	var i:=0
 	while i<keys.size()-2 and phase>float(keys[i+1][0]): i+=1
@@ -98,14 +109,31 @@ static func sample(foe: Dictionary, order: Dictionary, time: float) -> Dictionar
 	var chest: Vector3=(before[3] as Vector3).lerp(after[3],p)*power
 	if foe.get("short_blade",false):
 		wrist+=Vector3(.48,.27,.0)*transfer
-		hand.z+=.21*transfer
+		hand.z+=[.382,.215,.31][style]*transfer
 	elif bone:
 		wrist+=BONE_GRIP[style]*transfer
-		hand.z-=(.49 if style!=2 else .28)*transfer
+		hand.z-=[.477,.49,.222][style]*transfer
 		if style==1:
 			var stop:=smoothstep(1.0,1.20,phase)*(1.0-smoothstep(1.30,1.65,phase))
 			wrist.x-=.33*stop
 			hand.y+=.045*stop
+			hand.z-=.36*stop
+	# The wrist leads the hip on an uppercut. Keep the blade centred
+	# through the instant of contact, then let it cross the body.
+	if style==2 and not heavy: hand.x+=.10*transfer
+	hand.z+=.055*transfer
+	# On the last few degrees of the arc the blade's chord can project
+	# farther than the final pose. Let the wrist drive through it.
+	if phase<1. and style!=2:
+		var draw:=smoothstep(.75,.94,phase)*minf(1.,(1.-phase)*42.)
+		hand.z-=(.17 if heavy or foe.get("short_blade",false) else .125)*draw
+	elif phase>1. and style==2 and not bone:
+		# As the rising cut turns, the outer corner of the blade would
+		# sweep through the target just after contact. Give at the
+		# elbow while the edge slides up, then ease out of the bend.
+		var turn:=minf(1.,(phase-1.)/.038)
+		var bend:=turn*(2.-turn)*(1.-smoothstep(1.055,1.25,phase))
+		hand.z-=(.016 if heavy else .096 if foe.get("short_blade",false) else .040)*bend
 	var prep:=smoothstep(.02,.53,phase)*(1.0-smoothstep(.70,1.0,phase))
 	var cut:=smoothstep(.76,1.10,phase)*(1.0-smoothstep(1.29,1.88,phase))
 	var sink:=smoothstep(1.0,1.26,phase)*(1.0-smoothstep(1.29,1.67,phase))
@@ -115,6 +143,47 @@ static func sample(foe: Dictionary, order: Dictionary, time: float) -> Dictionar
 	var nod:=Vector3(.17*sink-.055*prep,0,chest.z*-.14)
 	return {"hand":hand,"wrist":wrist,"chest":chest,"layer":smoothstep(0,.35,phase)*(1.0-smoothstep(1.45,2.0,phase)),
 		"style":style,"load":load,"guard":guard,"nod":nod}
+
+# Unarmed specialists are deliberately excluded from the sword solver.
+# Both motion paths finish with this pass, in the local +Z space of PoseRoot.
+static func close_quarters(foe: Dictionary, time: float) -> void:
+	var order: Dictionary=foe.get("actor_attack",{})
+	if order.is_empty() or order.armed or not foe.parts.has_all(["HandR","HandL"]): return
+	if time>=order.end:
+		foe.erase("actor_attack")
+		return
+	var u := clampf(inverse_lerp(order.start,order.contact,time),0.,1.)
+	var v := clampf(inverse_lerp(order.contact,order.end,time),0.,1.)
+	var weight := smoothstep(.0,.43,u)*(1.-smoothstep(.36,1.,v))
+	var drive := smoothstep(.63,1.,u)*(1.-smoothstep(.04,.77,v))
+	var follow := smoothstep(.04,.39,v)*(1.-smoothstep(.39,1.,v))
+	var sweep := float(order.style)-1.
+	var tool: Node3D=foe.parts.HandR[0]
+	var guard: Node3D=foe.parts.HandL[0]
+	var wind := Vector3(-.79,1.16+.35*sweep,-.24)
+	var thrust := Vector3(-.08,1.03+.15*sweep,1.04)
+	var brake:=.074*smoothstep(.83,.95,u)*minf(1.,(1.-u)*30.)
+	if foe.family=="mage":
+		# A two-handed shove with the amethyst ferrule.
+		wind=Vector3(-.64,1.26+.34*sweep,-.34)
+		thrust=Vector3(-.02,.94,.21)
+		var angle:=Vector3(-.52,.15,-.55*sweep).lerp(Vector3(1.13,.12,.03),drive)
+		tool.rotation=tool.rotation.lerp(angle+Vector3(.56,.46,-.42)*follow,weight)
+		guard.position=guard.position.lerp(Vector3(.24,1.34,.17).lerp(Vector3(.18,1.,.61),drive),weight)
+	elif foe.carries_bow:
+		# Strike with the free fist, swinging the strung bow out of harm's way.
+		guard.position=guard.position.lerp(Vector3(.68,1.03,-.24-.22*drive),weight)
+		guard.rotation=guard.rotation.lerp(Vector3(.03,.84,.19+.27*sweep),weight)
+		tool.rotation=tool.rotation.lerp(Vector3(-.42+.8*drive,.16,-.43),weight)
+	else:
+		# The boulder carrier plants both palms and drives from the hips.
+		wind.y+=.32
+		thrust=Vector3(-.19,1.07+.17*sweep,1.18)
+		guard.position=guard.position.lerp(Vector3(.66,1.5,-.16).lerp(Vector3(.19,1.07-.17*sweep,1.14-brake),drive),weight)
+		tool.rotation=tool.rotation.lerp(Vector3(-.6+1.23*drive,.38,.13),weight)
+	thrust.z-=brake
+	if foe.family!="mage": thrust.z-=.018*sweep
+	tool.position=tool.position.lerp(wind.lerp(thrust,drive)+Vector3(.38,-.23,.18)*follow,weight)
 
 static func apply(name: String, rest: Array, pose: Dictionary, banner: bool) -> void:
 	var gain: float=pose.layer

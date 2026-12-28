@@ -124,7 +124,7 @@ func guide(foe:Dictionary) -> bool:
 	for row in candidates:
 		var center:=Vector2(row.x,row.z)
 		var radius:=float(foe.stats.radius)
-		var reach:=float(g.build.shape(row)[4])+radius+.08
+		var reach:=float(g.build.shape(row)[4])+float(foe.tower_reach)
 		var nearest:=roundi((at-center).angle()*SLOTS/TAU)
 		for offset in [0,1,-1,2]:
 			var index:=posmod(nearest+int(offset),SLOTS)

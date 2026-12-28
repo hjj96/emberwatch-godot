@@ -54,7 +54,7 @@ func opening(hz: int) -> void:
 			if events.is_empty(): break
 			for enemy: Dictionary in raid.enemies:
 				if enemy.id==events.front().source: source=enemy
-			check(not source.is_empty() and source.at.length()<=2.13,"attacker reached the fire")
+			check(not source.is_empty() and absf(source.at.length()-source.hearth_reach)<.08,"attacker reached the fire")
 			if source.is_empty(): break
 			check(is_equal_approx(source.raid.raid_pace,source.raid_base_pace),"combat pace restored")
 			if hz==60: await capture(g,"first-hit")

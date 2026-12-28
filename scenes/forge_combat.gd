@@ -720,10 +720,7 @@ func _intercept_stone(row: Dictionary) -> void:
 		if s.origin.distance_to(Vector2(spot.x,spot.z)) > s.range:
 			continue
 		row.forge_crows = battle.elapsed+2.35/g.build.upgrades.run_multiplier(row,"rate")
-		if is_instance_valid(shot.mark): shot.mark.queue_free()
-		shot.model.queue_free()
-		battle.throwers.reservations.erase(shot.slot)
-		shots.remove_at(i)
+		battle.throwers.discard(i)
 		tower_phase(s,"intercept",Vector2(spot.x,spot.z))
 		for foe in battle.enemies:
 			if foe.id == shot.source:

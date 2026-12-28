@@ -19,6 +19,11 @@ var family: String
 var skinned: bool
 var joints: Array[Node3D] = []
 var initial: Array[Transform3D] = []
+var rest: Array[Transform3D] = []
+var face: float
+var landing: float
+var grip := Vector3(-.03,-1.51,-.03)
+var bow := false
 var hit: Hit
 var clock: float
 
@@ -34,6 +39,7 @@ func _init(game: Node3D, foe: Dictionary, push: Vector2, energy: float, recoil: 
 	axis = Vector3(away.y,0,-away.x)
 	# Fall on the back or the belly, whichever needs the smaller shoulder turn.
 	turn = wrapf(atan2(away.x,away.y)-yaw,-PI*.5,PI*.5)
+	face = 1. if away.dot(Vector2.DOWN.rotated(-yaw-turn))>=0 else -1.
 	bank = -1.0 if int(foe.march_id)%2==0 else 1.0
 	# Separate shoulder contact within the existing lifetime, even in a volley.
 	contact = (.76 if style==&"overhead" else .86 if style==&"rising" else .81)+.022*(int(foe.march_id)%4)
@@ -61,6 +67,12 @@ func _init(game: Node3D, foe: Dictionary, push: Vector2, energy: float, recoil: 
 		projected = mark
 	target = Vector3(projected.x,game.ground(projected),projected.y)
 	if skinned: return
+	# Keep the authored impulse and travel distance. Give the shoulders,
+	# heels and equipment their own time to catch up before the ash pass.
+	landing=duration+.095
+	if family=="champion": landing+=.14
+	elif family=="brute": landing+=.11
+	elif family=="flyer": landing=maxf(.5,sqrt(maxf(0.,start.origin.y-target.y)*.19))
 	hit = foe.get("hurt_acting")
 	if not hit and game.position_xz.distance_squared_to(foe.at)>29.0*29.0: return
 	# Capture the last visible pose, even midway through a leap or swing.
@@ -73,15 +85,27 @@ func _init(game: Node3D, foe: Dictionary, push: Vector2, energy: float, recoil: 
 			if parts.has(key): _capture(parts[key][0])
 	elif family=="bone":
 		if foe.has("skeleton_rig"):
-			_capture(foe.skeleton_rig.skull)
-			_capture(foe.skeleton_rig.chest)
+			_capture(foe.skeleton_rig.skull,foe.skeleton_rig.head_rest)
+			_capture(foe.skeleton_rig.chest,foe.skeleton_rig.chest_rest)
+			for key in ["HandL","HandR","FootL","FootR"]: _part(parts[key])
 	else:
-		for key in ["HandL","HandR","FootL","FootR","HeadPivot"]:
-			if parts.has(key): _capture(parts[key][0])
+		# Lay the broad side of the carried tool on the ground. These
+		# rotations use the local handle axes, different on each kit.
+		bow=foe.get("carries_bow",false)
+		if family=="mage": grip=Vector3(.09,-1.20,.06)
+		elif family=="champion": grip=Vector3(.08,-1.42,.02)
+		elif foe.get("short_blade",false): grip=Vector3(-.03,-1.38,-.38)
+		elif bow or foe.get("thrower",false): grip=Vector3(.04,-.06,-.76)
+		for key in ["HandL","HandR","FootL","FootR","HeadPivot","BodyPivot"]:
+			if parts.has(key): _part(parts[key])
 
-func _capture(joint: Node3D) -> void:
+func _part(data: Array) -> void:
+	_capture(data[0],Transform3D(Basis.from_euler(data[2]).scaled_local(data[0].scale),data[1]))
+
+func _capture(joint: Node3D, base := Transform3D.IDENTITY) -> void:
 	joints.append(joint)
 	initial.append(joint.transform)
+	rest.append(base)
 
 # Sample to the authored first contact. The clip owns its own rebound and rest.
 func skinned_pose(t: float) -> void:
@@ -101,7 +125,7 @@ func skinned_pose(t: float) -> void:
 func sample(t: float) -> void:
 	var fly := minf(t/contact,1.0)
 	var bounce := maxf((t-contact)/(1.0-contact),0.0)
-	var kick := 4.0*bounce*(1.0-bounce)
+	var kick := 4.0*bounce*(1.0-bounce)*(.64 if family=="champion" else 1.)
 	var swept := 4.0*fly*(1.0-fly)
 	var drift := 1.0-(1.0-t)*(1.0-t)
 	var pos := start.origin.lerp(target,drift)
@@ -125,40 +149,71 @@ func sample(t: float) -> void:
 		pos.y += .41*fly+.09*kick
 		for i in joints.size():
 			var fold := smoothstep(.07*i,.48,t)*(1.0-smoothstep(.62,.95,t))
-			joints[i].basis = Basis(Vector3.BACK,signf(initial[i].origin.x)*(1.17*fold+.22*spin))*initial[i].basis
+			var flutter := (.34-.15*i)*kick
+			joints[i].basis = Basis(Vector3.BACK,signf(initial[i].origin.x)*(1.17*fold+.15*spin+flutter))*initial[i].basis
 	else:
 		var fall := spin if style==&"rising" else smoothstep(.12 if family=="champion" else .04,contact,t)
-		var angle := fall*1.51+.067*kick
+		var angle := fall*PI*.5+.055*kick
 		roll = Basis(axis,angle)*Basis(Vector3.UP,heading)
 		# The standing origin is at the soles. Prop up the spine by the depth
 		# of the torso as the shoulder turns into the ground.
 		var tuck := smoothstep(0,.27,t)*(1.0-smoothstep(.27,.69,t)) if style==&"overhead" else 0.0
 		pos.y += size.y*(.46*fall+.063*kick-.14*tuck)
 		if hit and hit.active: hit.sample(clock+duration*t,true)
-		if family=="bone" and joints.size()==2:
-			joints[0].basis = initial[0].basis*Basis(Vector3.UP,bank*(.77*fall-.32*kick))
-			joints[1].basis = initial[1].basis*Basis(Vector3.FORWARD,-bank*.27*swept)
-		elif joints.size()==5:
-			_sprawl(t,swept,kick)
+		if joints.size()==6:
+			if family=="bone": _scatter(t,swept,kick)
+			else: _sprawl(t,swept,kick)
 	if t<.13: roll=start.basis.orthonormalized().slerp(roll,smoothstep(0,.13,t))
 	body.transform = Transform3D(roll.scaled_local(size),pos)
 
 func _sprawl(t: float, swept: float, kick: float) -> void:
 	# Continue the flinch through the wrists, then let the leading heel and
 	# head catch up. Blend out of a mid-swing pose, not towards another guard.
-	var weight := smoothstep(.13,.74,t)
 	for i in 4:
 		var side := 1.0 if i%2==0 else -1.0
 		var lead := 1.0 if side==bank else .35
+		var weight := smoothstep(.13+.084*lead,.72+.14*lead,t)
 		var goal: Vector3
 		var twist: Vector3
 		if i<2:
-			goal = Vector3(side*(.99+.12*swept),.93+lead*(.38+.36*swept),.04+.29*swept)
-			twist = Vector3(-.67*lead,.52*side,side*(.68+.21*kick))
+			goal = Vector3(side*(1.03+.12*swept),.82+lead*(.54+.36*swept),face*(-.21+.36*swept+.085*kick))
+			twist = grip if i==1 else Vector3(-.21,1.15,.07) if bow else Vector3(.04,.06,.76)
+			twist.z+=side*(.49*swept+.18*kick)
 		else:
-			goal = Vector3(side*.48,.18+lead*.36*swept,.09+lead*(.46*swept+.21*kick))
-			twist = Vector3(-.58*lead,.20*side,.34*side)
+			var heel:= -.21 if face>0 else .075
+			goal = Vector3(side*.48,.18+lead*.36*swept,heel+face*lead*(.46*swept+.21*kick))
+			twist = Vector3(-.27*lead,.20*side,.34*side)
 		var source := joints[i].transform if hit and hit.active else initial[i]
 		var end := Transform3D(Basis.from_euler(twist).scaled_local(initial[i].basis.get_scale()),goal)
 		joints[i].transform = source.interpolate_with(end,weight)
-	joints[4].basis = initial[4].basis*Basis(Vector3.UP,bank*(.52*weight-.23*kick))
+	# Release the loaded chest even if the fatal blow caught an overhead
+	# strike. The head trails the rib cage and rolls on the second bounce.
+	var skull:=rest[4]
+	skull.origin.z+=-.081 if face>0 else .015
+	skull.basis*=Basis(Vector3.UP,bank*(.49-.23*kick))
+	var chest:=rest[5]
+	chest.origin.z+=.068 if face>0 else .016
+	chest.basis*=Basis(Vector3.FORWARD,bank*(.14*swept-.068*kick))
+	joints[4].transform=initial[4].interpolate_with(skull,smoothstep(.22,.89,t))
+	joints[5].transform=initial[5].interpolate_with(chest,smoothstep(.11,.66,t))
+
+func _scatter(t: float, swept: float, kick: float) -> void:
+	# The loose skull twists after the ribs land. Let the sword arm and
+	# boots splay independently, even when interrupted midway through a cut.
+	for i in 6:
+		var side:=1. if i%2==0 else -1.
+		var goal:=rest[i]
+		if i==0:
+			goal.origin.x+=bank*(.16+.10*kick)
+			goal.basis*=Basis(Vector3.UP,bank*(.77-.32*kick))
+		elif i==1:
+			goal.origin.z+=.055 if face>0 else 0.
+			goal.basis*=Basis(Vector3.FORWARD,-bank*.27*swept)
+		else:
+			goal.origin.x+=side*(.21+.1*kick)
+			goal.origin.z=face*(-.18+.44*swept+.12*kick)
+			if i<4:
+				goal.origin.z+=.11
+				goal.basis=Basis.from_euler(Vector3(-.38,.34,-.12) if i==2 else Vector3(-.72,-2.17,.95))
+			else: goal.basis*=Basis(Vector3.BACK,side*.49)
+		joints[i].transform=initial[i].interpolate_with(goal,smoothstep(.08+.026*i,.72+.035*i,t))

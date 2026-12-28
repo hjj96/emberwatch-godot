@@ -17,6 +17,7 @@ const RANGE := 8.0
 var elapsed := -1.0
 var remaining := 0.0
 var _probe := 0.0
+var seals := preload("res://scenes/bestiary/rally_fx.gd").new()
 
 func is_casting() -> bool:
 	return elapsed >= 0.0 and elapsed < LENGTH
@@ -82,10 +83,7 @@ func _grant(battle: Node3D, target: Dictionary, power: Array) -> void:
 			target.erase("forge_ice")
 			target.erase("forge_shell")
 			target.erase("forge_time")
-	if is_instance_valid(battle.tide_fx):
-		var tower := key == "eclipse"
-		var point: Vector3 = battle._muzzle(target, 1.3) if tower else battle._world(target.at, 1.0)
-		battle.tide_fx.pulse(point, power[3], 1.42)
+	seals.receive(battle,global_position,target,power)
 
 static func maintain(foe: Dictionary, now: float) -> void:
 	if foe.has("sap_tick") and now >= foe.sap_tick:

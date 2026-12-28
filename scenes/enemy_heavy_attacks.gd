@@ -36,7 +36,7 @@ func update(foe: Dictionary, forward: Vector2) -> bool:
 	var time: float=battle.elapsed
 	if foe.has("heavy_order"):
 		var order: Dictionary=foe.heavy_order
-		if time>=order.contact:
+		if time+.000001>=order.contact:
 			_finish(foe,order)
 		return true
 	if time<float(foe.get("heavy_recover",0.0)): return true

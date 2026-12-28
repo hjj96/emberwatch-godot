@@ -7,7 +7,7 @@ extends SceneTree
 const Mode = preload("res://scenes/main_mode.gd")
 const Roster = preload("res://scenes/bestiary/threat_roster.gd")
 const Reach = preload("res://scenes/enemy_reach.gd")
-const STEP := 1./60.
+const Melee = preload("res://scenes/enemy_melee.gd")
 const PLACE := Vector2(4,-4)
 const KITS := [
 	{"palette":"Moss"}, {"type":"orc","palette":"Slate"}, {"type":"orc","palette":"Ash"},
@@ -24,6 +24,7 @@ var tests := 0
 var contacts := 0
 var worst := Vector2(INF,-INF)
 var sweep := OS.get_cmdline_user_args().has("--sweep")
+var dt := 1./40. if OS.get_cmdline_user_args().has("--40hz") else 1./60.
 var samples := 0
 var min_space := INF
 
@@ -54,9 +55,9 @@ func retire(foe: Dictionary) -> void:
 	foe.node.free()
 
 func tick(foe: Dictionary) -> void:
-	raid.elapsed+=STEP
-	g.now+=STEP
-	raid._enemy(foe,STEP)
+	raid.elapsed+=dt
+	g.now+=dt
+	raid._enemy(foe,dt)
 
 func gap(point: Vector3, kind: String, radius: float) -> float:
 	var x:=absf(point.x-PLACE.x)
@@ -114,7 +115,16 @@ func inspect(foe: Dictionary, kind: String, radius: float, tag: String) -> void:
 
 func strike(entry: Dictionary, label: String, kind: String, row: Dictionary, close := false, serial := 0) -> void:
 	var foe:=spawn(entry)
-	foe.attack_serial=serial
+	# The chief's sequence repeats the overhead strike. The march seed
+	# also shifts the starting style, so three consecutive orders can miss one.
+	if sweep and not foe.has("bestiary"):
+		if Melee.uses_weapon(foe):
+			for index in 4:
+				if Melee.next_style(foe,index)==serial:
+					foe.attack_serial=index
+					break
+		else:
+			foe.attack_serial=posmod(serial-int(foe.march_id),3)
 	var tag:=label+" "+kind+" #"+str(serial)
 	var hero:=kind=="hero"
 	g.position_xz=PLACE if hero else Vector2(-7,6)
@@ -139,16 +149,17 @@ func strike(entry: Dictionary, label: String, kind: String, row: Dictionary, clo
 	var order: Dictionary=foe.get("heavy_order",foe.get("hero_swing" if hero else "wall_order",{}))
 	check(not order.is_empty(),tag+" no telegraph")
 	if not order.is_empty():
+		if sweep and not foe.has("bestiary") and foe.has("actor_attack"):
+			check(foe.actor_attack.style==serial,tag+" wrong variation")
 		if close: check(order.start>raid.elapsed and foe.node.player.current_animation==&"Move",tag+" swung before stepping out")
 		for i in 90:
 			check((g.hp if hero else row.hp)==1000,tag+" early damage")
 			if sweep and raid.elapsed>=order.start: inspect(foe,kind,radius,tag)
-			if raid.elapsed+STEP+.000001>=order.contact: break
+			if raid.elapsed+dt+.000001>=order.contact: break
 			tick(foe)
 		tick(foe)
-		if raid.elapsed<order.contact and foe.strike<0.: tick(foe)
 		check((g.hp if hero else row.hp)<1000,tag+" no damage")
-		check(absf(foe.strike-order.contact)<STEP+.00001,tag+" off beat")
+		check(foe.strike+.000001>=order.contact and foe.strike-order.contact<dt,tag+" off beat")
 		check(absf(foe.at.distance_to(PLACE)-distance)<.046,tag+" stand-off "+str(foe.at))
 		if foe.has("bestiary"):
 			var player: AnimationPlayer=foe.node.player
@@ -238,7 +249,7 @@ func run() -> void:
 	check(tests==total and contacts>=3*Roster.UNITS.size()+3,"incomplete catalogue")
 	if sweep:
 		check(contacts==total and samples>10000,"sweep needs --individual-meshes")
-		print("SWEEP frames=",samples," min clearance=",min_space)
+		print("SWEEP frames=",samples," min clearance=",min_space," hz=",roundi(1./dt))
 	print("ENEMY REACH ",g.map_id," orders=",tests," measured=",contacts," gap=",worst," errors=",errors)
 	fort._leave_live()
 	await process_frame

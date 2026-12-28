@@ -127,6 +127,13 @@ static func sample(foe: Dictionary, order: Dictionary, time: float) -> Dictionar
 	if phase<1. and style!=2:
 		var draw:=smoothstep(.75,.94,phase)*minf(1.,(1.-phase)*42.)
 		hand.z-=(.17 if heavy or foe.get("short_blade",false) else .125)*draw
+	elif phase>1. and style==2 and not bone:
+		# As the rising cut turns, the outer corner of the blade would
+		# sweep through the target just after contact. Give at the
+		# elbow while the edge slides up, then ease out of the bend.
+		var turn:=minf(1.,(phase-1.)/.038)
+		var bend:=turn*(2.-turn)*(1.-smoothstep(1.055,1.25,phase))
+		hand.z-=(.016 if heavy else .096 if foe.get("short_blade",false) else .040)*bend
 	var prep:=smoothstep(.02,.53,phase)*(1.0-smoothstep(.70,1.0,phase))
 	var cut:=smoothstep(.76,1.10,phase)*(1.0-smoothstep(1.29,1.88,phase))
 	var sink:=smoothstep(1.0,1.26,phase)*(1.0-smoothstep(1.29,1.67,phase))

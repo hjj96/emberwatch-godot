@@ -56,7 +56,7 @@ func update(foe: Dictionary) -> bool:
 	var now: float = battle.elapsed
 	if foe.has("ranged_order"):
 		var order: Dictionary = foe.ranged_order
-		if now >= order.contact:
+		if now + .000001 >= order.contact:
 			_release(foe, order)
 		return true
 	if not PROFILES.has(foe.bestiary) or foe.has("forest_edge") or foe.has("hex_order"): return false

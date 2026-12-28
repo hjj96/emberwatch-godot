@@ -925,7 +925,7 @@ func _hero_attack(foe: Dictionary, forward := Vector2.ZERO) -> bool:
 	var reach:=float(foe.melee_reach)+Reach.STEP
 	if foe.has("hero_swing"):
 		var order: Dictionary=foe.hero_swing
-		if elapsed<float(order.contact): return true
+		if elapsed+.000001<float(order.contact): return true
 		foe.erase("hero_swing")
 		foe.strike=elapsed
 		if foe.has("actor_attack"): foe.actor_attack.contact=elapsed

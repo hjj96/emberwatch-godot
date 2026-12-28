@@ -46,7 +46,7 @@ func update(foe: Dictionary) -> bool:
 			clear_order(foe)
 			foe.hex_next=now+1.0
 			return true
-		if now>=float(foe.hex_end):
+		if now+.000001>=float(foe.hex_end):
 			foe.hex_aim=Vector2(foe.at).direction_to(Vector2(order.to.x,order.to.z))
 			if foe.has("bestiary"):
 				order.from=foe.node.release_cast(foe,foe.hex_aim,now)

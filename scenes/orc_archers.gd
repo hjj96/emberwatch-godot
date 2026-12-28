@@ -24,7 +24,7 @@ func update(foe: Dictionary) -> bool:
 	var time: float=battle.elapsed
 	if foe.has("bow_order"):
 		var order: Dictionary=foe.bow_order
-		if time>=order.contact:
+		if time+.000001>=order.contact:
 			_release(foe,order)
 		return true
 	if time<float(foe.get("bow_ready",0.0)) or draws.size()>=MAX_DRAWS or shots.size()>=4: return false

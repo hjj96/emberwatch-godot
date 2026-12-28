@@ -104,6 +104,8 @@ static func bind(foe: Dictionary) -> void:
 	foe.wall_reach=front.y
 	foe.tower_reach=front.z
 	foe.hearth_reach=front.z+HEARTH
+	foe.hearth_limit2=pow(float(foe.hearth_reach)+STEP,2)
+	foe.panel_span=maxf(front.y,front.z)
 	foe.windup={"bone":.29,"brute":.5,"guardian":.60,"champion":.48,"mage":.34}.get(foe.family,.37)
 	if foe.has("bestiary"):
 		foe.windup=lerpf(.31,.56,smoothstep(1.,6.,foe.threat))

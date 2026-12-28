@@ -200,6 +200,7 @@ func _casting(foe: Dictionary, now: float) -> bool:
 			foe.erase("cast_release")
 			return false
 	_sample(&"Ranged",frame,now)
+	if not order.is_empty(): order.from=cast_point()
 	return true
 
 func sync_skill() -> void:

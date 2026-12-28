@@ -554,14 +554,20 @@ const NO_PANEL := {}
 
 func _near_panel(foe: Dictionary, toward: Vector2) -> Dictionary:
 	var at: Vector2=foe.at
-	var span:=maxf(foe.wall_reach,foe.tower_reach)
-	var next:=at+toward*(span+Reach.STEP)
-	var nearby: Array=g.build.nearby(at) if span+1.3<=g.build.QUERY_PAD else g.build.along(at,next)
+	if g.build.records.is_empty(): return NO_PANEL
+	var span: float=foe.panel_span
+	var nearby: Array
+	if span+1.4<=g.build.QUERY_PAD:
+		nearby=g.build.nearby(at)
+	else:
+		nearby=g.build.along(at,at+toward*(span+Reach.STEP))
 	if nearby.is_empty(): return NO_PANEL
+	var next:=at+toward*(span+Reach.STEP)
+	var limit:=(span+1.4)*(span+1.4)
 	var best := INF
 	var panel := {}
 	for row: Dictionary in nearby:
-		if int(row.hp)<=0 or _point(row).distance_squared_to(at)>(span+1.4)*(span+1.4): continue
+		if int(row.hp)<=0 or _point(row).distance_squared_to(at)>limit: continue
 		if g.build.is_passable(row) or row.type=="parapet" or row.has("mount") or (g.build.storeys.KITS.has(row.type) and row.bottom>g.ground(at)+.6): continue
 		var shape: Array=g.build.shape(row)
 		var a := Vector2(shape[0],shape[1])
@@ -1201,8 +1207,7 @@ func _at_rig(foe: Dictionary) -> bool:
 
 func _at_hearth(foe: Dictionary) -> bool:
 	var at: Vector2=foe.at
-	var reach:=float(foe.hearth_reach)+Reach.STEP
-	if at.length_squared()>reach*reach: return false
+	if at.length_squared()>foe.hearth_limit2: return false
 	if g.build.records.is_empty(): return true
 	return projectile_clear(_world(at,.68),_world(at.normalized()*(Reach.HEARTH+.08),.68),"")
 
@@ -1349,12 +1354,12 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 		else:
 			forward=at.direction_to(Reach.foot(g.build.shape(panel),at))
 			if foe.family not in ["guardian","brute"]: _wall_begin(foe,panel,forward)
-	if foe.has("hero_swing") or foe.has("wall_order") or foe.has("heavy_order"):
-		Reach.brace(self,foe,dt)
+	var planting:=foe.has("hero_swing") or foe.has("wall_order") or foe.has("heavy_order")
+	if planting: Reach.brace(self,foe,dt)
 	if foe.has("raid") and not locomoting:
 		var old: Vector2=foe.get("tide_velocity",Vector2.ZERO)
 		foe.tide_velocity=old.move_toward(Vector2.ZERO,dt*19.0)
-	_pose(foe,forward,at.distance_to(foe.at),dt)
+	_pose(foe,forward,at.distance_to(foe.at),dt,planting)
 
 func _woodland_pose(foe: Dictionary, passage: WoodlandMotion, dist: float, dt: float, banner: bool, relaxed: bool) -> void:
 	var at: Vector2=foe.at
@@ -1396,12 +1401,11 @@ func _native_pose(foe: Dictionary, forward: Vector2, dist: float, dt: float, pas
 	var swing := sin(PI*clampf((elapsed-float(foe.strike))/.31,0.0,1.0))
 	_woodland_pose(foe,passage,dist,dt,false,not recoil and not overlay and swing<.04 and contact.w<.035)
 
-func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
+func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float, planting := false) -> void:
 	if planning_steps and foe.has("walk_origin"):
 		var origin: Vector2=foe.walk_origin
 		var wish: Vector2=foe.at-origin
-		if dist>0.0 and foe.stun<=0 and not foe.has("axe_recoil") and not foe.has("bat_hunt") \
-				and not foe.has("hero_swing") and not foe.has("wall_order") and not foe.has("heavy_order"):
+		if dist>0.0 and not planting and foe.stun<=0 and not foe.has("axe_recoil") and not foe.has("bat_hunt"):
 			var step: Vector2=motion.plan(foe,origin,wish,dt)
 			if not step.is_equal_approx(wish):
 				if foe.family!="flyer" and g._blocked(origin,origin+step,0.0,foe.stats.radius):
@@ -1414,8 +1418,6 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float) -> void:
 	if foe.has("bestiary"):
 		node.position=_world(foe.at,float(foe.lift))
 		node.pose(foe,forward,dist,dt,elapsed)
-		if foe.has("ranged_order"): foe.ranged_order.from=node.cast_point()
-		if foe.has("hex_order"): foe.hex_order.from=node.cast_point()
 		return
 	var hurt: OrcHitActing=foe.get("hurt_acting")
 	if hurt and hurt.active: hurt.unapply()

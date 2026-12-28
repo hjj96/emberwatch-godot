@@ -54,6 +54,7 @@ godot --headless --path . --script res://tests/verify_arcade_horde.gd
 | Враги, выбор целей и прорыв стен | `verify_mob_combat.gd`, `verify_arcade_targets.gd`, `verify_arcade_walls.gd`, `verify_arcade_fronts.gd` |
 | Строительство, секции, ремонт и разборка | `verify_arcade_economy.gd`, `verify_building_focus.gd` |
 | Камера, прицел и масштаб | `verify_frontier_camera.gd` |
+| Оружие героя, рывок и мастерство | [Сценарии проверки](docs/hero-arsenal.md), `verify_hero_arsenal.gd`, `verify_hero_panel.gd` с окном для трёхмерного просмотра |
 | Опыт, карточки и усиления | `verify_hero_experience.gd`, `verify_projectile_cards.gd`, `verify_reward_motion.gd`, `verify_xp_workbench.gd`, `verify_xp_towers.gd` |
 | Кузница и огонь орудий | `verify_tower_forge.gd`, `verify_battle_forge.gd`, `verify_arcade_volley.gd` |
 

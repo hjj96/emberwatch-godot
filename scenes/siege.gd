@@ -1885,7 +1885,11 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 			foe.push=from.direction_to(foe.at)*(3.9*impulse)
 		if not foe.has("raid"): g._chips(foe.at,"stone")
 
-func axe(heading: float, style:=&"") -> int:
+# All four melee weapons go through the same obstruction, poise, damage,
+# kill and reward paths. A direct call without a move remains the basic axe.
+func axe(heading: float, style:=&"", move:Dictionary={}) -> int:
+	const Forms = preload("res://scenes/hero/techniques.gd")
+	if move.is_empty(): move=Forms.STEPS[Forms.AXE][0]
 	last_axe_impacts.clear()
 	if phase!="wave": return 0
 	if style==&"" and "strike_style" in g.hero_motion:
@@ -1897,25 +1901,28 @@ func axe(heading: float, style:=&"") -> int:
 	for foe in enemies:
 		if foe.hp<=0: continue
 		var delta: Vector2=foe.at-from
-		if delta.length_squared()>pow(3.25,2) or delta.normalized().dot(dir)<.50: continue
+		if not Forms.contains(move,delta,dir): continue
 		if foe.family=="flyer":
 			var hand := _world(from,g.air+1.05)
 			var body: Vector3=arcade_volley.aim_point(foe)
-			if hand.distance_squared_to(body)>3.25*3.25 or not projectile_clear(hand,body,""): continue
+			if hand.distance_squared_to(body)>float(move.reach)*float(move.reach) or not projectile_clear(hand,body,""): continue
 		elif g.air>.55 or float(foe.lift)>g.air+.67 or not _line_clear(from,foe.at,"",.78): continue
 		hits.append(foe)
-	hits.sort_custom(func(a,b): return from.distance_squared_to(a.at)<from.distance_squared_to(b.at))
-	for i in mini(3,hits.size()):
+	var center:=from+dir*float(move.get("center",0.))
+	hits.sort_custom(func(a,b): return center.distance_squared_to(a.at)<center.distance_squared_to(b.at))
+	var count:=mini(move.damage.size(),hits.size())
+	var power:=float(move.get("power",1.))
+	for i in count:
 		var before := int(hits[i].hp)
-		var amount: int = [44,20,14][i]
+		var amount:=roundi(float(move.damage[i])*power)
 		var foe: Dictionary=hits[i]
 		var at: Vector2=foe.at
 		var root_height: float = foe.lift if foe.family=="flyer" else float(foe.node.position.y)-g.ground(at)
 		var height: float = root_height+float(foe.get("hit_height",.83))
 		_damage(foe,amount,from,true,style,i,DamageType.SUPPORT,true,false,true)
 		last_axe_impacts.append({"at":at,"family":foe.family,"remaining_hp":foe.hp,"id":foe.id,"height":height,"actual_damage":before-int(foe.hp)})
-		g.events.append({"kind":"axeHit","target":foe.id,"hp_before":before,"hp":foe.hp,"damage":amount,"style":style,"at":at})
-	return mini(3,hits.size())
+		g.events.append({"kind":"axeHit","weapon":move.get("weapon",Forms.AXE),"target":foe.id,"hp_before":before,"hp":foe.hp,"damage":amount,"style":style,"at":at})
+	return count
 
 func _special_attack_near(foe: Dictionary) -> bool:
 	if foe.has("native_march"):

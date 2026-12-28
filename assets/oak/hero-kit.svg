@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="416" viewBox="0 0 512 208" stroke-linecap="round" stroke-linejoin="round">
+<!-- Four hand-forged weapons. Each 128px cell shares the same angled grip. -->
+<g transform="rotate(36 64 64)">
+<path d="M56 17L66 13L74 21L72 57L68 106L71 119L63 124L54 120L55 103L61 51Z" fill="#121324" stroke="#131321" stroke-width="6"/>
+<path d="M59 18L67 16L71 21L69 56L64 105L67 117L62 121L57 118L59 100L63 51Z" fill="#ab5231"/>
+<path d="M66 21L66 50L60 99" stroke="#ffe0a6" stroke-width="3" fill="none"/>
+<path d="M59 62L69 66M58 70L67 74M57 78L66 82M56 86L65 90M56 94L64 98" fill="none" stroke="#6b2820" stroke-width="4"/>
+<path d="M55 108L66 105L69 118L61 122L54 118Z" fill="#ffb63d" stroke="#88411c" stroke-width="2"/>
+<path d="M55 108L65 106L60 118L54 115Z" fill="#ffe59e"/>
+<path d="M34 22Q58 35 89 21L98 19L103 27L98 50L85 48L78 43L63 53Q49 59 43 79Q18 61 19 29L22 15Z" stroke="#101525" stroke-width="6" fill="#395377"/>
+<path d="M21 15L33 23Q29 51 49 69L42 80Q15 63 21 15Z" fill="#ffefd3"/>
+<path d="M21 15L36 24L44 25L33 40L23 45Z" fill="#eaf7ff"/>
+<path d="M28 34L56 30L49 53L40 59Z" fill="#83a6ca"/>
+<path d="M37 24L89 21L96 19L100 26L63 34Z" fill="#deb58a"/>
+<path d="M54 26L73 23L78 44L61 55L53 47Z" fill="#d87a21" stroke="#68341f" stroke-width="2"/>
+<path d="M54 26L73 23L75 28L58 35L60 53L53 46Z" fill="#ffdf81"/>
+<path d="M65 30L73 37L66 47L59 37Z" fill="#813519"/>
+<path d="M65 31L70 37L66 44L62 37Z" fill="#ffcb4b"/>
+</g>
+<g transform="translate(128 0) rotate(37 64 64)">
+<path d="M64 -4L78 20L76 85L97 73L96 87L71 98L71 118L76 125L64 133L52 125L57 118L57 98L32 87L31 73L52 85L50 20Z" fill="#101426" stroke="#101426" stroke-width="5"/>
+<path d="M57 92H71V121H57Z" fill="#926033"/>
+<path d="M57 100L70 103M57 107L70 110M57 114L70 117" stroke="#ffda82" stroke-width="3"/>
+<path d="M64 119L75 124L64 131L53 124Z" fill="#d78832"/>
+<path d="M64 119L68 124H53Z" fill="#fff3ac"/>
+<path d="M64 -4L78 20L76 84L64 89L52 84L50 20Z" fill="#fffde2"/>
+<path d="M64 0L74 22L71 84L64 89L55 84L54 22Z" fill="#95d2ed"/>
+<path d="M64 0L74 22L71 84L64 87Z" fill="#3c70a4"/>
+<path d="M64 28L68 72L64 87L60 72Z" fill="#44f7ff"/>
+<path d="M31 73L54 83H74L97 73L95 86L69 97H59L33 86Z" fill="#d38421"/>
+<path d="M31 73L54 83H74L97 73L92 81L71 89H55L36 82Z" fill="#ffeba5"/>
+<path d="M64 74L77 87L64 100L51 87Z" fill="#123565" stroke="#fdd574" stroke-width="3"/>
+<path d="M64 79L71 87L64 95L57 87Z" fill="#35deff"/>
+<path d="M64 79V87H57Z" fill="#fffde6"/>
+</g>
+<g transform="translate(256 0) rotate(38 64 64)">
+<path d="M59 48H70V128L64 134L58 128Z" fill="#b5602b" stroke="#101525" stroke-width="6"/>
+<path d="M61 49V126" stroke="#ffe398" stroke-width="3"/>
+<path d="M57 75L70 79M57 82L70 86M57 89L70 93M57 96L70 100M57 103L70 107" stroke="#622919" stroke-width="5"/>
+<path d="M57 73L70 76M57 80L70 83M57 87L70 90M57 94L70 97M57 101L70 104" stroke="#ffc561" stroke-width="2"/>
+<path d="M64 -4L81 40L73 50L89 42L82 57L71 64H57L46 57L39 42L55 50L47 40Z" fill="#183c50" stroke="#101525" stroke-width="5"/>
+<path d="M64 -4L81 40L64 56L47 40Z" fill="#d7ffec"/>
+<path d="M64 1L77 39L64 53L51 39Z" fill="#64baa5"/>
+<path d="M64 -4L81 40L64 56Z" fill="#327878"/>
+<path d="M64 9L69 41L64 52L59 41Z" fill="#78ffab"/>
+<path d="M39 42L63 54L89 42L82 57L65 63L47 57Z" fill="#b56326"/>
+<path d="M39 42L63 54L89 42L78 53L65 58L48 52Z" fill="#ffe8a0"/>
+<path d="M54 64H74L72 68H57Z" fill="#ffeaa0"/>
+<path d="M71 67Q87 72 91 61L101 61Q94 84 70 71Z" fill="#40d5a5"/>
+<path d="M56 122H72L64 135Z" fill="#f3b443"/>
+</g>
+<g transform="translate(384 0) rotate(34 64 64)">
+<path d="M55 20L60 13H68L73 20L70 109L75 117L64 126L54 117L57 109Z" stroke="#101122" stroke-width="6" fill="#b57743"/>
+<path d="M59 53L59 109L64 119L68 56Z" fill="#f9cb71"/>
+<path d="M55 65L71 69M55 72L71 76M55 79L71 83M55 86L71 90M55 93L71 97M55 100L71 104" stroke="#71351e" stroke-width="5"/>
+<path d="M52 112L63 109L75 112L72 120L64 125L55 120Z" fill="#f5ac4e"/>
+<path d="M15 22L25 13L42 18L86 18L103 13L113 22V54L102 64L86 59H42L26 64L15 54Z" stroke="#101426" stroke-width="6" fill="#415574"/>
+<path d="M16 22L25 14L43 18H86L103 14L111 22L86 28L42 28Z" fill="#ffdf92"/>
+<path d="M40 43H88L87 58H39Z" fill="#242b52"/>
+<path d="M23 15L38 19L35 60L25 63L16 54V23ZM104 15L90 19L93 60L103 63L112 54V23Z" fill="#98b9d1"/>
+<path d="M24 15L36 18L26 29L16 25ZM104 15L92 18L102 29L112 25Z" fill="#fffbe7"/>
+<path d="M42 20V57M86 20V57" stroke="#ed9232" stroke-width="5"/>
+<path d="M64 15L84 38L64 62L44 38Z" stroke="#ffdd86" stroke-width="3" fill="#572e94"/>
+<path d="M65 22L77 38L64 54L51 38Z" fill="#cc89ff"/>
+<path d="M65 22L64 40L51 38Z" fill="#fff3f9"/>
+</g>
+<!-- Skill marks in five 80px cells: muscle, tempo, heart, sprint, blood. -->
+<g transform="translate(0 128)" fill="#ff9d45" stroke="#572821" stroke-width="3">
+<path d="M15 60L18 24L33 9L49 15L46 28L33 30L31 43Q38 32 47 37Q64 25 70 48L68 60Q40 77 15 60Z"/>
+<path d="M18 45L21 25L34 12L45 16L39 21L30 20L26 45L33 48L21 51Z" fill="#ffe39d" stroke="none"/>
+</g>
+<g transform="translate(80 128)" fill="#6ee9fc">
+<path d="M11 18H47L64 40L47 62H30L48 40L37 28H20Z" fill="#3282be"/>
+<path d="M26 10H47L73 40L47 70H26L54 40Z"/>
+<path d="M11 28H31L41 40L31 52H11L23 40Z" fill="#efffff"/>
+</g>
+<g transform="translate(160 128)">
+<path d="M40 70L10 41L9 25L18 14L30 12L40 21L50 12L62 14L71 25L70 41Z" fill="#d9423e" stroke="#ffafa3" stroke-width="3"/>
+<path d="M40 63L64 39L68 29L64 24L43 35Z" fill="#932330"/>
+<path d="M19 19L30 17L34 22L17 32L14 28Z" fill="#fff4dd"/>
+</g>
+<g transform="translate(240 128)" fill="#66dfa8">
+<path d="M6 17L68 17L49 44L68 48L41 68H9L32 51L40 34H26Z"/>
+<path d="M6 17H68L61 25H16ZM11 57L25 51H8L2 57ZM5 37H29L24 44H12Z" fill="#faffde"/>
+</g>
+<g transform="translate(320 128)">
+<path d="M40 6Q14 36 16 50C18 76 61 78 64 50Q65 38 40 6Z" fill="#b153dc" stroke="#ebb1ff" stroke-width="3"/>
+<path d="M40 11Q30 41 39 61Q15 59 21 43Z" fill="#ff95c3"/>
+<path d="M36 31H45V42H56V51H45V61H36V51H25V42H36Z" fill="#fff5e0"/>
+</g>
+<g transform="translate(400 128)">
+<path d="M40 5L71 39L40 75L9 39Z" stroke="#edaf41" stroke-width="4" fill="#633319"/>
+<path d="M40 12L61 39L40 66L19 39Z" fill="#ffd46d"/>
+<path d="M40 12V39H19Z" fill="#fff8d6"/><path d="M40 66V39H61Z" fill="#e67f23"/>
+<path d="M40 28L48 39L40 51L32 39Z" fill="#883d24"/>
+</g>
+</svg>

@@ -22,6 +22,7 @@ var incoming: Array[Dictionary]=[]
 var dust: Array[Dictionary]=[]
 var swings := preload("res://scenes/enemy_swing_trails.gd").new()
 var renderer: MeshInstance3D
+var technique := preload("res://scenes/hero/technique_fx.gd").new()
 var axe := preload("res://scenes/axe_trail.gd").new()
 var visible_last := false
 
@@ -39,6 +40,7 @@ func setup(actor: Node3D = null) -> void:
 	renderer.hide()
 
 func clear_impact() -> void:
+	technique.clear()
 	swings.clear()
 	axe.clear()
 	hits.clear()
@@ -84,7 +86,8 @@ func draw_tick(time: float, _at: Vector3, motion: RefCounted, camera: Camera3D, 
 		trail=axe.sample(time,motion,style)
 	elif axe.started!=-INF:
 		axe.clear()
-	if not trail and hits.is_empty() and incoming.is_empty() and dust.is_empty() and swings.visible.is_empty():
+	var accent:=technique.active(time)
+	if not accent and not trail and hits.is_empty() and incoming.is_empty() and dust.is_empty() and swings.visible.is_empty():
 		if visible_last:
 			geometry.clear_surfaces()
 			renderer.hide()
@@ -97,6 +100,7 @@ func draw_tick(time: float, _at: Vector3, motion: RefCounted, camera: Camera3D, 
 		var life:=time-float(step.time)
 		if life>=0.0: _recovery_dust(step,life,camera)
 	swings.draw(self,camera)
+	if accent: technique.draw(self,time)
 	if trail: axe.draw(self,camera,style,age)
 	for hit in hits:
 		var life:=time-float(hit.time)

@@ -9,7 +9,8 @@ const GUIDES := [
 	["Shift + колесо", "Масштаб вне строительства"],
 	["G", "Зов очага · волна огня"],
 	["Левая кнопка", "Удар или установка"],
-	["Правая кнопка", "Отменить строительство"],
+	["Правая кнопка", "Рывок или отмена постройки"],
+	["H   /   F", "Навыки или смена оружия"],
 	["3–9, 0", "Установка или улучшение"],
 	["2", "Стена · держи ЛКМ 3 с"],
 	["Колесо мыши / R", "Поворот · с Shift точнее"],
@@ -125,8 +126,8 @@ func setup(live: Node3D) -> void:
 	guide.set_anchors_preset(Control.PRESET_CENTER)
 	guide.offset_left = panel.offset_right + 16
 	guide.offset_right = guide.offset_left + 458
-	guide.offset_top = -207
-	guide.offset_bottom = 207
+	guide.offset_top = -218
+	guide.offset_bottom = 218
 	guide.hide()
 	_label("УПРАВЛЕНИЕ",Vector2(28,20),22,UI.GOLD,true,guide)
 	for i in GUIDES.size():

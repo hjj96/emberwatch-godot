@@ -62,8 +62,11 @@ func _hud_layout() -> void:
 	_check(bounds.encloses(radar) and radar.position.y==14 and radar.end.x==bounds.end.x-UI.EDGE, "upper right minimap")
 	var journal: Button = hud.journal
 	var frame := journal.get_global_rect()
-	_check(hud.find_children("*","Button",true,false)==[journal] and journal.is_visible_in_tree() and
-		journal.text=="Журнал рецептов", "journal is the only field button")
+	_check(hud.find_children("*","Button",true,false)==[journal,g.hero_hud] and journal.is_visible_in_tree() and
+		journal.text=="Журнал рецептов", "journal and armory are the only field buttons")
+	var arsenal:Rect2=g.hero_hud.get_global_rect()
+	_check(g.hero_hud.is_visible_in_tree() and bounds.encloses(arsenal) and arsenal.position.y>100 and
+		arsenal.end.x<=UI.EDGE+280 and not arsenal.intersects(frame), "armory below hero health and clear of journal")
 	_check(bounds.encloses(frame) and frame.position.y>bounds.end.y-hud.RIBBON_TOP and
 		frame.end.x<bounds.get_center().x-UI.GAUGE_SIZE.x*.5, "journal clear of bottom ribbon")
 	_check(hud.RIBBON_TOP < bounds.size.y * .14, "compact inventory ribbon")
@@ -131,7 +134,8 @@ func _slots() -> void:
 	_check(g.battle_forge.hand.has_all(["B","K","P"]), "missing earned bases")
 	var hand: Dictionary = g.battle_forge.hand.duplicate()
 	_key(KEY_F)
-	_check(g.build.selected=="" and g.battle_forge.pending.is_empty() and not paused,"F opened construction")
+	_check(g.hero_kit.weapon==g.hero_kit.T.SWORD and g.build.selected=="" and g.battle_forge.pending.is_empty() and not paused,
+		"F must switch weapons without opening construction")
 	_key(KEY_1)
 	_check(g.build.selected=="" and g.battle_forge.pending.is_empty(), "retired build key")
 	for i in SLOTS.size():

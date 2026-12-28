@@ -254,6 +254,7 @@ func reset()->void:
 
 func _another_menu_open()->bool:
 	if is_instance_valid(g.summary): return true
+	if is_instance_valid(g.armory) and g.armory.opened: return true
 	if is_instance_valid(g.pause_menu) and g.pause_menu.opened: return true
 	if g.experience and g.experience.overlay and g.experience.overlay.opened: return true
 	return g.battle_forge != null and is_instance_valid(g.battle_forge.workbench)

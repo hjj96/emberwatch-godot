@@ -490,6 +490,10 @@ func _choice(id: String, caption: String, group: ButtonGroup, padding := 10) -> 
 	button.button_group = group
 	return button
 
+func save_camera_motion(enabled:bool) -> void:
+	VIDEO.dynamic_camera=enabled
+	_save_graphics()
+
 func _save_graphics() -> void:
 	_slider_changed=false
 	var config:=ConfigFile.new()

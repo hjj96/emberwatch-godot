@@ -118,7 +118,7 @@ func _process(dt: float) -> void:
 	effect.set_shader_parameter("power",power)
 	var hit:=1.0-smoothstep(.0,.32,g.now-g.hit_at)
 	if g.hp>0 and g.hp<=30:
-		hit=maxf(hit,(1.0-smoothstep(.0,.32,g.hp/100.0))*(.42+.18*cos(g.now*4.4)))
+		hit=maxf(hit,(1.0-smoothstep(.0,.32,float(g.hp)/g.hero_kit.max_health()))*(.42+.18*cos(g.now*4.4)))
 	effect.set_shader_parameter("cinematic",cinematic)
 	effect.set_shader_parameter("focus",smoothstep(0.0,1.0,focus))
 	effect.set_shader_parameter("night",g.arcade_horde.lighting.night)

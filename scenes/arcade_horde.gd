@@ -136,11 +136,13 @@ func refresh_pressure() -> void:
 	# keep their live clocks, including while a surviving boss is on the map.
 	var clock := round_time()+.000001
 	if clock>=PRESSURE.ROUND_SECONDS and warlord.endless_from==0:
+		g.hero_kit.award_through(PRESSURE.BOSS_WAVE)
 		raid.phase="victory"
 		g.events.append({"kind":"roundWon","kills":total_kills,"level":g.experience.level})
 		return
 	var stage := 1+floori(clock/PRESSURE.STAGE_SECONDS)
 	if stage>raid.wave:
+		g.hero_kit.award_through(stage-1)
 		raid.wave=stage
 		raid.kills=0
 		raid.opening=next_plan if forecast.get("wave",0)==stage else plan(stage)
@@ -161,6 +163,7 @@ func refresh_pressure() -> void:
 	if remaining<=PRESSURE.BREAK_SECONDS:
 		if break_left<=0.0:
 			_prepare_next()
+			g.hero_kit.award_through(stage,true)
 			raid.fire=mini(CAMP_MAX,int(raid.fire)+48)
 			g.events.append({"kind":"arcadeBreak","wave":stage})
 		break_left=remaining

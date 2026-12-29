@@ -80,6 +80,7 @@ const TowerFraming = preload("res://scenes/tower_framing.gd")
 const OVERHEAD_HEIGHT := TowerFraming.BASE_HEIGHT
 var _tower_framing := TowerFraming.new()
 const DEFAULT_DISTANCE := 7.7
+const MAX_DISTANCE := 11.0*1.15
 var overhead := true
 var pitch := deg_to_rad(32.0)
 var _other_pitch := .38
@@ -1241,7 +1242,7 @@ func _unhandled_input(event: InputEvent) -> void:
 						battle_forge.use_slot(battle_forge.HOTKEYS.find(event.physical_keycode))
 					KEY_R: build.rotate_piece()
 					KEY_SPACE: jump()
-					KEY_G: hearth_call.cast()
+					KEY_G: hearth_call.cast(event.shift_pressed)
 					KEY_F: hero_kit.next_weapon()
 					KEY_H: armory.open()
 					KEY_E: build.repair_action()
@@ -1257,7 +1258,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if now<hero_motion.strike_end or now<attack_at or hero_kit.dashing(): melee_queued=true
 				else: _try_melee()
 			MOUSE_BUTTON_RIGHT:
-				if build.selected!="":
+				if build.selected!="" or not battle_forge.armed.is_empty():
 					build.hide_selection()
 					arcade_horde.updated = -10.0
 					_update_hud()
@@ -1270,16 +1271,17 @@ func _unhandled_input(event: InputEvent) -> void:
 				var step := 1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1
 				if build.selected in BUILD_SLOTS:
 					build.rotate_wheel(step,event.shift_pressed)
-				elif battle_forge.page_count() > 1 and not event.shift_pressed:
-					battle_forge.turn_page(step)
+				elif event.shift_pressed:
+					if battle_forge.page_count()>1: battle_forge.turn_page(step)
 				else:
-					distance=clampf(distance+step*.65,4.5,11.0)
+					distance=clampf(distance+step*.65,4.5,MAX_DISTANCE)
 	if event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
 		var sensitivity := VIDEO.sensitivity*.01
 		yaw-=event.relative.x*.003*sensitivity
 		pitch=clampf(pitch+event.relative.y*.0028*sensitivity*(-1.0 if VIDEO.invert_y else 1.0),.18 if overhead else .12,1.15)
 
 func confirm_build_selection() -> bool:
+	if battle_forge and battle_forge.commit_armed(): return true
 	if battle_forge and not battle_forge.pending.is_empty():
 		var consumed: bool = battle_forge.place(build.aim_point(), build.rotation_index)
 		if field_hud: field_hud.refresh()

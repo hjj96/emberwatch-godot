@@ -9,6 +9,8 @@ const NORTH_GATE := 0
 var boss := {}
 var summoned := false
 var furious := false
+var defeated := false
+var restored := 0
 var endless_from := 0
 
 func tick(game: Node3D) -> void:
@@ -44,8 +46,10 @@ func check_fury(game: Node3D) -> void:
 func defeat(game: Node3D, foe: Dictionary, camp_max: int) -> bool:
 	if not is_same(boss,foe): return false
 	var raid: Node3D=game.siege
-	raid.fire=mini(camp_max,int(raid.fire)+CAMP_REPAIR)
+	defeated=true
+	restored=mini(CAMP_REPAIR,camp_max-int(raid.fire))
+	raid.fire+=restored
 	game.events.append({"kind":"arcadeBossDefeated","id":foe.id,"wave":raid.wave})
 	boss={}
-	game._say(LANG.t("Вождь повержен · Костёр восстановлен"))
+	game._say(LANG.t("Вождь повержен · Костёр +%d")%restored if restored>0 else LANG.t("Вождь повержен"))
 	return true

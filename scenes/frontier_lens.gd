@@ -95,6 +95,7 @@ func _process(dt: float) -> void:
 			_air.set_shader_parameter("dusk",lighting.sunset)
 			_air.set_shader_parameter("omen",lighting.omen.phase)
 			_air.set_shader_parameter("fire",g.camp_life.strength)
+			_air.set_shader_parameter("wave_origin",wave.origin)
 			_air.set_shader_parameter("front",front)
 			_air.set_shader_parameter("power",power)
 	visible=quality!=Quality.OFF
@@ -103,8 +104,8 @@ func _process(dt: float) -> void:
 	focus=move_toward(focus,target,dt*6.8) if cinematic else 0.0
 	var pulse:=0.0
 	var centre:=Vector2(.5,.5)
-	if cinematic and age>=0.0 and not g.cam.is_position_behind(g.camp_life.global_position):
-		centre=g.cam.unproject_position(g.camp_life.global_position)/get_viewport().get_visible_rect().size
+	if cinematic and age>=0.0 and not g.cam.is_position_behind(wave.global_position):
+		centre=g.cam.unproject_position(wave.global_position)/get_viewport().get_visible_rect().size
 		var distance:=centre.distance_to(Vector2(.5,.5))
 		pulse=(1.0-smoothstep(.04,.53,age))*(1.0-smoothstep(.48,.84,distance))
 		power*=1.-smoothstep(.72,1.63,distance)
@@ -112,6 +113,7 @@ func _process(dt: float) -> void:
 		var camera:Camera3D=g.cam
 		var clip_to_world:=Projection(camera.get_camera_transform())*camera.get_camera_projection().inverse()
 		effect.set_shader_parameter("clip_to_world",clip_to_world)
+		effect.set_shader_parameter("wave_origin",wave.global_position)
 	else:
 		power=0.
 	effect.set_shader_parameter("front",front)

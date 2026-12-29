@@ -120,7 +120,7 @@ func launch(row: Dictionary, foe: Dictionary, muzzle: Vector3, damage: int) -> v
 	var lifetime:=maxf(1.0,muzzle.distance_to(initial)*1.3/speed)
 	promised[key]=int(promised.get(key,0))+damage
 	var next: Vector3=muzzle.move_toward(initial,0.12)
-	bolts.append({"slot":slot,"key":key,"from":from,"pos":next,"line":next,"arc":bolt_arc(muzzle,initial),"goal":initial,"foe":foe,"rig":row.id,
+	bolts.append({"id":1,"revision":row.get("revision",0),"slot":slot,"key":key,"from":from,"pos":next,"line":next,"arc":bolt_arc(muzzle,initial),"goal":initial,"foe":foe,"rig":row.id,
 		"mount":row.get("mount",""),"projectile_scale":scale_at_launch,"damage":damage,"extra":extra,"style":style,"tone":tone,
 		"life":0.0,"lifetime":lifetime,"speed":speed,"branch":branch,"part":0 if branch=="power" else posmod(spin,3)})
 	_draw(slot,muzzle,next,tone,branch=="power",scale_at_launch)
@@ -140,11 +140,14 @@ func _draw(slot: int, from: Vector3, to: Vector3, color: Color, power: bool, fac
 
 # A wider single-target round can clip neighbours on impact. Use the
 # actual contact heights, so a bat cannot hit the ground column below it.
+static func graze_radius(scale_factor: float) -> float:
+	var gain:=scale_factor-1.0
+	return .72+.78*gain if gain>.00001 else 0.0
+
 func graze(foe: Dictionary, factor: float) -> Array[Dictionary]:
 	var contacts: Array[Dictionary]=[]
-	var gain: float=factor/g.build.upgrades.PROJECTILE_SCALE-1.0
-	if gain<=.00001: return contacts
-	var radius:=.72+.78*gain
+	var radius:=graze_radius(factor/g.build.upgrades.PROJECTILE_SCALE)
+	if radius<=0: return contacts
 	var point:=aim_point(foe)
 	for other: Dictionary in battle.enemies:
 		if other.hp<=0 or is_same(foe,other): continue
@@ -181,11 +184,15 @@ func tick(dt: float) -> void:
 				var prior: int=foe.hp
 				var nearby:=graze(foe,shot.projectile_scale)
 				battle._damage(foe,shot.damage,shot.from,true,shot.style,shot.part)
+				var count:=int(foe.hp<prior)
 				for other in nearby:
+					var hp: int=other.hp
 					battle._damage(other,roundi(shot.damage*.5),shot.from,false)
+					if other.hp<hp: count+=1
 					if g.arcade_horde: g.arcade_horde.targets.fired(other,shot.rig)
 				if not shot.extra.is_empty() and g.battle_forge:
 					g.battle_forge.bolt_contact(shot.extra,foe,shot.from,shot.damage)
+				if g.arcade_horde: g.arcade_horde.record.hit(g,shot,foe.at,"hit",count)
 				g.events.append({"kind":"arcadeBoltHit","source":shot.rig,"target":foe.id,"at":foe.at,
 					"damage":prior-int(foe.hp),"style":shot.style,"branch":shot.branch})
 			if blocked or reaches:

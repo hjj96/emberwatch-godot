@@ -37,6 +37,7 @@ func sample(g:Node3D, daylight:Vector3, night:float, dusk:float, front:float, po
 	if tips:
 		tips.set_shader_parameter("scene_clock",time)
 		tips.set_shader_parameter("hero",Vector3(g.position_xz.x,g.air,g.position_xz.y))
+		tips.set_shader_parameter("wave_origin",g.hearth_call.origin)
 		tips.set_shader_parameter("front",front)
 		tips.set_shader_parameter("power",power)
 	if flowers: flowers.set_shader_parameter("scene_clock",time)

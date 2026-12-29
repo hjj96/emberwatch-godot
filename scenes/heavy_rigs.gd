@@ -28,11 +28,16 @@ func closest_target(row: Dictionary) -> Dictionary:
 	var air_shot := {}
 	var air_gap := INF
 	var ground_gap := INF
+	var close := false
+	row.idle_reason=""
 	for foe in battle.enemies:
 		if foe.hp<=0: continue
 		var point: Vector2=foe.at
 		var gap := point.distance_to(from)
-		if gap<float(profile.min) or gap>reach: continue
+		if gap<float(profile.min):
+			close=true
+			continue
+		if gap>reach: continue
 		if foe.family=="flyer":
 			if gap>=air_gap or battle.arcade_volley.covered(foe): continue
 			var candidate := plan(row,point,foe)
@@ -42,12 +47,16 @@ func closest_target(row: Dictionary) -> Dictionary:
 			continue
 		ground_gap=minf(ground_gap,gap)
 		points.append(point)
-	if points.is_empty() or air_gap<=ground_gap: return air_shot
+	if points.is_empty() or air_gap<=ground_gap:
+		if air_shot.is_empty(): row.idle_reason="Слишком близко" if close else "Нет цели в зоне"
+		return air_shot
 	var area: bool=row.type=="catapult"
+	if air_shot.is_empty(): row.idle_reason="Жду группу" if area else "Линия огня закрыта"
 	var radius_squared:=pow(_cluster_radius(row),2) if area else 0.0
 	if battle.horde_kernel:
 		var ranked: PackedVector2Array=battle.horde_kernel.ranked_aims(PackedVector2Array(points),from,profile.min,radius_squared,area)
 		for aim in ranked:
+			if air_shot.is_empty(): row.idle_reason="Линия огня закрыта"
 			var shot := plan(row,aim)
 			if battle.tower_clear(shot.src,shot.dst,row.id,row.get("mount",""),profile.arc,true):
 				return air_shot if air_gap<from.distance_to(aim) else shot
@@ -69,6 +78,7 @@ func closest_target(row: Dictionary) -> Dictionary:
 			if aim.distance_to(from)<float(profile.min): continue
 			weight=count-aim.distance_to(from)*.006
 		if weight<=score: continue
+		if air_shot.is_empty(): row.idle_reason="Линия огня закрыта"
 		var shot := plan(row,aim)
 		if not battle.tower_clear(shot.src,shot.dst,row.id,row.get("mount",""),profile.arc,true): continue
 		score=weight
@@ -90,6 +100,8 @@ func launch(row: Dictionary,shot: Dictionary) -> void:
 	row.last_shot=battle.elapsed
 	row.erase("heavy_tracking")
 	shot.extra=row.get("forge_spares","")
+	shot.revision=row.get("revision",0)
+	shot.id=2 if row.type=="catapult" else 3
 	shot.damage_scale=g.build.upgrades.damage_multiplier(row)
 	shot.projectile_scale=g.build.upgrades.projectile_scale(row)
 	shot.area_scale=g.build.upgrades.run_multiplier(row,"size")
@@ -104,6 +116,7 @@ func launch(row: Dictionary,shot: Dictionary) -> void:
 
 func impact(shot: Dictionary,p: Vector3,covered: bool) -> void:
 	var count := 0
+	var contacts := 0
 	var at := Vector2(p.x,p.z)
 	var branch: Dictionary=g.build.upgrades.profile(shot.type,shot.get("branch",""))
 	var extra: String=shot.get("extra","")
@@ -138,7 +151,9 @@ func impact(shot: Dictionary,p: Vector3,covered: bool) -> void:
 				arcade_arc=[&"rising", &"side", &"overhead"][posmod(int(foe.march_id)*5+count,3)]
 			if not is_catapult:
 				damage=COMBOS.shatter(g.battle_forge.combat,foe,shot.rig,damage)
+			var prior: int=foe.hp
 			battle._damage(foe,damage,at,true,arcade_arc)
+			if foe.hp<prior: contacts+=1
 			if foe.hp>0:
 				if slow>0:
 					foe.slow_until=battle.elapsed+slow
@@ -158,6 +173,7 @@ func impact(shot: Dictionary,p: Vector3,covered: bool) -> void:
 			count+=1
 	if not primary.is_empty() and g.battle_forge:
 		g.battle_forge.combat.spare_hit(extra,primary,at,primary_damage)
+	if contacts>0 and g.arcade_horde: g.arcade_horde.record.hit(g,shot,at,"hit",contacts)
 	g.events.append({"kind":"artilleryImpact","at":at,"item":shot.type,"source":shot.rig,"count":count,"covered":covered,"branch":shot.get("branch","")})
 	g.battle_forge.combat.fx.standard_hit(p,shot.type,shot.get("branch",""),radius,covered)
 	if g.arcade_horde and is_instance_valid(battle.tide_fx):
@@ -237,6 +253,7 @@ func tick(dt: float) -> void:
 					shot={}
 			if shot.is_empty():
 				shot=closest_target(row) if row.ammo>0 else {}
+				if not shot.is_empty(): row.idle_reason=""
 				row.heavy_tracking=_watch(row,shot)
 			row.aim_again=battle.elapsed+.09
 			point=shot.get("aim",Vector2.INF)

@@ -188,6 +188,7 @@ func rewards() -> void:
 	var horde: Node = g.arcade_horde
 	var prior: int = horde.total_kills
 	var expected_reserve: float = g.arcade_horde.sections
+	var previous_level: int=g.experience.level
 	var expected_xp: int = g.experience.xp
 	for target in [foe,a,b]:
 		expected_xp += g.experience.reward_for(target.threat)
@@ -197,6 +198,7 @@ func rewards() -> void:
 	check(foe.hp == 0 and a.hp == 0 and b.hp == 0 and spare.hp == HP,"lethal discharge does not recurse")
 	check(horde.total_kills == prior+3 and g.arcade_horde.sections == expected_reserve,"no sections for kills")
 	g.experience.tick(2.0)
+	for level in range(previous_level,g.experience.level): expected_xp-=g.experience.level_cost(level)
 	check(g.experience.xp == expected_xp,"one XP reward per enemy")
 	var ids := {}
 	for event in g.events:

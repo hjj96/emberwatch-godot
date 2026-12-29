@@ -5,6 +5,7 @@ uniform vec4 tip_color : source_color = vec4(.498,.579,.326,1.0);
 uniform float wind_clock = -1.0; // Negative uses the game clock; nonnegative is for matching capture frames.
 uniform float scene_clock=-1.;
 uniform vec3 hero;
+uniform vec2 wave_origin;
 uniform float front;
 uniform float power;
 varying vec3 blade_color;
@@ -41,9 +42,10 @@ void vertex() {
 	float foot=(1.-smoothstep(.28,1.06,dist))*(1.-smoothstep(.14,.67,hero.y));
 	float swash=0.;
 	if (power>.001) {
-		float r=length(center.xz);
+		vec2 radial=center.xz-wave_origin;
+		float r=length(radial);
 		swash=(1.-smoothstep(.0,1.73,abs(front-r)))*power;
-		wind_bend+=center.xz/max(.01,r)*.28*swash*h*h;
+		wind_bend+=radial/max(.01,r)*.28*swash*h*h;
 	}
 	wind_bend+=away/max(.12,dist)*.18*foot*h*h;
 	VERTEX.xz+=wind_bend;

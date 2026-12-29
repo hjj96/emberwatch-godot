@@ -9,6 +9,8 @@ const CAMP_MAX := 420
 const ARTILLERY := ["turret", "catapult", "cannon"]
 const INTRO := 1.0
 const EVENT_LIMIT := 8192
+var record := preload("res://scenes/defense_record.gd").new()
+var signals := preload("res://scenes/field_signals.gd").new()
 var warlord := preload("res://scenes/arcade_warlord.gd").new()
 var g: Node3D
 var targets=preload("res://scenes/arcade_targets.gd").new(self)
@@ -19,6 +21,7 @@ var break_left := 0.0
 var skipped_breaks := 0.0
 var forecast := {}
 var next_plan := {}
+var route_seed := 0
 var scout: Control
 var infinite_sections := false
 var auto_spawn := true
@@ -31,6 +34,9 @@ var scrap: Dictionary={}
 
 func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) -> void:
 	g=live
+	var roads:=RandomNumberGenerator.new()
+	roads.randomize()
+	route_seed=roads.randi()
 	g.progress.camp_level=3 # internal artillery unlock; not purchased or shown
 	g.siege.fire=CAMP_MAX
 	# First prep must describe the actual Arcade opening rather than the campaign table.
@@ -40,6 +46,9 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 		g.stock[k]=0
 		g.bag[k]=0
 	if not ui: return
+	var confirmation:=preload("res://scenes/contact_flash.gd").new()
+	g.field_hud.add_child(confirmation)
+	confirmation.setup(g)
 	approaches=preload("res://scenes/arcade_approaches.gd").new()
 	g.field_hud.add_child(approaches)
 	approaches.setup(self)
@@ -61,7 +70,7 @@ func restore_light() -> void:
 	lighting.restore()
 
 func plan(number: int) -> Dictionary:
-	return PRESSURE.plan(number,g.data.meta.portals,is_instance_valid(g.raid_forest),warlord.endless_from)
+	return PRESSURE.plan(number,g.data.meta.portals,is_instance_valid(g.raid_forest),warlord.endless_from,route_seed)
 
 func reset_forecast() -> void:
 	skipped_breaks=0.0
@@ -258,6 +267,7 @@ func _wall_leg(from: Vector2,to: Vector2,radius: float) -> bool:
 
 func award(foe: Dictionary) -> void:
 	total_kills+=1
+	if is_instance_valid(minimap): signals.defeated(g,foe)
 	if foe.get("arcade_elite",false) and warlord.defeat(g,foe,CAMP_MAX):
 		if break_left>0: _prepare_next()
 	updated=-10.0
@@ -292,19 +302,25 @@ func place_section(row: Dictionary) -> String:
 
 func upgrade(path: String) -> bool:
 	if path not in ["power","control"] or g.hp<=0 or g.siege.phase not in ["prep","wave"]: return false
+	if g.battle_forge.select_branch(path): return true
 	g.build.cancel_dismantle()
 	g.build.cancel_repair()
 	var row: Dictionary=g.build._selected_target()
 	if row.is_empty() or not ARTILLERY.has(row.type):
 		g._say(LANG.t("Подойди и наведи точку на орудие"))
 		return false
+	return apply_branch(row,path)
+
+func apply_branch(row: Dictionary, path: String) -> bool:
+	if path not in ["power","control"] or not ARTILLERY.has(row.get("type","")) or row.get("hp",0)<=0: return false
 	if row.get("branch","")!="":
 		g._say(LANG.t("Ветка этого орудия уже выбрана"))
 		return false
 	row.branch=path
+	record.changed(row,"branch")
 	updated=-10.0
 	g.build.upgrades.set_visual(row)
-	g.build.update_focus()
+	if is_instance_valid(g.crosshair): g.build.update_focus()
 	var profile: Dictionary=g.build.upgrades.offer(row,path)
 	g._say(str(profile.name)+": "+str(profile.description))
 	g.events.append({"kind":"arcadeUpgrade","target":row.id,"branch":path})
@@ -313,12 +329,14 @@ func upgrade(path: String) -> bool:
 func hud() -> void:
 	var battle: Node3D=g.siege
 	var lost: bool=battle.phase=="lose"
+	var refresh: bool=g.now-updated>=.09 or g.now<updated or lost!=defeat_shown
 	if is_instance_valid(scout):
+		if refresh: signals.sample(g)
 		if battle.phase=="wave" and auto_spawn and break_left>0 and is_finite(due):
-			scout.show_wave(forecast,g.hp>0,ceili(break_left))
+			scout.show_wave(forecast,g.hp>0,ceili(break_left),signals.alive,signals.incoming)
 		elif scout.visible:
 			scout.show_wave({},false)
-	if g.now-updated>=.09 or g.now<updated or lost!=defeat_shown:
+	if refresh:
 		updated=g.now
 		defeat_shown=lost
 		if is_instance_valid(approaches):
@@ -332,6 +350,9 @@ func hud() -> void:
 		return
 	if g.hp<=0:
 		g.prompt.text=g.revive_hint()
+		return
+	if g.battle_forge and not g.battle_forge.armed.is_empty():
+		g.prompt.text=g.battle_forge.action_hint()
 		return
 	if g.battle_forge and not g.battle_forge.pending.is_empty():
 		g.prompt.text=g.battle_forge.placement_hint()

@@ -155,12 +155,12 @@ func _wall_progress() -> void:
 	g._update_hud()
 	var site: Vector3=b.ghost.position
 	var stock: float=g.arcade_horde.sections
-	_check(b.last_hint=="" and g.prompt.text.contains("3 секунды"),"wall hold hint")
-	_hold_wall(2.999)
+	_check(b.last_hint=="" and g.prompt.text.contains("1 с"),"wall hold hint")
+	_hold_wall(0.999)
 	b.preview()
 	b.tick_wall(.5)
 	_check(b.wall_site.is_empty() and b.ghost_paint==1 and g.crosshair.hold==0 and
-		g.arcade_horde.sections==stock and b.records.is_empty(),"released at 2.999 seconds")
+		g.arcade_horde.sections==stock and b.records.is_empty(),"released at 0.999 seconds")
 	_left(true)
 	b.tick_wall(.5)
 	_mouse(MOUSE_BUTTON_RIGHT)
@@ -179,7 +179,7 @@ func _wall_progress() -> void:
 	_left(false)
 	_check(b.wall_site.is_empty(),"focus loss cancels wall")
 	_left(true)
-	b.tick_wall(2.9)
+	b.tick_wall(.9)
 	g.arcade_horde.sections=0
 	b.tick_wall(.1)
 	_left(false)
@@ -200,35 +200,83 @@ func _wall_progress() -> void:
 	_check(b.ghost.position.is_equal_approx(site) and b.rotation_index==0.0,"hold locks position and rotation")
 	_view(START,.43)
 	# Run the actual game and input update, with no synthetic release until after completion.
-	for i in range(1,181):
+	for i in range(1,61):
 		g._physics_process(1.0/60)
-		if i in [45,90,135,179]:
-			var progress:=i/180.0
+		if i in [15,30,45,59]:
+			var progress:=i/60.0
 			_check(b.records.is_empty() and g.arcade_horde.sections==stock and b.ghost_paint==b.WALL_RISING and
 				is_equal_approx(g.crosshair.hold,progress) and is_equal_approx(b.wall_paint.get_shader_parameter("progress"),progress)
 				and not g.melee_held and g.contact_at<0,"wall in progress frame %d"%i)
-			if i==90: _check(g.prompt.text.contains("50%"),"halfway feedback")
-			if i!=179: await _capture("wall-"+str(i))
+			if i==30: _check(g.prompt.text.contains("50%"),"halfway feedback")
+			if i!=59: await _capture("wall-"+str(i))
 	if not _check(b.records.size()==1 and g.arcade_horde.sections==stock-1 and b.wall_site.is_empty() and
 		b.selected=="wall" and g.crosshair.hold==0.0 and not b.ghost.visible and
-		g.prompt.text.contains("Стена построена"),"one section at three seconds"): return
+		g.prompt.text.contains("Стена построена"),"one section at one second"): return
 	await _capture("wall-complete")
+	b.tick_wall(3.0)
+	_check(b.records.size()==1 and g.arcade_horde.sections==stock-1,"stationary hold placed twice")
 	_view(START+Vector2.RIGHT*2,.43)
 	b.preview()
-	_check(b.ghost.visible and b.ghost_paint==1,"ready for next section")
-	b.tick_wall(3.0)
+	_check(b.ghost.visible and b.ghost_paint==b.WALL_RISING and not b.wall_site.is_empty(),"drag to next joint")
+	b.tick_wall(.6)
 	_left(false)
-	_check(b.records.size()==1 and g.arcade_horde.sections==stock-1,"continued hold placed twice")
+	_check(b.records.size()==1 and g.arcade_horde.sections==stock-1 and b.wall_site.is_empty(),"release stops chain")
+	# An attacker targeting the previous section makes the next joint
+	# dangerous, even outside the proximity radius. Lock the quoted time.
+	var anchor: String=b.records.keys().front()
+	var foe:={"hp":1,"at":Vector2(-15,-15),"siege_target":anchor}
+	g.siege.enemies.append(foe)
 	_left(true)
-	b.tick_wall(2.9)
+	g.siege.enemies.erase(foe)
+	b.tick_wall(1.5)
+	_check(b.wall_duration==b.WALL_SECONDS and b.records.size()==1 and b.wall_elapsed==1.5,"threat locks three seconds")
+	b.tick_wall(1.5)
+	_check(b.records.size()==2 and g.arcade_horde.sections==stock-2,"threatened section completes exactly once")
+	_view(START+Vector2.RIGHT*4,.43)
+	b.preview()
+	b.tick_wall(1.0)
+	_check(b.records.size()==3 and g.arcade_horde.sections==stock-3,"continuous safe joint without second press")
+	_left(false)
+	_view(START-Vector2.RIGHT*2,.43)
+	b.preview()
+	_left(true)
+	b.tick_wall(.9)
 	var other: String=g.arcade_horde.place("wall",b.aim_point())
 	g.arcade_horde.sections=stock
 	b.tick_wall(.1)
 	_left(false)
-	_check(other!="" and b.records.size()==2 and g.arcade_horde.sections==stock,"site became blocked before completion")
+	_check(other!="" and b.records.size()==4 and g.arcade_horde.sections==stock,"site became blocked before completion")
 	_mouse(MOUSE_BUTTON_RIGHT)
 	_view(START,.43)
 	await _capture("wall-finished")
+
+func _angled_drag() -> void:
+	var b: Node3D=g.build
+	var mode: Node=g.arcade_horde
+	mode.grant_sections(4)
+	_key(KEY_2)
+	b.rotate_wheel(2,false)
+	b.preview()
+	var stock: int=mode.sections
+	_left(true)
+	b.tick_wall(1.)
+	if not _check(b.records.size()==1 and b.drag_anchor!="","angled first wall"): return
+	var first: Dictionary=b.records[b.drag_anchor]
+	var axis:=Vector2.RIGHT.rotated(first.yaw)
+	for i in range(1,16):
+		_view(START+axis*(i*.1),.43)
+		b.preview()
+		if not b.wall_site.is_empty(): break
+	if not _check(not b.wall_site.is_empty() and mode.sections==stock-1,"continuous slow drag along angled segment"): return
+	var next:=Vector2(b.wall_site.x,b.wall_site.z)
+	_check(next.is_equal_approx(Vector2(first.x,first.z)+axis*2),"angled drag respects exact socket")
+	b.tick_wall(1.)
+	_check(b.records.size()==2 and mode.sections==stock-2,"one debit for each angled section")
+	_view(START+axis*6,.43)
+	b.preview()
+	b.tick_wall(1.)
+	_check(b.records.size()==2 and b.drag_anchor=="" and mode.sections==stock-2,"cannot leap over a missing angled section")
+	_left(false)
 
 func _run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
@@ -241,6 +289,10 @@ func _run() -> void:
 	await process_frame
 	_start(fort,false)
 	await _wall_progress()
+	fort._leave_live()
+	await process_frame
+	_start(fort,false)
+	_angled_drag()
 	fort._leave_live()
 	await process_frame
 	for full in [false,true]:

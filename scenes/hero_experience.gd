@@ -3,6 +3,7 @@ extends Node
 const XP_PER_KILL := 220 # Base reward for an ordinary orc (threat 2).
 const XP_BY_THREAT := [176, XP_PER_KILL, 286, 373, 506, 790]
 const RECIPES = preload("res://scenes/fusion_recipes.gd")
+const PATH = preload("res://scenes/reward_path.gd")
 const CARD_COUNT := 4
 const PICK_COUNT := 2
 const MILESTONES := [30, 50, 80]
@@ -23,6 +24,7 @@ var picked: Array[int] = []
 var boosts: Array[Dictionary] = []
 var overlay: Control
 var orbs := preload("res://scenes/experience_orbs.gd").new()
+var path := PATH.new()
 var _forge: Node
 var _game: Node3D
 var _rng := RandomNumberGenerator.new()
@@ -40,10 +42,15 @@ func setup(game: Node3D, ui: bool) -> void:
 		game.canvas.add_child(overlay)
 		overlay.setup(game, self)
 
-# A near-perfect 24-wave defence can reach the last card tier in time
-# for the finale. The first level-up still costs 1,800 points.
+# Two small kills unlock the first choice. Repay the 1,448 XP advance
+# over eight levels. The original total and slope resume at level 10.
 static func level_cost(current: int) -> int:
-	return 1800 + 235 * (current - 1)
+	if current==1: return 352
+	if current<=9: return 1800 + 235*(current-1) + 181
+	# After III the slope eases to 165. Level 80 costs 835,785 total,
+	# leaving time for the final card. 81+ belongs to endless play.
+	if current>=80: return 42000 + 235*(current-80)
+	return 1800 + 235*(current-1) - 70*maxi(0,current-50)
 
 func required() -> int:
 	return level_cost(level)
@@ -125,7 +132,9 @@ func _deal() -> void:
 				choices.append({"stat":stat, "percent":percent})
 		else:
 			var id: int = towers.pop_at(_rng.randi_range(0, towers.size()-1))
-			choices.append({"kind":RECIPES.family(id), "stat":"base", "tower":id})
+			choices.append(PATH.tower_card(id))
+	if earned_level==80: PATH.offer_final(choices,_rng,path.component)
+	if _forge: path.guide(_forge,choices,earned_level)
 
 func choose(index: int) -> bool:
 	if pending == 0 or index < 0 or index >= choices.size() or index in picked: return false
@@ -143,6 +152,7 @@ func choose(index: int) -> bool:
 	picked.append(index)
 	if _game: _game.events.append({"kind":"rewardChosen","stat":card.stat})
 	if picked.size() == PICK_COUNT:
+		if _game and _forge and _game.experience==self: _game.arcade_horde.record.declined(_forge,choices,picked)
 		choices.clear()
 		picked.clear()
 		pending -= 1

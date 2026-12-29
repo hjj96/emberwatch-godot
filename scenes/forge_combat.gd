@@ -346,6 +346,7 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 		"branch":row.get("branch",""),
 		"target":target,"range":reach(row,id),"radius":float(profile[4]) + extra.count("K")*.32,
 		"damage_scale":g.build.upgrades.damage_multiplier(row),
+		"revision":row.get("revision",0),"combined":row.get("combined",false),
 		"projectile_scale":g.build.upgrades.projectile_scale(row),"area_scale":g.build.upgrades.run_multiplier(row,"size"),
 		"damage":int(profile[1])+extra.count("P")*7+(7 if row.get("branch","") == "power" else 0),
 		"extra":extra,"alternate":row.forge_alternate}
@@ -709,6 +710,7 @@ func _intercept_stone(row: Dictionary) -> void:
 	var s := {"id":20,"origin":_point(row),"range":reach(row,20),"tone":Color("#d493ff"),
 		"branch":row.get("branch",""),
 		"damage_scale":g.build.upgrades.damage_multiplier(row),
+		"revision":row.get("revision",0),"combined":row.get("combined",false),
 		"projectile_scale":g.build.upgrades.projectile_scale(row),"area_scale":g.build.upgrades.run_multiplier(row,"size"),
 		"source":row.id,"extra":"","mode":"intercept","radius":0.0}
 	var shots: Array = battle.throwers.shots
@@ -748,7 +750,7 @@ func _chain(s: Dictionary, used: Array, count: int, origin: Vector2) -> void:
 		var source := _world(origin,.9)
 		if source.distance_squared_to(end) < .02: source += Vector3.UP*1.1
 		fx.beam(source,end,Color("#a1eeff"),.1,.29,s)
-		_hurt(s,nearest,roundi(float(s.damage)*.55),"L",false)
+		_hurt(s,nearest,roundi(float(s.damage)*.55),"L",false,0,true)
 		origin = nearest.at
 
 func _slow(foe:Dictionary, duration:float) -> void:
@@ -797,9 +799,12 @@ func spare_hit(extra:String,foe:Dictionary,source:Vector2,damage:int) -> void:
 		_queue(s,"echo_minor",.45,foe.at).damage = maxi(4,damage/3)
 		fx.projectile(_world(source,1.5),_world(foe.at,.75),.36,.09,s.tone,.14,.4,s)
 
-func _hurt(s: Dictionary, foe: Dictionary, damage: int, rune: String, primary: bool, stored_poison := 0) -> void:
+func _hurt(s: Dictionary, foe: Dictionary, damage: int, rune: String, primary: bool, stored_poison := 0, arc := false) -> void:
 	var id: int = s.id
 	if foe.hp <= 0: return
+	var before: int=foe.hp
+	var ice_before:=float(foe.get("forge_ice",0.0))
+	var burn_before:=float(foe.get("forge_burn",0.0))
 	# Snapshot once per launch, scale once per hit. Poison already includes the
 	# original tower's bonus, as do spare effects on ordinary artillery.
 	# Pure fire and lingering fire patches apply vulnerability only.
@@ -829,6 +834,13 @@ func _hurt(s: Dictionary, foe: Dictionary, damage: int, rune: String, primary: b
 		var direct: bool = s.mode != "field"
 		battle._damage(foe,impact,s.origin,id in SHOVE and foe.family != "champion",&"",0,&"support",direct)
 		if rune == "F" and foe.hp>0: _burn(foe,BURN_SECONDS)
+	if s.get("revision",0)>0:
+		var effect: String=""
+		if foe.hp<before:
+			effect="chain" if arc else "hit"
+		elif float(foe.get("forge_ice",0.0))>ice_before: effect="ice"
+		elif float(foe.get("forge_burn",0.0))>burn_before: effect="fire"
+		if effect!="": g.arcade_horde.record.hit(g,s,foe.at,effect,1,foe.id)
 	if foe.hp <= 0: return
 	# Secondary targets of chains, fields and area attacks did not see the launch.
 	if g.arcade_horde: g.arcade_horde.targets.fired(foe,s.get("source",""))

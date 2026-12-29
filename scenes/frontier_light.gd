@@ -103,7 +103,7 @@ func sample(g: Node3D) -> void:
 		soil.set_shader_parameter("night_amount",night)
 		soil.set_shader_parameter("ward_charge",wave.charge)
 		soil.set_shader_parameter("hearth_flame",g.camp_life.strength)
-		soil.set_shader_parameter("hearth_wave",wave.front if wave.age>=0. else -1.)
+		soil.set_shader_parameter("hearth_wave",wave.front if wave.age>=0. and wave.origin.is_zero_approx() else -1.)
 	if lantern:
 		lantern.visible=g.hp>0
 		var bounce:=camera.global_basis.z

@@ -50,7 +50,7 @@ func _use_card(id: int) -> void:
 	if not _check(index>=0,"missing card %d"%id): return
 	g._update_hud()
 	var page := floori(float(index)/8)
-	for step in posmod(page-forge.page,forge.page_count()): _mouse(MOUSE_BUTTON_WHEEL_DOWN)
+	for step in posmod(page-forge.page,forge.page_count()): _mouse(MOUSE_BUTTON_WHEEL_DOWN,0.0,true)
 	_key(forge.HOTKEYS[index%8])
 
 func _show(tag: String) -> void:
@@ -100,7 +100,7 @@ func _take_pair(first: int, second: int) -> void:
 func _axe_rewards() -> void:
 	g.position_xz = SITE + Vector2.DOWN*2
 	var xp: Node = g.experience
-	# Stage a nearly full bar so the third sphere completes the level.
+	# Three orbs cross level 2 with a remainder from the opening group.
 	xp._rng.seed = 7
 	# Keep all three orcs on the ordinary skin so none becomes a Crest archer.
 	var expected_gain := 0
@@ -108,12 +108,12 @@ func _axe_rewards() -> void:
 		var foe := _victim("orc",SITE)
 		_check(foe.threat==2,"ordinary orc threat")
 		expected_gain += xp.reward_for(foe.threat)
-	xp.xp = xp.required() - expected_gain
+	var carry: int=expected_gain-xp.required()
 	raid.axe(0.0)
 	if not _check(raid.kills==3 and g.arcade_horde.sections==0,"three orcs / no wall payout"): return
-	_check(xp.level==1 and xp.pending==0 and xp.xp==xp.required()-expected_gain,"no XP before arrival")
+	_check(xp.level==1 and xp.pending==0 and xp.xp==0,"no XP before arrival")
 	xp.tick(2.0)
-	_check(xp.level==2 and xp.xp==0 and xp.pending==1 and xp.overlay._last_gain==expected_gain,"XP after arrival")
+	_check(xp.level==2 and xp.xp==carry and xp.pending==1 and xp.overlay._last_gain==expected_gain,"XP after arrival")
 	g._physics_process(STEP)
 	if not _check(paused and xp.overlay.opened,"level draft"): return
 	await _frozen("XP")
@@ -368,7 +368,7 @@ func _ordinary_tower() -> void:
 	g.build.preview()
 	await _show("card-turn")
 	_check(forge.pending.get("id")==1 and forge.base_count("turret")==1 and is_equal_approx(g.distance,zoom)
-		and g.prompt.text.contains("180°") and g.prompt.text.contains("По карте") and not g.prompt.text.contains("монет"),"rotate card preview")
+		and g.prompt.text.contains("180°") and g.prompt.text.contains("Z Мощь") and not g.prompt.text.contains("монет"),"rotate card preview")
 	_mouse(MOUSE_BUTTON_LEFT)
 	if not _check(g.build.records.size()==count+1 and g.arcade_horde.sections==before and forge.base_count("turret")==0,"ordinary ballista costs one card"): return
 	var row: Dictionary = g.build.records.values().back()
@@ -393,9 +393,10 @@ func _ordinary_tower() -> void:
 	_check(raid.phase=="wave" and raid.wave==1 and mode.break_left>0 and g.arcade_horde.sections==balance,
 		"break preserves stock")
 
-func _mouse(button: MouseButton, hold:=0.0) -> void:
+func _mouse(button: MouseButton, hold:=0.0, shift:=false) -> void:
 	var click := InputEventMouseButton.new()
 	click.button_index = button
+	click.shift_pressed=shift
 	click.pressed = true
 	g._unhandled_input(click)
 	if hold>0: g.build.tick_wall(hold)
@@ -446,7 +447,7 @@ func _reward_towers(map_id: String) -> void:
 		_use_card(forge.CHASSIS[kind])
 		g.build.preview()
 		g._update_hud()
-		if not _check(forge.pending.get("type")==kind and g.build.last_hint=="" and g.prompt.text.contains("По карте") and not g.prompt.text.contains("монет"),
+		if not _check(forge.pending.get("type")==kind and g.build.last_hint=="" and g.prompt.text.contains("Z Мощь") and not g.prompt.text.contains("монет"),
 			kind+" card preview at zero balance: "+g.prompt.text): return
 		if placed==0: await _show("free-preview")
 		_mouse(MOUSE_BUTTON_RIGHT)

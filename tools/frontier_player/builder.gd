@@ -32,7 +32,7 @@ func danger(radius := 3.2) -> bool:
 
 func _done(ok: bool, why := "") -> void:
 	controls.release()
-	if g.build.selected != "" and not g.get_tree().paused: controls.mouse(MOUSE_BUTTON_RIGHT)
+	if (g.build.selected != "" or not g.battle_forge.armed.is_empty()) and not g.get_tree().paused: controls.mouse(MOUSE_BUTTON_RIGHT)
 	controls.walk()
 	if ok:
 		failed.erase(job.site)
@@ -62,7 +62,7 @@ func _start() -> void:
 			_done(false,"missing card")
 			return
 		if f.page != floori(float(job.slot)/f.HOTKEYS.size()):
-			controls.mouse(MOUSE_BUTTON_WHEEL_DOWN)
+			controls.mouse(MOUSE_BUTTON_WHEEL_DOWN,true,true)
 			delay = .12
 			return
 	match job.kind:
@@ -78,6 +78,8 @@ func _start() -> void:
 				_done(false,"occupied")
 				return
 			controls.key(f.HOTKEYS[job.slot % f.HOTKEYS.size()])
+			# Pick the same power branch during preview, saving a return trip.
+			if not f.pending.is_empty(): controls.key(KEY_Z)
 		_:
 			var row: Dictionary = b.records.get(job.id,{})
 			if row.get("hp",0) <= 0 or b.focused_id != job.id:
@@ -89,6 +91,7 @@ func _start() -> void:
 			else:
 				var before: int = f.cards.size()
 				controls.key(f.HOTKEYS[job.slot % f.HOTKEYS.size()])
+				if f.armed.get("target","")==job.id: controls.mouse(MOUSE_BUTTON_LEFT)
 				_done(f.cards.size() < before)
 			return
 	stage = PREVIEW
@@ -116,9 +119,9 @@ func _hold() -> void:
 		if placed and sections-g.arcade_horde.sections != 1:
 			push_error("Unexpected wall cost")
 		_done(placed,"" if placed else "interrupted")
-	elif g.now > started+b.WALL_SECONDS+.5:
+	elif g.now > started+b.wall_duration+.5:
 		_done(false,"hold timeout")
-	elif b.wall_elapsed < b.WALL_SECONDS-.6 and danger(1.95):
+	elif b.wall_elapsed < b.wall_duration-.6 and danger(1.95):
 		_done(false,"danger")
 
 func step(dt: float) -> bool:

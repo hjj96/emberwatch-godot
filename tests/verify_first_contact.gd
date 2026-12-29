@@ -38,7 +38,12 @@ func opening(hz: int) -> void:
 	for entry: Dictionary in raid.opening.queue:
 		if entry.has("opening_rush"): scouts+=1
 	check(scouts==6 and raid.opening.queue.size()==34,"opening vanguard and count")
-	for wave in [2,3,5,12]:
+	for wave in [2,3]:
+		var patrol: Array=mode.plan(wave).queue.filter(func(r): return r.has("opening_rush"))
+		check(patrol.size()==2 and patrol[0].portal==patrol[1].portal,"paired scouts %d"%wave)
+		for scout in patrol:
+			check(scout.gate==scout.portal and scout.rank<2 and scout.opening_rush==3.2,"patrol route")
+	for wave in [4,5,12,24]:
 		check(not mode.plan(wave).queue.any(func(r): return r.has("opening_rush")),"rush leaked to wave %d"%wave)
 	for frame in range(1,23*hz+1):
 		g.tick(step,Vector2.ZERO)

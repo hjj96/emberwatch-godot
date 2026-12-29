@@ -2710,8 +2710,8 @@ msgstr "Wider hit area"
 msgid "Усиление одной башни"
 msgstr "Boost for one tower"
 
-msgid "Построй или объедини"
-msgstr "Build or fuse"
+msgid "Поставь отдельно"
+msgstr "Build separately"
 
 msgid "Выбери две карты"
 msgstr "Choose two cards"
@@ -3280,8 +3280,8 @@ msgstr "Invert vertical mouse"
 msgid "КОСТЁР ПОГАС"
 msgstr "THE FIRE WENT OUT"
 
-msgid "Каменная стена · клавиша 2"
-msgstr "Stone wall · key 2"
+msgid "В бою · 2 для строительства"
+msgstr "In battle · 2 to build a wall"
 
 msgid "Качество графики"
 msgstr "Graphics quality"
@@ -3472,9 +3472,6 @@ msgstr "Camera view"
 msgid "Второй игрок"
 msgstr "Player 2"
 
-msgid "Пропустить остаток передышки"
-msgstr "Skip the rest of the break"
-
 msgid "%.2f с"
 msgstr "%.2f s"
 
@@ -3651,3 +3648,432 @@ msgstr "All points earned. Allocate the remaining points."
 
 msgid "Все навыки развиты до предела."
 msgstr "All skills at maximum rank."
+
+msgid "Укрепи фланг · %s · Потеряно построек · %d"
+msgstr "Reinforce the %s flank · Structures lost · %d"
+
+msgid "V   Сменить вид камеры      ·      Колесо   Масштаб"
+msgstr "V   Switch camera      ·      Wheel   Zoom"
+
+msgid "Z Мощь · X Контроль"
+msgstr "Z Power · X Control"
+
+msgid "Башня"
+msgstr "Tower"
+
+msgid "В следующий раз · %s"
+msgstr "Next run · %s"
+
+msgid "Веди ЛКМ вдоль стены · 1 с, под угрозой 3 с"
+msgstr "Drag LMB along a wall · 1s, 3s under threat"
+
+msgid "Веди ЛКМ вдоль стыков · 1 с · ПКМ отмена"
+msgstr "Drag LMB along joints · 1s · RMB cancel"
+
+msgid "Верни прицел на башню · ПКМ отмена"
+msgstr "Aim back at the tower · RMB cancel"
+
+msgid "Вождь"
+msgstr "Chieftain"
+
+msgid "Вождь в ярости"
+msgstr "Enraged Chieftain"
+
+msgid "Вождь ещё не вышел"
+msgstr "Chieftain has yet to arrive"
+
+msgid "Вождь повержен"
+msgstr "Chieftain defeated"
+
+msgid "Вождь повержен · Костёр +%d"
+msgstr "Chieftain defeated · Campfire +%d"
+
+msgid "Вождь уцелел"
+msgstr "Chieftain survived"
+
+msgid "Восток"
+msgstr "East"
+
+msgid "Враг"
+msgstr "Enemy"
+
+msgid "Враг на месте стены"
+msgstr "Enemy in the way"
+
+msgid "Врагов на поле · %d"
+msgstr "Enemies left · %d"
+
+msgid "Выбери карту · ЛКМ или повтор цифры"
+msgstr "Pick a card · Click or repeat the key"
+
+msgid "Герой · готов"
+msgstr "Hero · ready"
+
+msgid "Главный удар · %s"
+msgstr "Main assault · %s"
+
+msgid "Главный удар · %s ×%d"
+msgstr "Main assault · %s ×%d"
+
+msgid "Длительность"
+msgstr "Duration"
+
+msgid "До волны"
+msgstr "Next wave"
+
+msgid "До рассвета"
+msgstr "Until dawn"
+
+msgid "До следующей волны  %02d:%02d"
+msgstr "Next wave in  %02d:%02d"
+
+msgid "Ещё целей · %d"
+msgstr "More targets · %d"
+
+msgid "Жду группу"
+msgstr "Waiting for a group"
+
+msgid "Запад"
+msgstr "West"
+
+msgid "Зов от героя"
+msgstr "From hero"
+
+msgid "Зов от костра"
+msgstr "From campfire"
+
+msgid "Зов от костра / от героя"
+msgstr "Cast from fire / hero"
+
+msgid "Золото — сейчас, бирюза — после"
+msgstr "Gold now, teal after"
+
+msgid "Карты появятся над шкалой опыта. Shift + колесо листает страницы. Повторное нажатие добавит ещё один комплект."
+msgstr "Cards appear above the XP bar. Use Shift + wheel to switch pages. Press again to add another set."
+
+msgid "Колесо / Shift + колесо"
+msgstr "Wheel / Shift + wheel"
+
+msgid "Костёр · готов"
+msgstr "Camp · ready"
+
+msgid "Костёр до +%d"
+msgstr "Campfire +%d max"
+
+msgid "ЛКМ 3 с · Под угрозой · ПКМ отмена"
+msgstr "Hold LMB 3s · Under threat · RMB cancel"
+
+msgid "ЛКМ · Поставить   ПКМ · Отменить"
+msgstr "LMB · Build   RMB · Cancel"
+
+msgid "ЛКМ · Слить   ПКМ · Отменить"
+msgstr "LMB · Fuse   RMB · Cancel"
+
+msgid "ЛКМ · Усилить   ПКМ · Отменить"
+msgstr "LMB · Boost   RMB · Cancel"
+
+msgid "Линия огня закрыта"
+msgstr "Line of fire blocked"
+
+msgid "Масштаб / страницы карт"
+msgstr "Zoom / card pages"
+
+msgid "Нет места для поворота"
+msgstr "No room to turn"
+
+msgid "Нет цели в зоне"
+msgstr "No target in range"
+
+msgid "Нужно подойти"
+msgstr "Move closer"
+
+msgid "ПКМ · Отменить"
+msgstr "RMB · Cancel"
+
+msgid "Победи вождя"
+msgstr "Defeat the Chieftain"
+
+msgid "Под обстрелом"
+msgstr "Under fire"
+
+msgid "Поддержка без прямого урона"
+msgstr "Support · no direct damage"
+
+msgid "Попадание"
+msgstr "Hit"
+
+msgid "Попаданий · %d"
+msgstr "Hits · %d"
+
+msgid "Потери · башни %d, стены %d"
+msgstr "Lost · towers %d, walls %d"
+
+msgid "Предел достигнут"
+msgstr "At limit"
+
+msgid "Прирост +%d%% · Итог +%d%%"
+msgstr "Gain +%d%% · Total +%d%%"
+
+msgid "Сапёр"
+msgstr "Sapper"
+
+msgid "Север"
+msgstr "North"
+
+msgid "Слить"
+msgstr "Fuse"
+
+msgid "Слишком близко"
+msgstr "Too close"
+
+msgid "Сохрани костёр до рассвета"
+msgstr "Keep the fire lit until dawn"
+
+msgid "Стена"
+msgstr "Wall"
+
+msgid "Стена · веди ЛКМ, 1–3 с"
+msgstr "Wall · drag LMB, 1–3s"
+
+msgid "Страж"
+msgstr "Guardian"
+
+msgid "Тяжёлый враг"
+msgstr "Heavy"
+
+msgid "Герой · цель"
+msgstr "Hero · target"
+
+msgid "Костёр · цель"
+msgstr "Camp · target"
+
+msgid "Усилить"
+msgstr "Boost"
+
+msgid "Цель изменилась · Карта сохранена"
+msgstr "Target changed · Card kept"
+
+msgid "Цепь"
+msgstr "Chain"
+
+msgid "Юг"
+msgstr "South"
+
+msgid "%.1f → %.1f м"
+msgstr "%.1f → %.1f m"
+
+msgid "Shift + колесо   Страницы карт"
+msgstr "Shift + wheel   Card pages"
+
+msgid "Враги %d"
+msgstr "Foes %d"
+
+msgid "Зажми ЛКМ · Кладка"
+msgstr "Hold LMB · Build"
+
+msgid "Отпусти для отмены"
+msgstr "Release to cancel"
+
+msgid "Барабанщик"
+msgstr "Drummer"
+
+msgid "Горнист"
+msgstr "Bugler"
+
+msgid "Подкопщик"
+msgstr "Sapper"
+
+msgid "Ловчий"
+msgstr "Trapper"
+
+msgid "Смоловар"
+msgstr "Pitch Brewer"
+
+msgid "Стенолаз"
+msgstr "Climber"
+
+msgid "Железная Пасть"
+msgstr "Iron Maw"
+
+msgid "Серпорез"
+msgstr "Reaver"
+
+msgid "Око Бездны"
+msgstr "Abyssal Eye"
+
+msgid "Двуглавый тролль"
+msgstr "Two-Headed Troll"
+
+msgid "Аметистовое жало"
+msgstr "Amethyst Stinger"
+
+msgid "Осколочный король"
+msgstr "Shard King"
+
+msgid "Пень-кулачник"
+msgstr "Brawler Stump"
+
+msgid "Ядовитая утроба"
+msgstr "Venom Maw"
+
+msgid "Мухомор-капкан"
+msgstr "Toadstool Trap"
+
+msgid "Ползучая крепость"
+msgstr "Crawling Fortress"
+
+msgid "Речной клыкач"
+msgstr "River Fang"
+
+msgid "Шипоцвет"
+msgstr "Thorn Blossom"
+
+msgid "Шершень-клинок"
+msgstr "Blade Hornet"
+
+msgid "Гаргулья бастиона"
+msgstr "Bastion Gargoyle"
+
+msgid "Алая виверна"
+msgstr "Scarlet Wyvern"
+
+msgid "Ночной ужас"
+msgstr "Night Terror"
+
+msgid "Грозовой скат"
+msgstr "Storm Ray"
+
+msgid "Небесный подрывник"
+msgstr "Sky Bomber"
+
+msgid "Фонарщик курганов"
+msgstr "Barrow Lantern"
+
+msgid "Сундук-мимик"
+msgstr "Mimic"
+
+msgid "Костяной жнец"
+msgstr "Bone Reaper"
+
+msgid "Набат"
+msgstr "Alarm Bell"
+
+msgid "Рогатый таран"
+msgstr "Horned Ram"
+
+msgid "Живая топка"
+msgstr "Living Kiln"
+
+msgid "Мумия скарабея"
+msgstr "Scarab Mummy"
+
+msgid "Банши"
+msgstr "Banshee"
+
+msgid "Драугр"
+msgstr "Draugr"
+
+msgid "Черепный огонь"
+msgstr "Skullfire"
+
+msgid "Бродячий гроб"
+msgstr "Wandering Coffin"
+
+msgid "Граф Ночи"
+msgstr "Count of Night"
+
+msgid "Ледолом"
+msgstr "Icebreaker"
+
+msgid "Лавовый голем"
+msgstr "Lava Golem"
+
+msgid "Дубовый страж"
+msgstr "Oak Guardian"
+
+msgid "Песчаный вихрь"
+msgstr "Sand Whirlwind"
+
+msgid "Медный боксёр"
+msgstr "Copper Boxer"
+
+msgid "Живой бастион"
+msgstr "Living Bastion"
+
+msgid "Пиромант"
+msgstr "Pyromancer"
+
+msgid "Дева стужи"
+msgstr "Frost Maiden"
+
+msgid "Некромант"
+msgstr "Necromancer"
+
+msgid "Громовержец"
+msgstr "Thunderer"
+
+msgid "Чумной алхимик"
+msgstr "Plague Alchemist"
+
+msgid "Хрономант"
+msgstr "Chronomancer"
+
+msgid "Трёхглавая гидра"
+msgstr "Three-Headed Hydra"
+
+msgid "Тоннельный червь"
+msgstr "Tunnel Worm"
+
+msgid "Циклоп-тюремщик"
+msgstr "Cyclops Jailer"
+
+msgid "Могильный слизень"
+msgstr "Grave Slime"
+
+msgid "Бесёнок"
+msgstr "Imp"
+
+msgid "Горгона"
+msgstr "Gorgon"
+
+msgid "Стальная пила"
+msgstr "Steel Saw"
+
+msgid "Паук-баллиста"
+msgstr "Ballista Spider"
+
+msgid "Ведьмин котёл"
+msgstr "Witch’s Cauldron"
+
+msgid "Гримуар"
+msgstr "Grimoire"
+
+msgid "Беглый кистень"
+msgstr "Runaway Flail"
+
+msgid "Проклятый трон"
+msgstr "Cursed Throne"
+
+msgid "%s · Башня разрушена"
+msgstr "%s · Tower destroyed"
+
+msgid "%s · Потери за 15 с · %d"
+msgstr "%s · Defenses lost in 15s · %d"
+
+msgid "%s · Пролом в стене"
+msgstr "%s · Wall breached"
+
+msgid "Дальность цепи не меняется"
+msgstr "Chain range is fixed"
+
+msgid "Радиус"
+msgstr "Radius"
+
+msgid "Ширина"
+msgstr "Width"
+
+msgid "Ждут"
+msgstr "Waiting"
+
+msgid "Выходят"
+msgstr "Arriving"

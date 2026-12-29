@@ -250,6 +250,7 @@ func _cue(ev: Dictionary, wave_open: bool) -> Array:
 				&"rising": return ["heroContact",contact,5,1.08,0.0,hit.y]
 				_: return ["heroContact",contact,5,.96,0.0,hit.y]
 		"runeLaunch","runeTurn": return ["storm",ev.at,2]
+		"upgradeContact": return ["runeSeat",ev.origin,4,1.24,-4.0]
 		"runeCatch": return ["runeSeat",ev.at,3]
 		"thunderBegin": return ["thunderOn",null,6]
 		"shoot","arcadeBoltLaunch","arcadeBoltHit","forgeLaunch","forgeImpact","towerPhase","forgeCombo","artilleryLaunch","artilleryImpact":

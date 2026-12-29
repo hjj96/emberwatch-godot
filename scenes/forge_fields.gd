@@ -4,6 +4,7 @@ extends RefCounted
 var c: Node3D
 var plague := {}
 var blades := {}
+const TESLA_HALF_WIDTH := 1.0
 const FLANK := 1.62
 const SPLIT_RADIUS := 1.12
 
@@ -181,7 +182,7 @@ func tesla(s:Dictionary) -> Array[Dictionary]:
 	var segment := s.duplicate()
 	segment.origin = charged.at
 	segment.aim = targets[1].at if targets.size()>1 else charged.at
-	segment.radius = 1.0*s.get("area_scale",1.0)
+	segment.radius = TESLA_HALF_WIDTH*s.get("area_scale",1.0)
 	var start: Vector3 = c.battle.arcade_volley.aim_point(charged,1.0) if targets.size()>1 else s.muzzle
 	var end: Vector3 = c.battle.arcade_volley.aim_point(targets[1] if targets.size()>1 else charged,1.0)
 	c.fx.beam(start,end,s.tone,.12,.36,s)

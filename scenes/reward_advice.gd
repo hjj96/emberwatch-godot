@@ -69,15 +69,17 @@ static func describe(forge: Node, card: Dictionary, locked := {}) -> Dictionary:
 		var next: Dictionary=names[best.result]
 		best.usage="%s → %s"%[source,next.name]
 		var tier:=LANG.t("УР. %d")%RECIPES.chain(best.result).size()
-		best.effect=tier+" · "+next.role
+		# The journal thumbnail on the field has its own tier badge.
+		# The draft still needs the *result* tier below the ingredient.
+		best.field_effect=next.role
 		if support(forge,best.result):
 			best.warning=not support(forge,best.installed)
 			if best.result in BALANCE.FIRE:
 				var fire: int=BALANCE.FIRE[best.result]
-				best.effect=tier+" · "+LANG.t("Без урона · Уязвимость +%d%%")%fire
+				best.field_effect=LANG.t("Без урона · Уязвимость +%d%%")%fire
 				notes.append(LANG.t("Раз в секунду от +%d к прямому удару")%BALANCE.FIRE_MIN[fire])
 			else:
-				best.effect=tier+" · "+LANG.t("Без урона · Замедление %d%%")%BALANCE.ICE[best.result]
+				best.field_effect=LANG.t("Без урона · Замедление %d%%")%BALANCE.ICE[best.result]
 				var bonus: int=BALANCE.SHATTER[best.result]
 				notes.append(LANG.t("Раскол +%d%%, минимум +%d")%[bonus,BALANCE.SHATTER_MIN[bonus]])
 		elif not best.blocked:
@@ -85,7 +87,10 @@ static func describe(forge: Node, card: Dictionary, locked := {}) -> Dictionary:
 			notes.append(best.stats)
 		if best.blocked:
 			best.effect=LANG.t("Нет места для поворота")
+			best.field_effect=best.effect
 			best.warning=true
+		else:
+			best.effect=tier+" · "+best.field_effect
 		notes.append(next.role if next.effect.length()>56 else next.effect)
 	else:
 		best.usage=source

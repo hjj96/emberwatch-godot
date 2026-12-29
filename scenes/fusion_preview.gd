@@ -13,6 +13,7 @@ var title := ""
 var recipe := ""
 var art: Texture2D
 var _effect := ""
+var _stats := ""
 var _warning := false
 var _language := ""
 var _slate := UI.box(Color("#0b1725f6"),Color("#506072"),8)
@@ -39,7 +40,9 @@ func present(catalog:Dictionary,info:Dictionary) -> void:
 	if id==0:
 		hide()
 		return
-	if result!=id or _language!=LANG.current or _warning!=info.warning or _effect!=info.effect:
+	var effect:String=info.get("field_effect",info.effect)
+	var stats:String=info.get("stats","")
+	if result!=id or _language!=LANG.current or _warning!=info.warning or _effect!=effect or _stats!=stats:
 		_language=LANG.current
 		result=id
 		var pair:Array=RECIPES.PAIRS[id]
@@ -48,8 +51,10 @@ func present(catalog:Dictionary,info:Dictionary) -> void:
 		recipe="%s  +  %s"%[catalog[pair[0]].name,catalog[pair[1]].name]
 		art=load("res://assets/forge/%d.webp"%id)
 		_warning=info.warning
-		_effect=info.effect
+		_effect=effect
+		_stats=stats
 		accessibility_name="%s → %s. %s. %s"%[recipe,title,LANG.t("УРОВЕНЬ  %d")%tier,_effect]
+		if not _stats.is_empty(): accessibility_name+=". "+_stats
 		queue_redraw()
 	show()
 
@@ -75,4 +80,9 @@ func _draw() -> void:
 	draw_string(UI.heading(),Vector2(size.x-73,top),LANG.t("УР. %d")%tier,HORIZONTAL_ALIGNMENT_CENTER,62,16,tone)
 	_line(UI.body(),Vector2(left,top+(22 if compact else 25)),recipe,15 if compact else 17,tone,width)
 	if not compact:
-		_line(UI.body(),Vector2(left,76),_effect,15,UI.DANGER if _warning else UI.MUTED,width)
+		var details:=_effect
+		if not _stats.is_empty():
+			details+=" · "+_stats
+			if UI.body().get_string_size(details,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x>width:
+				details=_stats
+		_line(UI.body(),Vector2(left,76),details,15,UI.DANGER if _warning else UI.MUTED,width)

@@ -1729,8 +1729,8 @@ msgstr "Single shot"
 msgid "Баллиста бьёт по ближайшему орку на линии огня. Увеличенный болт наносит половину урона соседним целям."
 msgstr "The ballista targets the nearest orc in its line of fire. Larger bolts also deal half damage to nearby enemies."
 
-msgid "Расчисти линию огня от деревьев и валунов."
-msgstr "Clear trees and boulders from its line of fire."
+msgid "Оставь линию огня открытой. Вторая карта баллисты даст Скорострел."
+msgstr "Keep the line of fire clear. Fuse a second Ballista card to get the Repeater."
 
 msgid "Удар по группе"
 msgstr "Group attack"
@@ -2515,8 +2515,8 @@ msgstr "Ice Cannon"
 msgid "Ледяное ядро"
 msgstr "Ice shot"
 
-msgid "Ядро замедляет основную цель на 2,6 с, а соседей на 1,85 с. Ледяная корка не наносит урона и не усиливает следующий удар."
-msgstr "Slows the main target for 2.6 s and nearby enemies for 1.85 s. The icy shell deals no damage and leaves the next hit unchanged."
+msgid "Ядро замедляет основную цель на 2,6 с, а соседей на 1,85 с. Сам лёд урона не наносит."
+msgstr "Slows the main target for 2.6 s and nearby enemies for 1.85 s. The ice itself deals no damage."
 
 msgid "Целься в голову колонны, чтобы задние ряды догнали замедлившегося вожака."
 msgstr "Aim at the head of the column so the back ranks catch up with the slowed leader."

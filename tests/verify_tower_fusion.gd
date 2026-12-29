@@ -176,6 +176,8 @@ func _merge(row: Dictionary) -> void:
 	var preview:Control=g.field_hud.fusion
 	_check(preview.visible and preview.result==16 and preview.tier==2 and preview.art==load("res://assets/forge/16.webp")
 		and preview.recipe=="Баллиста  +  Баллиста" and preview.title=="Скорострел","directed recipe, tier and result thumbnail")
+	_check(preview.accessibility_name.contains("3 × 26") and preview.accessibility_name.contains("12,6")
+		and not preview._effect.contains("УР. 2"),"burst and range without a duplicate tier on the preview")
 	_view(AIM,.53,PI*.5)
 	_check(not preview.visible and g.prompt.self_modulate.a==1.,"lost target restores prompt")
 	_view(AIM)

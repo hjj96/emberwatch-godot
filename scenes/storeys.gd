@@ -156,6 +156,7 @@ func complete(row: Dictionary, spend_stock: bool) -> String:
 	var model: Node3D=models[row.type].duplicate(0)
 	add_child(model)
 	pose(model,row)
+	if row.type=="edge_wall": builder.MASONRY.install(model,row)
 	row.node=model
 	builder.records[id]=row
 	slots[key(row.type,point(row),row.story,row.turn)]=row

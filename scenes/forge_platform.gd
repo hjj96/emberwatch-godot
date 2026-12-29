@@ -15,11 +15,17 @@ const BOARDS := ["b46736","96502c","ad6031","884629","a35a30","be733e"]
 const IRON := Color("425569")
 const BRASS := Color("f6b351")
 static var _platform: ArrayMesh
+static var _deck: ArrayMesh
 static var sill_outline := PackedVector2Array()
 
 static func platform_mesh() -> ArrayMesh:
 	if not _platform: _platform = _build()
 	return _platform
+
+# Used separately while the weapon and deck fall off a shattered foundation.
+static func deck_mesh() -> ArrayMesh:
+	if not _deck: _deck = _build(false)
+	return _deck
 
 static func attach(model: Node3D, scale_factor := FIELD_SCALE) -> MeshInstance3D:
 	var base := model.get_node_or_null("TimberPlatform") as MeshInstance3D
@@ -99,16 +105,17 @@ static func _beam(tool: SurfaceTool,p: Vector3,size: Vector3,ink: Color,bevel :=
 static func _stone(tool: SurfaceTool,p: Vector3,half: Vector3,ink: Color) -> void:
 	_course(tool,p,half,ink,.05,true)
 
-static func _foundation(tool: SurfaceTool) -> void:
-	# A recessed mortar core closes the gaps even on uneven terrain.
-	_beam(tool,Vector3.UP*(STONE_HEIGHT*.5-.04),Vector3(1.71,STONE_HEIGHT,1.71),Color("393f4a"))
+# The preview and the fracture library use exactly the same bond.
+const COURSES := 5
+const STEP := (STONE_HEIGHT-.334)/COURSES
+
+static func blocks() -> Array:
+	var blocks := []
 	for x in [-1,1]:
 		for z in [-1,1]:
 			var tint := int(x>0) + 2*int(z>0)
-			_stone(tool,Vector3(.496*x,.134,.496*z),Vector3(.487,.20,.487),Color(SLATE[tint]).darkened(.13))
+			blocks.append([Vector3(.496*x,.134,.496*z),Vector3(.487,.20,.487),Color(SLATE[tint]).darkened(.13)])
 	# Alternate the bond between courses rather than stretching the old blocks.
-	const COURSES := 5
-	const STEP := (STONE_HEIGHT-.334)/COURSES
 	for course in COURSES:
 		var y := .334+STEP*(course+.5)+.007
 		for x in [-1,1]:
@@ -116,10 +123,19 @@ static func _foundation(tool: SurfaceTool) -> void:
 				var tint := (int(x>0)+2*int(z>0)+course)%SLATE.size()
 				var half := Vector3(.304 if course%2==0 else .453,STEP*.5-.007,.304 if course%2==0 else .453)
 				var offset := .919-half.x
-				_stone(tool,Vector3(offset*x,y,offset*z),half,Color(SLATE[tint]))
+				blocks.append([Vector3(offset*x,y,offset*z),half,Color(SLATE[tint])])
 		if course%2==1: continue
 		for front: Vector3 in [Vector3.FORWARD,Vector3.RIGHT,Vector3.BACK,Vector3.LEFT]:
-			_stone(tool,Vector3.UP*y+front*.618,Vector3(.298,STEP*.5-.007,.298),Color("48586e"))
+			blocks.append([Vector3.UP*y+front*.618,Vector3(.298,STEP*.5-.007,.298),Color("48586e")])
+	return blocks
+
+static func _foundation(tool: SurfaceTool) -> void:
+	_beam(tool,Vector3.UP*(STONE_HEIGHT*.5-.04),Vector3(1.71,STONE_HEIGHT,1.71),Color("393f4a"))
+	for block: Array in blocks():
+		_stone(tool,block[0],block[1],block[2])
+	seals(tool)
+
+static func seals(tool: SurfaceTool) -> void:
 	for front: Vector3 in [Vector3.FORWARD,Vector3.RIGHT,Vector3.BACK,Vector3.LEFT]:
 		var side := Vector3.UP.cross(front)
 		var center := Vector3.UP*(STONE_HEIGHT-STEP*.5)+front*.618
@@ -130,10 +146,10 @@ static func _foundation(tool: SurfaceTool) -> void:
 			_face(tool,seal+Vector3.UP*r,seal+side*r,seal-Vector3.UP*r,seal-side*r,[IRON,BRASS,IRON][i])
 			seal += front*.003
 
-static func _build() -> ArrayMesh:
+static func _build(with_stone := true) -> ArrayMesh:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_foundation(tool)
+	if with_stone: _foundation(tool)
 	var sill := Vector3.UP*STONE_HEIGHT
 	for signum in [-1,1]:
 		_beam(tool,sill+Vector3(.68*signum,.091,0),Vector3(.34,.196,1.94),Color("764127"))

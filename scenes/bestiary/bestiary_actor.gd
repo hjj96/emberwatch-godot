@@ -14,6 +14,7 @@ const Cast = preload("res://scenes/bestiary/cast_motion.gd")
 const MeleeMotion = preload("res://scenes/bestiary/melee_motion.gd")
 const Mammoth = preload("res://scenes/bestiary/mammoth_motion.gd")
 const Stride = preload("res://scenes/bestiary/bestiary_stride.gd")
+const Finish = preload("res://scenes/bestiary/style/finish.gd")
 const BOSS_SCALE := .50
 # Main contact frame in each authored one-second attack.
 const IMPACT := {
@@ -59,6 +60,7 @@ var _fall_frame := 25
 var _stride := 0.0
 var _gait: Stride
 var _species: String
+var _body_bounds: AABB
 var _acting: CombatPose
 var _hurt_at := -5.0
 var _next_sample := 0.0
@@ -125,6 +127,8 @@ func _init(id: String, serial: int) -> void:
 	_serial = serial
 	_mesh=actor.find_children("*","MeshInstance3D",true,false)[0]
 	eyes.bind(id,rig,_mesh)
+	_body_bounds=_mesh.mesh.get_aabb()
+	Finish.apply(id,_mesh)
 	crown_height=_mesh.mesh.get_aabb().end.y*body_scale
 	if id==Mammoth.ID: crown_height+=Mammoth.bind(rig)*body_scale
 	_gait = Stride.new(id,rig,body_scale,serial)
@@ -150,7 +154,7 @@ func _ready() -> void:
 	player = actor.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	_install_actions()
-	var bounds:=_mesh.mesh.get_aabb()
+	var bounds:=_body_bounds
 	# Mean horizontal half-extent, trimmed to the occupied silhouette.
 	# A weapon tip, wing or tail should not claim a whole empty lane.
 	crowd_radius = (bounds.size.x + bounds.size.z) * body_scale * .19

@@ -3,11 +3,13 @@ extends "res://tests/verify_mob_combat.gd"
 ## headless CI where Siege would normally skip creation of the render groups.
 const BATCH = preload("res://scenes/horde_render.gd")
 const LEGACY = preload("res://scenes/legacy_gaze.gd")
+const IRIS = preload("res://scenes/orcs/raider_eye.gdshader")
 const UNITS := [
 	{"type":"runner","palette":"Moss"}, {"type":"runner","palette":"Slate"},
 	{"type":"runner","palette":"Ash"}, {"type":"runner","palette":"RedAsh"},
 	{"type":"runner","palette":"CreamCrest"}, {"type":"orc","archer":true},
-	{"type":"runner","mage":true}, {"type":"runner","thrower":true,"palette":"Ash"},
+	{"type":"runner","mage":true}, {"type":"runner","mage":true,"palette":"Slate"},
+	{"type":"runner","thrower":true,"palette":"Ash"},
 	{"type":"runner","thrower":true,"palette":"CreamCrest"},
 	{"type":"champion"}, {"type":"champion","warlord":true},
 	{"type":"brute"}, {"type":"flyer"}, {"type":"runner","bone":true}, {"type":"guardian"}]
@@ -16,6 +18,13 @@ func _exercise(foe: Dictionary, batch: bool) -> void:
 	var kind:=_role(foe)
 	var pair: bool=kind in ["bone","brute"]
 	var eyes: Array=[foe.parts.get("EyeGlow",[])] if pair else [foe.parts.get("EyeL",[]),foe.parts.get("EyeR",[])]
+	if not batch:
+		var count:=0
+		for mesh: MeshInstance3D in foe.node.find_children("*","MeshInstance3D",true,false):
+			if not mesh.is_visible_in_tree() or not mesh.mesh or not mesh.mesh.get_surface_count(): continue
+			var mat:=mesh.get_active_material(0) as ShaderMaterial
+			if mat and mat.shader==IRIS: count+=1
+		_check(count==eyes.size(),kind+" wrong number of visible eye surfaces "+str(count))
 	if batch and kind!="guardian":
 		_check(foe.node.has_meta(&"crowd_skin"),"lost MultiMesh "+kind)
 	for eye: Array in eyes:
@@ -66,6 +75,11 @@ func _run() -> void:
 	await process_frame
 	_open()
 	raid.phase="wave"
+	if DisplayServer.get_name()=="headless":
+		# Siege skips the cosmetic pass on a server. Exercise the same
+		# clan templates as the graphical client before creating the batches.
+		var stash: Node3D=raid.cast.values()[0].get_parent()
+		preload("res://scenes/orcs/raider_clans.gd").dress(stash)
 	var group: Node3D=raid.horde_render
 	if not group:
 		group=BATCH.new()
@@ -84,4 +98,5 @@ func _run() -> void:
 	print("LEGACY GAZE roles=",UNITS.size()," renderers=2 errors=",errors.size())
 	fort._leave_live()
 	await process_frame
+	await fort.menu.stop_music_for_exit()
 	quit(0 if errors.is_empty() else 1)

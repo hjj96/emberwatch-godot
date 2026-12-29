@@ -1,11 +1,15 @@
 extends RefCounted
 ## Rigid rigs share the bestiary's gaze, but their eyes are separate assemblies.
 const LOOK = preload("res://scenes/mob_gaze.gd")
+const Faces = preload("res://scenes/bestiary/style/rigid_faces.gd")
 const RANGE_SQUARED := 29.0 * 29.0
 
 # A skeleton's ember pair and the spider's cluster are baked meshes. Insert
 # one transform in the hidden source once so both renderers can use it.
 static func mount_glow(model: Node3D, key: String) -> void:
+	if key=="_flyer_bat__":
+		Faces.bat(model)
+		return
 	var glow: MeshInstance3D
 	if key=="forest_skeleton_orc___":
 		glow=model.find_child("Skeleton ember eyes*",true,false)
@@ -19,6 +23,11 @@ static func mount_glow(model: Node3D, key: String) -> void:
 				glow=mesh
 				break
 	if not glow: return
+	if key=="_brute_spider__":
+		Faces.spider(glow)
+	else:
+		Faces.pair(glow,false)
+		Faces.scarf(model)
 	var pivot:=Node3D.new()
 	pivot.name="EyeGlow"
 	glow.get_parent().add_child(pivot)

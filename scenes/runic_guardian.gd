@@ -28,6 +28,7 @@ var release_time := 0.0
 func _ready() -> void:
 	actor=MODEL.instantiate()
 	add_child(actor)
+	preload("res://scenes/bestiary/style/rigid_faces.gd").guardian(actor)
 	player=actor.find_child("AnimationPlayer",true,false) as AnimationPlayer
 	boots=[actor.find_child("Boot_L",true,false),actor.find_child("Boot_R",true,false)]
 	player.mixer_applied.connect(_support)

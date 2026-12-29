@@ -59,6 +59,10 @@ func setup(id: int) -> void:
 		_payload.reparent(self)
 		_loaded = _payload.transform
 	var cast: Node3D = load("res://assets/enemy-cast.glb").instantiate()
+	# The book shows the same targets as the live Frontier wave.
+	cast.hide()
+	add_child(cast)
+	preload("res://scenes/frontier_finish.gd").apply(cast)
 	for skin in _cast_skins():
 		var actor: Node3D = cast.find_child("Foe__runner_orc__"+skin+"*",true,false).duplicate()
 		var pivot := Node3D.new()

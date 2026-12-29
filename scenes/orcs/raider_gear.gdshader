@@ -40,7 +40,7 @@ void fragment() {
 	float shine=.2;
 	float rough=.88;
 	float steel=0.;
-	float wear=near*(grain.x*.23+grain.y*.12);
+	float wear=near*(grain.x*.12+grain.y*.061);
 	if(kind<.5) {
 		dye*=.92+wear+sky*.11;
 		edge=dye*rim*.22;
@@ -49,15 +49,14 @@ void fragment() {
 		vec3 reflection=(INV_VIEW_MATRIX*vec4(reflect(-VIEW,n),0.)).xyz;
 		float seam=1.-smoothstep(.035,.28,abs(reflection.y-.27*reflection.x-.17));
 		float polish=1.-smoothstep(.1,.67,abs(reflection.y+.28));
-		dye*=.81+sky*.25+wear*.92+near*.046*sin(uv.y*316.+3.*grain.b);
+		dye*=.81+sky*.25+wear*.92;
 		vec3 gleam=mix(dye,vec3(1.,.92,.76),.24);
-		edge=gleam*(.061+.12*polish+.28*seam+.29*rim);
-		shine=.68;
-		rough=.39+.1*grain.z;
+		edge=gleam*(.045+.091*polish+.149*seam+.18*rim);
+		shine=.42;
+		rough=.51+.1*grain.z;
 		steel=.37;
 	} else if(kind<2.5) {
-		float hair=sin(local.x*203.+local.z*89.+sin(local.y*23.)+grain.x);
-		dye*=.91+wear*1.35+.073*hair*near+.098*sky;
+		dye*=.91+wear*1.35+.098*sky;
 		edge=dye*(.11+.11*sky)*rim;
 		shine=.13;
 		rough=.94;
@@ -67,8 +66,7 @@ void fragment() {
 		rough=.58;
 		edge=vec3(.18,.133,.085)*rim;
 	} else if(kind<4.5) {
-		float weave=sin(uv.x*345.)*sin(uv.y*304.);
-		dye*=.94+wear+near*weave*.052+.04*sky;
+		dye*=.94+wear+.04*sky;
 		shine=.12;
 		rough=.98;
 		edge=dye*rim*.19;
@@ -85,6 +83,6 @@ void fragment() {
 	ROUGHNESS=rough;
 	SPECULAR=shine;
 	EMISSION=edge+dye*.062;
-	RIM=.18;
+	RIM=.105;
 	RIM_TINT=.67;
 }

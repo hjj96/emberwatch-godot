@@ -118,6 +118,8 @@ func rigid(id: String, pivot: Node3D) -> void:
 	var faces := PackedVector3Array()
 	for part: MeshInstance3D in pivot.find_children("*","MeshInstance3D",true,false):
 		if not part.mesh or part.mesh.get_aabb().size.y<.001: continue
+		# All eleven orcs share the torso. A sash only fits one outfit.
+		if id == "orc" and part.name == &"ClanBody": continue
 		if id == "flyer" and not part.name.begins_with("Bat · round cranium"): continue
 		if id == "brute" and part.mesh.get_aabb().size.y <= .80: continue
 		if id == "bone" and part.mesh.get_aabb().size.y < 1.30: continue
@@ -137,6 +139,8 @@ func run() -> void:
 		model.free()
 	var cast: Node3D = load("res://assets/enemy-cast.glb").instantiate()
 	root.add_child(cast)
+	# Apply the same adjustments to boots and torso as in the live cast.
+	preload("res://scenes/frontier_finish.gd").apply(cast)
 	var orc: Node3D = cast.find_child("Foe__runner_orc__Moss",true,false)
 	rigid("orc",orc.find_child("BodyPivot*",true,false))
 	rigid("bone",cast.find_child("Foe_forest_skeleton_orc___",true,false))

@@ -131,6 +131,9 @@ func _test_demo(forge: Control, id: int) -> void:
 	if not is_instance_valid(demo):
 		return
 	_check(demo.field.kind == id and is_instance_valid(demo.field.tower), "Wrong model %d" % id)
+	for rig: Dictionary in demo.field.actors:
+		_check(rig.body.find_child("ClanHead",true,false)!=null and rig.body.find_child("ClanBody",true,false)!=null,
+				"Missing Frontier outfit on target %d" % id)
 	if id >= 51 and id <= 56:
 		var round_mesh: Node3D = demo.field._payload
 		_check(is_instance_valid(round_mesh), "No ice projectile %d" % id)
@@ -259,6 +262,7 @@ func _run() -> void:
 	forge.closed.emit()
 	await process_frame
 	_check(menu.visible and menu.mode_buttons.keys() == ["arcade_horde"] and root.gui_get_focus_owner() == button, "Return to menu")
+	await menu.stop_music_for_exit()
 	menu.queue_free()
 	await process_frame
 	print("FORGE 95 towers, 98 patterns, 538 forms, ice, 46 attack previews, migration, collection, menu ok=", failures.is_empty())

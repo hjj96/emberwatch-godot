@@ -100,6 +100,17 @@ func _previews(row: Dictionary) -> void:
 	g.build.records.erase(artillery.id)
 	var support:=ADVICE.describe(forge,PATH.tower_card(11))
 	check(support.result==7 and support.warning,"fire removes direct damage")
+	check(support.effect.contains("УР. 2") and support.effect.contains("+70%"),"result tier and actual vulnerability")
+	check(support.note.contains("+40"),"direct hit minimum")
+	var volley:=ADVICE.describe(forge,PATH.tower_card(1),row)
+	check(volley.stats.contains("3 × 26") and volley.stats.contains("0,85"),"burst and control interval")
+	var charged:=row.duplicate()
+	charged.branch="power"
+	charged.boosts={"damage":50}
+	volley=ADVICE.describe(forge,PATH.tower_card(1),charged)
+	check(volley.stats.contains("3 × 45") and volley.stats.contains("0,95"),"preview keeps power and damage card")
+	var ice:=ADVICE.describe(forge,PATH.tower_card(51),artillery)
+	check(ice.result==52 and ice.effect.contains("50%") and ice.note.contains("+70%"),"slow and shatter are distinct")
 	check(ADVICE.describe(forge,PATH.tower_card(2)).is_empty(),"incompatible tower is not a recipe")
 	var boost:={"stat":"range","percent":40}
 	row.boosts={"range":90}
@@ -132,6 +143,7 @@ func _previews(row: Dictionary) -> void:
 	_key(KEY_3)
 	var before: int=row.revision
 	check(forge.armed.get("target","")==row.id and row.forge_id==1 and forge.card_count(14)==1,"aimed fusion preview")
+	check(forge.action_hint().contains("25,2") and forge.action_hint().contains("37"),"preview keeps range boost and shows the new hit")
 	_key(KEY_3)
 	check(row.forge_id==6 and row.revision!=before and row.combined and xp.path.target==row.id,"explicit fusion starts guidance")
 

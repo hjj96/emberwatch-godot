@@ -57,12 +57,15 @@ var cursor := 0
 func _initialize() -> void:
 	_run.call_deferred()
 
+func _valid_profile() -> bool:
+	return mode in ["active","mixed","breaks","casual","idle"] or WALL_SLOTS.has(mode)
+
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size()>0: run_seed = args[0].to_int()
 	if args.size()>1: mode = args[1]
-	if mode not in ["active","mixed","breaks","casual","idle"] and not WALL_SLOTS.has(mode):
-		push_error("Expected active, mixed, breaks, fortified, flanks, casual or idle")
+	if not _valid_profile():
+		push_error("Unknown replay profile: "+mode)
 		quit(2)
 		return
 	if args.size()>3 or (args.size()==3 and args[2]!="--40hz"):
@@ -261,7 +264,7 @@ func _decide() -> void:
 		# Patrol just inside the first ring, visiting the next clear building site.
 		var angle := floorf(g.now/4.0)*PI*.5
 		goal=Vector2(2,2).rotated(angle)
-		if building:
+		if building and not next_site.is_finite():
 			for site in sites:
 				if at.distance_to(site)>11.9 and not _occupied(site):
 					next_site=site.move_toward(Vector2.ZERO,4)

@@ -3,10 +3,23 @@ extends RefCounted
 ## and clearance check as BattleForge. Only a click on the field spends stock.
 const LANG = preload("res://scenes/language.gd")
 const RECIPES = preload("res://scenes/fusion_recipes.gd")
+const BALANCE = preload("res://scenes/forge_balance.gd")
 const SIGNALS = preload("res://scenes/field_signals.gd")
 
 static func support(forge: Node, id: int) -> bool:
 	return id in forge.COMBAT.ICE_TOWERS or id in forge.COMBAT.FIRE_TOWERS
+
+# A fusion keeps the branch and cards, but starts a fresh attack cycle.
+# Show a hit or burst, not a guessed DPS for chains, traps or shockwaves.
+static func _stats(forge: Node, rig: Dictionary, id: int) -> String:
+	var combat: Node=forge.combat
+	var profile:={"forge_id":id,"branch":rig.get("branch",""),"boosts":rig.get("boosts",{})}
+	var raw: int=forge.COMBAT.shot_power(id,profile.branch)
+	var damage:=str(roundi(raw*forge.game.build.upgrades.damage_multiplier(profile)))
+	if id in combat.MOTION.BURSTS: damage="%d × %s"%[combat.MOTION.BURSTS[id],damage]
+	var interval:=LANG.decimal(str(snappedf(combat._cooldown(profile,id),.01)))
+	var reach:=LANG.decimal(str(snappedf(combat.reach(profile,id),.01)))
+	return LANG.t("Урон")+" "+damage+" · "+interval+LANG.t(" с")+" · "+reach+LANG.t(" м")
 
 static func _candidate(forge: Node, rig: Dictionary, card: Dictionary) -> Dictionary:
 	if rig.get("hp",0)<=0 or not forge.CHASSIS.has(rig.type): return {}
@@ -31,6 +44,7 @@ static func _candidate(forge: Node, rig: Dictionary, card: Dictionary) -> Dictio
 static func describe(forge: Node, card: Dictionary, locked := {}) -> Dictionary:
 	if card.stat=="walls" or not forge or not forge.game: return {}
 	var best: Dictionary={}
+	var chosen: Dictionary={}
 	var available:=0
 	var rows: Array=forge.game.build.records.values() if locked.is_empty() else [locked]
 	for rig: Dictionary in rows:
@@ -42,6 +56,7 @@ static func describe(forge: Node, card: Dictionary, locked := {}) -> Dictionary:
 				if option.blocked: continue
 			elif best.score<=option.score: continue
 		best=option
+		chosen=rig
 	if best.is_empty(): return {}
 	var names: Dictionary=forge.combat.rules.catalog
 	var source: String=names[best.installed].name
@@ -53,14 +68,25 @@ static func describe(forge: Node, card: Dictionary, locked := {}) -> Dictionary:
 	if card.stat=="base":
 		var next: Dictionary=names[best.result]
 		best.usage="%s → %s"%[source,next.name]
-		best.effect=next.role
-		if support(forge,best.result) and not support(forge,best.installed):
-			best.warning=true
-			best.effect=LANG.t("Поддержка без прямого урона")
+		var tier:=LANG.t("УР. %d")%RECIPES.chain(best.result).size()
+		best.effect=tier+" · "+next.role
+		if support(forge,best.result):
+			best.warning=not support(forge,best.installed)
+			if best.result in BALANCE.FIRE:
+				var fire: int=BALANCE.FIRE[best.result]
+				best.effect=tier+" · "+LANG.t("Без урона · Уязвимость +%d%%")%fire
+				notes.append(LANG.t("Раз в секунду от +%d к прямому удару")%BALANCE.FIRE_MIN[fire])
+			else:
+				best.effect=tier+" · "+LANG.t("Без урона · Замедление %d%%")%BALANCE.ICE[best.result]
+				var bonus: int=BALANCE.SHATTER[best.result]
+				notes.append(LANG.t("Раскол +%d%%, минимум +%d")%[bonus,BALANCE.SHATTER_MIN[bonus]])
+		elif not best.blocked:
+			best.stats=_stats(forge,chosen,best.result)
+			notes.append(best.stats)
 		if best.blocked:
 			best.effect=LANG.t("Нет места для поворота")
 			best.warning=true
-		notes.append(next.role if next.effect.length()>96 else next.effect)
+		notes.append(next.role if next.effect.length()>56 else next.effect)
 	else:
 		best.usage=source
 		best.effect=LANG.t("Прирост +%d%% · Итог +%d%%")%[best.gain,best.total]

@@ -2,6 +2,7 @@ extends Node3D
 ## The workbench's recipes fire at the live siege actors. Delayed strikes keep
 ## their world coordinates so enemies can leave the impact area.
 const RULES = preload("res://scenes/tower_recipes.gd")
+const BALANCE = preload("res://scenes/forge_balance.gd")
 const FX = preload("res://scenes/forge_combat_fx.gd")
 const MOTION = preload("res://scenes/forge_motion.gd")
 const AIM = preload("res://scenes/forge_targeting.gd")
@@ -14,58 +15,58 @@ const TONES := {"Y":"a4e84c", "M":"d493ff", "L":"77daff", "F":"ff9a32", "I":"b9f
 # Numbered in recipe-book order. Each row gives action, damage, seconds,
 # range, and radius (half-width for attacks in a line).
 const ATTACKS := {
-	4:["venom",18,1.12,18.0,0.0], 5:["echo",21,1.10,18.0,0.0],
-	6:["arc",34,1.10,18.0,3.8], 7:["fire",0,1.15,18.0,0.0],
-	8:["venom",32,3.55,17.0,2.7], 9:["echo",38,3.25,17.0,2.6],
-	10:["arc",42,2.85,17.0,2.55], 11:["fire",0,3.65,17.0,2.55],
-	12:["venom",37,3.05,16.0,2.65], 13:["echo",37,3.05,16.0,2.65],
-	14:["arc",28,3.25,16.0,2.65], 15:["fire",0,3.05,16.0,2.65],
-	16:["burst",24,1.95,18.0,2.8], 17:["mill",0,1.80,14.0,1.3],
-	18:["knives",35,1.24,15.0,3.5], 19:["tesla",52,1.30,10.0,4.0],
-	20:["ravens",39,0.90,18.0,0.0], 21:["boulder",48,3.15,17.5,3.0],
-	22:["meteor",33,4.20,18.0,2.65], 23:["beetles",38,2.12,17.0,3.0],
-	24:["cyclone",68,2.80,16.0,1.5], 25:["bomb",50,3.15,19.5,2.65],
-	26:["burst",30,5.25,18.0,3.1], 27:["jet",0,3.60,12.0,1.4],
-	28:["mortar",49,3.15,19.0,3.35], 29:["signal",32,3.75,18.0,2.55],
-	30:["rift",72,2.66,18.0,1.4], 31:["pierce",78,2.02,19.0,1.15],
-	32:["wheel",56,2.00,16.0,1.2], 33:["snakes",40,2.00,17.0,2.4],
-	34:["sheep",44,1.32,15.0,2.2], 35:["meteors",46,4.45,20.0,2.55],
-	36:["plague",38,4.00,17.0,2.3], 37:["shatter",56,4.05,17.0,3.0],
-	38:["stone",52,5.15,17.0,2.7], 39:["storm_burst",33,4.92,18.0,3.4],
-	40:["venom_burst",36,3.60,18.0,2.15], 41:["dragon",0,3.55,13.2,1.55],
-	42:["toxic_wave",55,3.15,16.0,2.1], 43:["snake_link",115,1.18,18.0,5.0],
-	44:["bridge",67,1.78,17.0,4.0], 45:["boom",142,3.45,19.0,4.1],
-	46:["storm_eye",72,4.25,18.0,2.6], 47:["hydra",0,3.30,13.0,1.3],
-	48:["ignite_poison",100,1.50,17.0,3.65], 49:["spruce",112,1.56,15.0,2.75],
-	50:["fireworks",40,4.50,21.0,2.25], 51:["frost",0,1.05,18.0,0.0],
-	52:["rink",0,3.65,17.0,2.65], 53:["ice_shell",0,2.65,16.0,2.65],
-	54:["ice_shards",0,1.50,18.0,1.8], 55:["ridge",0,2.85,15.0,1.45],
-	56:["snowball",0,2.50,16.0,1.55], 57:["volcano",0,3.50,7.2,3.3],
-	58:["odin",55,2.57,19.5,0.0], 59:["black_hole",89,3.55,17.0,4.2],
-	60:["time",50,3.30,17.0,4.1], 61:["hammer",108,4.20,18.0,3.7],
-	62:["ship",104,2.72,18.0,1.7], 63:["horn",111,3.45,20.0,1.85],
-	64:["kraken",80,4.10,19.0,2.2], 65:["eclipse",156,3.20,21.0,1.65],
-	66:["saw",25,1.50,16.0,1.35], 67:["bell",23,1.50,12.0,1.65],
-	68:["harpoon",65,1.95,19.0,1.42], 69:["grind",70,2.55,16.0,2.85],
-	70:["limpet",76,2.40,16.0,2.65], 71:["snap",72,2.10,12.0,3.10],
-	72:["crescent",66,2.10,18.0,3.80], 73:["crucible",72,2.40,14.0,3.20],
-	74:["magnet",74,2.10,17.0,3.30], 75:["ice_star",66,2.10,18.0,3.10],
-	76:["twins",72,2.10,16.0,3.00], 77:["gong",66,2.40,15.0,3.40],
-	78:["lyre",66,2.25,17.0,3.50], 79:["drum",62,2.40,14.0,3.40],
-	80:["organ",64,2.10,18.0,3.10], 81:["spores",66,2.40,16.0,2.90],
-	82:["souls",76,2.25,18.0,3.50], 83:["brazier",70,2.55,17.0,3.10],
-	84:["fork",68,2.10,16.0,3.00], 85:["chimes",68,2.40,18.0,3.50],
-	86:["belfry",88,3.45,16.0,3.70], 87:["anchor",151,3.00,18.0,4.90],
-	88:["thorns",155,2.85,17.0,4.60], 89:["stars",148,3.00,20.0,5.40],
-	90:["comet",154,2.70,20.0,4.10], 91:["mask",151,3.30,17.0,5.20],
-	92:["king",154,3.15,17.0,4.80], 93:["swan",143,3.00,19.0,5.20],
-	94:["whale",327,4.05,21.0,7.60], 95:["phoenix",330,4.05,21.0,7.20],
+	4:["venom",10,1.12,15.0,0.0], 5:["echo",11,1.10,15.0,0.0],
+	6:["arc",34,1.07,18.0,3.8], 7:["fire",0,1.15,18.0,2.25],
+	8:["venom",35,3.3,17.0,2.35], 9:["echo",43,3.0,17.0,2.6],
+	10:["arc",43,2.8,17.0,2.55], 11:["fire",0,3.65,14.0,2.15],
+	12:["venom",44,2.9,16.0,2.65], 13:["echo",46,2.85,16.0,2.65],
+	14:["arc",14,3.25,14.0,2.15], 15:["fire",0,2.85,16.0,2.65],
+	16:["burst",24,1.9,18.0,2.8], 17:["mill",0,1.75,15.0,1.55],
+	18:["knives",32,1.18,16.0,3.5], 19:["tesla",66,1.25,12.0,4.0],
+	20:["ravens",39,0.92,18.0,0.0], 21:["boulder",48,3.1,17.5,3.0],
+	22:["meteor",35,3.6,18.0,2.65], 23:["beetles",58,1.95,18.0,3.0],
+	24:["cyclone",90,2.65,18.0,1.5], 25:["bomb",53,3.0,19.5,2.65],
+	26:["burst",34,5.0,18.0,3.1], 27:["jet",0,3.2,14.0,1.6],
+	28:["mortar",72,3.0,19.0,3.5], 29:["signal",33,3.6,18.0,2.55],
+	30:["rift",107,2.6,18.0,1.55], 31:["pierce",104,1.75,19.5,1.15],
+	32:["wheel",88,1.85,17.0,1.6], 33:["snakes",66,1.9,17.0,2.4],
+	34:["sheep",47,1.32,16.0,2.2], 35:["meteors",36,4.9,20.0,2.55],
+	36:["plague",54,3.5,18.0,2.5], 37:["shatter",70,3.75,17.0,3.0],
+	38:["stone",56,5.15,17.0,2.7], 39:["storm_burst",34,4.65,18.0,3.4],
+	40:["venom_burst",55,3.45,18.0,2.15], 41:["dragon",0,3.35,14.4,1.75],
+	42:["toxic_wave",82,2.8,17.0,2.4], 43:["snake_link",128,1.18,18.0,5.0],
+	44:["bridge",92,1.68,18.0,4.0], 45:["boom",210,3.15,19.0,4.1],
+	46:["storm_eye",98,4.0,18.0,2.85], 47:["hydra",0,3.2,16.0,1.65],
+	48:["ignite_poison",156,1.4,18.0,3.65], 49:["spruce",194,1.45,17.0,2.75],
+	50:["fireworks",60,4.2,21.0,2.25], 51:["frost",0,1.05,15.0,0.0],
+	52:["rink",0,3.4,17.0,2.8], 53:["ice_shell",0,2.65,16.0,2.75],
+	54:["ice_shards",0,1.32,18.0,1.8], 55:["ridge",0,2.65,17.0,1.6],
+	56:["snowball",0,2.3,17.0,1.7], 57:["volcano",0,3.5,13.0,3.3],
+	58:["odin",81,2.45,20.0,0.0], 59:["black_hole",120,3.35,18.0,4.2],
+	60:["time",73,2.95,18.0,4.1], 61:["hammer",162,3.8,19.0,3.7],
+	62:["ship",130,2.45,19.0,1.9], 63:["horn",186,3.1,20.0,2.15],
+	64:["kraken",99,3.75,19.0,2.4], 65:["eclipse",240,3.2,21.0,1.65],
+	66:["saw",13,1.5,14.0,1.2], 67:["bell",12,1.5,12.0,1.5],
+	68:["harpoon",64,1.95,19.0,1.42], 69:["grind",65,2.55,16.0,2.85],
+	70:["limpet",69,2.4,16.0,2.65], 71:["snap",69,2.1,13.5,3.10],
+	72:["crescent",65,2.1,18.0,3.80], 73:["crucible",84,2.4,15.0,3.20],
+	74:["magnet",71,2.1,17.0,3.30], 75:["ice_star",64,2.1,18.0,3.10],
+	76:["twins",65,2.1,16.0,3.00], 77:["gong",62,2.4,15.0,3.40],
+	78:["lyre",66,2.25,17.0,3.50], 79:["drum",61,2.4,15.0,3.40],
+	80:["organ",59,2.1,18.0,3.10], 81:["spores",67,2.4,16.0,2.90],
+	82:["souls",73,2.25,18.0,3.50], 83:["brazier",84,2.55,17.0,3.10],
+	84:["fork",67,2.1,16.0,3.00], 85:["chimes",66,2.4,18.0,3.50],
+	86:["belfry",85,3.45,16.0,3.70], 87:["anchor",171,2.95,19.0,4.90],
+	88:["thorns",175,2.8,18.0,4.60], 89:["stars",190,2.85,20.0,5.40],
+	90:["comet",176,2.65,20.0,4.10], 91:["mask",139,3.3,17.0,5.20],
+	92:["king",181,3.0,18.0,4.80], 93:["swan",160,3.0,19.0,5.20],
+	94:["whale",427,3.9,21.0,7.60], 95:["phoenix",455,3.9,21.0,7.20],
 }
-const FIRE_TOWERS := [7,11,15,17,27,41,47,57]
+const FIRE_TOWERS := BALANCE.FIRE
 const BURN_SECONDS := 2.18
 const POISON_SECONDS := 2.18
 const POISON_TICKS := 12
-const ICE_TOWERS := [51,52,53,54,55,56]
+const ICE_TOWERS := BALANCE.ICE
 const ICE_SECONDS := COMBOS.FROST_SECONDS
 const SHELL_SECONDS := 2.6
 const STATUS_POWER_SECONDS := .35
@@ -231,6 +232,10 @@ func _cooldown(row: Dictionary,id: int) -> float:
 func reach(row: Dictionary,id: int) -> float:
 	return g.build.upgrades.firing_range(row,ATTACKS[id][3])
 
+static func shot_power(id: int, branch: String) -> int:
+	var raw:=int(ATTACKS[id][1])
+	return raw+BALANCE.power_bonus(raw) if branch=="power" else raw
+
 func _point(row: Dictionary) -> Vector2:
 	return Vector2(row.x,row.z)
 
@@ -348,7 +353,7 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 		"damage_scale":g.build.upgrades.damage_multiplier(row),
 		"revision":row.get("revision",0),"combined":row.get("combined",false),
 		"projectile_scale":g.build.upgrades.projectile_scale(row),"area_scale":g.build.upgrades.run_multiplier(row,"size"),
-		"damage":int(profile[1])+extra.count("P")*7+(7 if row.get("branch","") == "power" else 0),
+		"damage":shot_power(id,row.get("branch",""))+extra.count("P")*7,
 		"extra":extra,"alternate":row.forge_alternate}
 	# Snapshot upgrades at launch. Support upgrades improve duration, never damage.
 	if id in ICE_TOWERS or id in FIRE_TOWERS:
@@ -614,7 +619,7 @@ func _impact(s: Dictionary) -> void:
 				if focus.hp > 0: victims.append(focus)
 			else:
 				victims = _victims(s,aim)
-	if id in [8,9,10,11,12,13,14,15,21,25,29] and radius > 0.0:
+	if id in [7,8,9,10,11,12,13,14,15,21,25,29] and radius > 0.0:
 		var start: Vector3 = s.get("air_contact",_world(aim,.70))
 		for i in range(victims.size()-1,-1,-1):
 			var other := victims[i]
@@ -642,6 +647,9 @@ func _impact(s: Dictionary) -> void:
 		# Keep the focus hit strong when upgrading a single-target rig to
 		# crowd control. Secondary targets still receive the full status.
 		var amount: int = s.damage if n<direct_hits else roundi(s.damage*.5)
+		# Keep the primary strike strong without multiplying it across every
+		# overlapping rocket or both passes of a long solar beam.
+		if id in [50,65] and n>0: amount=roundi(amount*.55)
 		if mode == "ship_volley":
 			# A repeat also benefits from the previous shell's burn. Keep the
 			# first impact at full power for every target and every broadside.
@@ -760,9 +768,9 @@ func _chain(s: Dictionary, used: Array, count: int, origin: Vector2) -> void:
 func _slow(foe:Dictionary, duration:float) -> void:
 	foe.slow_until = maxf(float(foe.get("slow_until",0)),float(battle.elapsed)+duration)
 
-func _ice(foe: Dictionary, seconds: float) -> void:
+func _ice(foe: Dictionary, seconds: float, percent := 50) -> void:
 	if foe.get("tide_until",0.0) > battle.elapsed: return
-	foe.forge_ice = maxf(float(foe.get("forge_ice",0.0)),battle.elapsed+seconds)
+	BALANCE.mark(foe,&"forge_ice",&"chills",percent,battle.elapsed,seconds)
 
 func _move(foe: Dictionary, shift: Vector2, stun: float) -> void:
 	if foe.hp <= 0 or foe.family in ["flyer","champion"] or foe.has("gust"):
@@ -818,7 +826,7 @@ func _hurt(s: Dictionary, foe: Dictionary, damage: int, rune: String, primary: b
 		var duration := BURN_SECONDS
 		if id in FIRE_TOWERS:
 			duration = duration*float(s.get("damage_scale",1.0)) + float(s.get("duration_bonus",0.0))
-		_burn(foe,duration)
+		_burn(foe,duration,FIRE_TOWERS.get(id,50))
 		damage = 0
 	elif rune == "I":
 		# The drakkar's ice path only slows. Its later fire volley is independent.
@@ -826,7 +834,7 @@ func _hurt(s: Dictionary, foe: Dictionary, damage: int, rune: String, primary: b
 		var duration := SHELL_SECONDS if shell else ICE_SECONDS
 		if id in ICE_TOWERS:
 			duration = duration*float(s.get("damage_scale",1.0)) + float(s.get("duration_bonus",0.0))
-		_ice(foe,duration)
+		_ice(foe,duration,ICE_TOWERS.get(id,50))
 		COMBOS.impact(self,s,foe,rune,0)
 		if shell and foe.get("forge_ice",0.0) > battle.elapsed:
 			foe.forge_shell = maxf(float(foe.get("forge_shell",0)),battle.elapsed+duration)
@@ -855,9 +863,8 @@ func _hurt(s: Dictionary, foe: Dictionary, damage: int, rune: String, primary: b
 			if String(s.extra).contains(card) and rune != card:
 				_element(foe,card,maxi(8,damage/2),s.origin)
 
-func _burn(foe: Dictionary, seconds: float) -> void:
-	if foe.get("forge_burn",0.0) <= battle.elapsed: foe.erase("burn_half")
-	foe.forge_burn = maxf(float(foe.get("forge_burn",0.0)),battle.elapsed+seconds)
+func _burn(foe: Dictionary, seconds: float, percent := 50) -> void:
+	BALANCE.mark(foe,&"forge_burn",&"burns",percent,battle.elapsed,seconds)
 
 func _element(foe: Dictionary, rune: String, damage: int, origin: Vector2, stack:=false) -> void:
 	if rune == "I":

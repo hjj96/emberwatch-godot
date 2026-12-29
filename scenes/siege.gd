@@ -1,4 +1,5 @@
 extends Node3D
+const FORGE_BALANCE = preload("res://scenes/forge_balance.gd")
 ## Main-mode siege. Wave planning and rewards belong to ArcadeHorde.
 const LANG = preload("res://scenes/language.gd")
 const TideLocomotion = preload("res://scenes/orc_tide_locomotion.gd")
@@ -770,7 +771,8 @@ func _bat_hunt_pose(foe: Dictionary, dt: float) -> void:
 
 # Frost scales voluntary movement only. Repeated hits extend the timer.
 func _ice_speed(foe: Dictionary) -> float:
-	return .5 if float(foe.get("forge_ice",0.0)) > elapsed else 1.0
+	if float(foe.get("forge_ice",0.0))<=elapsed: return 1.0
+	return 1.0-.01*FORGE_BALANCE.strongest(foe,&"chills",elapsed)
 
 func _bat(foe: Dictionary, dt: float) -> void:
 	if foe.stun>0 and foe.has("bat_hunt"): foe.erase("bat_hunt")
@@ -895,7 +897,7 @@ func _stone_contact(foe: Dictionary,forward: Vector2,dt: float) -> bool:
 	var side:=toward.orthogonal()
 	if side.dot(forward)<0: side=-side
 	var travel:=float(foe.stats.speed)*dt
-	travel*=.44 if float(foe.get("slow_until",0))>elapsed else _ice_speed(foe)
+	travel*=minf(.44,_ice_speed(foe)) if float(foe.get("slow_until",0))>elapsed else _ice_speed(foe)
 	if absf(side.dot(forward))>.32 and _move(foe,at+side*travel):
 		_pose(foe,side,at.distance_to(foe.at),dt)
 		return true
@@ -1347,7 +1349,7 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 			var following_path: bool=foe.point<foe.route.size()
 			var slow := 1.0-(.17 if following_path else 0.0)
 			var ice_speed := _ice_speed(foe)
-			if float(foe.get("slow_until",0))>elapsed:
+			if float(foe.get("slow_until",0))>elapsed and ice_speed>.44:
 				slow*=.44
 				ice_speed=1.0 # Only the stronger movement penalty applies.
 			if elapsed<float(foe.get("charge_until",0.0)): slow*=1.3
@@ -1803,11 +1805,8 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 	if direct and foe.has("forge_shell"):
 		foe.erase("forge_shell")
 	# Apply vulnerability once at the common damage entry, before shields.
-	# Carry half points between odd hits so two 1 HP ticks deal exactly 3 HP.
 	if foe.get("forge_burn",0.0)>elapsed:
-		var halves := amount + int(foe.get("burn_half",1))
-		foe.burn_half = halves % 2
-		amount += halves >> 1
+		amount+=FORGE_BALANCE.fire_bonus(foe,amount,direct,elapsed)
 	amount=RALLY.absorb(foe,amount,elapsed)
 	if amount<=0: return
 	var before:=int(foe.hp)

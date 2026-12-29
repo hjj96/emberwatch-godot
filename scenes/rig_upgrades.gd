@@ -1,6 +1,6 @@
 extends Node
-## Committed choices, scoped to the one reachable rig. Economy and
-## combat tooltips are derived from the same v430 balance fixture.
+## Committed choices, scoped to the one reachable rig.
+const BALANCE = preload("res://scenes/forge_balance.gd")
 const LANG = preload("res://scenes/language.gd")
 const COMBAT = preload("res://scenes/forge_combat.gd")
 var b: Node3D
@@ -13,7 +13,7 @@ func setup(builder: Node3D,game: Node3D) -> void:
 	refresh_language()
 
 func refresh_language() -> void:
-	config=JSON.parse_string(FileAccess.get_file_as_string("res://data/artillery-v430.json")).balance
+	config=BALANCE.artillery()
 	LANG.localize_rows(config)
 	for kind in ["turret","cannon"]:
 		var power: Dictionary = config[kind].power
@@ -91,7 +91,7 @@ func offer(row: Dictionary, path: String) -> Dictionary:
 	var forged := info.duplicate()
 	forged.name = LANG.t("Мощь") if path == "power" else LANG.t("Контроль")
 	if path == "power":
-		forged.description = LANG.t("+7 к базовому урону")
+		forged.description = LANG.t("+%d к базовому урону")%BALANCE.power_bonus(COMBAT.ATTACKS[row.forge_id][1])
 		if int(row.forge_id) in COMBAT.ICE_TOWERS: forged.description = LANG.t("+0,35 с замедления льдом")
 		if int(row.forge_id) in COMBAT.FIRE_TOWERS: forged.description = LANG.t("+0,35 с уязвимости")
 	else:

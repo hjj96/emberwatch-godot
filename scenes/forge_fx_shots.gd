@@ -119,6 +119,12 @@ func _model(c: Dictionary,_u: float,sec: float) -> void:
 			var path: Vector2 = c.shot.origin.lerp(c.shot.aim,t)
 			p = p.lerp(_at(path,.66*size),smoothstep(0,.17,t))
 			_rut(p,forward,side,a.distance_to(b)*t,size,true)
+			if not crowded:
+				for i in 4:
+					var arc := UP.rotated(side,i*PI*.5-a.distance_to(b)*log(size)/.51)
+					var rim := p+arc*.58*size
+					_rod(rim,rim+arc*.29*size,.22,ICE,Shape.CRYSTAL)
+					_mist(rim-forward*.31,1.14*size,ICE,.52)
 			for j in 5:
 				var w := fmod(t*4.6+.22*j,1.0)
 				_orb(p-forward*(.5+w)+side*cos(j*2.7)*.55+UP*(-.22+w*(1.4-w)),.19*(1-w),ICE)
@@ -131,6 +137,10 @@ func _model(c: Dictionary,_u: float,sec: float) -> void:
 				# Spiral arms trace the head's spin. Their shared angle also
 				# keeps the return stroke continuous across the turnaround.
 				var spin := -TAU*(t+back/.48)
+				# An indigo flash distinguishes the returning strike.
+				if back>0.:
+					var charge := sin(PI*back/.48)
+					_runes(p,1.58*charge,MAGIC,charge,spin,view.z)
 				for signum: int in [-1,1]:
 					var tip := p+UP.rotated(side,spin)*signum*1.12
 					_arc(tip,tip+(UP.rotated(side,spin+1.25)*signum)*1.25,.079,ICE,sec)
@@ -145,12 +155,84 @@ func _model(c: Dictionary,_u: float,sec: float) -> void:
 			axes = axes.scaled_local(ONE*maxf(.001,melt))
 			p -= UP*(1.0-melt)*.6
 			_ice_path(a,b,side,t,melt)
+			if not crowded and back>.0:
+				# Three ports flare in firing order during the broadside.
+				for i in range(-1,2):
+					var pulse := 1.-smoothstep(.0,.16,absf(back-.11-abs(i)*.12))
+					if pulse<.02: continue
+					var port := p+side*i*.85+forward*.69
+					_halo(port,1.95,GOLD,pulse)
+					_rod(port,port+forward*1.35*pulse,.42*pulse,EMBER,Shape.FLAME_JET)
 			if back < .18:
 				_bow_spray(p,forward,side,sec,smoothstep(0,.15,t)*(1.0-back/.18))
 		_:
 			axes = Basis(side,-TAU*t)*axes
+	if not crowded and c.id in [28,36,37,38,45,50,55]:
+		_begin_round(p,c.shot)
+		_payload_detail(c,p,axes.orthonormalized(),side,t,sec)
+		_shot_scale=1.0
 	c.model.transform = Transform3D(axes,p-axes*Vector3(c.pivot))
 	c.model.show()
+
+# These accents share the moving payload's axes and captured scale. The
+# original mesh remains the silhouette when a battery fills the screen.
+func _payload_detail(c: Dictionary,p: Vector3,axes: Basis,side: Vector3,t: float,sec: float) -> void:
+	var lift := smoothstep(.02,.28,t)
+	var dir := (Vector3(c.b)-Vector3(c.a)+UP*float(c.arc)*4*(1-2*t)).normalized()
+	if dir.is_zero_approx(): return
+	match c.id:
+		28,36:
+			# The mortar opens its fins on descent. The cauldron sheds
+			# heavier globules as its mouth swings past the horizon.
+			var mortar: bool = c.id==28
+			var spill := smoothstep(.34,.84,t) if mortar else lift
+			for i in (3 if mortar else 5):
+				var radial := side.rotated(dir,TAU*i/(3 if mortar else 5)+sec*5.)
+				var root := p+radial*(.27 if mortar else .56)
+				if mortar:
+					var fin := root+radial*(.23+.42*spill)-dir*.54
+					_rod(root+dir*.23,fin,.29*lift,Color("77d333"),Shape.CONE)
+					_streak(root,fin,.24,VENOM,lift)
+				else:
+					var u := fposmod(sec*2.1+i*.39,1.)
+					var tip := root+(radial-dir)*(.31+u)-UP*(u*u*1.1)
+					_draw_part(Shape.DROPLET,tip,ONE*.49*(1.-u)*spill,VENOM)
+					_streak(root,tip,.31,VENOM,spill*(1.-u))
+		37:
+			# The bands burn along the seams before the delayed shatter.
+			for i in 5:
+				var axis := axes.x.rotated(axes.y,i*TAU/5)
+				var pin := p+axis*.57
+				_rod(pin-axes.y*.36,pin+axes.y*.36,.085*lift,EMBER)
+				_streak(pin,pin+axis*(.32+.78*t),.26,GOLD,lift*t)
+		38:
+			_runes(p,.91*lift,MAGIC,.79*lift,sec*3.4,side)
+			for k: int in [-1,1]:
+				var edge := p+axes.y*k*.83
+				_wave(edge,.64*lift,GOLD,.76,axes.y)
+				_orb(edge,.19*lift,PEARL)
+		45:
+			# Loose stones spiral inward towards the gravity bomb.
+			for i in 6:
+				var u := fmod(sec*1.62+i*.17,1.)
+				var radial := view.x.rotated(view.z,i*TAU/6+sec*7.)
+				var tip := p+radial*(1.96-u)*lift
+				_draw_part(Shape.BLOCK,tip,ONE*.24*lift,Color("63426d"),axes)
+				_streak(tip,tip+radial.rotated(view.z,-1.)*.81,.29,MAGIC,lift)
+			_wave(p,1.38*lift,MAGIC,.81,view.z)
+		50:
+			# A pair of corkscrewing sparks in the colour of this rocket.
+			for k: int in [-1,1]:
+				var tip := p-dir*.63+side.rotated(dir,sec*19.)*k*.58*lift
+				_rod(tip,tip-dir*1.15,.19*lift,c.shot.tone,Shape.CONE)
+				_streak(tip,tip-dir*1.49,.36,c.shot.tone,lift)
+		55:
+			# Three crystal lances foreshadow the three rising ridges.
+			for i in 3:
+				var ray := side.rotated(dir,TAU*i/3+sec*7.)
+				var tip := p+ray*.68*lift
+				_rod(tip-dir*.79,tip+dir*.21,.34*lift,ICE,Shape.CRYSTAL)
+				_streak(tip-dir*1.19,tip,.31,PEARL,lift)
 
 func _ice_path(a: Vector3,b: Vector3,side: Vector3,t: float,k: float) -> void:
 	var n := clampi(ceili(a.distance_to(b)/.74),3,18)
@@ -258,11 +340,22 @@ func _flight(c: Dictionary,t: float,sec: float) -> void:
 			if fiery: _fire(p,-d,2.23,sec)
 			if id in [22,35]: _bolide(p,sec,.88)
 			if id == 10: _arc(p+side*.46,p-side*.46,.075,ICE,sec)
+			if id == 35 and not crowded:
+				_wave(p+d*.46,.92+.61*t,EMBER,.78,d)
+				for i in 4:
+					var ray := _dir(i*PI*.5+sec*8.)
+					var chip := p+ray*.89-d*.69
+					_draw_part(Shape.CINDERS,chip,ONE*.41,GOLD)
+					_streak(chip,chip-d*1.35,.43,EMBER)
 		18:
 			_knife(p,d,side,tone)
 		23:
 			p += side*sin(t*PI)*sin(c.phase)*.98
-			_beetle(p,d,side,sec,1.26)
+			_beetle(p,d,side,sec,1.54)
+			for k: int in [-1,1]:
+				var horn := p+(d*.63+side*k*.19+UP*.27)
+				_rod(p+d*.31,horn,.12,GOLD,Shape.CONE)
+				_orb(horn,.12,VENOM)
 			if not crowded:
 				var spread := sin(t*PI)
 				for i in 3:
@@ -270,7 +363,23 @@ func _flight(c: Dictionary,t: float,sec: float) -> void:
 					var escort := p+(side*cos(spin)+UP*sin(spin))*.88*spread-d*(.68+.21*i)
 					_beetle(escort,d,side,sec+i,.69*spread)
 		24,46:
-			_cyclone(_ground(p),1.25 if id == 24 else .85,sec)
+			var eye := _ground(p)
+			_cyclone(eye,1.25 if id == 24 else .85,sec)
+			if not crowded:
+				if id==46:
+					var crown := eye+UP*3.21
+					var tip := crown+_dir(sec*11.)*1.31
+					_arc(eye,tip,.13,ICE,sec)
+					_wave(crown,1.36,ICE,.94)
+					_halo(tip,2.37,PEARL,.67)
+				else:
+					# Uprooted splinters climb into the vortex at its foot.
+					for i in 6:
+						var u := fmod(sec*2.+i*.44,1.)
+						var ray := _dir(i*TAU/6+sec*8.)
+						var chip := eye+ray*(1.97-1.46*u)+UP*(.17+u*1.47)
+						_draw_part(Shape.BLOCK,chip,Vector3(.21,.16,.46),Color("77452d"),Basis(ray,sec*11.))
+						_streak(chip,chip+ray.cross(UP)*.88,.33,PEARL,.84)
 			trail = false
 		25,37,45:
 			_bomb(p,side,angle,id)
@@ -282,6 +391,12 @@ func _flight(c: Dictionary,t: float,sec: float) -> void:
 			if id == 40:
 				_orb(p+d*.15,.38,VENOM)
 				_ring(p-d*.36,.21,VENOM,d,2.1)
+				if c.shot.get("round",0)==2:
+					# The volatile third capsule has a segmented casing.
+					for i in 5:
+						var fin := p+side.rotated(d,angle+i*TAU/5)*.42
+						_rod(fin,fin-d*.73,.21,VENOM,Shape.CONE)
+						_streak(fin,fin-d*1.1,.24,VENOM)
 		29,50:
 			var tangent := (b-a+UP*float(c.arc)*4*(1-2*t)).normalized()
 			if tangent.is_zero_approx(): tangent = d
@@ -304,6 +419,15 @@ func _flight(c: Dictionary,t: float,sec: float) -> void:
 			_fire(p-d*.44,-d,1.91,sec)
 			_shot_scale=1.0
 			_rut(p,d,side,a.distance_to(b)*t,1.0,false)
+			if not crowded:
+				# Sparks leave at the contact patch, opposite the current
+				# direction even after a ricochet.
+				var base := _ground(p,.12)
+				for i in 7:
+					var u := fmod(sec*3.+i*.43,1.)
+					var end := base+(side*cos(i*3.1)*1.13-d*1.65)*u+UP*u*(1.-u)*3.7
+					_streak(base,end,.33,EMBER,1.-u)
+					_orb(end,.19*(1.-u),GOLD)
 			trail = false
 		33,43:
 			var prev := p
@@ -319,10 +443,21 @@ func _flight(c: Dictionary,t: float,sec: float) -> void:
 				_rod(p+d*.2+side*i*.18,p+d*.49+side*i*.15-UP*.17,.123,PEARL,Shape.CONE)
 				_rod(p+d*.38,p+d*.76+side*i*.15,.082,VENOM,Shape.CONE)
 			_rod(p,p+d*.4,.089,VENOM)
+			if id==33:
+				# A steel blade projects beyond the jaws.
+				_rod(p+d*.32,p+d*1.29,.27,PEARL,Shape.GEM)
+				_rod(p+d*.46+side*.34,p+d*.46-side*.34,.135,GOLD)
+				_streak(p+d*.39,p+d*1.35,.28,VENOM)
 		38:
 			_monolith(p,Basis(side,angle),.55)
 		42:
-			_tide(_ground(p),d,side,float(c.shot.get("radius",2.1)),sec)
+			var width := float(c.shot.get("radius",2.1))
+			_tide(_ground(p),d,side,width,sec)
+			if not crowded:
+				for k: int in [-1,1]:
+					var curl := _ground(p+side*k*width,.13)
+					_wave(curl,.84,VENOM,.68)
+					_mist(curl+UP*.72,2.12,Color("6ab52e"),.49)
 			trail = false
 		49:
 			for i in 5:
@@ -330,22 +465,50 @@ func _flight(c: Dictionary,t: float,sec: float) -> void:
 				var cone := .21+.095*sin(i*1.1)
 				_rod(offset,offset+UP*.25,cone*1.55,Color("bf7840") if i%2 else Color("75422a"),Shape.GEM)
 			_orb(p+UP*.34,.17,GOLD)
+			# Amber sap separates from the scales, carrying pine needles.
+			for i in (4 if crowded else 9):
+				var ray := _dir(i*2.4+sec*11.)
+				var base := p+UP*(i%3-1)*.15
+				_rod(base,base+ray*.39+UP*.19,.25,Color("ac5820") if i%2 else GOLD,Shape.CONE)
+				if not crowded:
+					var tip := p+(ray-UP*.27)*.71-d*.68
+					_rod(p+ray*.28,tip,.16,Color("32864c"),Shape.CONE)
+					_orb(tip,.13,GOLD)
 		44:
 			_orb(p,.72,PEARL)
+			for i in (3 if crowded else 7):
+				var ray := side.rotated(d,angle+i*TAU/(3 if crowded else 7))
+				var hue := Color.from_hsv(i*.145,.72,1.)
+				var tip := p+ray*.81-d*.39
+				_rod(p+d*.39,tip,.28,hue,Shape.GEM)
+				_streak(tip,tip-d*.91,.36,hue,.84)
 			for i in 3:
 				_wave(p-d*.57*i,.48+.17*i,Color.from_hsv(.03+i*.32,.7,1),.83,d)
+		48:
+			_orb(p,.65,Color("124337"))
+			_wave(p,.59,VENOM,.91,view.z)
+			for i in (2 if crowded else 4):
+				var ray := side.rotated(d,angle+i*PI*.5)
+				var tip := p+ray*.87-d*.38
+				_rod(p,tip,.18,VENOM,Shape.CONE)
+				_orb(tip,.26,VENOM)
+				if not crowded: _arc(tip,p-d*1.21,.071,VENOM,sec)
 		59:
-			_orb(p,.99,Color("160e2a"))
-			_ring(p,.55,MAGIC,view.z,1.7)
-			var equator := UP.rotated(view.z,.39)
-			_ring(p,.97,GOLD,equator,2.4)
-			_wave(p,.91,MAGIC,.83,equator)
+			var mass := .44+.29*t
+			_orb(p,2.*mass,Color("160e2a"))
+			if crowded: _ring(p,mass,MAGIC,view.z,1.7)
+			else: _draw_part(Shape.ACCRETION,p+view.z*(1.015*mass),ONE*7.4*mass,Color("d473ff"),view)
 		60:
-			_orb(p,.72,INK)
-			_ring(p,.39,GOLD,view.z,2.7)
-			var clock := p+view.z*.37
-			_rod(clock,clock+view.y.rotated(view.z,-.81)*.25,.072,GOLD)
-			_rod(clock,clock+view.y.rotated(view.z,-angle)*.24,.081,PEARL)
+			_orb(p,1.16,INK)
+			_ring(p,.61,GOLD,view.z,2.7)
+			var clock := p+view.z*.59
+			if not crowded:
+				for i in 12:
+					var tick := view.y.rotated(view.z,i*TAU/12)
+					_rod(clock+tick*.47,clock+tick*(.72 if i%3==0 else .58),.066,GOLD)
+			_rod(clock,clock+view.y.rotated(view.z,-.81)*.33,.096,GOLD)
+			_rod(clock,clock+view.y.rotated(view.z,-angle)*.45,.095,PEARL)
+			_orb(clock,.16,GOLD)
 		51,54:
 			_rod(p-d*.58,p+d*.45,.32,ICE,Shape.CRYSTAL)
 			_rod(p-d*.47+view.z*.08,p+d*.45,.10,PEARL,Shape.CONE)

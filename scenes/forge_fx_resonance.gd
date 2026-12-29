@@ -148,7 +148,7 @@ func _resonant_flight(c: Dictionary,t: float,sec: float) -> void:
 				_streak(end-d*1.36,end,.116,tone)
 				_orb(end,.19 if c.id==80 else .13,PEARL)
 			if c.id!=80: _rod(p-side*t*1.7,p+side*t*1.7,.04,tone)
-		94,95: _soar(c,p,d,(.88+bend*.76),(.5-t)*1.5,sec)
+		94,95: _soar(c,p,d,.88+bend*.76,(.5-t)*1.5,sec)
 		_:
 			# The bell's pressure front and the smaller trailing harmonics.
 			for i in 3:
@@ -157,6 +157,62 @@ func _resonant_flight(c: Dictionary,t: float,sec: float) -> void:
 				_wave(q,r,tone,.92,d)
 				_ring(q,r,tone,d,1.3)
 			_orb(p,.4,PEARL)
+
+	if c.id>=87: _herald(c.id,p,d,side,tone,bend,sec)
+
+# Keep the payload centred on the collision path. These small moving details
+# use the projectile's own scale and are dropped in a dense volley.
+func _herald(id: int,p: Vector3,d: Vector3,side: Vector3,tone: Color,bend: float,sec: float) -> void:
+	if crowded: return
+	match id:
+		87:
+			for j in 5:
+				_ring(p-d*(.65+j*.28),.18,PEARL,side if j%2 else UP,1.8)
+			_arc(p-side*.55,p+side*.55,.075,tone,sec)
+		88:
+			_iris(p,.72,tone)
+		89:
+			for i in range(-1,2):
+				_star_tip(p+side*i*.69*bend+d*.85,.43,tone,sec*6.)
+		90:
+			for k in [-1.,1.]:
+				_ring(p,.87,tone,d.rotated(side,k*.72+sec*9.),2.4)
+				_streak(p+side*k*.53,p-d*2.5+UP*k*.81,.33,tone)
+		91:
+			for k in [-1.,1.]:
+				_rod(p+side*k*.32,p+side*k*.84-d*1.44+UP*.46,.64,EMBER,Shape.FLAME_JET)
+		92:
+			for k in [-1.,1.]:
+				var hilt: Vector3 = p+side*k*.69*bend
+				_rod(hilt-d*.42,hilt+d*1.34,.41,tone,Shape.CRYSTAL)
+				_rod(hilt-side*.51,hilt+side*.51,.13,GOLD)
+		93:
+			for i in range(-3,4):
+				var root := p+side*i*.42
+				_streak(root,root-d*(2.1-.38*absi(i))+UP*absf(i)*.14,.24,tone)
+		94,95:
+			for k in [-1.,1.]:
+				var root: Vector3 = p+side*k*bend*.86
+				var tip: Vector3 = root-d*1.72+side*k*bend*.62
+				if id==94:
+					_streak(root,tip,.44,tone)
+					_orb(tip,.24,PEARL)
+					_wave(tip,.32,tone,.75,d)
+				else:
+					_rod(root,tip,.55,EMBER,Shape.FLAME_JET)
+					_streak(root,tip-d*.8,.22,GOLD)
+
+func _iris(p: Vector3,size: float,tone: Color) -> void:
+	_orb(p,size,INK)
+	_ring(p+view.z*size*.36,size*.38,tone,view.z,2.8)
+	_rod(p+(view.z-view.y*.69)*size*.5,p+(view.z+view.y*.69)*size*.5,size*.2,tone,Shape.CONE)
+	_orb(p+(view.z+view.x*.28+view.y*.24)*size*.5,size*.17,PEARL)
+
+func _star_tip(p: Vector3,size: float,tone: Color,angle: float) -> void:
+	_halo(p,size*2.8,tone,.68)
+	for j in 4:
+		var ray := view.y.rotated(view.z,angle+j*PI*.5)
+		_rod(p,p+ray*size*(.7 if j%2 else 1.),size*.26,PEARL,Shape.CONE)
 
 func resonance_contact(s: Dictionary,foe: Dictionary) -> void:
 	if clips[Layer.DEBRIS].size()>=BUDGET[Layer.DEBRIS]: return
@@ -253,13 +309,20 @@ func _resonant_area(c: Dictionary,t: float,sec: float) -> void:
 				var ray := _dir(i*TAU/n)
 				var reach := r*(fade if step else u)
 				var end: Vector3 = p+ray*reach+UP*.18
-				_rod(p,end,.11,tone)
+				if c.id==88 and not crowded:
+					var knee := p+ray*reach*.63+ray.cross(UP)*.44+UP*.37
+					_rod(p,knee,.27,Color("42852d"))
+					_rod(knee,end,.21,tone)
+					_rod(knee,knee+(UP-ray)*sin(PI*t)*.88,.28,GOLD,Shape.CONE)
+				else: _rod(p,end,.11,tone)
 				_rod(end,end+(UP-ray*.38)*sin(PI*t)*1.69,.34,tone,Shape.CONE)
 			if c.id==71:
 				for point: Vector3 in targets: _orb(q.lerp(point,u),.27*fade,VENOM)
 			else:
-				_ring(q,1.3*fade,tone,view.z)
-				_rod(q-UP*.48*fade,q+UP*.48*fade,.29,PEARL,Shape.GEM)
+				var eye := q+UP*(.65+2.*sin(PI*t))
+				_iris(eye,1.36*sin(PI*t),tone)
+				_streak(eye,q,.38,tone,.9)
+				_wave(p,r*(fade if step else u),tone,.76*fade)
 		72,75:
 			var a: Vector3 = targets[step]
 			var b: Vector3 = targets[mini(step+1,targets.size()-1)]
@@ -269,8 +332,17 @@ func _resonant_area(c: Dictionary,t: float,sec: float) -> void:
 			else: _wave(edge,.74,tone,fade,view.z)
 		73,79,81,83,91:
 			var base := p
-			if c.id==91 and step<2: base+=side*(1 if step else -1)*r*.58
-			if c.id==79:
+			if c.id==91 and step<2: base+=side*(-1 if step else 1)*r*.58
+			if c.id==91:
+				var scale := r if step>=2 else r*.53
+				_wave(base,scale*u,tone,fade)
+				for i in (4 if crowded else 9):
+					var ray := _dir(TAU*i/(4 if crowded else 9))
+					var edge := base+ray*scale*u
+					var height := (1.7+.48*cos(i*4.2))*sin(PI*t)
+					_rod(edge,edge+(UP+ray*.47)*height,.71*fade,GOLD,Shape.FLAME_JET)
+					_streak(base,edge,.19,EMBER,fade)
+			elif c.id==79:
 				_wave(p,r*fmod(t*3.,1.),tone,fade)
 				_runes(p,r*.72,tone,fade,sec)
 			else:
@@ -304,26 +376,49 @@ func _resonant_area(c: Dictionary,t: float,sec: float) -> void:
 				_streak(left,knot,.16,tone,fade)
 				_streak(knot,right,.16,tone,fade)
 			else:
-				for i in range(1,targets.size(),2):
-					var a: Vector3 = targets[i-1]
-					var b: Vector3 = targets[i]
-					_streak(a,b,.12,tone,fade)
-					_ring(a,.45,ink)
-					_ring(b,.45,ink)
+				if c.id==93 or step==0:
+					for i in range(1,targets.size(),2):
+						var a: Vector3 = targets[i-1]
+						var b: Vector3 = targets[i]
+						var knot := a.lerp(b,.5)+UP*(1.8+.23*sin(sec*24.))*fade
+						for end:Vector3 in [a,b]:
+							_streak(end,knot,.19,tone,fade)
+							_ring(end,.45,ink)
+						_orb(knot,.28*fade,PEARL)
 				if c.id==93:
-					for point: Vector3 in targets:
-						_streak(q-d*r,point,.13,tone,fade)
+					# A fan of golden strings, plucked from the two outermost
+					# notes towards the centre. The links linger after the fan.
+					var pulse := 1.-smoothstep(.3,.95,sec)
+					var n := 4 if crowded else 9
+					for j in n:
+						var v := j*2./(n-1)-1.
+						var tip := q+d.rotated(UP,v*1.27)*r+UP*(.45+1.32*v*v)
+						var start := q-d*r*.65
+						_streak(start,tip,.18,tone,pulse)
+						var bead := tip.lerp(start,clampf((sec-.1*(1.-absf(v)))*1.61,0.,1.))
+						_orb(bead,.28*pulse,GOLD)
 					_runes(p,r*u,tone,fade,sec)
 				else:
-					for i in (7 if crowded else 14):
-						var ray := _dir(i*TAU/14.+step*t*.65)
-						var tip: Vector3 = p+ray*(r*u)+UP*sin(t*PI)*1.6
-						_rod(tip-ray*1.2,tip,.24*fade,PEARL if i%2 else tone,Shape.GEM)
+					var feathers := 7 if crowded else 14
+					for i in feathers:
+						var ray := _dir(i*TAU/feathers+step*t*.65)
+						var tip := p+ray*(r*u)+UP*sin(t*PI)*(1.36+.53*(i%2))
+						var stem := tip-ray.rotated(UP,-.46)*1.32
+						_rod(stem,tip,.37*fade,PEARL if i%2 else tone,Shape.CONE)
 						_streak(p,tip,.27,tone,fade)
+						if not crowded:
+							_rod(stem,tip+UP*.39,.5*fade,GOLD,Shape.FLAME_JET)
+							_streak(tip,tip+UP*(.6+.28*sin(i+sec*7.)),.15,GOLD,fade)
 					if step:
 						_soar(c,q+UP*u*3.,d,2.08*sin(PI*t),.4,sec)
 						_wave(p,r*u,GOLD,fade)
 						_runes(p,r*.75,tone,fade,sec)
+						# Twin plumes rise around the new body on the second beat.
+						for signum in [-1.,1.]:
+							var root: Vector3 = p+view.x*signum*.44
+							var wing: Vector3 = root+(view.x*signum*.85+UP)*(2.9*sin(PI*t))
+							_rod(root,wing,1.12*fade,EMBER,Shape.FLAME_JET)
+							_ribbon(root,wing,1.37,GOLD,.55*fade)
 		80:
 			for i in 6:
 				var lane := q+side*(i-2.5)*r/3.
@@ -352,12 +447,18 @@ func _resonant_area(c: Dictionary,t: float,sec: float) -> void:
 			if c.id==94:
 				_wave(p,r*u,tone,fade)
 				_wave(p+UP*.31,r*u*.74,PEARL,fade)
+				_tidal_crest(p,r,u,t,tone,step)
 				if step==0: _soar(c,q+d*(t*4.)+UP*sin(t*PI)*2.78,d,1.85*(1.-t*t),.75-1.6*t,sec)
 				else:
 					for point: Vector3 in targets: _arc(p,point+UP*.62,.09,tone,sec)
 			for i in (3 if c.id==87 else 6):
 				var end: Vector3 = p+d.rotated(UP,-i*TAU/(3 if c.id==87 else 6))*r
-				_arc(p,end,.062*fade,tone,sec)
+				_arc(p,end,(.1 if c.id==87 else .062)*fade,tone,sec)
+				if c.id==87:
+					var spark := p.lerp(end,fmod(2.*sec,1.))
+					_orb(spark,.41*fade,PEARL)
+					_wave(end,.74*u,tone,fade)
+					if step: _arc(end+UP*4.*fade,end,.13*fade,tone,sec)
 				if not crowded and not step:
 					for j in 6:
 						_ring(p.lerp(end,(j+.5)/6.),.19,Color(GOLD,fade),UP if j%2 else side)
@@ -368,19 +469,50 @@ func _resonant_area(c: Dictionary,t: float,sec: float) -> void:
 				var b := _at(pts[(i+1)%3],.23)
 				_streak(a,b,.18,tone,fade)
 				_streak(a,a+UP*3.2*fade,.25,PEARL,fade)
-				if step==2: _streak(q,a,.33,tone,fade)
+				if not crowded: _star_tip(a+UP*.54,.91*fade,tone,sec*2.)
+				if step==2:
+					var crown := q+UP*3.3*fade
+					_streak(crown,a,.29,tone,fade)
+					_streak(q,a,.33,tone,fade)
+					if i==0: _star_tip(crown,1.49*fade,tone,sec*2.)
 			_runes(p,r*.5*u,tone,fade,0.)
 		90:
 			for point: Vector3 in targets:
 				for k in [-1,1]:
 					var tip: Vector3 = point+side*k*r*u
-					_rod(tip-side*k*.67,tip,.18*fade,PEARL,Shape.CONE)
-					_streak(point,tip,.14,tone,fade)
+					_rod(tip-side*k*.96,tip,.39*fade,PEARL,Shape.CONE)
+					_streak(point,tip,.28,tone,fade)
+					if not crowded:
+						_ring(tip,.39*fade,tone,side,2.3)
+						_streak(tip,tip-UP*.54,.16,tone,fade)
 		92:
 			for point: Vector3 in targets:
 				var ghost := point+d*(1 if step else -1)*1.36
 				_mist(ghost+UP*.4,1.89,tone,fade)
 				var ray := UP.rotated(d,PI*t)
-				_rod(ghost,ghost+ray*1.8,.31,tone,Shape.GEM)
+				var blade := ghost+UP*.56
+				var edge := blade+ray*2.3
+				_rod(blade,edge,.41*fade,tone,Shape.CRYSTAL)
 				_streak(ghost,point,.23,ICE,fade)
+				if not crowded:
+					_orb(ghost+UP*1.23,.51*fade,tone)
+					_rod(ghost,ghost+UP*1.11,.88*fade,Color(tone,fade*.47),Shape.FAINT)
+					_streak(edge,blade+ray.rotated(d,-.61)*2.3,.25,PEARL,fade)
 		_: _wave(p,r*u,tone,fade)
+
+# The bow wave reaches the visible damage radius while foam falls back in.
+# Azimuthal sampling covers the whole ring even at the reduced crowd budget.
+func _tidal_crest(p: Vector3,r: float,u: float,t: float,tone: Color,step: int) -> void:
+	var n := 6 if crowded else 16
+	var height := sin(PI*t)*(.86 if step==0 else 2.54)
+	for i in n:
+		var ray := _dir(TAU*i/n+.16*t)
+		var foot := p+ray*(r*u*.77)
+		var peak := p+ray*(r*u)+UP*height*(.65+.33*cos(4.3*i))
+		_streak(foot,peak,.63,tone,1.-t)
+		_orb(peak,.32*(1.-t),PEARL)
+		if crowded: continue
+		_rod(foot,peak,.67*(1.-t),Color(tone,.72*(1.-t)),Shape.FAINT)
+		var spray := peak+(UP+ray*.28)*height*.44
+		_streak(peak,spray,.18,PEARL,1.-t)
+		_orb(spray,.14*(1.-t),tone)

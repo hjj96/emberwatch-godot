@@ -207,6 +207,22 @@ func retire(id: String) -> void:
 		g.build.release_tower_ends(g.build.records[id])
 	scrap[id]=g.now+.62
 
+# Route through a fresh breach only from the outside and only while both
+# legs remain passable. A replacement wall immediately closes this route.
+func _breach_route(foe: Dictionary, at: Vector2, radius: float) -> bool:
+	var gap: Dictionary=g.siege.latest_breach
+	if gap.is_empty() or g.now-gap.time>6.0 or at.distance_squared_to(gap.at)>28.0: return false
+	var hole: Vector2=gap.at
+	if at.length()<hole.length()+.45: return false
+	if at.distance_to(hole)+hole.length()>at.length()+2.5: return false
+	var inside:=hole.move_toward(Vector2.ZERO,1.55)
+	if not _wall_leg(at,hole,radius) or not _wall_leg(hole,inside,radius): return false
+	foe.route=PackedVector2Array([hole,inside])
+	foe.point=0
+	foe.arcade_detour=g.siege.elapsed+(at.distance_to(hole)+1.55)/maxf(.5,foe.stats.speed*.83)+.35
+	g.events.append({"kind":"breachRoute","foe":foe.id,"wall":gap.id})
+	return true
+
 # Short readable hooks around an exposed wall end. A barricade with no
 # close turn stays a valid target; the fort never becomes an A* maze.
 func detour(foe: Dictionary) -> bool:
@@ -222,12 +238,15 @@ func detour(foe: Dictionary) -> bool:
 	foe.wall_probe=since+.49
 	var ahead:=at.move_toward(foe.goal,3.55)
 	var radius:=float(foe.stats.radius)
+	if _breach_route(foe,at,radius): return true
 	for row in g.build.nearby(at):
 		if row.type!="wall" or row.hp<=0: continue
 		var shape: Array=g.build.shape(row)
 		var a:=Vector2(shape[0],shape[1])
 		var b:=Vector2(shape[2],shape[3])
 		if g.build._gap_line(at,ahead,a,b)>radius+float(shape[4])+.05: continue
+		# A finishing blow is quicker than walking around the end.
+		if row.hp<=float(foe.stats.damage)*.6: return false
 		var lateral:=a.direction_to(b)
 		var axis:=Vector2(-lateral.y,lateral.x)
 		if axis.dot(at-(a+b)*.5)<0: axis=-axis

@@ -105,7 +105,7 @@ func _init(id: String, serial: int) -> void:
 		body.name = "Body"
 		actor = RALLY.new()
 		actor.add_child(body)
-	body_scale = ROSTER.UNITS[id].scale
+	body_scale = ROSTER.UNITS[id].scale * ROSTER.FIELD_SCALE
 	if boss:
 		skill = actor
 		if BOSSES.has(id): skill.manual = true
@@ -144,7 +144,9 @@ func _install_actions() -> void:
 		for key in player.get_animation_list():
 			if key not in ["Attack","Death"]: library.add_animation(key,player.get_animation(key))
 		library.add_animation(&"Death",FallMotion.build(_species,rig,player.get_animation(&"Death"),_fall_frame/30.))
-		library.add_animation(&"Attack",MeleeMotion.new().build(_species,rig,player,_impact,body_scale))
+		# Aim the limb in the original pose. Scaling the whole rig then also
+		# lowers the contact point, preserving the swing through impact.
+		library.add_animation(&"Attack",MeleeMotion.new().build(_species,rig,player,_impact,ROSTER.UNITS[_species].scale))
 		if ROSTER.RANGED.PROFILES.has(_species):
 			library.add_animation(&"Ranged",Cast.new().build(_species,rig,player.get_animation(&"Move")))
 		_libraries[_species] = library

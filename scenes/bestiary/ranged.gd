@@ -24,6 +24,8 @@ const PROFILES := {
 	"58-book":     ["rune",  7.9, 5.1, .78],
 }
 const TOWERS := ["turret", "catapult", "cannon"]
+const HEARTH := "hearth"
+const HERO_RADIUS := .48*Reach.MAIN.ACTOR_SCALE
 const MIN_RANGE := 2.4
 const MAX_DRAWS := 3
 var battle: Node3D
@@ -37,11 +39,25 @@ func _target(foe: Dictionary, reach: float) -> Dictionary:
 	var gap := at.distance_to(g.position_xz)
 	if gap < MIN_RANGE or (g.crew.local_player and at.distance_to(g.crew.at) < MIN_RANGE):
 		return {}
+	if foe.has("raid"):
+		# Fire into the nearest obstruction on this front. Never select the
+		# hearth or a rear gun through masonry. Real flight checks still
+		# catch new cover raised after the wind-up.
+		var block: Dictionary=g.arcade_horde.targets.blocker(at,.12,reach)
+		if not block.is_empty():
+			var face:=Reach.face(g.build.shape(block),at)
+			if at.distance_to(face)<MIN_RANGE: return {}
+			return {"id":block.id,"site":Vector2(block.x,block.z),"to":battle._world(face,1.0)}
+		var fire:=at.normalized()*(Reach.HEARTH+.1)
+		if at.distance_to(fire)<=reach:
+			if at.distance_to(fire)<MIN_RANGE: return {}
+			return {"id":HEARTH,"to":battle._world(fire,.8)}
 	if g.hp > 0 and g.now >= g.recover_at and gap <= reach:
-		return {"id":"", "to":battle._world(g.position_xz, g.air + .96)}
+		return {"id":"", "to":battle._world(g.position_xz, g.air + Reach.MAIN.HERO_TORSO)}
 	var closest := {}
 	for row in g.build.records.values():
 		if row.type not in TOWERS or row.hp <= 0: continue
+		if foe.has("raid") and not g.arcade_horde.targets.on_approach(at,row): continue
 		var d := at.distance_to(Vector2(row.x, row.z))
 		if d < MIN_RANGE or d > reach: continue
 		reach = d
@@ -106,9 +122,13 @@ func interrupt(foe: Dictionary) -> void:
 
 func _hit(shot: Dictionary) -> bool:
 	var g: Node3D = battle.g
+	if shot.target==HEARTH:
+		battle.fire=maxi(0,battle.fire-battle.incoming_damage(shot.source,"hearth",shot.damage))
+		g.events.append({"kind":"hearthHit","source":shot.source,"hp":battle.fire})
+		return true
 	if not shot.target.is_empty():
 		var tower: Dictionary = g.build.records.get(shot.target, {})
-		if tower.is_empty() or tower.hp <= 0 or tower.type not in TOWERS: return false
+		if tower.is_empty() or tower.hp <= 0 or tower.type not in g.arcade_horde.STRUCTURES: return false
 		if Vector2(tower.x, tower.z).distance_to(shot.site) > .2: return false
 		battle._structure_hit(tower, {"id":shot.source}, int(shot.damage))
 		return true
@@ -130,15 +150,15 @@ func tick() -> void:
 			poison.left -= 1
 			if poison.left == 0: poison.clear()
 	if shots.is_empty(): return
-	var center: Vector3 = battle._world(battle.g.position_xz, battle.g.air + .96)
+	var center: Vector3 = battle._world(battle.g.position_xz, battle.g.air + Reach.MAIN.HERO_TORSO)
 	for i in range(shots.size() - 1, -1, -1):
 		var shot := shots[i]
 		var u := clampf((battle.elapsed - shot.launch) / shot.duration, 0.0, 1.0)
 		var point: Vector3 = shot.from.lerp(shot.to, u)
 		point.y += shot.arc * sin(PI * u)
 		var closest := Geometry3D.get_closest_point_to_segment(center, shot.last, point)
-		var touches: bool = shot.target.is_empty() and center.distance_to(closest) < .48
-		if touches: point=Reach.entry(shot.last,point,center,.48)
+		var touches: bool = shot.target.is_empty() and center.distance_to(closest) < HERO_RADIUS
+		if touches: point=Reach.entry(shot.last,point,center,HERO_RADIUS)
 		var blocked: bool = not battle.projectile_clear(shot.last,point,shot.target)
 		if blocked or touches or u >= 1.0:
 			var hit: bool = not blocked and (touches or not shot.target.is_empty()) and _hit(shot)

@@ -1,6 +1,7 @@
 extends SceneTree
 # godot --headless --path . --script res://tests/verify_woodland_motion.gd
 const Woodland = preload("res://scenes/woodland_motion.gd")
+const MAIN = preload("res://scenes/main_mode.gd")
 const STEP := 1.0/60.0
 const SIDE_CLEARANCE := .44
 var issues: Array[String]=[]
@@ -28,12 +29,14 @@ func tangents(g: Node3D, want: int, isolated:=false)->Array[Dictionary]:
 			var id:String=tree.resource.id
 			if seen.has(id): continue
 			seen[id]=true
-			if not (id.begins_with("forest-supply") or id.begins_with("forest-shoulder")) or tree.resource.get("clearing",false): continue
-			if not tree.visible(g) or tree.at.length_squared()>35.0*35.0: continue
+			if not id.begins_with("forest-") or tree.resource.get("clearing",false): continue
+			if not tree.visible(g) or tree.at.length()>MAIN.HERO_RADIUS: continue
 			for i in 12:
 				var axis:=Vector2.from_angle(float(i)*TAU/12.0)
 				var flank:=axis.orthogonal()
 				var lane:=tree.at+flank*(tree.clearance+SIDE_CLEARANCE)
+				# The walk needs a two-metre lead-in in both directions.
+				if lane.length()+2.5>MAIN.HERO_RADIUS: continue
 				var start:=lane-axis*2.0
 				var valid:=true
 				if isolated:
@@ -59,7 +62,7 @@ func paired_tangents(g:Node3D,want:int)->Array[Dictionary]:
 	var seen:Dictionary={}
 	for picks:Array in g.woodland.cells.values():
 		for a:Woodland.Trunk in picks:
-			if not a.resource.id.begins_with("forest-") or a.at.length_squared()>42.0*42.0 or not a.visible(g): continue
+			if not a.resource.id.begins_with("forest-") or a.at.length()>MAIN.HERO_RADIUS or not a.visible(g): continue
 			for b:Woodland.Trunk in g.woodland.candidates(a.at):
 				if a==b or not b.resource.id.begins_with("forest-"): continue
 				var ids:Array=[a.resource.id,b.resource.id]
@@ -74,6 +77,7 @@ func paired_tangents(g:Node3D,want:int)->Array[Dictionary]:
 				var across:=a.at.direction_to(b.at)
 				var axis:=across.orthogonal()
 				var lane:=a.at.lerp(b.at,.50)+across*(a.clearance-b.clearance)*.5
+				if lane.length()+2.5>MAIN.HERO_RADIUS: continue
 				var valid:=true
 				var open_ground:float=g.ground(lane)
 				for k in 17:

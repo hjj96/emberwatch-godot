@@ -32,7 +32,7 @@ func sample(g: Node3D, night: float, sunset: float) -> void:
 	var t:float=g.now
 	_flame=Vector2(sin(t*4.7),cos(t*3.2))*.129
 	_power=(.21+.45*night+.19*sunset)*fire.strength*(.94+.06*sin(t*7.7))
-	if g.hp>0: _project(g.position_xz,.54,g.air)
+	if g.hp>0: _project(g.position_xz,.54*g.MAIN.ACTOR_SCALE,g.air)
 	if g.crew.local_player and g.crew.hp>0: _project(g.crew.at,.54,.0)
 	for foe:Dictionary in g.siege.enemies:
 		if _count>=LIMIT: break

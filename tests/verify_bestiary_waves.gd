@@ -21,13 +21,13 @@ func progression(mode: Node) -> void:
 	var previous_count := 0
 	var previous_share := 0.0
 	var previous_sides := []
-	var counts := [34,44,54,64,74,82,90,96,104,112,120,128,136,144,152,160,166,174,182,190,196,200,200,199]
+	var counts := [68,88,108,128,148,164,180,192,208,224,240,256,272,288,304,320,332,348,364,380,392,400,400,399]
 	var initial_bosses := ["B01-gorr","B02-matriarch","B03-lich","B04-crab","B05-elder","B06-eclipse","B07-kraken","B08-minotaur","B09-glacier"]
 	for wave in range(1, 25):
 		var plan: Dictionary = mode.plan(wave)
 		var ranged := 0
 		var heavy := 0
-		var reward := 0
+		var reward := XP.level_cost(1) if wave==1 else 0
 		var count := 0
 		var roster := {}
 		var total_hp := 0
@@ -49,7 +49,8 @@ func progression(mode: Node) -> void:
 			if row.threat == 6: bosses.append(row.bestiary)
 			if ROSTER.shoots(row): ranged += 1
 			if row.threat >= 4: heavy += 1
-			reward += XP.reward_for(row.threat)
+			check(row.reward>0 and row.reward<=XP.reward_for(row.threat),"orb value")
+			reward += row.reward
 			total_hp += row.hp
 			if row.has("bestiary"):
 				count += 1
@@ -70,9 +71,9 @@ func progression(mode: Node) -> void:
 			check(absf(share-.27)<.01, "heavy share %d" % wave)
 		round_enemies+=plan.queue.size()
 		available_xp+=reward
-		check(plan.cap<=200 and plan.cap>=plan.queue.size(),"field cap %d"%wave)
+		check(plan.cap==mini(200,plan.queue.size()+12),"field cap %d"%wave)
 		if wave>=22:
-			check(plan.cap==200 and plan.queue.size()+int(wave==24)==200,"final waves")
+			check(plan.cap==200 and plan.queue.size()+int(wave==24)==400,"final waves")
 		previous_count = heavy
 		previous_share = share
 		check(plan.queue.size() == counts[wave-1], "population %d" % wave)
@@ -91,7 +92,7 @@ func progression(mode: Node) -> void:
 		check(plan.queue == mode.plan(wave).queue, "unstable queue %d" % wave)
 		print("Wave %d total=%d new=%d heavy=%d (%.1f%%) hp=%d xp=%d" % [
 				wave, plan.queue.size(), count, heavy, share * 100.0, total_hp, reward])
-	check(round_enemies==3102,"round population")
+	check(round_enemies==6204,"round population")
 	# Check the actual XP table against the scheduled mix, including bosses.
 	# Leave room for kills which have not reached the hearth at 30:00.
 	check(available_xp==877703, "total xp including the Warlord")
@@ -99,7 +100,7 @@ func progression(mode: Node) -> void:
 		var track:=XP.new()
 		track._credit(floori(available_xp*percent*.01))
 		check(track.level>=60 and track.level<=80,"round level at %d%% of available XP"%percent)
-		if percent==100: check(track.level==80, "last tower tier unreachable in a perfect defence")
+		if percent==100: check(track.level==80, "last boost band unreachable in a perfect defence")
 		print("FRONTIER round enemies=",round_enemies," xp=",available_xp," collected=",percent,"% level=",track.level)
 		track.free()
 	var portals: Array = mode.g.data.meta.portals
@@ -122,7 +123,8 @@ func settle(raid: Node3D, xp: Node, foe: Dictionary) -> void:
 	var before: int = xp.xp
 	var cost: int = xp.required()
 	var level: int = xp.level
-	var reward := XP.reward_for(foe.threat)
+	var reward: int=raid.opening.queue[foe.march_id].reward
+	if raid.g.arcade_horde.total_kills<2: reward+=176
 	raid._damage(foe, 1, foe.at, false)
 	if foe.has("bestiary"):
 		check(foe.node.player.current_animation == "Hurt", "hurt " + foe.bestiary)
@@ -139,6 +141,7 @@ func attack(g: Node3D, foe: Dictionary) -> void:
 	var raid: Node3D = g.siege
 	g.hp = 100
 	g.recover_at = -1.0
+	foe.at = Vector2(1,5)
 	g.position_xz = foe.at
 	g.air = 0.0
 	foe.next = 0.0

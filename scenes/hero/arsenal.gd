@@ -220,7 +220,7 @@ func dash(direction:Vector2,buffer:=false) -> bool:
 		_dash_after=unlock
 		return true
 	discard_dash()
-	if g._blocked(g.position_xz,g.position_xz+aim*.32,0.): return false
+	if g._blocked(g.position_xz,g.position_xz+aim*g.MAIN.HERO_FOOTPRINT,0.): return false
 	var m:RefCounted=g.hero_motion
 	var link:int=m.chain_next if rune(Skill.TEMPO) and g.now<=m.chain_until else 0
 	var deadline:float=m.chain_until

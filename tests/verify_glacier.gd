@@ -2,6 +2,7 @@ extends SceneTree
 ## Check the deformed skin, including the four cuffs and the two pieces
 ## of the trunk. Coordinates are local to the unscaled glacier skeleton.
 const Actor = preload("res://scenes/bestiary/bestiary_actor.gd")
+const MAIN = preload("res://scenes/main_mode.gd")
 const ID := "B09-glacier"
 const STEP := 1./60.
 var actor: Actor
@@ -74,7 +75,7 @@ func living() -> void:
 				check(supports==4 and tip.position.y*actor.body_scale<1.25,"unplanted trunk hit")
 	check(lifted.size()==4 and clearance>.04,"boots joined to body or skipped a step")
 	check(is_equal_approx(peak,actor._impact),"rim crossed target before or after damage")
-	check(absf(reach*actor.body_scale-4.16)<.05,"trunk reach")
+	check(absf(reach*actor.body_scale-4.16*MAIN.ACTOR_SCALE)<.05,"trunk reach")
 
 func landed() -> void:
 	hits+=1

@@ -318,7 +318,8 @@ func _run() -> void:
 	g.set_physics_process(false)
 	g._set_play_focus(true)
 	g.tick(0.1, Vector2.ZERO)
-	g.position_xz = Vector2(1, 9.3)
+	# Keep both corners of the 37° wall beyond the apron with the new depth.
+	g.position_xz = Vector2(1, 10.3)
 	g.yaw = 0.0
 	g.pitch = 0.43
 	g.message_until = g.now

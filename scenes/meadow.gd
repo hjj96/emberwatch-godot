@@ -6,9 +6,11 @@ const BRUSH=preload("res://assets/meadow/brush-field.png")
 const EARTH=preload("res://assets/meadow/packed-earth.png")
 const FRONTIER=preload("res://assets/meadow/frontier-coverage.png")
 const FLOWERS=preload("res://scenes/meadow_flowers.gd")
+const MAIN=preload("res://scenes/main_mode.gd")
+const YARD_DENSITY := 5
 const HEARTH_RADIUS := 4.15 * 1.5
 const GRASS_START := HEARTH_RADIUS + 1.0
-const SPAN := 208.0
+const SPAN := 208.0 # World extent of the imported ground and its coverage texture.
 const TILE=16.0
 const NEAR_LIMIT=53.0
 
@@ -57,7 +59,7 @@ static func apply(root:Node3D,id:String)->void:
 	if not samples: return
 	var seeds:=samples.get_buffer(samples.get_length()).to_float32_array()
 	var stream:=placements(root.get_parent(),seeds)
-	FLOWERS.apply(root,stream)
+	FLOWERS.apply(root,_base)
 	var groups:Dictionary={}
 	for i in range(0,stream.size(),5):
 		var pos:=Vector3(stream[i],stream[i+1],stream[i+2])
@@ -79,6 +81,7 @@ static func apply(root:Node3D,id:String)->void:
 # The Frontier bake supplies the first half, including the visual mesh heights.
 # Use a private seed so that a restart never reshuffles flowers or changes combat.
 static var _layout := PackedFloat32Array()
+static var _base := PackedFloat32Array()
 
 static func placements(game: Node, seeds: PackedFloat32Array) -> PackedFloat32Array:
 	if not _layout.is_empty(): return _layout
@@ -89,8 +92,7 @@ static func placements(game: Node, seeds: PackedFloat32Array) -> PackedFloat32Ar
 	var portals := PackedVector2Array()
 	for gate in game.data.meta.portals:
 		portals.append(Vector2(gate.x,gate.z))
-	var stream := seeds.duplicate()
-	stream.resize(2*seeds.size())
+	var paired := PackedFloat32Array()
 	for i in range(0,seeds.size(),5):
 		var at := Vector2(seeds[i],seeds[i+2])
 		var altitude := seeds[i+1]
@@ -98,10 +100,12 @@ static func placements(game: Node, seeds: PackedFloat32Array) -> PackedFloat32Ar
 			# Move the old inner ring onto the lawn beyond the larger fire apron.
 			at=at.normalized()*rng.randf_range(GRASS_START+.45,GRASS_START+1.9)
 			altitude=game.ground(at)
-			stream[i]=at.x
-			stream[i+1]=altitude
-			stream[i+2]=at.y
 		var delta := Vector2.from_angle(rng.randf()*TAU)*rng.randf_range(.43,.75)
+		var angle := seeds[i+3]+rng.randf_range(.75,2.4)
+		var size := seeds[i+4]*rng.randf_range(.77,1.0)
+		if maxf(absf(at.x),absf(at.y))>MAIN.MAP_LIMIT: continue
+		if not _clear(at,mask,game,portals): continue
+		_base.append_array(PackedFloat32Array([at.x,altitude,at.y,seeds[i+3],seeds[i+4]]))
 		var next := at
 		for trial in 18:
 			if _clear(at+delta,mask,game,portals):
@@ -109,18 +113,34 @@ static func placements(game: Node, seeds: PackedFloat32Array) -> PackedFloat32Ar
 				break
 			delta=delta.rotated(2.4)
 			if trial%6==5: delta*=.55
-		var j := i+seeds.size()
-		stream[j]=next.x
 		# Follow the slope, retaining the local offset of the rendered terrain.
 		var bias := clampf(altitude-game.ground(at),-.04,.04)
-		stream[j+1]=game.ground(next)+bias
-		stream[j+2]=next.y
-		stream[j+3]=seeds[i+3]+rng.randf_range(.75,2.4)
-		stream[j+4]=seeds[i+4]*rng.randf_range(.77,1.0)
-	_layout=stream
-	return stream
+		paired.append_array(PackedFloat32Array([next.x,game.ground(next)+bias,next.y,angle,size]))
+	_base.append_array(paired)
+	_layout=_base.duplicate()
+	# Grow small fans of low grass only inside the playable circle. Keep the
+	# original sample list for the wildflowers so they don't also multiply.
+	var radius2 := MAIN.HERO_RADIUS*MAIN.HERO_RADIUS
+	for i in range(0,_base.size(),5):
+		var at := Vector2(_base[i],_base[i+2])
+		if at.distance_squared_to(game.camp_center)>radius2: continue
+		var bias := clampf(_base[i+1]-game.ground(at),-.04,.04)
+		var angle := rng.randf()*TAU
+		for tuft in YARD_DENSITY-1:
+			var delta := Vector2.from_angle(angle+tuft*TAU/(YARD_DENSITY-1))*rng.randf_range(.24,.59)
+			for trial in 24:
+				var p := at+delta
+				if p.distance_squared_to(game.camp_center)<=radius2 and _clear(p,mask,game,portals):
+					var size := _base[i+4]*rng.randf_range(.76,1.0)
+					if maxf(absf(p.x),absf(p.y))<10.: size=minf(.86,size)
+					_layout.append_array(PackedFloat32Array([p.x,game.ground(p)+bias,p.y,rng.randf()*TAU,size]))
+					break
+				delta=delta.rotated(2.4)
+				if trial%6==5: delta*=.5
+	return _layout
 
 static func _clear(p: Vector2, mask: Image, game: Node, portals: PackedVector2Array) -> bool:
+	if maxf(absf(p.x),absf(p.y))>MAIN.MAP_LIMIT: return false
 	if p.length_squared()<GRASS_START*GRASS_START: return false
 	var tex := Vector2i((p/SPAN+Vector2.ONE*.5)*mask.get_size().x)
 	var zone := mask.get_pixelv(tex)

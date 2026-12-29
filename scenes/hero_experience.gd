@@ -19,6 +19,7 @@ const BOOST_RANGES := {
 var level := 1
 var xp := 0
 var pending := 0
+var opening_kills := 0
 var choices: Array[Dictionary] = []
 var picked: Array[int] = []
 var boosts: Array[Dictionary] = []
@@ -48,7 +49,7 @@ static func level_cost(current: int) -> int:
 	if current==1: return 352
 	if current<=9: return 1800 + 235*(current-1) + 181
 	# After III the slope eases to 165. Level 80 costs 835,785 total,
-	# leaving time for the final card. 81+ belongs to endless play.
+	# unlocking the last boost band. 81+ belongs to endless play.
 	if current>=80: return 42000 + 235*(current-80)
 	return 1800 + 235*(current-1) - 70*maxi(0,current-50)
 
@@ -58,8 +59,40 @@ func required() -> int:
 static func reward_for(threat: int) -> int:
 	return XP_BY_THREAT[clampi(threat, 1, XP_BY_THREAT.size()) - 1]
 
-func launch(origin: Vector3, threat: int) -> void:
-	orbs.launch(origin, reward_for(threat))
+# Keep the original full-clear XP of each wave as its population changes.
+# Reserve one level for the first two actual kills. Which road the player
+# defends must not delay the first draft. Named bosses keep full value.
+const WAVE_XP := [
+	6864, 9921, 13547, 16448, 19442, 21947, 24715, 26232,
+	29571, 32364, 34648, 36893, 39551, 42082, 43839, 45818,
+	47994, 49468, 52215, 54042, 56414, 58396, 57536, 56966,
+]
+
+static func budget_wave(queue: Array, wave: int) -> void:
+	var remaining: int=WAVE_XP[mini(wave,WAVE_XP.size())-1]
+	if wave==1: remaining-=level_cost(1)
+	var weight:=0
+	for row: Dictionary in queue:
+		var value:=reward_for(row.threat)
+		if row.threat==6:
+			row.reward=value
+			remaining-=value
+		else:
+			weight+=value
+	var carry:=0
+	for row: Dictionary in queue:
+		if row.has("reward"): continue
+		carry+=reward_for(row.threat)*remaining
+		row.reward=carry/weight
+		carry%=weight
+
+func launch(origin: Vector3, threat: int, reward := 0) -> void:
+	if reward<=0:
+		reward=reward_for(threat)
+	elif opening_kills<2:
+		reward+=level_cost(1)/2
+		opening_kills+=1
+	orbs.launch(origin,reward)
 
 func tick(dt: float) -> void:
 	var gain := orbs.advance(dt)
@@ -81,11 +114,11 @@ func _credit(gain: int) -> void:
 	if overlay: overlay.gain(gain)
 
 static func tower_tier(earned_level: int) -> int:
-	# Both towers and boosts unlock on the milestone level itself.
-	return 1 + MILESTONES.bsearch(earned_level, false)
+	# Tier IV is earned by fusion only. Stat cards still advance at 80.
+	return mini(3,1+MILESTONES.bsearch(earned_level,false))
 
 static func boost_range(stat: String, earned_level: int) -> Vector2i:
-	return BOOST_RANGES[stat][tower_tier(earned_level)-1]
+	return BOOST_RANGES[stat][MILESTONES.bsearch(earned_level,false)]
 
 static func pack_size(earned_level: int) -> int:
 	return PACK_SIZES[mini(tower_tier(earned_level), PACK_SIZES.size())-1]
@@ -133,7 +166,6 @@ func _deal() -> void:
 		else:
 			var id: int = towers.pop_at(_rng.randi_range(0, towers.size()-1))
 			choices.append(PATH.tower_card(id))
-	if earned_level==80: PATH.offer_final(choices,_rng,path.component)
 	if _forge: path.guide(_forge,choices,earned_level)
 
 func choose(index: int) -> bool:

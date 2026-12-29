@@ -1,20 +1,41 @@
 extends RefCounted
-## Tower plinths stay put even when the weapon changes. Fit the end of the
-## kit to the plinth and step the parapet back out of the swept volume.
+## Bridge the gap to a rotated plinth without changing any wall courses.
 const SCALE := preload("res://scenes/forge_platform.gd").FIELD_SCALE
 const SNAP_RANGE := 1.10
-const STEP := .80
-const CAP := .86
+const CAP := preload("res://scenes/forge_platform.gd").WALL_TOP
 # The lower stones of forge_platform.gd stop at .496 + .487 metres.
 # A broad end shoe reaches that face without moving the two-metre grid.
 const STONE := .983 * SCALE
 const LIP := 1.0 - STONE
 const HALF_SHOE := .085 + (.983-STONE)*.5
-const WALL_FACE := .24
+const WALL_DEPTH := 1.5
+const WALL_FACE := .24 * WALL_DEPTH
 const POST_FACE := .195
 const BEVELS = preload("res://scenes/structure_bevels.gd")
 const INFILL = preload("res://scenes/plinth_infill.gd")
 static var _meshes := {}
+
+# Widen the reusable kit in local Z before either a ghost or a joint is made.
+# Keep the end points, yaw, stone courses and contact shadows on their old grid.
+static func prepare_wall(kit: Node3D) -> void:
+	for part: MeshInstance3D in kit.find_children("*","MeshInstance3D",true,false):
+		var source := part.mesh
+		if not source: continue
+		if not _meshes.has(source):
+			var wide := ArrayMesh.new()
+			for i in source.get_surface_count():
+				var data := source.surface_get_arrays(i)
+				var points: PackedVector3Array=data[Mesh.ARRAY_VERTEX]
+				var normals: PackedVector3Array=data[Mesh.ARRAY_NORMAL]
+				for j in points.size():
+					points[j].z*=WALL_DEPTH
+					normals[j]=(normals[j]/Vector3(1.,1.,WALL_DEPTH)).normalized()
+				data[Mesh.ARRAY_VERTEX]=points
+				data[Mesh.ARRAY_NORMAL]=normals
+				wide.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
+				wide.surface_set_material(i,source.surface_get_material(i))
+			_meshes[source]=wide
+		part.mesh=_meshes[source]
 
 static func reach(yaw: float, tower_yaw: float, wall: bool) -> float:
 	# Project the beveled corner onto the section's axis, or stop where
@@ -38,9 +59,8 @@ static func side(section: Dictionary,tower: Dictionary) -> int:
 	return 0 if local.x<0 else 1
 
 static func fit(section: Dictionary,end: int,rise: float,tower_yaw: float) -> void:
-	# Snap down in 5 cm increments so ordinary slopes share the same mesh.
 	var sockets: Vector2 = section.get("sockets",Vector2.ZERO)
-	sockets[end] = clampf(floorf((rise+.95*SCALE)*20.0)/20.0,.30,CAP*SCALE)
+	sockets[end] = CAP
 	section.sockets = sockets
 	var profiles: Array = section.get("joint_profiles",[Vector2.ZERO,Vector2.ZERO]).duplicate()
 	profiles[end] = Vector2(tower_yaw-section.yaw,rise)
@@ -58,20 +78,6 @@ static func release(section: Dictionary,end: int) -> void:
 	for part: MeshInstance3D in section.node.find_children("*","MeshInstance3D",true,false):
 		if part.has_meta(&"joint_source"): part.mesh = part.get_meta(&"joint_source")
 
-static func crown(sockets: Vector2) -> Vector2:
-	return Vector2(-1.0+(STEP if sockets.x else 0.0),1.0-(STEP if sockets.y else 0.0))
-
-static func cap_height(sockets: Vector2) -> float:
-	return minf(sockets.x,sockets.y) if sockets.x*sockets.y>0 else maxf(sockets.x,sockets.y)
-
-static func height(row: Dictionary,local_x: float,full: float) -> float:
-	var sockets: Vector2 = row.sockets
-	if sockets.x*sockets.y>0: return cap_height(sockets)
-	var span := crown(sockets)
-	if local_x<span.x and sockets.x: return sockets.x
-	if local_x>span.y and sockets.y: return sockets.y
-	return full-CAP+cap_height(sockets)
-
 static func apply(node: Node3D,row: Dictionary) -> void:
 	if not row.has("sockets"): return
 	for part: MeshInstance3D in node.find_children("*","MeshInstance3D",true,false):
@@ -79,8 +85,8 @@ static func apply(node: Node3D,row: Dictionary) -> void:
 		if not part.has_meta(&"joint_source"): part.set_meta(&"joint_source",part.mesh)
 		var key := str(row.type,row.sockets)
 		if not _meshes.has(key):
-			_meshes[key] = _step_mesh(part.get_meta(&"joint_source"),row.type=="wall",row.sockets)
-		# Preserve the shared stepped mesh. Only the small collar varies by angle.
+			_meshes[key] = _join_mesh(part.get_meta(&"joint_source"),row.type=="wall",row.sockets)
+		# Preserve the shared wall mesh. Only the small collar varies by angle.
 		var trim := SurfaceTool.new()
 		trim.begin(Mesh.PRIMITIVE_TRIANGLES)
 		trim.set_smooth_group(-1)
@@ -90,7 +96,7 @@ static func apply(node: Node3D,row: Dictionary) -> void:
 			if not row.sockets[i]: continue
 			var profile: Vector2 = row.joint_profiles[i]
 			var distance := spacing(0.0,profile.x,wall)
-			if INFILL.add(trim,i,profile,distance,1.0+LIP,WALL_FACE if wall else POST_FACE,cap_height(row.sockets)):
+			if INFILL.add(trim,i,profile,distance,1.0+LIP,WALL_FACE if wall else POST_FACE,CAP):
 				filled = true
 		if not filled:
 			part.mesh = _meshes[key]
@@ -99,60 +105,43 @@ static func apply(node: Node3D,row: Dictionary) -> void:
 		trim.set_material(part.mesh.surface_get_material(0))
 		part.mesh = trim.commit(_meshes[key].duplicate())
 
-static func _step_mesh(source: Mesh,wall: bool,sockets: Vector2) -> ArrayMesh:
+static func _join_mesh(source: Mesh,wall: bool,sockets: Vector2) -> ArrayMesh:
 	var data := source.surface_get_arrays(0)
 	var v: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
 	var ix: PackedInt32Array = data[Mesh.ARRAY_INDEX]
-	var span := crown(sockets)
-	# The third and fourth courses overlap slightly. Keep each stone intact,
-	# including its bevels, by following shared positions down to its base.
-	var upper := {}
-	if wall:
-		for p in v:
-			if p.y>.90: upper[p]=true
-		var previous := 0
-		while previous!=upper.size():
-			previous=upper.size()
-			for i in range(0,ix.size(),3):
-				var a := v[ix[i]]
-				var b := v[ix[i+1]]
-				var c := v[ix[i+2]]
-				if upper.has(a) or upper.has(b) or upper.has(c):
-					upper[a]=true
-					upper[b]=true
-					upper[c]=true
-	var cap := cap_height(sockets)
-	var low := sockets.x*sockets.y>0
-	for i in v.size():
-		var p := v[i]
-		if wall and upper.has(p) and not low:
-			p.x = lerpf(span.x,span.y,clampf(p.x*.5+.5,0.0,1.0))
-			p.y -= CAP-cap
-		else:
-			if wall: p.x = clampf(p.x,-1.0,1.0)
-			elif sockets[0 if p.x<0 else 1]: p.x=clampf(p.x,-.85,.85)
-			p.y *= cap/(1.845 if wall and low else .88 if wall else .966)
-		v[i] = p
-	data[Mesh.ARRAY_VERTEX]=v
-	# Keep the shoe in the existing surface. The box bevel takes 35% of
-	# its shortest half-axis, leaving exactly the contact width above.
+	# A shared collar covers the last few centimetres. Preserve the original
+	# wall vertices, especially the crown when there are towers on both ends.
 	var batch := BEVELS.Batch.new()
 	batch.points=v
 	batch.normals=data[Mesh.ARRAY_NORMAL]
 	batch.colors=data[Mesh.ARRAY_COLOR]
 	batch.triangles=ix
-	var bevel := minf(.065,minf(HALF_SHOE,cap*.5+.02)*.35)
-	var width := (WALL_FACE if wall else POST_FACE)+bevel
 	for i in 2:
 		if not sockets[i]: continue
 		var post := Vector3((i*2-1)*(1.0+LIP-HALF_SHOE),0,0)
-		var color := Color(BEVELS.PLATFORM.SLATE[0]).darkened(.17) if wall else Color(.20,.083,.043)
-		batch.box(post+Vector3.UP*(cap*.5-.02),Basis.IDENTITY,Vector3(HALF_SHOE,cap*.5+.02,width),color)
-		if not wall:
+		if wall:
+			# Tie the end into the tower with individual courses and a timber
+			# cap. The recessed core masks light through the bevels at an angle.
+			var core := Vector3(HALF_SHOE-.04,CAP*.5,WALL_FACE-.035)
+			batch.box(post+Vector3.UP*(CAP*.5-.03),Basis.IDENTITY,core,Color("393f4a"))
+			const LAYERS := 5
+			const STEP := (CAP-.14+.04)/LAYERS
+			for j in LAYERS:
+				var y := -.04+STEP*(j+.5)
+				_block(batch,post+Vector3.UP*y,STEP*.5,Color(BEVELS.PLATFORM.SLATE[j]))
+			_block(batch,post+Vector3.UP*(CAP-.07),.07,Color("764127"))
+		else:
+			var width := POST_FACE+.065
+			batch.box(post+Vector3.UP*(CAP*.5-.02),Basis.IDENTITY,Vector3(HALF_SHOE,CAP*.5+.02,width),Color(.20,.083,.043))
 			for y in [.21,.86]:
-				batch.box(post+Vector3.UP*cap*y,Basis.IDENTITY,Vector3(.067,.03,width+.013),Color(.074,.10,.14))
+				batch.box(post+Vector3.UP*CAP*y,Basis.IDENTITY,Vector3(.067,.03,width+.013),Color(.074,.10,.14))
 	data=batch.arrays()
 	var result := ArrayMesh.new()
 	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
 	result.surface_set_material(0,source.surface_get_material(0))
 	return result
+
+static func _block(batch: BEVELS.Batch, center: Vector3, half_height: float, color: Color) -> void:
+	# Match Batch.box's cut so every end face keeps the same contact width.
+	var bevel:=minf(.065,minf(HALF_SHOE,half_height)*.35)
+	batch.box(center,Basis.IDENTITY,Vector3(HALF_SHOE,half_height,WALL_FACE+bevel),color)

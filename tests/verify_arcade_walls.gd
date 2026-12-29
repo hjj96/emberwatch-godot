@@ -24,7 +24,7 @@ func _perimeter(fort: Node3D,kind: String,price: int,free: bool) -> void:
 	check(mode.reason(build.snap(kind,Vector2(-3,12),0))=="",tag+"trunk has clearance")
 	check(mode.place(kind,Vector2(-11,2))=="",tag+"cannot build through a tree")
 	g.position_xz=Vector2(0,2)
-	check(mode.place(kind,Vector2(11,4))=="",tag+"cannot build through a rock")
+	check(mode.reason(build.snap(kind,Vector2(11,4),0))=="",tag+"removed rock still blocks construction")
 	check(mode.place(kind,Vector2(1,0))=="",tag+"camp protected")
 	var ring:Array[Vector2]=[]
 	for v in range(-5,6,2): ring.append(Vector2(v,-6))

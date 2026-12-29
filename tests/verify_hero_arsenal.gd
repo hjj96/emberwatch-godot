@@ -53,6 +53,7 @@ func open() -> void:
 	for x in range(-29,30,3):
 		for z in range(-29,30,3):
 			var p:=Vector2(x,z)
+			if p.distance_to(g.camp_center)>g.MAIN.HERO_RADIUS-6.: continue
 			if not g._blocked(p,p,0.,6.0,"",false) and g._surface(p,g.data.wet)<.03:
 				if not g.siege._line_clear(p,p+Vector2.UP*5.,"",.78): continue
 				center=p
@@ -131,7 +132,7 @@ func shapes() -> void:
 	check(g.siege.axe(0.,&"overhead",f)==5,"pierces front ranks only")
 	for i in 7: reposition(foes[i],Vector2.RIGHT*6.)
 	reposition(foes[0],front*2.35)
-	var p:=center+front*1.25
+	var p:=center+front*1.15
 	var cell:=Vector2i((p/5.).floor())
 	var wall:=[p.x-.55,p.y,p.x+.55,p.y,.19,2.,null]
 	g.buckets.get_or_add(cell,[]).append(wall)

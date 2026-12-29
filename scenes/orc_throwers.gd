@@ -201,7 +201,7 @@ func _hero_at_impact(point: Vector3, source: String) -> bool:
 	if landing.distance_squared_to(host)>pow(float(cfg.radius),2): return false
 	var y: float=g.ground(host)+g.air
 	if absf(y-g.ground(landing))>.75: return false
-	var torso:=Vector3(host.x,y+.56,host.y)
+	var torso:=Vector3(host.x,y+.56*g.MAIN.ACTOR_SCALE,host.y)
 	if not s.projectile_clear(point+Vector3.UP*.13,torso,""): return false
 	return g.hurt_hero(int(cfg.damage),source)
 

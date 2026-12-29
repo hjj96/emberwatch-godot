@@ -63,7 +63,7 @@ func _run() -> void:
 				_check(is_equal_approx(rig.node.position.y,plane+PLATFORM.HEIGHT),"bad mount offset "+key)
 				var bounds: AABB = deck.get_aabb()
 				bounds = Transform3D(Basis.from_scale(deck.global_basis.get_scale()),Vector3.ZERO)*bounds
-				_check(is_equal_approx(rig.node.position.y-plane,.714),"expected 71.4 cm platform "+key)
+				_check(is_equal_approx(rig.node.position.y-plane,1.842+.34*.70),"wall-height stone and timber deck "+key)
 				_check(bounds.position.y<=0 and bounds.end.y>=PLATFORM.HEIGHT,"foundation does not support rig "+key)
 				_check(bounds.size.x<=1.4 and bounds.size.z<=1.4,"platform overhang "+key)
 			var motion := MOTION.fit(rig)
@@ -128,12 +128,16 @@ func _run() -> void:
 						_check(copy.global_basis.get_scale().is_equal_approx(loaded.global_basis.get_scale()*(.8/.70)),"scale "+key)
 				if id == 61 and i == 13:
 					_check(fx.count[fx.Shape.RUNES]>0,"one hammer lost its impact ring "+key)
-				if id == 56 and i == 3:
+				if id == 56 and i in [3,5]:
 					var snow: Dictionary = fx.clips[fx.Layer.FLIGHT][0]
 					var ball: Vector3 = snow.model.position
-					var lane: Vector2 = snow.shot.origin.lerp(snow.shot.aim,.20/.48)
+					var lane: Vector2 = snow.shot.origin.lerp(snow.shot.aim,((i+1)*.05)/.48)
 					_check(Vector2(ball.x,ball.z).is_equal_approx(lane),"snowball drift "+map)
-					_check(snow.shot.has("rider") and snow.shot.rider.at.distance_to(lane) < 1.13,"passenger timing "+map)
+					# At 11.2 m range the ball reaches its first rider at 0.257 s.
+					if i == 3:
+						_check(snow.shot.has("rider") and is_equal_approx(snow.shot.rider.at.distance_to(base),6.0),"premature pickup "+map)
+					else:
+						_check(snow.shot.has("rider") and snow.shot.rider.at.distance_to(lane) < 1.13,"passenger timing "+map)
 				if not output.is_empty():
 					var frame := 1
 					if rig.type == "catapult" or id in [24,32,42,45,56,61,62]: frame = 5

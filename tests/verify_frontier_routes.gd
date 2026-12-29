@@ -18,6 +18,7 @@ func check(ok: bool, label: String) -> void:
 
 func _initialize() -> void:
 	var field: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/%s-live.json"%MAIN.MAP_ID))
+	preload("res://scenes/frontier_clearings.gd")._crop(field)
 	var portals: Array=field.meta.portals
 	for id: String in PRESSURE.THREATS.UNITS:
 		check(SIGNALS.CREATURES.has(id) or SIGNALS.BOSS.has(id),"unknown unit "+id)
@@ -27,6 +28,7 @@ func _initialize() -> void:
 		var endless:=25 if wave>24 else 0
 		# With no mouths the schedule is the same, without redirection.
 		var base:=PRESSURE.plan(wave,portals,false,endless,1)
+		var reference:=PRESSURE.plan(wave,portals,true,endless,1)
 		var sides:={}
 		var variants:={}
 		for run_seed in [0,1,2,3,28,66,15719,4294967295]:
@@ -51,6 +53,15 @@ func _initialize() -> void:
 					check(old.rank>=5 and old.threat!=6 and not old.get("warlord",false),"protected unit "+stamp)
 					moved[pack]=true
 				var restored:=row.duplicate()
+				# Only the live gates assign a march time. Redirecting a
+				# detachment must preserve that time and its release slot.
+				var seconds: float=row.get("approach_seconds",-1.0)
+				check(seconds==reference.queue[i].get("approach_seconds",-1.0),"march time "+stamp)
+				if row.threat<6 and not row.get("warlord",false):
+					check(seconds>=9.0 and seconds<=13.0,"coordinated approach "+stamp)
+				else:
+					check(not row.has("approach_seconds"),"boss pace "+stamp)
+				restored.erase("approach_seconds")
 				restored.erase("gate")
 				restored.rank=old.rank
 				restored.portal=old.portal

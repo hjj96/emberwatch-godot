@@ -37,12 +37,12 @@ func opening(hz: int) -> void:
 	var scouts:=0
 	for entry: Dictionary in raid.opening.queue:
 		if entry.has("opening_rush"): scouts+=1
-	check(scouts==6 and raid.opening.queue.size()==34,"opening vanguard and count")
+	check(scouts==6 and raid.opening.queue.size()==68,"opening vanguard and count")
 	for wave in [2,3]:
 		var patrol: Array=mode.plan(wave).queue.filter(func(r): return r.has("opening_rush"))
 		check(patrol.size()==2 and patrol[0].portal==patrol[1].portal,"paired scouts %d"%wave)
 		for scout in patrol:
-			check(scout.gate==scout.portal and scout.rank<2 and scout.opening_rush==3.2,"patrol route")
+			check(scout.gate==scout.portal and scout.rank<2 and scout.opening_rush==mode.PRESSURE.PATROL_RUSH,"patrol route")
 	for wave in [4,5,12,24]:
 		check(not mode.plan(wave).queue.any(func(r): return r.has("opening_rush")),"rush leaked to wave %d"%wave)
 	for frame in range(1,23*hz+1):
@@ -69,7 +69,7 @@ func opening(hz: int) -> void:
 				follow_up=g.now-hit
 				break
 	check(start>=1.0 and start<=1.6,"first spawn")
-	check(near>start and near<13.0,"approach")
+	check(near>7.0 and near<13.0,"approach")
 	check(absf(hit-20.0)<.00001,"expected an actual strike at 20 s, got %.4f"%hit)
 	check(not source.is_empty() and absf(follow_up-source.stats.interval)<=step+.00001,"attack interval")
 	print("FIRST CONTACT Frontier %d Hz native=%s spawn=%.3f near=%.3f hit=%.3f next=%.3f"%[hz,raid.horde_kernel!=null,start,near,hit,follow_up])

@@ -2,6 +2,7 @@ extends SceneTree
 # godot --headless --path . --script res://tests/verify_axe_trail.gd
 const FX := preload("res://scenes/melee_impact_fx.gd")
 const ARC := preload("res://scenes/axe_trail.gd")
+const MODE := preload("res://scenes/main_mode.gd")
 var errors:=0
 
 func _initialize() -> void:
@@ -34,7 +35,8 @@ func combo(g: Node3D, dt: float, heading: float) -> void:
 			if g.now<=due+.05:
 				check(points[-1].distance_to(real)<.01,"Stroke detached from blade")
 			if g.now==due:
-				var at: Vector3=(real-g.actor.global_position).rotated(Vector3.UP,-heading)
+				# Compare the authored swing and its start in the same model units.
+				var at: Vector3=(real-g.actor.global_position).rotated(Vector3.UP,-heading)/MODE.ACTOR_SCALE
 				check(absf(at.x)<.06 and at.z< -1.5 and at.z> -1.8,"Blade missed centre at impact "+str(at))
 				var start: Vector3=g.actor.to_local(points[0])
 				if style==&"side": check(start.x>1.3 and absf(start.y-at.y)<.5,"Side arc")

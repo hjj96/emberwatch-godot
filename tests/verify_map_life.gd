@@ -69,13 +69,16 @@ func _run() -> void:
 	var wings:=_by_kind(life,0)
 	var dust:=_by_kind(life,1)
 	var water:=_by_kind(life,2)
-	require(wings.size()>=7 and dust.size()>=2 and water.size()==2,id+": missing biome witnesses %d/%d/%d"%[wings.size(),dust.size(),water.size()])
+	# The nearest creek lies outside the cropped map. Every remaining group
+	# must be visible from a position the hero can actually reach.
+	require(wings.size()>=4 and dust.size()>=1 and water.is_empty(),id+": missing biome witnesses %d/%d/%d"%[wings.size(),dust.size(),water.size()])
 	for s: Dictionary in life.spots:
 		var p: Vector2=s.at
 		require(p.length()>=life.BUILD_CLEAR and maxf(absf(p.x),absf(p.y))<float(g.data.meta.limit),id+": anchor inside build pad or off map")
 		var wet: float=g._surface(p,g.data.wet)
 		require(wet>=.35 if s.kind==2 else wet<.10,id+": wrong habitat for "+s.name)
 		g.position_xz=p
+		require(g.position_xz.distance_to(p)<=life.ACQUIRE,id+": unreachable anchor "+s.name)
 		g.now=4.0
 		life.update_life(.26)
 		var amounts:=_visible(life)

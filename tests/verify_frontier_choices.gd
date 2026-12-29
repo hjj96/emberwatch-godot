@@ -37,6 +37,7 @@ func _run() -> void:
 		_guide(rig)
 		_contacts(rig)
 		_threats(rig)
+		_final_fusion(rig)
 	_milestone()
 	fort._leave_live()
 	await process_frame
@@ -275,25 +276,45 @@ func _threats(row: Dictionary) -> void:
 	for i in 5: signaler.record(2,g.now)
 	check(signaler.pulse.is_empty(),"other directions obey the shared cooldown")
 
+func _final_fusion(row: Dictionary) -> void:
+	# Fire Ballista -> Fire Mill -> Surtr's Wheel. The level-80 hint
+	# supplies a missing ingredient, never the finished weapon.
+	forge.clear_hand()
+	forge._install(row,forge._kit(7))
+	forge.grant_card(1)
+	check(forge.fuse(row.id,1) and row.forge_id==17,"prepare a tier III tower")
+	check(xp.path.component==11 and xp.path.target==row.id,"guide the final merge")
+	var offer: Array[Dictionary]=[PATH.tower_card(2),PATH.tower_card(19),{"stat":"walls","count":20},{"stat":"range","percent":35}]
+	for level in [78,79,80]:
+		xp.path.guide(forge,offer,level)
+	check(offer[0].tower==11 and offer[1].tower==19,"level 80 keeps the ingredient hint")
+	var names: Dictionary=forge.combat.rules.catalog
+	var route: String=ADVICE.closest_iv(forge,offer)
+	check(route==names[17].name+" + "+names[11].name+" → "+names[32].name+" IV","show final recipe on the draft")
+	forge.grant_card(offer[0].tower)
+	check(forge.fuse(row.id,11) and row.forge_id==32 and row.fusion_depth==3,"tier IV earned by fusion")
+	check(forge.card_count(11)==0 and xp.path.target.is_empty(),"final merge consumes the ingredient and ends guidance")
+
 func _milestone() -> void:
-	var pair: Array[Dictionary]=[PATH.tower_card(14),PATH.tower_card(3),{"stat":"walls","count":20},{"stat":"damage","percent":45}]
-	PATH.offer_final(pair,xp._rng,14)
-	check(pair[0].tower==14 and RECIPES.chain(pair[1].tower).size()==4 and pair[2].stat=="walls" and pair[3].stat=="damage","milestone preserves the component and both optional rewards")
+	var pool: Array=xp.tower_pool(1000)
+	for id in RECIPES.PAIRS:
+		if RECIPES.chain(id).size()!=4: continue
+		var ingredients: Array=RECIPES.PAIRS[id]
+		check(id not in pool and ingredients[0] in pool and ingredients[1] in pool and RECIPES.result(ingredients[0],ingredients[1])==id,"tier IV by recipe only: "+str(id))
 	var outcomes:={}
-	for run_seed in 120:
+	for run_seed in 240:
 		xp._rng.seed=run_seed
-		xp.level=81
-		xp.pending=2 # first owed draft belongs to level 80
+		xp.level=[80,81,82,101,1001][run_seed%5]
+		xp.pending=2 # queued rewards, both sides of 80 and endless play
 		xp.choices.clear()
 		xp._deal()
 		var distinct:={}
-		var maximum:=0
 		for card: Dictionary in xp.choices:
 			if card.stat!="base": continue
 			check(not distinct.has(card.tower),"distinct towers")
 			distinct[card.tower]=true
 			var tier:=RECIPES.chain(card.tower).size()
-			maximum=maxi(maximum,tier)
-			if tier==4: outcomes[card.tower]=true
-		check(xp.choices.size()==4 and distinct.size()>=2 and maximum==4,"80th level guarantees one IV within four")
-	check(outcomes.size()>4,"the final IV is not predetermined")
+			check(tier<=3,"tier IV granted without fusion")
+			if tier==3: outcomes[card.tower]=true
+		check(xp.choices.size()==4 and distinct.size()>=2,"complete hand and tower slots")
+	check(outcomes.size()>4,"advanced ingredients still available")

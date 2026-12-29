@@ -68,12 +68,13 @@ func inputs() -> void:
 
 func bodies() -> void:
 	g.crew.set_local(true)
+	var scale:float=g.MAIN.ACTOR_SCALE
 	g.buckets.clear()
 	g.position_xz=Vector2(-1,6)
 	g.crew.at=Vector2(1,6)
 	g.crew.local_input(Vector2.LEFT,false)
 	steps(36,Vector2.RIGHT)
-	check(g.position_xz.x<g.crew.at.x and g.position_xz.distance_to(g.crew.at)>.90,"head on")
+	check(g.position_xz.x<g.crew.at.x and g.position_xz.distance_to(g.crew.at)>.90*scale,"head on")
 	g.crew.local_input(Vector2.ZERO,false)
 	g.crew.pace=Vector2.ZERO
 	g.position_xz=Vector2(0,4)
@@ -84,14 +85,14 @@ func bodies() -> void:
 	g.position_xz=Vector2(0,6)
 	var raid: Node3D=g.siege
 	raid.phase="wave"
-	raid._spawn({"type":"runner","portal":0,"x":.6,"z":6.0})
+	raid._spawn({"type":"runner","portal":0,"x":.6*scale,"z":6.0})
 	var foe: Dictionary=raid.enemies.back()
 	var starting_hp:int=foe.hp
 	g.contacts.solve(g)
-	check(g.position_xz.x<-.1 and foe.at.x>.7 and foe.hp==starting_hp and g.hp==g.HERO_MAX_HP,"host and runner without hit")
-	g.crew.at=Vector2(1.35,6)
+	check(g.position_xz.x<-.1*scale and foe.at.x>.7*scale and foe.hp==starting_hp and g.hp==g.HERO_MAX_HP,"host and runner without hit")
+	g.crew.at=Vector2(1.35*scale,6)
 	g.contacts.solve(g)
-	check(g.crew.at.x>1.4 and g.crew.hp==g.crew.MAX_HP,"enemy and P2")
+	check(g.crew.at.x>1.4*scale and g.crew.hp==g.crew.MAX_HP,"enemy and P2")
 	print("CONTACT ",g.position_xz," ",foe.at," ",g.crew.at)
 	g.crew.set_local(false)
 	g.position_xz=Vector2(3,6)
@@ -167,14 +168,14 @@ func passage() -> void:
 			var p:Vector2=e.at
 			largest=maxf(largest,p.distance_to(before[i]))
 			if p.y>-27 and p.y< -23: spread=Vector2(minf(spread.x,p.x),maxf(spread.y,p.x))
-			if p.y>=-21 and p.y<=-18 and absf(p.x)>1.03: crossed=true
+			if p.y>=-21 and p.y<=-18 and absf(p.x)>1.40-float(e.stats.radius)+.001: crossed=true
 			if p.y> -14 and p.y< -9: exit=Vector2(minf(exit.x,p.x),maxf(exit.y,p.x))
 			if p.y> -10: passed[i]=true
 			if frame%12==0:
 				for j in i: nearest=minf(nearest,p.distance_to(raid.enemies[j].at))
 		if passed.size()==40: break
 	print("PASSAGE passed=",passed.size()," before=",spread," after=",exit," closest=",nearest," max_step=",largest," crossed_wall=",crossed)
-	check(not crossed and nearest>.76 and largest<.24,"wall and pair clearance")
+	check(not crossed and nearest>.76*g.MAIN.ACTOR_SCALE and largest<.24,"wall and pair clearance")
 	check(passed.size()==40 and spread.y-spread.x>5 and exit.y-exit.x>4,"all passed and spread again")
 
 func _run() -> void:

@@ -21,7 +21,7 @@ func _cluster_radius(row: Dictionary) -> float:
 func closest_target(row: Dictionary) -> Dictionary:
 	var from := Vector2(row.x,row.z)
 	var profile: Dictionary=CONFIG[row.type]
-	var reach: float=profile.range*g.build.upgrades.run_multiplier(row,"range")
+	var reach: float=g.build.upgrades.firing_range(row,profile.range)
 	var points: Array[Vector2]=[]
 	# A flyer is a single moving target, never a point in the ground cluster.
 	# Keep the closest clear air shot as a fallback for both ranking paths.
@@ -184,7 +184,7 @@ func impact(shot: Dictionary,p: Vector3,covered: bool) -> void:
 func _cycle(row: Dictionary) -> float:
 	var profile: Dictionary=g.build.upgrades.profile(row.type,row.get("branch",""))
 	var interval:=float(profile.interval)*(1.0-.09*String(row.get("forge_spares","")).count("B"))
-	return interval/g.build.upgrades.run_multiplier(row,"rate")
+	return g.build.upgrades.firing_interval(row,interval)
 
 func _pose(row: Dictionary,dt: float) -> bool:
 	ForgeMotion.tick(row,battle.elapsed)
@@ -199,7 +199,7 @@ func _watch(row: Dictionary,shot: Dictionary) -> Array:
 	if shot.has("flyer"): return [shot.flyer]
 	var group := []
 	var from := Vector2(row.x,row.z)
-	var reach: float=CONFIG[row.type].range*g.build.upgrades.run_multiplier(row,"range")
+	var reach: float=g.build.upgrades.firing_range(row,CONFIG[row.type].range)
 	var radius:=_cluster_radius(row) if row.type=="catapult" else 0.0
 	for foe in battle.enemies:
 		if foe.hp<=0 or foe.family=="flyer": continue
@@ -214,7 +214,7 @@ func _watch(row: Dictionary,shot: Dictionary) -> Array:
 func _follow(row: Dictionary,group: Array) -> Vector2:
 	var center := Vector2.ZERO
 	var from := Vector2(row.x,row.z)
-	var reach: float=CONFIG[row.type].range*g.build.upgrades.run_multiplier(row,"range")
+	var reach: float=g.build.upgrades.firing_range(row,CONFIG[row.type].range)
 	for foe in group:
 		if foe.hp<=0 or not is_instance_valid(foe.node): return Vector2.INF
 		if foe.family=="flyer" and battle.arcade_volley.covered(foe): return Vector2.INF

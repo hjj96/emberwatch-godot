@@ -36,6 +36,19 @@ func preview() -> void:
 	check(not b.ghost_key.contains("("),"unattached ghost")
 	b.hide_selection()
 
+func wall_width() -> void:
+	# Compare against the untouched asset, including its projected shadow.
+	var stash: Node3D=load("res://assets/live-kits.glb").instantiate()
+	var source:=stash.find_child("Kit_wall",true,false)
+	b.BEVELS.apply(source,true)
+	for piece: MeshInstance3D in source.find_children("*","MeshInstance3D",true,false):
+		var original:=piece.get_aabb()
+		var widened: AABB=b.models.wall.get_node(source.get_path_to(piece)).get_aabb()
+		check(widened.size.is_equal_approx(original.size*Vector3(1,1,1.5)),"wall width or course height changed")
+	var shape: Array=b.shape(b.snap("wall",Vector2(6,4),.5))
+	check(is_equal_approx(shape[4],.405) and is_equal_approx(Vector2(shape[0],shape[1]).distance_to(Vector2(shape[2],shape[3])),2.),"wall collision thickness and span")
+	stash.free()
+
 func seam(panel: Dictionary,axis: Vector2) -> void:
 	var center: Vector2=b._at(panel)
 	var end := center-axis
@@ -51,15 +64,15 @@ func seam(panel: Dictionary,axis: Vector2) -> void:
 			var relative := Vector2(p.x,p.z)-center
 			tip=maxf(tip,-relative.dot(axis))
 			if (relative+center-AT).length()<1.69: top=maxf(top,p.y)
-	check(absf(tip-(2.0-.983*.70))<.001 and top>.4 and top<.68,"contact and gun clearance "+str([tip,top]))
+	check(absf(tip-(2.0-.983*.70))<.001 and absf(top-1.842)<.003,"full-height contact "+str([tip,top]))
 
 func sight(panel: Dictionary) -> void:
 	for x in [3.5,4.6]:
-		for y in [.60,1.20]:
+		for y in [.60,1.20,1.80,2.05]:
 			var p := Vector3(x,y,4.7)
-			var low: bool=x>4 and y>1
-			check(g.siege.projectile_clear(p,p+Vector3.FORWARD*1.4,"")==low,"shot at "+str(p))
-			check(is_inf(b._focus_hit(panel,p,Vector3.FORWARD))==low,"reticle at "+str(p))
+			var above: bool=y>1.9
+			check(g.siege.projectile_clear(p,p+Vector3.FORWARD*1.4,"")==above,"shot at "+str(p))
+			check(is_inf(b._focus_hit(panel,p,Vector3.FORWARD))==above,"reticle at "+str(p))
 
 func contact_face(plan: Dictionary,direction := -1) -> Vector2:
 	var section: Node3D=plan.get("node")
@@ -116,7 +129,9 @@ func headings(rig: Dictionary) -> void:
 func capture(name: String,towers := 1,focus := Vector3(6,1,4),offset := Vector3(1.5,2.8,6)) -> void:
 	var dir:=OS.get_environment("EMBERWATCH_CAPTURE_DIR")
 	if dir.is_empty() or DisplayServer.get_name()=="headless": return
-	g.cam.global_position=focus+offset
+	# Move back on the same ray. Orthographic framing stays identical while
+	# the foreground goes in front of the camera's near clipping plane.
+	g.cam.global_position=focus+offset.normalized()*25.
 	g.cam.look_at(focus)
 	await create_timer(.48).timeout # let the demolition tweens and chips settle
 	check(b.records.values().filter(func(r): return b.mounts.RIGS.has(r.type) and r.node.visible).size()==towers,"visible tower count")
@@ -256,6 +271,8 @@ func reverse(kind: String,turns: float,card: int) -> void:
 			"preview differs from placed tower")
 		check(b._at(section).is_equal_approx(center) and section.node.position.is_equal_approx(fixed),"moved "+kind)
 		if not check(section.get("sockets",Vector2.ZERO)[end]>0 and b.JOINT.side(section,rig)==end,"no joint on "+kind): return
+		check(absf(part.get_aabb().end.y-original.get_aabb().end.y)<.003,"unchanged wall between towers")
+		check(absf(rig.node.position.y-.34*.70-part.get_aabb().end.y)<.003,"stone crown aligned with wall")
 		check(b._at(b.snap("turret",aim,0)).is_equal_approx(aim.snapped(Vector2(2,2))),"occupied end attracted tower")
 		var face := contact_face(section,end*2-1)
 		var gap := center.distance_to(b._at(rig))-face.x-stone_edge(stone_hull(rig),rig.yaw-section.yaw,face.y)
@@ -277,6 +294,7 @@ func run() -> void:
 	g=fort.session
 	g.updating=false
 	b=g.build
+	wall_width()
 	await exercise()
 	await reverse("wall",19.0/90.0,51)
 	await reverse("wall",0,3)

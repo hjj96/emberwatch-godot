@@ -69,8 +69,8 @@ func reason(row:Dictionary) -> String:
 	if warning!="": return warning
 	var base:=point(row)
 	var door:=base+facing(row)*2.12
-	var limit:=float(g.data.meta.limit)
-	if absf(door.x)>limit-1 or absf(door.y)>limit-1: return LANG.t("Оставь площадку перед лестницей")
+	if not base.is_equal_approx(g.hero_position(base)) or not door.is_equal_approx(g.hero_position(door)):
+		return LANG.t("Оставь площадку перед лестницей")
 	if g._surface(door,g.data.wet)>.20 or absf(g.ground(base)-g.ground(door))>.36:
 		return LANG.t("Для лестницы нужна сухая ровная площадка")
 	if g._blocked(door,door,0.0,.57,"",false): return LANG.t("Освободи подход к лестнице")

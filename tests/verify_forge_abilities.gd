@@ -100,7 +100,7 @@ func damage_over_time() -> void:
 	var foe := enemy(5)
 	fire(foe)
 	advance(.32)
-	check(foe.hp==HP-22 and c.dots.size()==1,"poison bolt")
+	check(foe.hp==HP-19 and c.dots.size()==1,"poison bolt")
 	var history := [foe.hp]
 	for i in 12:
 		var tick_at: float = c.dots[foe.id+"Y"].at if c.dots.has(foe.id+"Y") else raid.elapsed
@@ -159,7 +159,7 @@ func damage_over_time() -> void:
 	check(foe.hp == HP and nearby.hp == foe.hp and far.hp == HP,"burn only splash victims")
 
 	reset(4)
-	foe = enemy(5,0,"orc",24)
+	foe = enemy(5,0,"orc",21)
 	var kills: int = raid.kills
 	var xp: int = g.experience.xp
 	fire(foe)
@@ -252,6 +252,16 @@ func basics() -> void:
 	advance(.25)
 	check(outer.has("forge_poison") and closest.has("forge_poison"),"both knives wait for their own target")
 	check(not c._target(rig,18).is_empty(),"re-arm a spent ambush")
+	# A boosted automatic volley must not discard the blades in midair.
+	reset(18,true)
+	rig.boosts = {"rate":300}
+	front = enemy(5)
+	outer = enemy(5,1.62)
+	closest = enemy(5,-1.62)
+	check(AIM.face(rig,front),"aim rapid ambush")
+	c.launch(rig,front)
+	advance(c._cooldown(rig,18))
+	check(outer.hp < HP and closest.hp < HP,"both traps triggered before rapid reload")
 	reset(19)
 	front = enemy(5)
 	fire(front)
@@ -273,7 +283,7 @@ func basics() -> void:
 	check(raid.throwers.shots.size()==1 and raid.throwers.reservations.size()==1,"one independent raven interception")
 	check(intercepted.has("stopped_at") and intercepted.model.is_queued_for_deletion(),"intercept ends the flight cue and detaches the rock")
 	advance(.36)
-	check(front.hp == HP-30,"returned stone hits thrower")
+	check(front.hp == HP-27,"returned stone hits thrower")
 	reset(22,true)
 	front = enemy(5)
 	check(c._target(rig,22).is_empty(),"no split meteor on a lone target in the gap")
@@ -287,7 +297,7 @@ func basics() -> void:
 	front = enemy(5)
 	fire(front)
 	advance(.8)
-	check(impacts("trap")==1 and HP-front.hp == roundi(c.ATTACKS[28][1]*1.20)+c.dots[front.id+"Y"].total-c.dots[front.id+"Y"].remaining,"single poison tripwire")
+	check(impacts("trap")==1 and HP-front.hp == roundi(c.ATTACKS[28][1]*1.08)+c.dots[front.id+"Y"].total-c.dots[front.id+"Y"].remaining,"single poison tripwire")
 	outer = enemy(5,1.62)
 	advance(.5)
 	check(outer.hp == HP,"no second trigger")
@@ -450,8 +460,8 @@ func frost() -> void:
 	var right := enemy(8,4)
 	fire(target)
 	advance(1.3)
-	var direct := roundi(104*1.2)
-	var repeat_damage := roundi(52*1.2)
+	var direct := roundi(104*1.08)
+	var repeat_damage := roundi(52*1.08)
 	check(HP-left.hp==direct and HP-right.hp==direct,"one full hit for each new broadside target")
 	check(HP-rear.hp==direct+3*repeat_damage,"two half hits plus vulnerability on overlapping blasts")
 	advance(2.8)
@@ -502,7 +512,7 @@ func control() -> void:
 	var poison: Dictionary = c.dots[front.id+"Y"]
 	fire(front)
 	advance(.4)
-	check(front.forge_poison==0.0 and HP-front.hp==roundi(c.ATTACKS[48][1]*1.20)+poison.total,"consume other tower's poison once")
+	check(front.forge_poison==0.0 and HP-front.hp==roundi(c.ATTACKS[48][1]*1.08)+poison.total,"consume other tower's poison once")
 	reset(49)
 	front = enemy(2)
 	back = enemy(8)
@@ -564,9 +574,9 @@ func control() -> void:
 	advance(.26)
 	check(front.has("gust") and front.hp==HP and back.hp==HP and raid._ice_speed(back)==.5,"snowball launches rider without damage")
 	reset(57)
-	front = enemy(7.5)
+	front = enemy(5.2)
 	check(c._target(rig,57).is_empty(),"volcano ignores unreachable target")
-	front.at = point(7.1)
+	front.at = point(4.98)
 	fire(front)
 	advance(1.3)
 	check(front.hp == HP and front.has("forge_burn"),"final eruption reaches limit")

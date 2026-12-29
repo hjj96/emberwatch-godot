@@ -25,7 +25,7 @@ func _arm(id: int, alt := false) -> Dictionary:
 
 func _behind(id: int, alt := false) -> void:
 	var model := _arm(id,alt)
-	enemy(5.5,0,"flyer")
+	enemy(4.8 if id==57 else 5.5,0,"flyer")
 	if id==43 or (alt and id in [18,22]): enemy(5.5,1.62,"flyer")
 	var installed: Transform3D = rig.node.global_transform
 	var base: Node3D = model.get("Base",rig.node)
@@ -56,13 +56,14 @@ func _behind(id: int, alt := false) -> void:
 
 func _switch(id: int) -> void:
 	var model := _arm(id)
-	var lost := enemy(6,0,"flyer")
+	var distance := 4. if id==57 else 5.5 if id==19 else 7.
+	var lost := enemy(minf(6.,distance),0,"flyer")
 	for i in 12: _step()
 	lost.hp = 0
-	var replacement := enemy(7,-3,"flyer")
+	var replacement := enemy(distance,-3,"flyer")
 	for i in 70:
 		var yaw: float = model.head.rotation.y
-		replacement.at = point(7,-3+.06*i)
+		replacement.at = point(distance,-3+.06*i)
 		_step()
 		check(absf(angle_difference(yaw,model.head.rotation.y))<=PI*STEP+.00001,"snapped on retarget")
 		if rig.last_shot>0: break

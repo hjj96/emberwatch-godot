@@ -122,11 +122,12 @@ func controls() -> void:
 	g.engineering.spawn_switch.button_pressed=true
 	g.tick(STEP,Vector2.ZERO)
 	g._update_hud()
-	check(mode.scout.visible and mode.scout.can_skip and mode.scout.seconds_left==45,"resume")
+	check(mode.scout.visible and mode.scout.can_skip and mode.scout.seconds_left==PRESSURE.BREAK_SECONDS,"resume")
 	mode.award({"id":"champion","type":"champion","family":"champion","at":Vector2(12,9)})
 	check(g.arcade_horde.sections==before,"kill changed stock during break")
 	var t: float=g.now
 	var live: float=raid.elapsed
+	var saved: float=mode.break_left
 	key(KEY_ENTER)
 	key(KEY_ENTER)
 	check(raid.wave==3 and is_same(pending,raid.opening) and raid.opening.event=="bats","consume preview")
@@ -138,7 +139,7 @@ func controls() -> void:
 	check(mode.scout.seconds_left==10 and mode.scout.can_skip,"ten seconds left")
 	before=g.arcade_horde.sections
 	key(KEY_KP_ENTER)
-	check(raid.wave==4 and g.arcade_horde.sections==before and mode.skipped_breaks>54,"accumulated offset")
+	check(raid.wave==4 and g.arcade_horde.sections==before and is_equal_approx(mode.skipped_breaks,saved+10.),"accumulated offset")
 	advance_to_rest(.05)
 	check(mode.scout.seconds_left==1,"last second")
 	before=g.arcade_horde.sections
@@ -156,7 +157,7 @@ func finale() -> void:
 	check(mode.skipped_breaks==0 and mode.forecast.is_empty(),"reset")
 	advance_to_rest()
 	await capture("wave-chief")
-	check(mode.forecast.total==200 and mode.forecast.chief.contains("Вождь"),"north reinforcement")
+	check(mode.forecast.total==400 and mode.forecast.chief.contains("Вождь"),"north reinforcement")
 	key(KEY_ENTER)
 	g.tick(STEP,Vector2.ZERO)
 	check(raid.wave==24 and mode.warlord.boss.hp>0 and raid.spawn_index>0,"early boss with escort")

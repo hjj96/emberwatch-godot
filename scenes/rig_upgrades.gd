@@ -22,7 +22,9 @@ func refresh_language() -> void:
 func profile(kind: String,path := "") -> Dictionary:
 	return config[kind].get(path,config[kind].base)
 
-const TOWER_DAMAGE_SCALE := 1.20
+const TOWER_DAMAGE_SCALE := 1.08
+const TOWER_FIRE_RATE := 2.0
+const TOWER_RANGE_SCALE := .70
 const BOOST_CAP := {"damage":500,"rate":300,"range":100,"size":100}
 
 # Full value on the first card. Each later card scales with the remaining
@@ -57,8 +59,20 @@ const PROJECTILE_SCALE := .8
 func projectile_scale(row: Dictionary) -> float:
 	return PROJECTILE_SCALE * run_multiplier(row,"size")
 
+static func base_interval(authored: float) -> float:
+	return authored/TOWER_FIRE_RATE
+
+func firing_interval(row: Dictionary, authored: float) -> float:
+	return base_interval(authored)/run_multiplier(row,"rate")
+
+static func base_range(authored: float) -> float:
+	return authored*TOWER_RANGE_SCALE
+
+func firing_range(row: Dictionary, authored: float) -> float:
+	return base_range(authored)*run_multiplier(row,"range")
+
 func bolt_range(row: Dictionary, cycle: Dictionary) -> float:
-	return float(cycle.range)*run_multiplier(row,"range")
+	return firing_range(row,cycle.range)
 
 # Runner resistance is applied before the tower and card multipliers.
 static func runner_damage(damage: int) -> int:

@@ -7,19 +7,22 @@ const EVENTS = preload("res://scenes/wave_events.gd")
 const THREATS = preload("res://scenes/bestiary/threat_roster.gd")
 const PALETTES := ["Moss", "Crest", "Slate", "Ash", "RedAsh", "CreamCrest"]
 const STYLES := ["crest", "rush", "hook", "column"]
-const ACTIVE_SECONDS := 30.0
-const BREAK_SECONDS := 45.0
+const ACTIVE_SECONDS := 45.0
+const BREAK_SECONDS := 30.0
+const MAX_RANKS := 5
+const DISPATCH_WINDOW := 5.5
 const STAGE_SECONDS := ACTIVE_SECONDS + BREAK_SECONDS
-# Added to march pace for the leading ranks on each opening front.
-const OPENING_RUSH := [4.2,5.5,.8]
-const PATROL_RUSH := 3.2
+# Extra approach speed on the shorter perimeter-to-camp route. Scouts enter
+# the old 18 m opening at about 9 s and still land their first blow at 20 s.
+const OPENING_RUSH := [1.344,1.76,.256]
+const PATROL_RUSH := 1.024
 const FIRST_HEARTH_HIT := 20.0 # From entering the run, including preparation.
-# A regular siege lasts 24 complete stages. The Warlord takes one of
-# the last 200 places. Cap is high enough to dispatch even slow packs.
+# A wave is a succession of fronts. The live cap is distinct from the
+# dispatch count. In wave 24 the Warlord takes the 400th place.
 const OPENING := [
-	34, 44, 54, 64, 74, 82, 90, 96,
-	104, 112, 120, 128, 136, 144, 152, 160,
-	166, 174, 182, 190, 196, 200, 200, 199,
+	68, 88, 108, 128, 148, 164, 180, 192,
+	208, 224, 240, 256, 272, 288, 304, 320,
+	332, 348, 364, 380, 392, 400, 400, 399,
 ]
 const PEAK_WAVE := 22
 const BOSS_WAVE := 24
@@ -32,7 +35,7 @@ static func plan(number: int, portals: Array, perimeter := true, endless_from :=
 	var wave := maxi(1, number)
 	var endless := endless_from>0 and wave>=endless_from
 	var endless_step := maxi(0,wave-endless_from) if endless else 0
-	var count: int = OPENING[wave-1] if wave<=BOSS_WAVE else MAX_ENEMIES
+	var count: int = OPENING[wave-1] if wave<=BOSS_WAVE else OPENING[PEAK_WAVE-1]
 	var cap := mini(MAX_ENEMIES, count+12)
 	var chapter := mini(wave-1,7)
 	var routes := _routes(portals, wave)
@@ -110,16 +113,24 @@ static func plan(number: int, portals: Array, perimeter := true, endless_from :=
 	var reserved := ROSTER.arcade(queue, wave, endless_step)
 	THREATS.distribute(queue, wave, cap, reserved, endless_step)
 	EVENTS.apply(queue,reserved,result.event)
-	var first: float = queue.front().startAt
-	var span := maxf(.01,float(queue.back().startAt)-first)
+	var initial := .55 if wave==1 else 0.0
+	var ranks:=mini(MAX_RANKS,3+(wave-1)/4)
+	var spacing := (ACTIVE_SECONDS-initial-DISPATCH_WINDOW-.5)/(ranks-1)
 	# Build pressure gradually. Late ranks need combined fire from several
 	# towers, while the speed ceiling keeps the last approach readable.
 	var strength_step := mini(wave-1,BOSS_WAVE-1)+mini(endless_step,14)
 	var toughness := 1.0 + strength_step*(.066 + .001*strength_step)
 	var pace := 1.0 + mini(strength_step,22)*.0145
-	for row in queue:
-		var fraction := (float(row.startAt)-first)/span
-		row.startAt = snappedf(started_at+lerpf(.55 if wave==1 else 0.0,ACTIVE_SECONDS-.35,fraction),.001)
+	# Compress the interleaved packets into a few coordinated advances.
+	# Back ranks get part of their dispatch delay back on the approach.
+	for index in queue.size():
+		var row: Dictionary=queue[index]
+		var position := float(index)*ranks/queue.size()
+		var rank := floori(position)
+		var offset := (position-rank)*DISPATCH_WINDOW
+		row.startAt = snappedf(started_at+initial+rank*spacing+offset,.001)
+		if rift_mouths and not row.has("opening_rush") and row.threat<6 and not row.get("warlord",false):
+			row.approach_seconds=12.5-offset*.56
 		row.hp = THREATS.scaled_hp(row, toughness)
 		if row.get("armored",false):
 			row.plate=ceili(row.hp*.20)
@@ -133,6 +144,7 @@ static func plan(number: int, portals: Array, perimeter := true, endless_from :=
 		queue.sort_custom(_earlier)
 	elif wave>8 and rift_mouths:
 		_shift_packs(result,wave,route_seed)
+	preload("res://scenes/hero_experience.gd").budget_wave(queue,wave)
 	return result
 
 static func _earlier(a: Dictionary, b: Dictionary) -> bool:

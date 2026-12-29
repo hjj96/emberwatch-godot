@@ -75,7 +75,7 @@ func first_wave() -> void:
 	var watch: Control=g.field_hud.get_node("HearthHUD")
 	check(watch._dispatch_left()==0,"no dispatch countdown in prep")
 	raid.begin()
-	check(watch._dispatch_left()==34 and is_equal_approx(watch._seconds_left(),75.),"dispatch and wave clocks are distinct")
+	check(watch._dispatch_left()==68 and is_equal_approx(watch._seconds_left(),75.),"dispatch and wave clocks are distinct")
 	raid.fire=300
 	raid.elapsed=PRESSURE.ACTIVE_SECONDS-2*STEP
 	g.now+=raid.elapsed
@@ -86,13 +86,13 @@ func first_wave() -> void:
 	raid.opening.cap=1
 	g.tick(STEP,Vector2.ZERO)
 	check(mode.break_left==0 and raid.spawn_index==1 and raid.departure_delay==0,"cap before break")
-	check(watch._dispatch_left()==33,"the cap holds 33 pending enemies, not 33 enemies in play")
+	check(watch._dispatch_left()==67,"67 waiting while one is in play")
 	raid.opening.cap=30
 	g.tick(STEP,Vector2.ZERO)
 	g._update_hud()
 	check(raid.phase=="wave" and raid.wave==1 and raid.enemies.has(survivor),"entry lost survivor")
-	check(watch._dispatch_left()==0 and is_equal_approx(watch._seconds_left(),45.),"no stale queued enemies after dispatch closes")
-	check(raid.spawn_index==1 and is_equal_approx(mode.break_left,45.0) and mode.scout.seconds_left==45,"first frame of rest")
+	check(watch._dispatch_left()==0 and is_equal_approx(watch._seconds_left(),PRESSURE.BREAK_SECONDS),"no stale queued enemies after dispatch closes")
+	check(raid.spawn_index==1 and is_equal_approx(mode.break_left,PRESSURE.BREAK_SECONDS) and mode.scout.seconds_left==PRESSURE.BREAK_SECONDS,"first frame of rest")
 	check(mode.scout.visible and mode.scout.report.wave==2 and mode.scout.can_skip,"next wave and early start")
 	check(g.arcade_horde.sections==0 and raid.fire==348,"hearth repair on entry")
 	check(mode.approaches.cues.is_empty() and raid.rifts.charge_index==-1,"false arrival warning")
@@ -131,7 +131,7 @@ func first_wave() -> void:
 			g._update_hud()
 			var left:=PRESSURE.BREAK_SECONDS-i*STEP
 			if not mode.scout.visible or mode.scout.seconds_left!=ceili(left) or not mode.scout.can_skip: missed=true
-	check(not leaked and not missed,"45 seconds of quiet and correct countdown")
+	check(not leaked and not missed,"full interval of quiet and correct countdown")
 	check(raid.enemies.has(survivor) and survivor.at!=old,"lost active orc")
 	check(raid.rifts.charge_index==-1 and mode.approaches.cues.is_empty(),"stale forecast at end of break")
 	check(g.arcade_horde.sections==balance and raid.fire==348,"repeated repairs")
@@ -154,7 +154,7 @@ func first_wave() -> void:
 func clear_during_break() -> void:
 	open_run()
 	raid.begin()
-	raid.elapsed=30.0-STEP
+	raid.elapsed=PRESSURE.ACTIVE_SECONDS-STEP
 	raid._spawn({"portal":0,"type":"orc","x":0.0,"z":-70.0,"hp":20})
 	raid.spawn_index=1
 	g.tick(STEP,Vector2.ZERO)
@@ -162,9 +162,9 @@ func clear_during_break() -> void:
 	raid._damage(raid.enemies.front(),9999,Vector2.ZERO,false)
 	g.tick(STEP,Vector2.ZERO)
 	g._update_hud()
-	check(raid.enemies.is_empty() and mode.scout.seconds_left==35,"time to build after clearing")
+	check(raid.enemies.is_empty() and mode.scout.seconds_left==PRESSURE.BREAK_SECONDS-10,"time to build after clearing")
 	build_and_service()
-	for i in 1398: g.tick(STEP,Vector2.ZERO)
+	for i in (roundi(PRESSURE.BREAK_SECONDS/STEP)-402): g.tick(STEP,Vector2.ZERO)
 	check(raid.enemies.is_empty() and raid.spawn_index==1 and mode.break_left>0,"clearing ended rest early")
 	g.tick(STEP,Vector2.ZERO)
 	check(raid.wave==2 and raid.spawn_index>0,"second wave at 75 seconds")
@@ -198,7 +198,7 @@ func boss_and_endless() -> void:
 	check(raid.wave==25 and raid.opening.endless and mode.break_left==0,"endless restart")
 	raid.elapsed+=PRESSURE.ACTIVE_SECONDS
 	g.tick(STEP,Vector2.ZERO)
-	check(mode.break_left>44.9 and g.events.filter(func(e): return e.kind=="arcadeBoss").size()==1,"endless rest or repeat boss")
+	check(mode.break_left>PRESSURE.BREAK_SECONDS-.1 and g.events.filter(func(e): return e.kind=="arcadeBoss").size()==1,"endless rest or repeat boss")
 
 func run() -> void:
 	fort=load("res://scenes/fort.tscn").instantiate()
@@ -210,5 +210,5 @@ func run() -> void:
 	boss_and_endless()
 	fort._leave_live()
 	await process_frame
-	print("WAVE BREAKS Frontier active=30 rest=45 boss=13:45 errors=",failures)
+	print("WAVE BREAKS Frontier active=45 rest=30 boss=28:45 errors=",failures)
 	quit(0 if failures==0 else 1)

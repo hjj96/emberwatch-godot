@@ -22,7 +22,8 @@ func obstacle(foe: Dictionary, row: Dictionary) -> void:
 		if shape[6]!=row.id: continue
 		for i in 16:
 			var candidate := center+Vector2.RIGHT.rotated(TAU*i/16.0)*(float(shape[4])+float(foe.stats.radius)+.003)
-			if not g._blocked(candidate,candidate,0.0,foe.stats.radius,"",false):
+			var rear:=candidate+center.direction_to(candidate)*.12
+			if not g._blocked(candidate,rear,0.0,foe.stats.radius,"",false) and not g._blocked(candidate,candidate,0.0,foe.stats.radius,"",false):
 				at=candidate
 				break
 		break
@@ -84,8 +85,8 @@ func run() -> void:
 	check(tree.hp==hp,"destroyed a tree despite clear detour")
 	print("FRONTIER APPROACH seconds=",snappedf(siege.elapsed,.01)," max_step=",max_step," hp=",tree.hp)
 	obstacle(foe,tree)
-	obstacle(foe,g.resources[g.raid_forest.outcrops.front()])
+	obstacle(foe,g.resources[g.raid_forest.groves.front().trees.front()])
 	fort._leave_live()
 	await process_frame
-	print("LARGE PATH clearance, shared grid, detour, tree and rock contacts, errors=",errors)
+	print("LARGE PATH clearance, shared grid, detour, clearing and grove contacts, errors=",errors)
 	quit(1 if errors else 0)

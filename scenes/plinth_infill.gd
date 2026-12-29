@@ -8,6 +8,8 @@ static func _profiles() -> void:
 	var courses := [PackedVector2Array(),PackedVector2Array(),PackedVector2Array()]
 	var vertices: PackedVector3Array = PLATFORM.platform_mesh().surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	for p in vertices:
+		# Measure the first recessed course, below the ornamental brass seal.
+		if p.y>=.65 and p.y<PLATFORM.STONE_HEIGHT: continue
 		var level := 0 if p.y<.34 else 1 if p.y<.65 else 2
 		courses[level].append(Vector2(p.x,p.z))
 	for points: PackedVector2Array in courses:

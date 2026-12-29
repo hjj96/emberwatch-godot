@@ -6,16 +6,13 @@ const CLEARINGS = preload("res://scenes/frontier_clearings.gd")
 const OFFSETS := CLEARINGS.GATE_OFFSETS
 var gates: Array[Dictionary]=[]
 const WIND=preload("res://scenes/camp_life.gd")
-const TREASURE=preload("res://scenes/guarded_treasure.gd")
 const STEMS:="RaidForestSpruce"
-const ROCKS:="RaidForestOutcrops"
 const STUMPS:="RaidForestStumps"
 const MAX_PER_GROVE:=7
 const WIDTH:=.90 # room for the champion, not just for light orcs
 const LOW_WATER:=.44
 const MAX_POCKETS:=13
 const TREE_REST:=120.0
-const ORE_REST:=175.0
 const BUILD_EDGE:=26.5
 const FOREST_MIN:=14.85
 # Overlapping lobes create crowns of different ages and irregular outer edges,
@@ -35,33 +32,19 @@ var groves: Array[Dictionary]=[]
 var trees: Array[String]=[]
 var clearing: Array[String]=[]
 var growth_reserves: Array[Vector3]=[]
-var treasure_reserves: Array[Vector3]=[]
 var timber:=preload("res://scenes/forest/timber.gd").new()
-var outcrops: Array[String]=[]
 var renewable: Dictionary={}
 var depleted_at: Dictionary={}
 var next_refresh:=0.0
 
 func setup(live: Node3D) -> void:
 	game=live
-	# These positions are read before treasure art is instantiated, from
-	# the same authored source the encounter uses. Reserve only the real
-	# chest entrance and sentry footing, not the whole attraction.
-	for encounter: Array in TREASURE.SITES.get(game.map_id,[]):
-		var chest:Vector2=encounter[2]
-		treasure_reserves.append(Vector3(chest.x,chest.y,2.95))
-		for post: Vector2 in encounter[4]:
-			treasure_reserves.append(Vector3(post.x,post.y,1.52))
 	var plan:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/live-build.json"))
-	for entry: Array in plan.maps[game.map_id].finds:
-		# The authored early caches include walking room for their optional
-		# encounter; the forest never writes into those encounter footprints.
-		growth_reserves.append(Vector3(entry[0],entry[1],7.35 if Vector2(entry[0],entry[1]).length_squared()<750 else 3.65))
 	for row: Dictionary in plan.landmarks:
 		growth_reserves.append(Vector3(row.x,row.z,float(row.radius)+2.0))
-	for meta in ["chest","workbench"]:
-		var at: Dictionary=game.data.meta[meta]
-		growth_reserves.append(Vector3(at.x,at.z,4.35))
+	# Leave the former workshop yard clear for the player's wall grid.
+	var yard: Dictionary=game.data.meta.workbench
+	growth_reserves.append(Vector3(yard.x+1.5,yard.z,4.35))
 	for kind in ["ruin","tower"]:
 		var row: Dictionary=plan[kind]
 		growth_reserves.append(Vector3(row.x,row.z,float(row.get("radius",2.5))+1.8))
@@ -74,7 +57,6 @@ func setup(live: Node3D) -> void:
 		groves.append(group)
 	_fill_groves()
 	timber.setup(self,game)
-	_fill_outcrops()
 	_prepare_gates()
 
 func _clear(at: Vector2, width: float) -> bool:
@@ -160,17 +142,15 @@ func _batch(mesh: Mesh, count: int, name: String, painted: bool) -> MultiMeshIns
 	game.batches[name]=node
 	return node
 
-func _register_resource(id: String, kind: String, at: Vector2, hp: int, radius: float, index: int, batch: String, stump: Array=[]) -> void:
-	var record:Dictionary={"id":id,"type":kind,"x":at.x,"z":at.y,"hp":hp,"maxHp":hp,"campSupply":false}
-	var solid:Array=[at.x,at.y,at.x,at.y,radius,100 if kind=="tree" else .93,id,kind]
+func _register_tree(id: String, at: Vector2, radius: float, index: int, stump: Array) -> void:
+	var record:Dictionary={"id":id,"type":"tree","x":at.x,"z":at.y,"hp":2,"maxHp":2,"campSupply":false}
+	var solid:Array=[at.x,at.y,at.x,at.y,radius,100,id,"tree"]
 	game.resources[id]=record
 	game.data.resources.append(record)
 	game.data.solids.append(solid)
 	game._index_one_solid(solid)
-	var slot: Dictionary={"parts":[[batch,index]]}
-	if not stump.is_empty(): slot.stump=[STUMPS,index,stump]
-	game.data.slots[id]=slot
-	renewable[id]=TREE_REST if kind=="tree" else ORE_REST
+	game.data.slots[id]={"parts":[[STEMS,index]],"stump":[STUMPS,index,stump]}
+	renewable[id]=TREE_REST
 
 func _plant(id: String, at: Vector2, y: float, index: int, rng: RandomNumberGenerator, for_clearing := false) -> Transform3D:
 	var scale:=rng.randf_range(.70,1.18) if for_clearing else rng.randf_range(.66,1.075)
@@ -179,7 +159,7 @@ func _plant(id: String, at: Vector2, y: float, index: int, rng: RandomNumberGene
 	var tf:=Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(scale,scale*rng.randf_range(.93,1.12),scale)),spot)
 	var stump_size:=Vector3(scale,scale*(.29 if for_clearing else 1.0),scale)
 	var root_transform:=Transform3D(Basis(Vector3.UP,turn).scaled(stump_size),spot+Vector3.UP*(.038 if for_clearing else .13))
-	_register_resource(id,"tree",at,2,.36*scale,index,STEMS,_flat(root_transform))
+	_register_tree(id,at,.36*scale,index,_flat(root_transform))
 	if for_clearing:
 		renewable.erase(id)
 		clearing.append(id)
@@ -189,6 +169,7 @@ func _plant(id: String, at: Vector2, y: float, index: int, rng: RandomNumberGene
 
 func _in_approach(point: Vector2) -> bool:
 	# Leave main approach axes open even where supply clusters flank the yard.
+	if point.length_squared()>CLEARINGS.RADIUS*CLEARINGS.RADIUS and CLEARINGS.approach(point,game.data.meta.limit): return true
 	for group in groves:
 		var forward:Vector2=group.out
 		if point.dot(forward)>0.0 and absf(point.dot(group.right))<5.7: return true
@@ -201,7 +182,7 @@ func _supply_spot(rng: RandomNumberGenerator, section: int, reach: float, tries:
 	for i in tries:
 		var angle:float=(float(section)+.5)*PI*.5+rng.randf_range(-.46,.46)
 		var at:=Vector2.from_angle(angle)*rng.randf_range(20.8,30.9)
-		if maxf(absf(at.x),absf(at.y))<17.3 or _in_approach(at) or _treasure_reserved(at) or not _clear(at,reach): continue
+		if maxf(absf(at.x),absf(at.y))<17.3 or _in_approach(at) or not _clear(at,reach): continue
 		var y:float=game.ground(at)
 		if game._surface(at,game.data.wet)>.065 or absf(float(game.ground(at+Vector2(.86,.42)))-y)>.57: continue
 		var access:=0
@@ -211,13 +192,8 @@ func _supply_spot(rng: RandomNumberGenerator, section: int, reach: float, tries:
 	return Vector2.INF
 
 
-func _treasure_reserved(at: Vector2) -> bool:
-	for disk in treasure_reserves:
-		if at.distance_squared_to(Vector2(disk.x,disk.y))<disk.z*disk.z: return true
-	return false
-
 func _edge_reserved(at: Vector2) -> bool:
-	if _in_approach(at) or _treasure_reserved(at): return true
+	if _in_approach(at): return true
 	for island in growth_reserves:
 		if at.distance_squared_to(Vector2(island.x,island.y))<island.z*island.z: return true
 	return false
@@ -229,7 +205,7 @@ func _woodline_score(at: Vector2, lobe: Array) -> float:
 func extension_allowed(at: Vector2) -> bool:
 	if at.length_squared()>BUILD_EDGE*BUILD_EDGE or _edge_reserved(at): return false
 	# All inner lobes reach the original 14m courtyard. Don't open isolated
-	# outposts further out or intrude on approaches/chests/caches.
+	# outposts further out or intrude on approaches.
 	for index in [0,2,4,6]:
 		if _woodline_score(at,WOODLANDS[index])<1.38: return true
 	return false
@@ -307,14 +283,14 @@ func _fill_groves() -> void:
 		var rng:=RandomNumberGenerator.new()
 		rng.seed=15747+index*3527+int(game.data.meta.limit)*61
 		# Two staggered banks of full spruce, not a row of identical props.
-		for tries in range(180):
+		for tries in range(480):
 			if group.trees.size()>=MAX_PER_GROVE: break
 			var side:=1.0 if tries%2==0 else -1.0
 			var depth:=rng.randf_range(-6.25,12.85)
 			var lateral:=rng.randf_range(3.75,11.55)+sin(depth*.43+index)*1.12
 			var at:=center+outward*depth+right*lateral*side
 			if CLEARINGS.approach(at,game.data.meta.limit): continue
-			if not _clear(at,1.28) or game._surface(at,game.data.wet)>.065 or _reserved(at,group) or _treasure_reserved(at): continue
+			if not _clear(at,1.28) or game._surface(at,game.data.wet)>.065 or _reserved(at,group): continue
 			if at.length_squared()<24.0*24.0: continue
 			var y:float=game.ground(at)
 			if absf(float(game.ground(at+Vector2(.75,.35)))-y)>.61: continue
@@ -348,34 +324,6 @@ func _fill_groves() -> void:
 		stumps.multimesh.set_instance_transform(i,Transform3D(Basis.from_scale(Vector3.ZERO),Vector3.ZERO))
 	game.batch_matrices[STEMS]=transforms
 	WIND.sway_batched(forest,wind_parts,game,{})
-
-func _fill_outcrops() -> void:
-	var source:Node3D=game.meshes.get("rock-1")
-	if not is_instance_valid(source): return
-	var original:MeshInstance3D=source.find_child("RockMesh*",true,false)
-	if not is_instance_valid(original) or not is_instance_valid(original.mesh): return
-	var authored:=source.global_transform.affine_inverse()*original.global_transform
-	var poses:Array[Transform3D]=[]
-	var matrices:= []
-	var rng:=RandomNumberGenerator.new()
-	rng.seed=284239+int(game.data.meta.limit)
-	# Keep the six supply deposits. The far approaches use only their
-	# authored boulders, so a depleted grove cannot grow a new blocker.
-	for index in 6:
-		var at:=_supply_spot(rng,index%4,1.65,60)
-		if not at.is_finite(): continue
-		var scale:=rng.randf_range(.82,1.07)
-		var root:=Transform3D(Basis(Vector3.UP,rng.randf_range(-PI,PI)).scaled(Vector3(scale,scale*.86,scale)),Vector3(at.x,game.ground(at),at.y))
-		var tf:=root*authored
-		var id:="forest-outcrop-%02d"%index
-		_register_resource(id,"rock",at,4,.72*scale,poses.size(),ROCKS)
-		outcrops.append(id)
-		poses.append(tf)
-		matrices.append_array(_flat(tf))
-	if poses.is_empty(): return
-	var node:=_batch(original.mesh,poses.size(),ROCKS,false)
-	for i in poses.size(): node.multimesh.set_instance_transform(i,poses[i])
-	game.batch_matrices[ROCKS]=matrices
 
 func depleted(id: String) -> void:
 	var row:Dictionary=game.resources.get(id,{})

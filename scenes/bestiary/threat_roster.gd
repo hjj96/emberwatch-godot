@@ -2,6 +2,7 @@ extends RefCounted
 ## Base stats at wave 1, before the schedule's HP and march modifiers.
 ## Stats are private to each enemy. A combat effect must never edit the catalogue.
 const ORC_HP := 43
+const FIELD_SCALE := preload("res://scenes/main_mode.gd").ACTOR_SCALE
 # Indexed by threat - 1. Apply these after the wave's original rounding.
 const HP_PERCENT := [200, 220, 240, 260, 280, 300]
 const HEALTH_SCALE := 0.80
@@ -159,7 +160,7 @@ static func distribute(queue: Array, wave: int, cap: int, reserved: int, endless
 	var extra := 0 if pools[2].is_empty() else clampi(roundi(queue.size() * share) - heavy, 0, slots.size())
 	# Keep the first armoured encounters and a rising share as the fourth front opens.
 	if wave in [3,4,5]:
-		extra = clampi([5,8,10][wave-3] - heavy, 0, slots.size())
+		extra = clampi([10,16,20][wave-3] - heavy, 0, slots.size())
 	var shots := clampi(roundi((queue.size() - boss_count) * .30) - ranged, 0, slots.size())
 	var elite_shots := 0 if pools[3].is_empty() else clampi(roundi(extra * .30), maxi(0, shots + extra - slots.size()), mini(shots, extra))
 	var quota := [slots.size() - extra - shots + elite_shots, shots - elite_shots, extra - elite_shots, elite_shots]

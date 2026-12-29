@@ -1,5 +1,5 @@
 extends SceneTree
-## Real Frontier trees and rocks, combat contact timing, cover and no rewards.
+## Real Frontier trees, combat contact timing, clear former rock sites and no rewards.
 const AIM = preload("res://tests/aim_fixture.gd")
 const STEP := 1.0/60.0
 var errors := 0
@@ -50,8 +50,8 @@ func hero(id: String) -> void:
 	g._restore_resource(id)
 
 func forest() -> void:
-	# The procedural grove and outcrops use MultiMesh slots instead of nodes.
-	for id in [g.raid_forest.clearing.front(),g.raid_forest.outcrops.front()]:
+	# The nearby woodline and distant gate groves both use MultiMesh slots.
+	for id in [g.raid_forest.clearing.front(),g.raid_forest.groves.front().trees.front()]:
 		var row: Dictionary = g.resources[id]
 		var p := Vector2(row.x,row.z)
 		var height: float = minf(.5,row.hit_height*.5)
@@ -90,7 +90,9 @@ func tower(id: String, kind: String, forge := false) -> void:
 		siege.elapsed += 4.0
 		check(AIM.wait_for_shot(siege,row,STEP),kind+" failed to target enemy")
 		check(int(cover.hp)==hp-i,kind+" damage at launch")
-		for j in 46:
+		# Resolve one projectile. The fire ballista reloads in 0.575 s,
+		# while the catapult needs 0.72 s to finish its arc.
+		for j in (30 if forge else 46):
 			siege.elapsed += STEP
 			siege.arcade_volley.tick(STEP)
 			siege.heavy.tick(STEP)
@@ -130,18 +132,20 @@ func _run() -> void:
 	# countdown now finishes during the first sequence of tree swings.
 	g.arcade_horde.auto_spawn=false
 	hero("tree-0")
-	hero("rock-0")
+	hero("tree-1")
 	g.arcade_horde.auto_spawn=true
 	check(siege.begin(),"start wave")
 	tower("tree-0","turret")
-	tower("rock-0","cannon")
+	tower("tree-0","cannon")
 	tower("tree-0","turret",true)
 	tower("tree-0","catapult")
 	forest()
-	var rock: Dictionary = g.resources["rock-0"]
+	var original:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/frontier-live.json"))
+	var rock: Dictionary = original.resources.filter(func(row): return row.id=="rock-0").front()
 	var at := Vector2(rock.x,rock.z)
+	check(not g.resources.has(rock.id) and not g._blocked(at,at,0,.1,"",false),"rock site still blocked")
 	var hit := {}
-	check(siege.projectile_clear(siege._world(at+Vector2.UP*3,.7),siege._world(at+Vector2.DOWN*3,.7),"","",3.0,false,hit),"clear arc hit low rock")
+	check(siege.projectile_clear(siege._world(at+Vector2.UP*3,.7),siege._world(at+Vector2.DOWN*3,.7),"","",0.,false,hit),"shot hit removed rock")
 	check(g.arcade_horde.sections==reserve and g.stock==stock and g.bag==bag and g.experience.xp==0 and siege.kills==0,"unearned rewards")
 	print("SCENERY Frontier contact, cover and inventory errors=",errors)
 	fort.queue_free()

@@ -47,6 +47,7 @@ func clear_course(g:Node3D)->Vector2:
 	for z in range(-40,41,3):
 		for x in range(-40,41,3):
 			var p:=Vector2(x,z)
+			if p.length()>g.MAIN.HERO_RADIUS-8: continue
 			if not g._blocked(p,p,0.0,5.4,"",false) and g._surface(p,g.data.wet)<.04: return p
 	return Vector2(0,6)
 

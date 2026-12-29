@@ -7,6 +7,7 @@ signal deployed(layout: String, id: int, alternate: bool)
 signal new_tower
 var battle_mode := false
 var battle_bonuses := {}
+const UPGRADES = preload("res://scenes/rig_upgrades.gd")
 var _bolt_profile := {}
 var _bonus_line: Label
 var _hand := {}
@@ -586,7 +587,7 @@ func _range_text(id: int) -> String:
 	elif id <= 3: reach = HEAVY.CONFIG["catapult" if id==2 else "cannon"].range
 	else: reach = COMBAT.ATTACKS[id][3]
 	var scale_range: float = battle_bonuses.get(board[4], {}).get("range", 1.0)
-	reach = snappedf(reach * scale_range, .001)
+	reach = snappedf(UPGRADES.base_range(reach) * scale_range, .001)
 	var minimum := ""
 	if id == 2 or id == 3:
 		minimum = LANG.decimal(str(HEAVY.CONFIG["catapult" if id==2 else "cannon"].min))+"–"

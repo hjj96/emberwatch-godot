@@ -8,6 +8,7 @@ const MAX_DRAWS := 2
 const SPEED := 18.0
 const DAMAGE := 12
 const Reach = preload("res://scenes/enemy_reach.gd")
+const HIT_RADIUS := .43 * Reach.MAIN.ACTOR_SCALE
 var battle: Node3D
 var g: Node3D
 var draws := {}
@@ -34,8 +35,8 @@ func update(foe: Dictionary) -> bool:
 	if gap<2.35*2.35 or gap>RANGE*RANGE: return false
 	foe.bow_ready=time+.22
 	var to: Vector2=g.position_xz
-	var source: Vector3=battle._world(at+at.direction_to(to)*.39,1.19)
-	var target: Vector3=battle._world(to,g.air+.96)
+	var source: Vector3=battle._world(at+at.direction_to(to)*.39*g.MAIN.ACTOR_SCALE,1.19*g.MAIN.ACTOR_SCALE)
+	var target: Vector3=battle._world(to,g.air+g.MAIN.HERO_TORSO)
 	if not battle.projectile_clear(source,target,""): return false
 	foe.bow_aim=at.direction_to(to)
 	foe.bow_order={"start":time,"contact":time+WINDUP,"target":to,"to":target,"from":source,"arc":0.0}
@@ -105,7 +106,7 @@ func pose(foe: Dictionary) -> void:
 	if not order.is_empty(): order.from=bow.global_position
 
 func tick() -> void:
-	var center: Vector3=battle._world(g.position_xz,g.air+.96)
+	var center: Vector3=battle._world(g.position_xz,g.air+g.MAIN.HERO_TORSO)
 	for i in range(shots.size()-1,-1,-1):
 		var shot: Dictionary=shots[i]
 		var from: Vector3=shot.last
@@ -113,8 +114,8 @@ func tick() -> void:
 		var u:=clampf((float(battle.elapsed)-float(shot.launch))/maxf(.045,shot.duration),0,1)
 		var to: Vector3=Vector3(shot.from).lerp(goal,u)
 		var closest:=Geometry3D.get_closest_point_to_segment(center,from,to)
-		var touches: bool=g.hp>0 and closest.distance_squared_to(center)<.43*.43
-		if touches: to=Reach.entry(from,to,center,.43)
+		var touches: bool=g.hp>0 and closest.distance_squared_to(center)<HIT_RADIUS*HIT_RADIUS
+		if touches: to=Reach.entry(from,to,center,HIT_RADIUS)
 		var blocked: bool=not battle.projectile_clear(from,to,"")
 		if blocked or touches or u>=1.0:
 			var hit:=false

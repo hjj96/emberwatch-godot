@@ -192,7 +192,8 @@ func _run() -> void:
 	_barrier("wall",Vector2(-3,4),"stone")
 	_tower()
 	_cover("tree-0","wood_hit","tree_fall")
-	_cover("rock-0","stone_hit","rock_break")
+	# Stone cues now come from the summoned monolith in _orc().
+	_check(not g.resources.has("rock-0"),"removed boulder is still live")
 	_orc()
 	_rewards()
 	_check(heard.size()==16 and not heard.has("coin"),"missing cues "+str(heard.keys()))

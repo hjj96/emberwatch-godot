@@ -64,8 +64,8 @@ func gap(point: Vector3, kind: String, radius: float, center: Vector2) -> float:
 	var z:=center.y-point.z
 	match kind:
 		"hero":
-			if point.y<0. or point.y>1.77: return INF
-			var cap:=maxf(0.,absf(point.y-.885)-.665)
+			if point.y<0. or point.y>1.77*Mode.ACTOR_SCALE: return INF
+			var cap:=maxf(0.,absf(point.y-.885*Mode.ACTOR_SCALE)-.665*Mode.ACTOR_SCALE)
 			return sqrt(x*x+z*z+cap*cap)-radius
 		"wall":
 			if point.y<0. or point.y>1.89: return INF
@@ -194,9 +194,10 @@ func pinned() -> void:
 	var foe:=spawn({"bestiary":"41-copper"})
 	# Place the rear rim halfway through the backstep, even on smaller platforms.
 	var rim:=radius+float(foe.stats.radius)
-	var mark:=tower+Vector2.DOWN*(rim+.5*(2.40+float(foe.melee_reach)))
+	var inside:=float(foe.melee_reach)-.20
+	var mark:=tower+Vector2.DOWN*(rim+.5*(inside+float(foe.melee_reach)))
 	g.position_xz=mark
-	var start:=mark+Vector2.UP*2.40
+	var start:=mark+Vector2.UP*inside
 	foe.at=start
 	check(not g._blocked(start,start,0.,foe.stats.radius,"",false),"blocked start")
 	check(g._blocked(start,mark+Vector2.UP*foe.melee_reach,0.,foe.stats.radius),"backstep unobstructed")

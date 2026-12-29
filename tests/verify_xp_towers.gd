@@ -88,12 +88,12 @@ func _compare() -> void:
 	_reset()
 	check(is_equal_approx(_cycle(),cycle/2.0),"rate")
 	if rig.forge_id > 3:
-		check(is_equal_approx(combat.reach(rig,rig.forge_id),combat.ATTACKS[rig.forge_id][3]*2.0),"range")
+		check(is_equal_approx(combat.reach(rig,rig.forge_id),combat.ATTACKS[rig.forge_id][3]*.70*2.0),"range")
 	if rig.forge_id in [1,2,3,4,8,12]:
 		_check_reach()
 	if rig.forge_id == 57:
 		_reset()
-		_spawn(AT+Vector2(13,0))
+		_spawn(AT+Vector2(9.5,0))
 		check(AIM.wait_for_shot(siege,rig),"volcano did not acquire distant target")
 		for i in 16:
 			siege.elapsed += .1
@@ -180,7 +180,7 @@ func _fire(lethal := false) -> int:
 	var hp := 1 if lethal else 10000
 	var rear := Vector2(9,0) if rig.forge_id==62 else Vector2(6.7,.3)
 	for offset in [Vector2(6,0),Vector2(5.2,0),Vector2(6,1.62),rear]:
-		var at: Vector2 = AT+offset
+		var at: Vector2 = AT+offset*(.7 if rig.forge_id==57 else 1.)
 		# Give the drakkar's rear volley a clear line past the scenery.
 		if rig.forge_id==62: at = AT+(offset-Vector2.RIGHT).rotated(PI*.25)
 		_spawn(at,hp)

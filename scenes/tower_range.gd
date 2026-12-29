@@ -56,18 +56,18 @@ func _profile(b: Node3D, row: Dictionary, id: int) -> void:
 		reach=b.upgrades.bolt_range(row,cycle)
 		if game.siege.elapsed<float(row.get("eclipse_until",0.0)): reach*=.75
 		minimum=0.0
-		target_height=.93
+		target_height=.93*game.siege.ThreatRoster.FIELD_SCALE
 		arc=game.siege.arcade_volley.MAX_RISE
 	elif id<=3:
 		var p: Dictionary=game.siege.heavy.CONFIG[row.type]
-		reach=float(p.range)*b.upgrades.run_multiplier(row,"range")
+		reach=b.upgrades.firing_range(row,p.range)
 		minimum=p.min
 		target_height=.21 if row.type=="catapult" else .55
 		arc=p.arc
 	else:
 		reach=combat.reach(row,id)
 		minimum=.35
-		target_height=.8
+		target_height=.8*game.siege.ThreatRoster.FIELD_SCALE
 		if row.type=="catapult" or id in [25,28,50]: arc=2.8
 
 # Compare actual reach and a sample impact footprint without mutating
@@ -248,6 +248,4 @@ func _stamp(b: Node3D,s: Array,radius: float,top: float,row: Dictionary) -> void
 			if row.is_empty():
 				heights[index]=minf(heights[index],-top)
 			else:
-				var height:=top
-				if row.has("sockets"): height+=b.panel_height(row,p)-float(s[5])
-				heights[index]=maxf(heights[index],height+TOP_OFFSET)
+				heights[index]=maxf(heights[index],top+TOP_OFFSET)

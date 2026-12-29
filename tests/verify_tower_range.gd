@@ -59,7 +59,7 @@ func _field() -> void:
 	if key.is_empty(): return
 	rig=b.records[key]
 	_view(2)
-	check(b.focused_id==key and ring.visible and ring.center==HOME and ring.reach==18.,"center focus")
+	check(b.focused_id==key and ring.visible and ring.center==HOME and is_equal_approx(ring.reach,12.6),"center focus")
 	check(_cover_at(Vector2.ZERO)==0.,"campfire masks the firing range")
 	_view(2,PI*.5)
 	check(not ring.visible,"looking away")
@@ -87,15 +87,15 @@ func _field() -> void:
 		g._update_hud()
 		check(_cover_at(at)==0.,"dismantling clears the line of fire")
 	_clear_scenery("tree")
-	_clear_scenery("rock")
+	check(not g.resources.values().any(func(prop): return prop.type=="rock"),"removed rock masks range")
 	var card:={"stat":"range","percent":50}
 	f.grant_boost(card)
 	check(f.apply_boost(key,card),"apply range modifier")
 	g._update_hud()
-	check(ring.visible and is_equal_approx(ring.reach,27.),"in-place upgrade")
+	check(ring.visible and is_equal_approx(ring.reach,18.9),"in-place upgrade")
 	rig.eclipse_until=raid.elapsed+1.
 	g._update_hud()
-	check(is_equal_approx(ring.reach,20.25),"temporary eclipse")
+	check(is_equal_approx(ring.reach,14.175),"temporary eclipse")
 	rig.erase("eclipse_until")
 	f.grant_card(1)
 	check(f.fuse(key,1),"fusion")
@@ -109,7 +109,8 @@ func _all() -> void:
 		ring.present(g.build,rig,rig.node)
 		check(ring.visible and ring.reach>ring.minimum and ring.indirect==(id in c.INDIRECT),"live targeting profile")
 		if id>3: check(is_equal_approx(ring.reach,c.reach(rig,id)),"forge distance")
-		elif id>1: check(is_equal_approx(ring.reach,raid.heavy.CONFIG[rig.type].range),"heavy distance")
+		var authored: float = c.ATTACKS[id][3] if id>3 else [0.,18.,16.5,15.5][id]
+		check(is_equal_approx(ring.reach,authored*.70),"70%% range for tower %d"%id)
 		var muzzle: Vector3=ring.MOTION.muzzle(rig,Vector2.UP)
 		check((ring.global_position+ring.muzzle).distance_to(muzzle)<.001,"muzzle matches combat")
 		var forge: Node=g.battle_forge
@@ -130,8 +131,9 @@ func _across_camp() -> void:
 	for id in [1,2,3,4,26,31]:
 		reset(id)
 		rig.last_shot = -100.
-		var target := enemy(HOME.length()*2.)
-		enemy(HOME.length()*2.,.5) # Catapults need a group.
+		# The cannon's new limit is 10.85 m. Both targets are beyond the fire.
+		var target := enemy(10.)
+		enemy(10.,.5) # Catapults need a group.
 		check(AIM.wait_for_shot(raid,rig),"no shot across campfire")
 		for i in 40:
 			raid.elapsed += STEP

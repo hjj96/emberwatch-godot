@@ -183,6 +183,70 @@ func _wall(at: Vector2, turns := 0) -> String:
 	var row: Dictionary = g.build.snap("wall",at,turns)
 	return g.build._finish_ground(row,false)
 
+func _marcher(at: Vector2, role:={}) -> Dictionary:
+	var foe:=_spawn(at,role)
+	foe.raid=raid.opening.queue.back()
+	foe.raid_link=false
+	g.position_xz=Vector2(-9,5)
+	return foe
+
+func _exposed() -> void:
+	var key: String=g.battle_forge.place_base("turret",NEAR)
+	if not _check(not key.is_empty(),"exposed tower fixture"): return
+	var gun: Dictionary=g.build.records[key]
+	gun.last_shot=INF
+	var foe:=_marcher(Vector2(6,6))
+	var start: int=raid.fire
+	for i in 1800:
+		g.tick(STEP,Vector2.ZERO)
+		if raid.fire<start: break
+	_check(gun.hp==0 and not foe.has("siege_target"),"break silent blocking tower and relinquish slot")
+	_check(raid.fire<start,"attack fire after tower falls")
+
+func _ignore_rear_gun() -> void:
+	var key: String=g.battle_forge.place_base("turret",NEAR)
+	if not _check(not key.is_empty(),"rear tower fixture"): return
+	var foe:=_marcher(Vector2(2,2))
+	targets.fired(foe,key)
+	_decision()
+	raid._guide(foe)
+	_check(_target(foe).is_empty(),"do not turn back from the fire toward a gun")
+
+func _breach_route() -> void:
+	var hole:=Vector2(1,-6)
+	var key:=_wall(hole)
+	for x in [-4,-2,2,4]: _wall(hole+Vector2(x,0))
+	g.build.invalidate_index()
+	var foe:=_marcher(Vector2(1,-9))
+	var wall: Dictionary=g.build.records[key]
+	_check(targets.blocker(foe.at,foe.stats.radius,6.).get("id","")==key,"nearest blocking wall")
+	raid._structure_hit(wall,foe,9999)
+	g.tick(STEP,Vector2.ZERO)
+	_check(g.events.any(func(e): return e.kind=="breachRoute" and e.wall==key),"advance through opening")
+	for i in 220:
+		g.tick(STEP,Vector2.ZERO)
+		if foe.at.y>-5.: break
+	_check(foe.at.y>-5.,"cross the breach")
+
+func _siege_cast() -> void:
+	var key:=_wall(Vector2(1,-6))
+	var wall: Dictionary=g.build.records[key]
+	var before: int=raid.fire
+	var foe:=_marcher(Vector2(1,-9),{"bestiary":"09-abyss"})
+	for target in [key,"hearth"]:
+		foe.next=0.
+		foe.ranged_ready=0.
+		if not _check(raid.ranged.update(foe) and foe.get("ranged_order",{}).get("target","")==target,"select "+target): return
+		for i in 95:
+			raid.elapsed+=STEP
+			if foe.has("ranged_order"): raid._enemy(foe,STEP)
+			raid.ranged.tick()
+		if target==key:
+			_check(wall.hp<wall.max_hp and raid.fire==before,"projectile strikes wall first")
+			raid._structure_hit(wall,foe,9999)
+		else:
+			_check(raid.fire<before,"clear line onto hearth")
+
 func _enclosed() -> void:
 	var nearest: String = g.battle_forge.place_base("turret",NEAR)
 	var distant: String = g.battle_forge.place_base("turret",FAR)
@@ -235,7 +299,8 @@ func _run() -> void:
 	for map_id in [preload("res://scenes/main_mode.gd").MAP_ID]:
 		var prior := errors
 		for test in [_under_fire,_reservations,_specialists,_forge.bind(7),_forge.bind(6),_artillery.bind("cannon"),_artillery.bind("catapult"),
-				_shot_memory,_enclosed,_wall_lane.bind(false),_wall_lane.bind(true)]:
+				_shot_memory,_enclosed,_wall_lane.bind(false),_wall_lane.bind(true),
+				_exposed,_ignore_rear_gun,_breach_route,_siege_cast]:
 			_open(map_id)
 			test.call()
 			fort._leave_live()

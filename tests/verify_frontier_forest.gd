@@ -71,7 +71,8 @@ func inspect() -> void:
 			check_cell(node,bit[1],pose)
 		check(pieces>0 and row.hit_height>2.,"Утрачен силуэт "+id)
 		check(absf(row.hit_height-(top-floor_y))<.00001,"Изменена высота попадания "+id)
-	check(cases.size()==6,"Нет представителя одной из групп леса")
+	# The outer ridge is outside the new 104 m playfield.
+	check(cases.has_all(["birch","pine","spruce","middle","grove"]),"Нет представителя одной из групп леса")
 	for mesh:ArrayMesh in seen:
 		var fmt:int=mesh.surface_get_format(0)
 		var attributes:=Mesh.ARRAY_FORMAT_COLOR|Mesh.ARRAY_FORMAT_TEX_UV|Mesh.ARRAY_FORMAT_TEX_UV2

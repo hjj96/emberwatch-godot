@@ -7,10 +7,13 @@ const Shape = preload("res://scenes/bestiary/style/silhouettes.gd")
 const Chiefs = preload("res://scenes/bestiary/style/chiefs.gd")
 const Outfit = preload("res://scenes/bestiary/style/outfit.gd")
 const PAINT = preload("res://scenes/bestiary/style/vellum.gdshader")
-const BAKED := &"frontier_portrait_v1"
+const Colours = preload("res://scenes/bestiary/style/pigments.gd")
+const BRUSH = preload("res://assets/meadow/brush-field.png")
+const PATTERNS = preload("res://scenes/bestiary/style/brushwork.svg")
+const BAKED := &"frontier_portrait_v3"
 static var _cache := {}
 
-static func build(id: String, obj: MeshInstance3D) -> ArrayMesh:
+static func build(id: String, obj: MeshInstance3D, contacts := false) -> ArrayMesh:
 	# A new asset can be previewed before its eye and impact sockets
 	# are authored. In that case leave the original imported model intact.
 	if not Carving.Sockets.TIPS.has(id) or not Carving.Eyes.CATALOGUE.data.has(id): return null
@@ -29,14 +32,17 @@ static func build(id: String, obj: MeshInstance3D) -> ArrayMesh:
 	mat.shader = PAINT
 	mat.set_shader_parameter(&"paint",skin.albedo_texture)
 	mat.set_shader_parameter(&"orm",skin.orm_texture if skin is ORMMaterial3D else skin.roughness_texture)
-	var result := cut.finish()
+	Colours.apply(id,cut,mat)
+	mat.set_shader_parameter(&"brush",BRUSH)
+	mat.set_shader_parameter(&"patterns",PATTERNS)
+	var result := cut.finish(obj.mesh.get_aabb().size.y*.152 if contacts else 0.)
 	result.surface_set_material(0,mat)
 	return result
 
 static func bake(id: String, obj: MeshInstance3D) -> void:
 	# Keep the raw atlas and bind-space bounds available to preview tools,
 	# collision sizing and hit targets. Bake once, outside the wave clock.
-	var mesh := build(id,obj)
+	var mesh := build(id,obj,true)
 	if mesh: obj.set_meta(BAKED,mesh)
 
 static func apply(id: String, obj: MeshInstance3D) -> void:

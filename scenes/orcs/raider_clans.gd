@@ -9,6 +9,8 @@ const EYE = preload("res://scenes/orcs/raider_eye.gdshader")
 const FACE = preload("res://scenes/orcs/raider_skin.gdshader")
 const STEEL = preload("res://scenes/orcs/raider_steel.gdshader")
 const GRAIN = preload("res://assets/meadow/brush-field.png")
+const PATTERNS = preload("res://scenes/bestiary/style/brushwork.svg")
+const Print = preload("res://scenes/bestiary/style/print.gd").Plate
 const Role = RIG.Role
 # Uniform, lining or hair, forged metal. Preserve the skin of each GLB.
 const LOOKS := {
@@ -26,6 +28,13 @@ const LOOKS := {
 }
 # Reserve a single bold cheek stroke for the two melee silhouettes.
 const MARKS := {Role.BERSERKER: Color("8c2220"), Role.CAPTAIN: Color("a83221")}
+const LIDS := [
+	Color("4b7053"), Color("6b783d"), Color("637690"), Color("85905f"),
+	Color("914430"), Color("984531"), Color("898956"), Color("994328"),
+	Color("683d78"), Color("57467b"), Color("61783c")
+]
+# Idle opening in eye radii. Leave the corner under the bushy brow visible.
+const OPENING := [.58,.436,.393,.49,.314,.446,.379,.32,.517,.396,.32]
 
 static var _cache:Dictionary={}
 
@@ -34,6 +43,7 @@ static func dress(stash:Node3D) -> void:
 	var ink:=ShaderMaterial.new()
 	ink.shader=EQUIPMENT
 	ink.set_shader_parameter("brush",GRAIN)
+	ink.set_shader_parameter("patterns",PATTERNS)
 	for rig:Node3D in stash.find_children("Foe_*","Node3D",true,false):
 		var key:=String(rig.name).trim_prefix("Foe_")
 		if not LOOKS.has(key): continue
@@ -83,6 +93,8 @@ static func _eyes(head:Node3D,role:int,accent:Color) -> void:
 		var ink:=ShaderMaterial.new()
 		ink.shader=EYE
 		ink.set_shader_parameter("iris",color)
+		ink.set_shader_parameter("eyelid",LIDS[role])
+		ink.set_shader_parameter("lid",OPENING[role])
 		ink.set_shader_parameter("inward",.105*s)
 		ink.set_shader_parameter("radius",eye.mesh.get_aabb().size*.5)
 		eye.scale=Vector3(.97,.924,1.)
@@ -109,6 +121,7 @@ static func _surfaces(rig:Node3D,head:Node3D,role:int,tools:Dictionary,ink:Shade
 			model.position.y+=model.mesh.get_aabb().position.y*.091*model.scale.y
 			model.scale*=Vector3(.918,.909,.936)
 		elif name.begins_with("RigidCrowdGroup") and String(model.get_parent().name).begins_with("BodyPivot"):
+			part=5 if cast.resource_name=="Skin" else 6
 			model.scale.y*=.96
 			model.position.y+=.015
 		elif name.begins_with("Brow"): part=4
@@ -123,21 +136,27 @@ static func _surfaces(rig:Node3D,head:Node3D,role:int,tools:Dictionary,ink:Shade
 			if parent.begins_with("Watchfort chipped sword"): tool=1
 			if parent.begins_with("Raid bow"): tool=2
 		if part>=0:
-			if not dyes.has(part):
+			var slot := 7 if part==4 and name.begins_with("BrowR") else part
+			if not dyes.has(slot):
 				var surface:=ShaderMaterial.new()
 				surface.shader=FACE
 				surface.set_shader_parameter("brush",GRAIN)
+				surface.set_shader_parameter("patterns",PATTERNS)
+				surface.set_shader_parameter("crest",Print.SCOUT+role)
+				surface.set_shader_parameter("accent",LOOKS[String(rig.name).trim_prefix("Foe_")][2])
 				surface.set_shader_parameter("part",part)
 				surface.set_shader_parameter("tint",cast.albedo_color)
+				if part==4: surface.set_shader_parameter("side",1. if slot==7 else -1.)
 				if role==Role.WINTER and part<=1: surface.set_shader_parameter("shade",.77)
 				surface.set_shader_parameter("ink",MARKS.get(role,Color.TRANSPARENT))
-				dyes[part]=surface
-			model.material_override=dyes[part]
+				dyes[slot]=surface
+			model.material_override=dyes[slot]
 		if tool>=0:
 			if not tools.has(tool):
 				var forged:=ShaderMaterial.new()
 				forged.shader=STEEL
 				forged.set_shader_parameter("brush",GRAIN)
+				forged.set_shader_parameter("patterns",PATTERNS)
 				forged.set_shader_parameter("tool",tool)
 				tools[tool]=forged
 			model.material_override=tools[tool]

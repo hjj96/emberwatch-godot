@@ -3,6 +3,7 @@ extends SceneTree
 ## their own. Both the individual meshes and crowd batches must walk.
 const Rig = preload("res://scenes/skeleton_rig.gd")
 const Batch = preload("res://scenes/horde_render.gd")
+const Portrait = preload("res://scenes/bestiary/style/rigid_faces.gd")
 const STEP := 1.0/60
 var errors := 0
 var game: Node3D
@@ -22,6 +23,7 @@ func surfaces(template: Node3D) -> Dictionary:
 	var result:={}
 	var indices:=0
 	var vertices:=0
+	var enamel: ShaderMaterial
 	for key in Rig.JOINTS:
 		var part:=template.find_child("Skeleton"+key,true,false) as MeshInstance3D
 		check(part!=null,"Missing skeleton geometry "+key)
@@ -29,7 +31,12 @@ func surfaces(template: Node3D) -> Dictionary:
 		var mesh:=part.mesh as ArrayMesh
 		indices+=mesh.surface_get_array_index_len(0)
 		vertices+=mesh.surface_get_array_len(0)
-		check(part.get_active_material(0)==baked.get_active_material(0),"Material "+key)
+		check(mesh.surface_get_material(0)==baked.get_active_material(0),"Base material "+key)
+		var finish := part.get_active_material(0) as ShaderMaterial
+		if not enamel: enamel = finish
+		check(finish and finish==enamel and finish.shader==Portrait.HIDE and
+			finish.get_shader_parameter(&"surface")==Portrait.Surface.SKELETON and
+			finish.get_shader_parameter(&"painted"),"Shared skeleton finish "+key)
 		check(mesh.surface_get_format(0)&Mesh.ARRAY_FORMAT_COLOR!=0,"Vertex colors "+key)
 		check(ImporterMesh.from_mesh(mesh).get_surface_lod_count(0)>0,"Missing LOD "+key)
 		result[key]=mesh

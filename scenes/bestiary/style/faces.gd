@@ -19,8 +19,8 @@ const IRIS := {
 # A single tilted upper lid leaves the pupil visible under helmets,
 # shallow ridges and open skulls without adding a second brow mesh.
 const LIDS := {
-	"07-ironmaw":.26, "08-reaver":.32, "11-stinger":.36, "25-wraith":.52,
-	"27-reaper":.51, "31-mummy":.36, "35-casket":.30, "37-glacier":.39,
+	"07-ironmaw":.26, "08-reaver":.32, "11-stinger":.36, "23-ray":.384, "25-wraith":.52,
+	"27-reaper":.51, "31-mummy":.36, "35-casket":.43, "37-glacier":.39,
 	"49-hydra":.27, "B02-matriarch":.42, "B06-eclipse":.46,
 }
 # Half-width, half-height and depth in centimetres, measured in bind space.
@@ -28,8 +28,8 @@ const SOCKETS := {
 	"07-ironmaw": Vector3(8.7,7.9,5.4), "08-reaver": Vector3(10,9,6.6),
 	"11-stinger": Vector3(10.2,9.3,6.3), "25-wraith": Vector3(10.7,10.8,6.2),
 	"27-reaper": Vector3(8.1,8.7,4.7), "31-mummy": Vector3(9.4,8.5,5.1),
-	"32-banshee": Vector3(6,6.4,3.8), "33-draugr": Vector3(5.5,5.4,4),
-	"34-skull": Vector3(8.4,9,5.6), "35-casket": Vector3(11,9.6,6.4),
+	"32-banshee": Vector3(6,6.4,3.8), "33-draugr": Vector3(7.7,7.4,4.9),
+	"34-skull": Vector3(8.4,9,5.6), "35-casket": Vector3(12.1,10.6,7.2),
 	"36-vampire": Vector3(6.6,7.2,4.7), "37-glacier": Vector3(8,7.3,5.3),
 	"38-magma": Vector3(9.7,9,6.2), "39-oak": Vector3(6.4,6.4,4.3),
 	"40-sand": Vector3(8.6,7.8,5.1), "41-copper": Vector3(6.3,6.1,4.3),
@@ -84,12 +84,54 @@ static func _visor(cut: Carving, part: Carving.Piece) -> void:
 	part.box = AABB(cut.points[part.indices[0]],Vector3.ZERO)
 	for i in part.indices: part.box = part.box.expand(cut.points[i])
 
+# Brow islands that already sit at the correct height. Rigid visors,
+# striking surfaces, horns and the main head must never bend with a lid.
+const MUSCLES := {
+	"01-drummer":"Gaze", "02-horn":"Gaze", "03-sapper":"Gaze", "04-trapper":"Gaze",
+	"05-cook":"Gaze", "06-climber":"Gaze", "10-troll":"Gaze", "12-hexer":"Eyebrow",
+	"13-stump":"Trunk", "14-toad":"Toad", "15-cap":"CapHinge", "26-mimic":"Arch",
+	"32-banshee":"Head", "34-skull":"Head", "36-vampire":"Head", "38-magma":"Head",
+	"41-copper":"Head", "43-pyro":"Head", "45-necro":"Head", "46-storm":"Head",
+	"48-time":"Head", "52-slime":"Gel", "53-imp":"Imp", "54-gorgon":"Queen",
+	"B01-gorr":"Gaze", "B03-lich":"Head", "B06-eclipse":"Head",
+}
+
+static func _brow(id: String, cut: Carving, pivot: Vector3, radius: Vector3, side: float, track: int) -> void:
+	if side==0. or id in ["16-snail","29-ram","50-worm","56-ballista"]: return
+	var name: String = MUSCLES.get(id,BROWS.get(id,""))
+	if name.is_empty(): return
+	var choice: Carving.Piece
+	var best := 2.25
+	for part in cut.pieces:
+		if part.cut or not String(part.joint).begins_with(name): continue
+		var span := part.box.size/radius
+		if span.x<1.32 or span.x>3.97 or span.y>2.26 or span.z>2.78: continue
+		var gap := (part.center()-pivot)/radius
+		if absf(gap.x)>.66 or gap.y<.153 or gap.y>1.664: continue
+		var distance := gap.distance_squared_to(Vector3(0.,.86,-.56))
+		if distance<best:
+			choice = part
+			best = distance
+	if choice:
+		choice.brow = side*minf(radius.y,.29)
+		choice.track = track
+
 static func _lift(id: String, cut: Carving, center: Vector3, radius: Vector3) -> void:
 	for part in cut.pieces:
 		if part.cut or not String(part.joint).begins_with(BROWS[id]): continue
 		var distance := (part.center()-center)/radius
 		if absf(distance.x)>.66 or absf(distance.z)>1.21 or distance.y<.13 or distance.y>1.41: continue
 		if part.box.size.x<radius.x*1.52: continue
+		if id=="23-ray":
+			# The disc pitches down at impact. Keep the brow behind its
+			# striking edge and use the eyelid to shape the scowl.
+			cut.fit(part,Vector3(1.,.844,.919),Vector3(0.,-.014,.012))
+			cut.tint(part,Color("19394b"))
+			continue
+		if id=="22-moth":
+			cut.fit(part,Vector3(1.19,1.04,1.06),Vector3(0.,.025,-.003))
+			cut.tint(part,Color("42233c"))
+			continue
 		if id=="16-snail":
 			_visor(cut,part)
 			continue
@@ -129,19 +171,31 @@ static func carve(id: String, cut: Carving) -> bool:
 			if id=="B02-matriarch":
 				if i%3!=0: radius *= .42
 				inward = signf(pivot.x)*.1
+		if id=="33-draugr":
+			pivot += Vector3(.027*signf(pivot.x),-.003,-.039)
+		if id=="35-casket":
+			pivot += Vector3(0.,.019,-.05)
 		if id=="34-skull":
 			pivot.z += .019
 		if id=="09-abyss":
 			pivot.z -= .02
+		if id=="22-moth":
+			pivot.z -= .023
+			radius *= Vector3(1.35,1.53,1.27)
+		if id=="23-ray":
+			pivot.z -= .034
+			radius *= Vector3(1.09,1.21,1.17)
 		if id=="37-glacier":
 			pivot += Vector3(.021*signf(pivot.x),.014,-.018)
+		var track: int = Eyes.TRACKS[id][i] if Eyes.TRACKS.has(id) else 0
+		_brow(id,cut,pivot,radius,signf(inward),track)
 		if BROWS.has(id):
 			_lift(id,cut,pivot,radius)
 			pivot.z -= radius.z*(.418 if id=="16-snail" else .207)
 		var lid := Vector2.ZERO
 		if LIDS.has(id) and (id!="B02-matriarch" or i%3==0):
 			lid = Vector2(.46*signf(inward),LIDS[id])
-		cut.eye(cut.binds[key],pivot,radius,iris,inward,lid)
+		cut.eye(cut.binds[key],pivot,radius,iris,inward,lid,track)
 	for part in cut.pieces:
 		if String(part.joint).begins_with(Eyes.PREFIX): part.cut = true
 	return true

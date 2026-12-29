@@ -40,8 +40,9 @@ static func surface(src: Material, batch: bool) -> ShaderMaterial:
 			mat.set_shader_parameter(&"paint",src.get_shader_parameter(&"paint"))
 			mat.set_shader_parameter(&"carved",true)
 		elif src.shader==Clans.EYE:
-			mat.set_shader_parameter(&"tint",Color("3a2627"))
-		elif src.shader in [Clans.EQUIPMENT,Clans.STEEL] or (src.shader==Clans.FACE and int(src.get_shader_parameter(&"part"))<2):
+			var eyelid: Variant=src.get_shader_parameter(&"eyelid")
+			mat.set_shader_parameter(&"tint",eyelid if eyelid is Color else Color("3a2627"))
+		elif src.shader in [Clans.EQUIPMENT,Clans.STEEL] or (src.shader==Clans.FACE and int(src.get_shader_parameter(&"part")) not in [2,3,4]):
 			mat.set_shader_parameter(&"painted",true)
 		else:
 			for key in [&"painted",&"tint"]:

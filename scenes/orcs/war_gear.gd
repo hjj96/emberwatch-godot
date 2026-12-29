@@ -51,14 +51,17 @@ func frost_staff() -> ArrayMesh:
 	return bake()
 
 func _jerkin(shade:Color,finish:int) -> void:
+	panel=ClothPanel.JERKIN
 	loft([Vector4(.576,-.138,.444,0),Vector4(.627,-.114,.497,0),
 		Vector4(.65,.051,.518,0),Vector4(.627,.182,.49,0),
 		Vector4(.558,.305,.44,0),Vector4(.421,.425,.354,0),
 		Vector4(.23,.545,.199,0)],shade,finish,14)
+	panel=ClothPanel.PLAIN
 
 # Intersect two parallel planes with the rounded body. Front and back
 # meet at the shoulder and the bottom ends tuck beneath the leather belt.
 func _sling(side:float) -> void:
+	panel=ClothPanel.STRAP
 	var size:=Vector3(.658,.545,.526)
 	if role==Role.ARCHER: size=Vector3(.695,.58,.551)
 	var tangent:=Vector3(.763*side,.646,0.)
@@ -75,12 +78,14 @@ func _sling(side:float) -> void:
 	for j in 16:
 		face(rails[0][j],rails[0][j+1],rails[1][j+1],rails[1][j],LEATHER,HIDE)
 	var disk:Vector3=rails[0][4].lerp(rails[1][4],.5)
+	panel=ClothPanel.PLAIN
 	var normal:=(disk/size).normalized()
 	detail=1
 	tube([disk-normal*.032,disk+normal*.037,disk+normal*.048],[.079,.091,.0],BRASS,PLATE,8)
 	detail=0
 
 func _cowl(dye:Color,kind:=WOOL) -> void:
+	panel=ClothPanel.COLLAR
 	loft([Vector4(.401,.305,.347,0),Vector4(.542,.352,.44,0),
 		Vector4(.469,.496,.423,0),Vector4(.298,.554,.277,0)],dye,kind,14)
 	var a:=Vector3(-.442,.38,.291)
@@ -89,13 +94,16 @@ func _cowl(dye:Color,kind:=WOOL) -> void:
 	plate([a,b,tip],Vector3(-.042,.334,.51),dye,kind)
 	detail=1
 	face(a,tip,tip+Vector3(.101,.104,.0),a+Vector3(.136,.04,.086),dye.lightened(.095),kind)
+	panel=ClothPanel.PLAIN
 	detail=0
 
 func _guard(side:float,spiked:bool) -> void:
+	panel=ClothPanel.GUARD
 	var p:=Vector3(side*.48,.278,0.)
 	loft([Vector4(.139,-.132,.21,0),Vector4(.27,-.052,.326,0),
 		Vector4(.259,.083,.32,0),Vector4(.191,.192,.22,0),
 		Vector4(.0,.267,.0,0)],metal,PLATE,10,p)
+	panel=ClothPanel.PLAIN
 	if spiked:
 		var root:=p+Vector3(side*.104,.122,.016)
 		var tip:=root+Vector3(side*.256,.345,.034)
@@ -106,6 +114,7 @@ func _guard(side:float,spiked:bool) -> void:
 	detail=0
 
 func _cloak() -> void:
+	panel=ClothPanel.CLOAK
 	var hem:=[]
 	var collar:=[]
 	var waist:=[]
@@ -121,6 +130,8 @@ func _cloak() -> void:
 		face(waist[i].lerp(hem[i],.909)-FACE*.011,hem[i]-FACE*.009,
 			hem[i+1]-FACE*.009,waist[i+1].lerp(hem[i+1],.909)-FACE*.011,trim,WOOL,Vector2(.87,.92))
 		detail=0
+
+	panel=ClothPanel.PLAIN
 
 func _quiver() -> void:
 	var p:=Vector3(.19,-.25,-.44)

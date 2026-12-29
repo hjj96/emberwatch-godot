@@ -5,23 +5,28 @@ extends RefCounted
 ## track needs to know which parts have been tailored.
 const Sockets = preload("res://scenes/bestiary/melee_socket.gd")
 const Eyes = preload("res://scenes/bestiary/eye_rig.gd")
+const Contact = preload("res://scenes/bestiary/style/contact.gd")
 
 class Piece:
 	var joint: StringName
 	var box: AABB
 	var indices := PackedInt32Array()
 	var cut := false
+	var brow := 0.
+	var track := 0
 
 	func center() -> Vector3:
 		return box.get_center()
 
 var pieces: Array[Piece] = []
+var extras: Array[Piece] = []
 var binds := {}
 var points := PackedVector3Array()
 var normals := PackedVector3Array()
 var colours := PackedColorArray()
 var marks := PackedVector2Array()
 var uv := PackedVector2Array()
+var grain := PackedByteArray()
 var joints := PackedInt32Array()
 var weights := PackedFloat32Array()
 var source: ImporterMesh
@@ -111,7 +116,7 @@ func _strip(indices: PackedInt32Array, start: int, sides: int, step: int, top: i
 			indices.append(a+top)
 
 # The six-meridian distance silhouette shares the close mesh's vertices.
-func eye(bone: int, center: Vector3, radius: Vector3, iris: Color, inward: float, lid: Vector2) -> void:
+func eye(bone: int, center: Vector3, radius: Vector3, iris: Color, inward: float, lid: Vector2, track: int) -> void:
 	const SIDES := 12
 	const RINGS := 8
 	var start := points.size()
@@ -128,6 +133,9 @@ func eye(bone: int, center: Vector3, radius: Vector3, iris: Color, inward: float
 			_strip(fine,start+(k-1)*SIDES,SIDES,1,SIDES,k==1,k==RINGS)
 		if k>0 and k%2==0:
 			_strip(coarse,start+(k-2)*SIDES,SIDES,2,2*SIDES,k==2,k==RINGS)
+	if track>0:
+		grain.resize(4*points.size())
+		for i in range(start,points.size()): grain[4*i+3]=Eyes.TRACK_BASE+track
 
 # A rolled hem or collar. The two bevels catch the sky and ground colours.
 func band(joint: StringName, p: Vector3, radius: Vector3, colour: Color, metal := 0.) -> void:
@@ -144,11 +152,13 @@ func band(joint: StringName, p: Vector3, radius: Vector3, colour: Color, metal :
 		if k>0:
 			_strip(fine,start+(k-1)*SIDES,SIDES,1,SIDES,false,false)
 			_strip(coarse,start+(k-1)*SIDES,SIDES,2,SIDES,false,false)
+	_record(start,&"Band")
 
 # Convex folded panels in bind space. Orient each facet independently so the
 # same motif works on the front and back and on both sides of the rig.
 func panel(joint: StringName, border: PackedVector3Array, peak: Vector3, colour: Color,
 		normal := Vector3.FORWARD, metal := 0.) -> void:
+	var start := points.size()
 	for j in border.size():
 		var a := border[j]
 		var b := border[(j+1)%border.size()]
@@ -162,6 +172,7 @@ func panel(joint: StringName, border: PackedVector3Array, peak: Vector3, colour:
 		for k in 3:
 			fine.append(first+k)
 			coarse.append(first+k)
+	_record(start,&"Panel")
 
 func badge(joint: StringName, p: Vector3, w: float, h: float, colour: Color, metal := .6) -> void:
 	var side := Vector3.RIGHT*w
@@ -190,6 +201,17 @@ func sash(joint: StringName, p: Vector3, size: Vector3, dye: Color, side := 1.) 
 				a = b
 				b = prior
 			dest.append_array(PackedInt32Array([a,a+1,b,b,a+1,b+1]))
+	_record(start,&"Sash")
+
+func _record(first: int, kind: StringName) -> void:
+	if points.size()==first: return
+	var piece := Piece.new()
+	piece.joint = kind
+	piece.box = AABB(points[first],Vector3.ZERO)
+	for i in range(first,points.size()):
+		piece.box = piece.box.expand(points[i])
+		piece.indices.append(i)
+	extras.append(piece)
 
 func _indices(old: PackedInt32Array, removed: PackedByteArray, detail: PackedInt32Array) -> PackedInt32Array:
 	var result := PackedInt32Array()
@@ -201,7 +223,7 @@ func _indices(old: PackedInt32Array, removed: PackedByteArray, detail: PackedInt
 	result.append_array(detail)
 	return result
 
-func finish() -> ArrayMesh:
+func finish(reach: float) -> ArrayMesh:
 	# Strip the old sockets from every LOD, including the simplified triangles
 	# that bridge two islands. Unused source vertices are packed out below.
 	var removed := PackedByteArray()
@@ -231,6 +253,7 @@ func finish() -> ArrayMesh:
 			for k in 4:
 				joints[count*4+k] = joints[i*4+k]
 				weights[count*4+k] = weights[i*4+k]
+				grain[count*4+k] = grain[i*4+k]
 		count += 1
 	for i in index.size(): index[i] = remap[index[i]]
 	for key in lods:
@@ -241,10 +264,13 @@ func finish() -> ArrayMesh:
 	arrays[Mesh.ARRAY_COLOR] = colours.slice(0,count)
 	arrays[Mesh.ARRAY_TEX_UV] = uv.slice(0,count)
 	arrays[Mesh.ARRAY_TEX_UV2] = marks.slice(0,count)
+	arrays[Mesh.ARRAY_CUSTOM0] = grain.slice(0,count*4)
 	arrays[Mesh.ARRAY_BONES] = joints.slice(0,count*4)
 	arrays[Mesh.ARRAY_WEIGHTS] = weights.slice(0,count*4)
 	arrays[Mesh.ARRAY_INDEX] = index
+	if reach>0.: Contact.bake(arrays,reach)
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],lods)
+	var layout := Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],lods,layout)
 	mesh.surface_set_name(0,source.get_surface_name(0))
 	return mesh

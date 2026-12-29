@@ -209,6 +209,10 @@ static func apply(id: String, cut: Carving) -> void:
 			for part in cut.pieces:
 				if part.joint==&"Body" and part.box.size.y>1.45 and part.box.size.z>.4:
 					cut.tint(part,Color("432f38"))
+				if part.joint==&"Head" and part.box.size.x>.96:
+					cut.fit(part,Vector3(1.,.809,.86),Vector3(0.,.008,0.))
+				if part.joint==&"Body" and part.box.size.x>1. and part.box.size.y<.34:
+					cut.fit(part,Vector3(1.,.91,1.),Vector3(0.,-.013,0.))
 				if part.joint==&"Lock" and part.box.size.x>.26: cut.tint(part,BRASS,.51)
 		"36-vampire":
 			for part in cut.pieces:

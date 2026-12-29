@@ -93,10 +93,11 @@ func sample(time:float, falling:=false)->void:
 		var up_foot:bool=(across*side)>0
 		limb(4+k,Vector3(across*(.065 if up_foot else .022)*step,(.17 if up_foot else 0.0)*step,(-.22 if up_foot else .07)*step),Vector3((-.33 if up_foot else .12)*step,0,across*.13*step))
 	for k in 2:
-		# Squash the authored eye socket, including white, pupil and glint.
-		# No screen-space black slash or permanent edit to the source face.
+		# Live eyes close at the lid. Keep the physical squash only for
+		# the death pose, which no longer receives gaze samples.
 		var age:=maxf(0,t-(.012 if k==1 else 0.0))
 		var close:= (.38+.62*smoothstep(0,.040,age))*(1.0 if falling else 1.0-smoothstep(.11,.23,age))
 		var e:=joints[6+k]
-		if e: e.scale*=Vector3(1+.065*close,1-.89*close,1)
+		if e and falling: e.scale*=Vector3(1+.065*close,1-.89*close,1)
+		if not falling: close*=.36
 		limb(8+k,Vector3(0,-.071*close,0),Vector3(0,0,(.19 if k==0 else -.19)*close))

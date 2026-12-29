@@ -35,7 +35,6 @@ func _exercise(foe: Dictionary, batch: bool) -> void:
 	if kind not in ["guardian","mage","thrower","flyer"]:
 		var size:=8 if kind=="brute" else 4 if kind=="bone" else 6
 		_check(LEGACY.gait_view(foe).parts.size()==size,"native locomotion rig "+kind)
-	var neutral:=Vector3.ZERO if pair or kind=="guardian" else Vector3(-.18 if kind=="flyer" else .18,-.37,0)
 	var initial: Transform3D
 	var scale_before: Vector3=eyes[0][0].scale
 	var moved:=false
@@ -52,22 +51,27 @@ func _exercise(foe: Dictionary, batch: bool) -> void:
 		elif not initial.is_equal_approx(eyes[0][0].transform): moved=true
 		for data: Array in eyes:
 			var joint: Node3D=data[0]
-			_check(joint.position.distance_to(data[1])<.032 and joint.rotation.distance_to(data[2]+neutral)<.32,"out of bounds "+kind)
+			_check(joint.position.distance_to(data[1])<.032 and joint.rotation.distance_to(data[2])<.133,"out of bounds "+kind)
 	_check(moved and actor.is_visible_in_tree(),"static gaze "+kind)
+	var expression: Vector4=foe.expression.frame
+	_check(expression.is_finite() and (not actor.has_meta(&"crowd_skin") or
+		expression==actor.get_meta(&"expression")),"lost eye frame "+kind)
 	if foe.parts.has("BodyPivot"):
 		raid._damage(foe,1,g.position_xz,false)
 		raid.elapsed+=.08
 		raid._pose(foe,facing,0.0,STEP)
-		_check(eyes[0][0].scale.y<scale_before.y*.3,"lost hit squint "+kind)
+		_check(foe.expression.frame.z>.94,"lost hit blink "+kind)
+		_check(eyes[0][0].scale.is_equal_approx(scale_before),"flattened eyeball on hit "+kind)
 		raid.elapsed+=.60
 		raid._pose(foe,facing,0.0,STEP)
 	_check(eyes[0][0].scale.is_equal_approx(scale_before),"lost eye proportions "+kind)
 	var frozen: Transform3D=eyes[0][0].transform
+	expression=foe.expression.frame
 	LEGACY.pose(foe,facing,raid.elapsed,0.0,g)
-	_check(eyes[0][0].transform==frozen,"animation on pause "+kind)
+	_check(eyes[0][0].transform==frozen and foe.expression.frame==expression,"animation on pause "+kind)
 	foe.hp=0
 	LEGACY.pose(foe,facing,raid.elapsed+1.0,STEP,g)
-	_check(eyes[0][0].transform==frozen,"animation after death "+kind)
+	_check(eyes[0][0].transform==frozen and foe.expression.frame==expression,"animation after death "+kind)
 
 func _run() -> void:
 	fort=load("res://scenes/fort.tscn").instantiate()

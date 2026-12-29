@@ -5,6 +5,7 @@ extends "res://scenes/orcs/raider_mesh.gd"
 func build(profile:Array) -> ArrayMesh:
 	style(profile)
 	_tusks()
+	panel=ClothPanel.HELM
 	match role:
 		Role.SCOUT:
 			_headband(cloth)
@@ -47,9 +48,11 @@ func _tusks() -> void:
 		var thick:=.047*size
 		var tooth:=[root-AXIS*.034,root,root+arc,tip]
 		if broken: tooth[3]=root+arc*1.29
+		panel=ClothPanel.TUSK
 		tube(tooth,[.51*thick,thick,.60*thick,.34*thick if broken else .001],BONE,IVORY,7)
 		# A single earring is the only small piece above the collar.
 		if s<0.:
+			panel=ClothPanel.EARRING
 			detail=1
 			hoop(Vector3(-.487,.025,.073),.071,.019,BRASS,.31,TAU-.64,8,Vector3(-.49,0,.87))
 			detail=0

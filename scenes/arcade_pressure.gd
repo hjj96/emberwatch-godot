@@ -119,7 +119,10 @@ static func plan(number: int, portals: Array, perimeter := true, endless_from :=
 	# Build pressure gradually. Late ranks need combined fire from several
 	# towers, while the speed ceiling keeps the last approach readable.
 	var strength_step := mini(wave-1,BOSS_WAVE-1)+mini(endless_step,14)
-	var toughness := 1.0 + strength_step*(.066 + .001*strength_step)
+	# Once all five ranks are active, crowd size and pace supply most of
+	# the pressure. Preserve the original growth step beyond the first round.
+	var health_step := strength_step - .75*maxi(0,mini(wave,BOSS_WAVE)-9)
+	var toughness := 1.0 + health_step*(.066 + .001*health_step)
 	var pace := 1.0 + mini(strength_step,22)*.0145
 	# Compress the interleaved packets into a few coordinated advances.
 	# Back ranks get part of their dispatch delay back on the approach.

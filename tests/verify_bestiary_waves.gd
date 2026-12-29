@@ -35,7 +35,10 @@ func progression(mode: Node) -> void:
 		var bosses := []
 		var leaders := 0
 		var step := int(wave) - 1
-		var toughness := 1.0 + step*(.066 + .001*step)
+		# After the fifth formation arrives in wave nine the roster still
+		# grows. Health advances a quarter of a step per remaining wave.
+		var hp_step := float(step) if step<=8 else 8.0+(step-8)*.25
+		var toughness := 1.0 + hp_step*(.066 + .001*hp_step)
 		var orc_hp := roundi(43 * toughness)
 		var last_at: float = (wave-1)*mode.PRESSURE.STAGE_SECONDS
 		var reference: Dictionary=plan.queue[3 if wave==1 else 2]
@@ -113,6 +116,9 @@ func progression(mode: Node) -> void:
 		var ranged: int = stage.queue.filter(ROSTER.shoots).size()
 		check(ranged == roundi((stage.queue.size() - named.size()) * .30), "endless ranged share %d" % wave)
 		check(named.size() == int(not expected.is_empty()) and (named.is_empty() or named[0].bestiary == expected), "endless boss %d" % wave)
+		if not named.is_empty():
+			var hp_step := 11.75+mini(wave-25,14)
+			check(is_equal_approx(named[0].wave_toughness,1.0+hp_step*(.066+.001*hp_step)), "endless health ramp %d" % wave)
 	var endless: Dictionary = mode.PRESSURE.plan(41, portals, true, 25)
 	var late := 0
 	for row in endless.queue:

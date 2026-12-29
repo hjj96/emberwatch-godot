@@ -128,18 +128,18 @@ func damage_over_time() -> void:
 	advance(.4)
 	check(foe.forge_burn>first_end and foe.hp==HP,"refresh burn without damage")
 	raid._damage(foe,20,HOME,false,&"overhead")
-	check(HP-foe.hp==60,"first hero hit gets at least 40 extra damage")
+	check(HP-foe.hp==70,"first hero hit gets at least 50 extra damage")
 	c._hurt({"mode":"direct","id":1,"origin":HOME,"extra":""},foe,20,"",true)
-	check(HP-foe.hp==94,"70% on tower hit, no double stacking")
+	check(HP-foe.hp==104,"70% on tower hit, no double stacking")
 	raid.elapsed = foe.forge_burn-1.90
 	c._element(foe,"Y",18,HOME)
 	advance(1.15)
-	check(HP-foe.hp==104,"six one-point ticks become ten")
+	check(HP-foe.hp==114,"six one-point ticks become ten")
 	advance(1.2)
-	check(HP-foe.hp==113,"ten amplified ticks and two ordinary ticks after expiry")
+	check(HP-foe.hp==123,"ten amplified ticks and two ordinary ticks after expiry")
 	raid._damage(foe,20,HOME,false)
-	check(HP-foe.hp==133 and c.dots.is_empty(),"normal damage restored")
-	print("BURN hero=60 tower=34 six_poison_ticks=10 after_expiry=20 total=",HP-foe.hp)
+	check(HP-foe.hp==143 and c.dots.is_empty(),"normal damage restored")
+	print("BURN hero=70 tower=34 six_poison_ticks=10 after_expiry=20 total=",HP-foe.hp)
 
 	reset(4)
 	foe = enemy(5)
@@ -304,6 +304,36 @@ func basics() -> void:
 	outer = enemy(5,1.62)
 	advance(.5)
 	check(outer.hp == HP,"no second trigger")
+
+func enlarged_contacts() -> void:
+	for id in [6,43]:
+		for size in [0,100]:
+			reset(id)
+			rig.boosts={"size":size}
+			var focus:=enemy(5)
+			var linked:=enemy(5,.8)
+			var adjacent:=enemy(5,1.2)
+			var distant:=enemy(5,3.8)
+			fire(focus)
+			advance(.85)
+			var raw: int=c.ATTACKS[id][1]
+			var linked_raw:=raw if id==43 else roundi(raw*.55)
+			check(HP-focus.hp==g.build.upgrades.base_damage(raw),"one impact on the first endpoint")
+			check(HP-linked.hp==g.build.upgrades.base_damage(linked_raw),"preserve the second endpoint")
+			var grazed: int=g.build.upgrades.base_damage(roundi(raw*.5)) if size else 0
+			check(HP-adjacent.hp==grazed,"single graze without a second link or a repeated tick")
+			check(HP==distant.hp and c.dots.is_empty(),"no spread of venom or distant graze")
+	reset(54)
+	rig.boosts={"size":100}
+	var pack:=[enemy(6),enemy(5.2,.25),enemy(6.6,-.65),enemy(6.25,1.1)]
+	fire(pack[1])
+	advance(.85)
+	var contacts:=0
+	for event in g.events:
+		if event.kind=="forgeImpact" and event.tower==54: contacts+=event.hits
+	check(contacts==pack.size(),"ice fan counts first contact and grazes only once")
+	for foe in pack:
+		check(foe.hp==HP and foe.get("forge_ice",0.)>raid.elapsed,"large ice fan reaches the rear rank")
 
 func cooperation() -> void:
 	reset(23)
@@ -628,6 +658,18 @@ func control() -> void:
 	fire(front)
 	advance(1.1)
 	check(HP-front.hp>solo and impacts("line")==2,"column bonus, exactly two strikes")
+	reset(65)
+	front = enemy(5)
+	rig.boosts={"rate":100}
+	fire(front)
+	advance(.24)
+	check(impacts("line")==0,"accelerated eclipse dealt damage during wind-up")
+	advance(.11)
+	check(impacts("line")==1,"accelerated eclipse missed first ray")
+	advance(.25)
+	check(impacts("line")==2 and HP-front.hp==solo,"both hits follow the faster cycle")
+	advance(.23)
+	check(not AIM.MOTION.fit(rig).volley,"old eclipse still holds the faster bearing")
 	c.reset()
 	check(c.pending.is_empty() and c.stones.is_empty() and c.dots.is_empty() and c.aim_rules.marks.is_empty(),"wave cleanup")
 
@@ -646,6 +688,7 @@ func run() -> void:
 		axis = Vector2(1,1).normalized()
 		damage_over_time()
 		basics()
+		enlarged_contacts()
 		await process_frame
 		cooperation()
 		await process_frame

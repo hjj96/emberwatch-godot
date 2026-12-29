@@ -84,5 +84,5 @@ func _draw() -> void:
 		if not _stats.is_empty():
 			details+=" · "+_stats
 			if UI.body().get_string_size(details,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x>width:
-				details=_stats
+				details=_effect if _warning else _stats
 		_line(UI.body(),Vector2(left,76),details,15,UI.DANGER if _warning else UI.MUTED,width)

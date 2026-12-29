@@ -5,7 +5,7 @@ const STARTERS := {
 	"turret":{
 		"base":{"damage":9,"range":15.0},
 		"power":{"damage":12,"range":15.0},
-		"control":{"damage":9,"range":18.0},
+		"control":{"damage":9,"range":18.0,"interval":.72},
 	},
 	"catapult":{
 		"base":{"base":13,"impact":3,"max":14.0,"blast":2.15,"radius":2.15},
@@ -33,8 +33,18 @@ const ICE := {51:30, 52:50,53:50,54:50, 55:65,56:65}
 const SHATTER := {51:30, 52:70,53:70,54:70, 55:130,56:130}
 # A percentage alone made it a loss to merge in front of a starter cannon.
 # Key by the active percentage. Only fused support can help a small hit.
-const FIRE_MIN := {FIRE[7]:40, FIRE[17]:110, FIRE[47]:250}
+const FIRE_MIN := {FIRE[7]:50, FIRE[17]:120, FIRE[47]:250}
 const SHATTER_MIN := {SHATTER[52]:60, SHATTER[55]:140}
+
+# Longer uptime alone cannot compensate for giving up an upgraded weapon.
+# Keep the installed damage and rate cards on the guaranteed part of a hit.
+# Stop at double so a lower tier can never eclipse the next one's minimum.
+static func support_minimum(id: int, boosts: Dictionary) -> int:
+	var base: int = FIRE_MIN.get(FIRE.get(id,0),0) if id in FIRE else SHATTER_MIN.get(SHATTER.get(id,0),0)
+	if not base or boosts.is_empty(): return base
+	var damage:=1.0+.01*int(boosts.get("damage",0))
+	var rate:=1.0+.01*int(boosts.get("rate",0))
+	return roundi(base*clampf(damage*rate,1.0,2.0))
 
 # A flat +7 used to nearly double early rapid shots while doing little for
 # a late siege weapon. Keep the bonus integral before per-hit modifiers.
@@ -67,7 +77,10 @@ static func fire_bonus(foe: Dictionary, damage: int, direct: bool, now: float) -
 	# splash cannot restart it. Never add the minimum to the percentage.
 	if direct and FIRE_MIN.has(power) and now>=foe.get("fire_ready",0.0):
 		foe.fire_ready=now+1.0
-		if damage*power<100*FIRE_MIN[power]: return FIRE_MIN[power]
+		var minimum: int=FIRE_MIN[power]
+		if now<foe.get("burn_floor_until",0.0):
+			minimum=maxi(minimum,strongest(foe,&"burn_floors",now))
+		if damage*power<100*minimum: return minimum
 	# Small poison ticks only get the percentage. Carry fractional points.
 	var hundredths:=damage*power+int(foe.get("burn_remainder",50))
 	foe.burn_remainder=hundredths%100

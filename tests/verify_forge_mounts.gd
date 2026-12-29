@@ -148,7 +148,7 @@ func _verify(g: Node3D, fixture: Dictionary, kind: String) -> void:
 		var bolts: Array = s.arcade_volley.bolts
 		_check(bolts.size()==1 and bolts[0].pos.distance_to(muzzle.move_toward(bolts[0].goal,.12))<.003,"wrong bolt origin")
 		for i in 30: s.arcade_volley.tick(.025)
-		_check(first.hp==82 and second.hp==100 and rig.ammo==AMMO[kind],"single bolt damage or ammo")
+		_check(first.hp==90 and second.hp==100 and rig.ammo==AMMO[kind],"single bolt damage or ammo")
 	else:
 		if kind=="catapult":
 			second.hp = 0
@@ -164,8 +164,10 @@ func _verify(g: Node3D, fixture: Dictionary, kind: String) -> void:
 			s.elapsed = float(shot.start)+float(shot.duration)*i/20.0+.0001
 			h.tick(.025)
 		_check(first.hp<100 and second.hp<100 and h.in_flight.is_empty(),"no splash on impact")
-		if kind=="cannon":
-			_check(first.hp==70 and second.hp==70,"cannon damage")
+		if kind=="catapult":
+			_check(first.hp==83 and second.hp==89,"catapult damage vs orc and runner")
+		elif kind=="cannon":
+			_check(first.hp==84 and second.hp==84,"cannon damage")
 			for victim in [first,second]:
 				_check(victim.has("axe_recoil") and victim.axe_recoil.speed>0 and victim.stun>0,"direct or splash recoil")
 	var pivot: Node3D = MOTION.fit(rig).head

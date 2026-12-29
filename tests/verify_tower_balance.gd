@@ -1,8 +1,9 @@
 extends "res://tests/verify_xp_towers.gd"
 ## Calibrate opening hits against real Frontier profiles and measure complete
 ## attack cycles (including effects) with one and four stationary targets.
-## Add -- --size-sweep for all four shot scales, including eight spread targets.
+## Add -- --size-sweep for all attainable shot scales and eight spread targets.
 const RECIPES = preload("res://scenes/fusion_recipes.gd")
+const SHOT_BOOSTS := [30,60,90,100] # 90 is the cumulative 30 + 60.
 const STEP := .025
 const DURATION := 40.0
 const HEALTH := 100000
@@ -29,6 +30,7 @@ func _run() -> void:
 	_opening()
 	_pool()
 	var reports := {}
+	var footprints := {}
 	var sizes:=OS.get_cmdline_user_args().has("--size-sweep")
 	for id in range(1,96):
 		_equip(id)
@@ -50,7 +52,7 @@ func _run() -> void:
 				var series := [pack]
 				var ranks := [_sample(8)]
 				reports[id].append(ranks[0])
-				for percent in [30,60,100]:
+				for percent in SHOT_BOOSTS:
 					rig.boosts={"size":percent}
 					var boosted:=_sample(4)
 					check(boosted>=0.0 and is_finite(boosted),"invalid damage at size +%d"%percent)
@@ -64,6 +66,7 @@ func _run() -> void:
 					if not _status_key(id).is_empty(): check(wide==0.0,"size converted a control effect into damage")
 					ranks.append(wide)
 				rig.erase("boosts")
+				footprints[id]=[series,ranks]
 				print("SIZES ",id," ",series)
 				print("RANKS ",id," ",ranks)
 		if id % 8 == 0: await process_frame
@@ -78,6 +81,14 @@ func _run() -> void:
 		check(reports[id][1] >= 1.2*(reports[source][1]+reports[other][1]),"group DPS vs both ingredients %d + %d -> %d" % [source,other,id])
 		if sizes:
 			check(reports[id][2] >= 1.1*(reports[source][2]+reports[other][2]),"wide DPS vs pair %d"%id)
+			# The installed weapon keeps its size card. A second foundation
+			# bought with the unused ingredient would start with no card.
+			for formation in 2:
+				var minimum:=1.2 if formation==0 else 1.1
+				for step in range(1,SHOT_BOOSTS.size()+1):
+					var kept: float=footprints[source][formation][step]+footprints[other][formation][0]
+					check(footprints[id][formation][step]>=minimum*kept,
+						"size +%d%% (%d targets) vs keeping both towers %d + %d -> %d"%[SHOT_BOOSTS[step-1],4*(formation+1),source,other,id])
 		# The serpent needs two targets. The drakkar fires into a rear rank.
 		if id not in [43,62]:
 			check(reports[id][0] > 0.0 and reports[id][0] >= 1.15*(reports[source][0]+reports[other][0]),"solo DPS vs both ingredients %d + %d -> %d" % [source,other,id])
@@ -142,6 +153,15 @@ func _power(id: int, branch: String) -> int:
 	return int(profile.base+profile.impact) if id==2 else int(profile.damage)
 
 func _opening() -> void:
+	# Watch's extra reach and faster bolts should cost some sustained damage
+	# relative to Iron Fang, even after the game rounds the hit to whole HP.
+	var upgrades: Node=g.build.upgrades
+	var base: Dictionary=upgrades.profile("turret")
+	var watch: Dictionary=upgrades.profile("turret","control")
+	var fang: Dictionary=upgrades.profile("turret","power")
+	check(watch.range>base.range and watch.interval<base.interval,"Watch has no reach or cadence advantage")
+	check(upgrades.base_damage(watch.damage)/watch.interval<upgrades.base_damage(fang.damage)/fang.interval,
+		"Watch eclipses Iron Fang on an open road")
 	# Expected hits on a normal target and a runner near the blast centre.
 	# Runner mitigation precedes the global bonus. Archers take full damage.
 	var hits := {1:[10,6], 2:[17,11], 3:[16,16]}

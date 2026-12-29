@@ -5,6 +5,12 @@ extends "res://tests/verify_tower_balance.gd"
 ## after subtracting its solo run. No assumed conversion of slow into DPS.
 ## Append -- power or -- control to compare both ingredients with a branch.
 ## Add --allies to repeat support results with a basic and a tier II cannon.
+## Add --size=30, --size=60, --size=90 or --size=100 to simulate an invested site.
+## --early and --late invest one real card of each stat before the fusion.
+const LOADOUTS := {
+	"--early":{"damage":20,"rate":40,"range":20,"size":30},
+	"--late":{"damage":40,"rate":80,"range":60,"size":100},
+}
 const SECONDS := 32.0
 const PACK := [Vector2(6,0),Vector2(5.2,.25),Vector2(6.6,-.65),Vector2(6.25,1.1)]
 const RANKS := [
@@ -42,6 +48,23 @@ func _run() -> void:
 		partner.branch=branch
 	var allies:=args.has("--allies")
 	args.erase("--allies")
+	for preset in LOADOUTS:
+		if not args.has(preset): continue
+		for stat in LOADOUTS[preset]:
+			var boost:={"stat":stat,"percent":LOADOUTS[preset][stat]}
+			forge.grant_boost(boost)
+			check(forge.apply_boost(rig.id,boost),"failed to invest in "+stat)
+		check(rig.boosts==LOADOUTS[preset],"wrong baseline for "+preset)
+		print("UPGRADES ",preset," ",rig.boosts)
+		args.erase(preset)
+	for percent in SHOT_BOOSTS:
+		var option:="--size="+str(percent)
+		if args.has(option):
+			for step in ([30,60] if percent==90 else [percent]):
+				var card:={"stat":"size","percent":step}
+				forge.grant_boost(card)
+				check(forge.apply_boost(rig.id,card),"failed to invest in size")
+			args.erase(option)
 	var total:=0
 	var extra:=0
 	for id in RECIPES.PAIRS:
@@ -73,10 +96,12 @@ func _compare_pair(id: int, helper: int) -> void:
 	partner.hp=partner.max_hp
 	_install(rig,pair[0])
 	_install(partner,pair[1])
+	var invested: Dictionary=rig.get("boosts",{}).duplicate()
 	var before:=_shoot(points)
 	partner.hp=0
 	forge.grant_card(pair[1])
 	check(forge.fuse(rig.id,pair[1]) and rig.forge_id==id,"failed to fuse into %d"%id)
+	check(invested==rig.get("boosts",{}),"lost bonuses for %d"%id)
 	var after:=_shoot(points)
 	check(before>reference,"pair %d contributed no damage"%id)
 	var ratio:=(after-reference)/maxf(.1,before-reference)

@@ -43,14 +43,14 @@ func overlap() -> void:
 	raid._damage(foe,10,HOME,false,&"",0,&"support",false,true)
 	check(HP-foe.hp==17,"poison gets the percentage and preserves the direct hit")
 	raid._damage(foe,10,HOME,false)
-	check(HP-foe.hp==67,"first direct hit uses the minimum, not both bonuses")
+	check(HP-foe.hp==77,"first direct hit uses the minimum, not both bonuses")
 	advance(.7)
 	c._hurt(strike,foe,0,"F",true)
 	raid._damage(foe,10,HOME,false)
-	check(HP-foe.hp==84,"reapplying fire must not reset the minimum")
+	check(HP-foe.hp==94,"reapplying fire must not reset the minimum")
 	advance(.4)
 	raid._damage(foe,10,HOME,false)
-	check(HP-foe.hp==134,"minimum recovers after a second")
+	check(HP-foe.hp==154,"minimum recovers after a second")
 
 	reset(55)
 	foe=enemy(5)
@@ -67,6 +67,40 @@ func overlap() -> void:
 	check(is_equal_approx(raid._ice_speed(foe),.7),"layered frost expired out of order")
 	advance(1.)
 	check(raid._ice_speed(foe)==1.0 and foe.hp==HP,"frost expired without dealing damage")
+
+func invested_support() -> void:
+	# The mark snapshots cards at launch. Hits are still credited to the
+	# partner. An uninvested copy cannot refresh a larger minimum.
+	reset(7)
+	var foe:=enemy(5)
+	rig.boosts={"damage":20,"rate":40}
+	fire(foe)
+	rig.erase("boosts")
+	advance(.6)
+	check(foe.hp==HP,"invested fire tower cannot deal direct damage")
+	raid._damage(foe,10,HOME,false)
+	check(HP-foe.hp==94,"fire guarantees 50 x 1.2 x 1.4")
+	advance(1.55)
+	var plain:={"source":"base","origin":HOME,"id":7,"mode":"area","extra":""}
+	c._hurt(plain,foe,0,"F",true)
+	raid._damage(foe,10,HOME,false)
+	check(HP-foe.hp==188,"weaker copy displaced invested fire")
+	advance(1.2)
+	raid._damage(foe,10,HOME,false)
+	check(HP-foe.hp==248,"weaker copy extended invested fire")
+
+	reset(53)
+	foe=enemy(5)
+	rig.boosts={"damage":40,"rate":80}
+	fire(foe)
+	advance(.8)
+	plain.id=53
+	c._hurt(plain,foe,0,"I",true)
+	check(foe.hp==HP,"a boosted freeze cannot cause direct damage")
+	check(c.COMBOS.shatter(c,foe,"cannon",16)==136,"shatter minimum caps at double")
+	check(c.COMBOS.shatter(c,foe,"other",16)==16 and not foe.has("shatter_minimum"),"guarantee was not consumed")
+	check(c.BALANCE.support_minimum(51,rig.boosts)==0,"basic frost has no guaranteed bonus")
+	check(c.BALANCE.support_minimum(57,{"damage":500,"rate":300})==500,"volcano minimum at cap")
 
 func ice() -> void:
 	for id in [52,54,55,56,62,64]:
@@ -269,6 +303,7 @@ func run() -> void:
 	if not c.fx.visible_fx: c.fx.setup(c,true)
 	axis = Vector2(1,1).normalized()
 	overlap()
+	invested_support()
 	ice()
 	await process_frame
 	steam()

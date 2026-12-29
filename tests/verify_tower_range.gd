@@ -116,9 +116,8 @@ func _all() -> void:
 		var forge: Node=g.battle_forge
 		forge.armed={"target":rig.id,"card":{"stat":"size","percent":60},"info":{"total":60}}
 		ring.present(g.build,rig,rig.node)
-		if id==6: check(ring.footprints==Vector2.ZERO,"do not advertise a longer lightning arc")
-		elif id in [1,16,23,26,33,39,40,58]:
-			check(ring.footprints.x==0 and is_equal_approx(ring.footprints.y,raid.arcade_volley.graze_radius(1.6)),"single-projectile graze %d"%id)
+		if id in [1,6,16,23,26,33,39,40,58]:
+			check(ring.footprints.x==0 and is_equal_approx(ring.footprints.y,raid.arcade_volley.graze_radius(1.6,id)),"single-projectile graze %d"%id)
 		else: check(ring.footprints.y>ring.footprints.x,"growing attack footprint %d"%id)
 		if id in [18,19,31,54,68]: check(ring.sample_shape==ring.Sample.STRIP,"line preview %d"%id)
 		if id==57: check(ring.sample_shape==ring.Sample.PULSE,"volcanic pulse")

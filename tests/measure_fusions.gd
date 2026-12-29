@@ -3,7 +3,9 @@ extends "res://tests/measure_frontier.gd"
 ## and branch at placement. Only the draft and investment priorities differ.
 ## godot --headless --path . --script res://tests/measure_fusions.gd -- 27 balanced
 ## EMBERWATCH_BRANCH=control or none changes the branch for every placement.
+## EMBERWATCH_WALLS=1 enables the same perimeter plan for any profile.
 ## mass: build only I. ready: also build II/III from cards. Neither fuses.
+## flood: always take two basics when possible, even over a strong boost.
 ## focus: follow a recipe immediately and concentrate boosts on the best rig.
 ## balanced: cover the first ring, upgrade, then alternate infill and upgrades.
 ## core: like focus, but keep the four central positions only, one per road.
@@ -23,7 +25,10 @@ func _valid_profile() -> bool:
 	if branch not in ["power","control","none"]: return false
 	for id in RECIPES.PAIRS:
 		next_steps[RECIPES.PAIRS[id][0]]=true
-	return mode in ["mass","ready","focus","balanced","core","pivot"]
+	return mode in ["mass","flood","ready","focus","balanced","core","pivot"]
+
+func _wall_slots() -> Array:
+	return WALL_SLOTS.fortified if OS.get_environment("EMBERWATCH_WALLS")=="1" else []
 
 func _uses_recipes() -> bool:
 	if mode=="pivot": return g.experience.level<30
@@ -36,7 +41,7 @@ func _support(id: int) -> bool:
 	return id in COMBAT.FIRE_TOWERS or id in COMBAT.ICE_TOWERS
 
 func _tower_score(id: int) -> float:
-	if mode=="mass" and id not in RECIPES.BASES: return -100.0
+	if mode in ["mass","flood"] and id not in RECIPES.BASES: return -100.0
 	var value := 10.0*RECIPES.chain(id).size()
 	if _support(id): value*=.5
 	if id in [1,3,5,14,66,67]: value+=1.0
@@ -57,12 +62,15 @@ func _pick() -> bool:
 		var score:=-50.0
 		if card.stat=="base":
 			score=_tower_score(card.tower)
+			if mode=="flood" and score>0: score+=40
 			if _uses_recipes():
 				for rig in rigs:
 					var id:=RECIPES.result(rig.forge_id,card.tower)
 					if id and g.battle_forge.compatible(rig,card.tower):
 						score=maxf(score,40+_tower_score(id))
-		elif card.stat!="walls":
+		elif card.stat=="walls":
+			if not wall_sites.is_empty() and g.arcade_horde.sections<5: score=60
+		else:
 			score=card.percent*.18
 			if card.stat in ["damage","rate"]: score+=3
 			if mode in ["focus","core"] and rigs.size()>=2: score+=22

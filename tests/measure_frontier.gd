@@ -60,6 +60,9 @@ func _initialize() -> void:
 func _valid_profile() -> bool:
 	return mode in ["active","mixed","breaks","casual","idle"] or WALL_SLOTS.has(mode)
 
+func _wall_slots() -> Array:
+	return WALL_SLOTS.get(mode,[])
+
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size()>0: run_seed = args[0].to_int()
@@ -92,9 +95,10 @@ func _run() -> void:
 		for x in range(-12,13,4):
 			if x or z: sites.append(Vector2(x,z))
 	sites.sort_custom(func(a,b): return a.length_squared()+a.y*.4 < b.length_squared()+b.y*.4)
-	if WALL_SLOTS.has(mode):
+	var slots:=_wall_slots()
+	if not slots.is_empty():
 		for side in [Vector2.UP,Vector2.LEFT,Vector2.RIGHT,Vector2.DOWN]:
-			for slot in WALL_SLOTS[mode]:
+			for slot in slots:
 				wall_sites.append(side*6+side.orthogonal()*slot)
 	print("RUN seed=",run_seed," mode=",mode," starter=",forge.starter_id," hz=",hz," dt=",step)
 	while g.siege.phase in ["wave","prep"] and g.now < 1810.0:
@@ -224,7 +228,7 @@ func _pick() -> bool:
 			if card.tower in [1,3,5,14,66,67]: score+=1
 		elif card.stat!="walls":
 			score=card.percent*.5
-		if WALL_SLOTS.has(mode) and card.stat=="walls" and g.arcade_horde.sections<5: score=60
+		if not wall_sites.is_empty() and card.stat=="walls" and g.arcade_horde.sections<5: score=60
 		if mode in ["mixed","breaks"]: score=1 if card.stat!="walls" else 0
 		if mode=="casual": score=1 if card.stat=="base" else 0
 		if score>best:
@@ -248,7 +252,7 @@ func _decide() -> void:
 			goal=pos
 	var attack := mode!="casual" and best<20
 	if mode!="casual" and threats>=3 and g.hearth_call.cast(): uses+=1
-	if WALL_SLOTS.has(mode) and g.arcade_horde.sections>0 and opened>=2 and threats==0 and g.now>=next_build:
+	if not wall_sites.is_empty() and g.arcade_horde.sections>0 and opened>=2 and threats==0 and g.now>=next_build:
 		if _defend(): return
 	var building: bool = g.now >= next_build and not g.battle_forge.cards.is_empty()
 	# No tactical placements or fusions during the attack, including wave 24.

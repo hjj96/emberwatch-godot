@@ -14,12 +14,14 @@ static func support(forge: Node, id: int) -> bool:
 static func _stats(forge: Node, rig: Dictionary, id: int) -> String:
 	var combat: Node=forge.combat
 	var profile:={"forge_id":id,"branch":rig.get("branch",""),"boosts":rig.get("boosts",{})}
+	var interval:=LANG.decimal(str(snappedf(combat._cooldown(profile,id),.01)))
+	var reach:=LANG.decimal(str(snappedf(combat.reach(profile,id),.01)))
+	var cycle:=interval+LANG.t(" с")+" · "+reach+LANG.t(" м")
+	if support(forge,id): return cycle
 	var raw: int=forge.COMBAT.shot_power(id,profile.branch)
 	var damage:=str(roundi(raw*forge.game.build.upgrades.damage_multiplier(profile)))
 	if id in combat.MOTION.BURSTS: damage="%d × %s"%[combat.MOTION.BURSTS[id],damage]
-	var interval:=LANG.decimal(str(snappedf(combat._cooldown(profile,id),.01)))
-	var reach:=LANG.decimal(str(snappedf(combat.reach(profile,id),.01)))
-	return LANG.t("Урон")+" "+damage+" · "+interval+LANG.t(" с")+" · "+reach+LANG.t(" м")
+	return LANG.t("Урон")+" "+damage+" · "+cycle
 
 static func _candidate(forge: Node, rig: Dictionary, card: Dictionary) -> Dictionary:
 	if rig.get("hp",0)<=0 or not forge.CHASSIS.has(rig.type): return {}
@@ -74,29 +76,36 @@ static func describe(forge: Node, card: Dictionary, locked := {}) -> Dictionary:
 		best.field_effect=next.role
 		if support(forge,best.result):
 			best.warning=not support(forge,best.installed)
+			var minimum:=BALANCE.support_minimum(best.result,chosen.get("boosts",{}))
 			if best.result in BALANCE.FIRE:
 				var fire: int=BALANCE.FIRE[best.result]
 				best.field_effect=LANG.t("Без урона · Уязвимость +%d%%")%fire
-				notes.append(LANG.t("Раз в секунду от +%d к прямому удару")%BALANCE.FIRE_MIN[fire])
+				notes.append(LANG.t("Раз в секунду от +%d к прямому удару")%minimum)
 			else:
 				best.field_effect=LANG.t("Без урона · Замедление %d%%")%BALANCE.ICE[best.result]
 				var bonus: int=BALANCE.SHATTER[best.result]
-				notes.append(LANG.t("Раскол +%d%%, минимум +%d")%[bonus,BALANCE.SHATTER_MIN[bonus]])
-		elif not best.blocked:
-			best.stats=_stats(forge,chosen,best.result)
-			notes.append(best.stats)
+				notes.append(LANG.t("Раскол +%d%%, минимум +%d")%[bonus,minimum])
 		if best.blocked:
 			best.effect=LANG.t("Нет места для поворота")
 			best.field_effect=best.effect
 			best.warning=true
 		else:
 			best.effect=tier+" · "+best.field_effect
+			best.stats=_stats(forge,chosen,best.result)
+			notes.append(best.stats)
 		notes.append(next.role if next.effect.length()>56 else next.effect)
 	else:
 		best.usage=source
 		best.effect=LANG.t("Прирост +%d%% · Итог +%d%%")%[best.gain,best.total]
 		if support(forge,best.installed) and card.stat=="damage":
 			best.usage+=" · "+LANG.t("Длительность")
+		if support(forge,best.installed) and card.stat in ["damage","rate"] and best.gain>0:
+			var bonuses: Dictionary=chosen.get("boosts",{}).duplicate()
+			var old:=BALANCE.support_minimum(best.installed,bonuses)
+			bonuses[card.stat]=best.total
+			var new_floor:=BALANCE.support_minimum(best.installed,bonuses)
+			if new_floor>old:
+				notes.append(LANG.t("Минимум к удару союзника +%d → +%d")%[old,new_floor])
 		if card.stat=="size" and best.installed==6:
 			best.usage+=" · "+LANG.t("Дальность цепи не меняется")
 			best.warning=true

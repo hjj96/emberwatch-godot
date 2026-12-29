@@ -12,6 +12,7 @@ const TURN_ACCEL := TURN_RATE * 8.0
 const MYTHIC_FLIGHT := .62
 const WHALE_DIVE := .57
 const PHOENIX_BURST := .65
+const ECLIPSE_SECONDS := 1.60 # warning, ray and fading aftershock
 const AIM_EPSILON := .000002 # only absorb the Node3D float round trip
 const ROTATING := [17,19,32,34,44,57]
 const HOLD_BEARING := {29:.4,50:1.45,61:1.06,63:.58,64:.58,65:1.58}
@@ -144,6 +145,11 @@ static func muzzle(row: Dictionary, heading: Vector2) -> Vector3:
 	var model: Node3D = row.node
 	return model.to_global(Basis(Vector3.UP,_yaw(model,rig,heading)) * rig.port)
 
+# A speed card must shorten the eclipse and its bearing lock together.
+# Otherwise the original 1.58 s lock swallows most of the faster reload.
+static func eclipse_scale(cooldown: float) -> float:
+	return minf(1.0,maxf(.2,cooldown)/ECLIPSE_SECONDS)
+
 static func fire(row: Dictionary, heading: Vector2, now: float, cooldown: float) -> Vector3:
 	if not aligned(row,heading): return Vector3.INF
 	var rig := fit(row)
@@ -171,7 +177,9 @@ static func tick(row: Dictionary, now: float) -> void:
 	if r.done and not r.volley and r.loaded == loaded and id not in ROTATING: return
 	var u := minf(1,age / r.cycle)
 	# Delayed shots use the launch bearing captured by the same salvo.
-	r.volley = age<float(HOLD_BEARING.get(id,0.0)) or (BURSTS.has(id) and age<(BURSTS[id]-1)*r.step)
+	var hold:=float(HOLD_BEARING.get(id,0.0))
+	if id==65: hold*=eclipse_scale(r.cycle)
+	r.volley = age<hold or (BURSTS.has(id) and age<(BURSTS[id]-1)*r.step)
 	r.loaded = loaded
 	r.done = u >= 1.0
 	TRIM.charge(r,age,u)
@@ -326,7 +334,7 @@ static func _cannon(r: Dictionary, age: float, u: float) -> void:
 			r.Glass.position += shift
 
 static func _special(r: Dictionary, age: float, u: float, now: float) -> void:
-	var lift := _pulse(age,.7)
+	var lift := _pulse(age,.7*eclipse_scale(r.cycle) if r.id==65 else .7)
 	match r.id:
 		17,32,44:
 			var axis := MILL_AXIS if r.id==17 else (WHEEL_AXIS if r.id==32 else PORTAL_AXIS)

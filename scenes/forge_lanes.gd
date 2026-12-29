@@ -78,9 +78,10 @@ func launch(s:Dictionary,mode:String,muzzle:Vector3) -> void:
 			if s.id == 63: finish = _edge(start,axis)
 			var rune := "F" if s.id == 65 else "Y" if s.id == 64 else ""
 			var wave_end := start.move_toward(finish,s.range*.52) if s.id == 63 else finish
-			var primary := _ray(s,start,wave_end,.58,mode,rune)
-			c.fx.warning(start,finish,s.tone,.58,s.id,primary)
-			var after := _ray(s,start,finish,1.06,"aftershock",rune)
+			var scale: float = s.get("eclipse_scale",1.0)
+			var primary := _ray(s,start,wave_end,.58*scale,mode,rune)
+			c.fx.warning(start,finish,s.tone,.58*scale,s.id,primary)
+			var after := _ray(s,start,finish,1.06*scale,"aftershock",rune)
 			after.damage = roundi(float(s.damage)*.42)
 			if s.id == 64: after.radius *= 1.7
 		_:
@@ -146,14 +147,18 @@ func ride(s:Dictionary) -> void:
 	c._move(rider,s.direction*step,.19)
 	if t < 1.0: c._queue(s,"ride",.024,s.aim)
 
-func fan(s:Dictionary,muzzle:Vector3) -> void:
+func fan(s:Dictionary,muzzle:Vector3,contacts: Array[Dictionary]=[]) -> void:
 	var shatter:bool = s.id == 54
 	var flight: float = s.get("knife_flight",.21)
 	var start:Vector2 = s.aim if shatter else s.origin
 	var reach := 6.5 if shatter else minf(s.range,start.distance_to(s.aim)+1.4)
 	if not shatter: c.fields.blades[s.source] = s.cycle
 	var seen := {}
-	if shatter: seen[s.target.id] = true
+	if shatter:
+		# A large first impact can already cover several bodies. Let shards
+		# reach the next rank instead of hitting those same bodies again.
+		seen[s.target.id] = true
+		for foe in contacts: seen[foe.id] = true
 	for i in [0,-1,1]:
 		var aim:Vector2 = start+s.direction.rotated(i*(.41 if shatter else .25))*reach
 		var ray := _ray(s,start,aim,flight,"shard" if shatter else "knife")

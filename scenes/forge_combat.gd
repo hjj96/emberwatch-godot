@@ -33,16 +33,16 @@ const ATTACKS := {
 	34:["sheep",47,1.32,16.0,2.2], 35:["meteors",36,4.9,20.0,2.55],
 	36:["plague",54,3.5,18.0,2.5], 37:["shatter",70,3.75,17.0,3.0],
 	38:["stone",56,5.15,17.0,2.7], 39:["storm_burst",34,4.65,18.0,3.4],
-	40:["venom_burst",55,3.45,18.0,2.15], 41:["dragon",0,3.35,14.4,1.75],
+	40:["venom_burst",57,3.45,18.0,2.15], 41:["dragon",0,3.35,14.4,1.75],
 	42:["toxic_wave",82,2.8,17.0,2.4], 43:["snake_link",128,1.18,18.0,5.0],
 	44:["bridge",92,1.68,18.0,4.0], 45:["boom",210,3.15,19.0,4.1],
 	46:["storm_eye",98,4.0,18.0,2.85], 47:["hydra",0,3.2,16.0,1.65],
-	48:["ignite_poison",156,1.4,18.0,3.65], 49:["spruce",194,1.45,17.0,2.75],
+	48:["ignite_poison",164,1.4,18.0,3.65], 49:["spruce",205,1.45,17.0,2.75],
 	50:["fireworks",60,4.2,21.0,2.25], 51:["frost",0,1.05,15.0,0.0],
 	52:["rink",0,3.4,17.0,2.8], 53:["ice_shell",0,2.65,16.0,2.75],
 	54:["ice_shards",0,1.32,18.0,1.8], 55:["ridge",0,2.65,17.0,1.6],
 	56:["snowball",0,2.3,17.0,1.7], 57:["volcano",0,3.5,13.0,3.3],
-	58:["odin",81,2.45,20.0,0.0], 59:["black_hole",120,3.35,18.0,4.2],
+	58:["odin",90,2.45,20.0,0.0], 59:["black_hole",120,3.35,18.0,4.2],
 	60:["time",73,2.95,18.0,4.1], 61:["hammer",162,3.8,19.0,3.7],
 	62:["ship",130,2.45,19.0,1.9], 63:["horn",186,3.1,20.0,2.15],
 	64:["kraken",99,3.75,19.0,2.4], 65:["eclipse",240,3.2,21.0,1.65],
@@ -356,9 +356,10 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 		"projectile_scale":g.build.upgrades.projectile_scale(row),"area_scale":g.build.upgrades.run_multiplier(row,"size"),
 		"damage":shot_power(id,row.get("branch",""))+extra.count("P")*7,
 		"extra":extra,"alternate":row.forge_alternate}
-	# Snapshot upgrades at launch. Support upgrades improve duration, never damage.
+	# Snapshot at launch. Support can empower a later hit, never deal its own.
 	if id in ICE_TOWERS or id in FIRE_TOWERS:
 		s.damage = 0
+		s.support_minimum = BALANCE.support_minimum(id,row.get("boosts",{}))
 		s.duration_bonus = STATUS_POWER_SECONDS if row.get("branch","") == "power" else 0.0
 	row.forge_cycle = int(row.get("forge_cycle",0))+1
 	if id in [26,39]:
@@ -373,6 +374,7 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 	s.radius *= s.area_scale
 	s.echo = int(row.forge_cycle)%2 == 0
 	var interval := _cooldown(row,id)
+	if id == 65: s.eclipse_scale = MOTION.eclipse_scale(interval)
 	# The next knife volley retires the previous traps. Leave time to land
 	# and test contact even when rate cards shorten the reload.
 	if id == 18: s.knife_flight = minf(.55 if s.alternate else .21, interval*.70)
@@ -591,7 +593,9 @@ func _impact(s: Dictionary) -> void:
 			victims = fields.link(s)
 			# link() deals the first hit itself, before the venom can trigger.
 			if casting and s.has("partner"):
-				g.events.append({"kind":"forgeImpact","tower":id,"mode":"coil","hits":2,"at":s.target.at,
+				var coil: Array[Dictionary]=[s.target,s.partner]
+				_graze_unhit(s,coil,2)
+				g.events.append({"kind":"forgeImpact","tower":id,"mode":"coil","hits":coil.size(),"at":s.target.at,
 					"branch":s.get("branch","")})
 			if victims.is_empty(): return
 		"hammer":
@@ -614,7 +618,6 @@ func _impact(s: Dictionary) -> void:
 				s.aim = aim
 				s.direction = s.origin.direction_to(aim)
 				victims.append(focus)
-			lanes.fan(s,battle.arcade_volley.aim_point(focus,.95))
 		_:
 			if id == 6 and mode == "arc":
 				if focus.hp > 0: victims.append(focus)
@@ -629,7 +632,9 @@ func _impact(s: Dictionary) -> void:
 				victims.remove_at(i)
 	var direct_hits := victims.size()
 	if direct_hits==1 and (mode in ["direct","swarm","odin"] or radius<=0.0) and s.has("projectile_scale"):
-		victims.append_array(battle.arcade_volley.graze(victims[0],s.projectile_scale))
+		victims.append_array(battle.arcade_volley.graze(victims[0],s.projectile_scale,id))
+	if mode=="ice_shards":
+		lanes.fan(s,battle.arcade_volley.aim_point(focus,.95),victims)
 	for n in victims.size():
 		var foe: Dictionary = victims[n]
 		var rune: String = s.get("rune","")
@@ -657,7 +662,7 @@ func _impact(s: Dictionary) -> void:
 			if s.broadside_hits.has(foe.id): amount = roundi(amount*.5)
 			s.broadside_hits[foe.id] = true
 		if mode in ["sheep","ignite_poison","spruce"] and foe != focus:
-			amount = roundi(amount*.35)
+			amount = roundi(amount*(.5 if mode=="ignite_poison" else .35))
 		_hurt(s,foe,amount,rune,n == 0 and mode != "field",stored_poison)
 		if foe.hp <= 0: continue
 		match mode:
@@ -688,7 +693,9 @@ func _impact(s: Dictionary) -> void:
 				var arc: Array[Dictionary] = []
 				_chain(s,arc,1,aim)
 				struck = victims + arc
-			else: _chain(s,victims,1,victims[0].at if id == 6 else aim)
+			else:
+				_chain(s,victims,1,victims[0].at if id == 6 else aim)
+				if id==6: _graze_unhit(s,victims,1)
 		elif id == 31 and mode == "line":
 			struck = victims.duplicate()
 			for i in range(2,victims.size(),3):
@@ -708,6 +715,17 @@ func _impact(s: Dictionary) -> void:
 	g.events.append({"kind":"forgeImpact","tower":id,"mode":mode,"hits":victims.size(),"at":aim,
 		"phase":phase,"branch":s.get("branch",""),"origin":s.origin,"beam_step":s.get("beam_step",0),
 		"contact":aim if victims.is_empty() else victims[0].at})
+
+# Resolve the native arc or coil first. Enlarged contacts can graze
+# bystanders once, never re-hit either endpoint or propagate a new link.
+func _graze_unhit(s: Dictionary, struck: Array[Dictionary], centers: int) -> void:
+	var scale_factor: float=s.get("projectile_scale",0.0)
+	if scale_factor<=g.build.upgrades.PROJECTILE_SCALE: return
+	for i in centers:
+		for foe in battle.arcade_volley.graze(struck[i],scale_factor):
+			if struck.has(foe): continue
+			struck.append(foe)
+			_hurt(s,foe,roundi(s.damage*.5),"",false)
 
 func _victims(s: Dictionary, aim: Vector2) -> Array[Dictionary]:
 	var focus: Dictionary = s.target
@@ -827,7 +845,13 @@ func _hurt(s: Dictionary, foe: Dictionary, damage: int, rune: String, primary: b
 		var duration := BURN_SECONDS
 		if id in FIRE_TOWERS:
 			duration = duration*float(s.get("damage_scale",1.0)) + float(s.get("duration_bonus",0.0))
-		_burn(foe,duration,FIRE_TOWERS.get(id,50))
+		var percent: int=FIRE_TOWERS.get(id,50)
+		_burn(foe,duration,percent)
+		# Two marks can have equal vulnerability but different card bonuses.
+		# Refreshing the weaker one must not extend the stronger guarantee.
+		var minimum: int=s.get("support_minimum",0)
+		if minimum>BALANCE.FIRE_MIN.get(percent,0):
+			BALANCE.mark(foe,&"burn_floor_until",&"burn_floors",minimum,battle.elapsed,duration)
 		damage = 0
 	elif rune == "I":
 		# The drakkar's ice path only slows. Its later fire volley is independent.

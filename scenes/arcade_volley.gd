@@ -140,13 +140,18 @@ func _draw(slot: int, from: Vector3, to: Vector3, color: Color, power: bool, fac
 
 # A wider single-target round can clip neighbours on impact. Use the
 # actual contact heights, so a bat cannot hit the ground column below it.
-static func graze_radius(scale_factor: float) -> float:
+static func graze_radius(scale_factor: float, tower_id := 1) -> float:
 	var gain:=scale_factor-1.0
-	return .72+.78*gain if gain>.00001 else 0.0
+	if gain<=.00001: return 0.0
+	var radius:=.72+.78*gain
+	# Heavy rounds and cocoons inherit some of the parent's splash.
+	# Keep this local to adjacent bodies even at maximum shot size.
+	if tower_id in [23,26,39]: return minf(1.8,radius*1.5)
+	return radius
 
-func graze(foe: Dictionary, factor: float) -> Array[Dictionary]:
+func graze(foe: Dictionary, factor: float, tower_id := 1) -> Array[Dictionary]:
 	var contacts: Array[Dictionary]=[]
-	var radius:=graze_radius(factor/g.build.upgrades.PROJECTILE_SCALE)
+	var radius:=graze_radius(factor/g.build.upgrades.PROJECTILE_SCALE,tower_id)
 	if radius<=0: return contacts
 	var point:=aim_point(foe)
 	for other: Dictionary in battle.enemies:

@@ -5,7 +5,8 @@ const BED_SHADER := preload("res://scenes/hearth_masonry.gdshader")
 const PLUME_SHADER := preload("res://scenes/hearth_plume.gdshader")
 const ATMOSPHERE := preload("res://scenes/fort_atmosphere.gd")
 const FIRE_SHADER := preload("res://scenes/hearth_life.gdshader")
-const TREE_SHADER := preload("res://scenes/spruce_wind.gdshader")
+const TREES := preload("res://scenes/forest/trees.gd")
+const TREE_SHADER := TREES.WIND
 const EMBERS := 18
 const SIDES := 7
 const HEIGHT_KEYS := [0.0,.13,.36,.58,.79,1.0]
@@ -186,53 +187,15 @@ static func forest_slots(resources: Dictionary,all_slots: Dictionary) -> Diction
 			groups[part[0]].append([int(part[1]),Vector2(tree.x,tree.z)])
 	return groups
 
-static func _wind_material(src: Material,vertex_tint: bool,batched: bool,cache: Dictionary) -> ShaderMaterial:
-	var source := src as StandardMaterial3D
-	if source==null or source.albedo_texture!=null: return null
-	var color: Color=source.albedo_color
-	var key: Array=[color,source.roughness,vertex_tint,batched]
-	if cache.has(key): return cache[key]
-	var out:=ShaderMaterial.new()
-	out.shader=TREE_SHADER
-	out.set_shader_parameter("bark_and_needles",color)
-	out.set_shader_parameter("vertex_tint",vertex_tint)
-	out.set_shader_parameter("wind_roughness",source.roughness)
-	out.set_shader_parameter("batched",batched)
-	cache[key]=out
-	return out
-
 static func sway_standing(meshes: Dictionary,resources: Dictionary,cache: Dictionary) -> void:
 	for id in resources:
 		if resources[id].type!="tree": continue
 		var row: Node3D=meshes.get(id)
 		if not is_instance_valid(row): continue
-		for tree in row.find_children("*","MeshInstance3D",true,false):
-			var mesh: Mesh=tree.mesh
-			if not is_instance_valid(mesh) or mesh.get_surface_count()!=1 or mesh.get_aabb().size.y<2.0: continue
-			var src: StandardMaterial3D=tree.get_active_material(0) as StandardMaterial3D
-			if src==null: continue
-			var wind:=_wind_material(src,src.vertex_color_use_as_albedo,false,cache)
-			if not wind: continue
-			tree.material_override=wind
-			tree.extra_cull_margin=maxf(tree.extra_cull_margin,.26)
-			tree.set_meta("spruce_wind",true)
+		for tree:MeshInstance3D in row.find_children("*","MeshInstance3D",true,false):
+			var mesh:=tree.mesh
+			if not mesh or mesh.get_surface_count()!=1 or mesh.get_aabb().size.y<2.: continue
+			TREES.standing(tree,id,cache)
 
 static func sway_batched(node: MultiMeshInstance3D,parts: Array,live: Node3D,cache: Dictionary) -> void:
-	if parts.is_empty(): return
-	var multimesh: MultiMesh=node.multimesh
-	if multimesh.mesh.get_surface_count()!=1: return
-	# COLOR is the imported vertex colour even when native instances
-	# don't supply a second tint. Frontier bark uses just COLOR_0.
-	var painted:bool=multimesh.use_colors or bool(multimesh.mesh.surface_get_format(0)&Mesh.ARRAY_FORMAT_COLOR)
-	var wind:=_wind_material(multimesh.mesh.surface_get_material(0),painted,true,cache)
-	if not wind: return
-	# Ensure non-resource decor is static even on renderers whose initial
-	# custom value is undefined. Restore/fell touch transforms, never by ID here.
-	for i in multimesh.instance_count: multimesh.set_instance_custom_data(i,Color(0,0,0,0))
-	for part in parts:
-		var xz: Vector2=part[1]
-		var phase:=xz.dot(Vector2(.13,.18))
-		multimesh.set_instance_custom_data(part[0],Color(live.ground(xz),5.35,phase,1.0))
-	node.material_override=wind
-	node.extra_cull_margin=maxf(node.extra_cull_margin,.26)
-	node.set_meta("spruce_wind_parts",parts.size())
+	TREES.stand_batch(node,parts,live,cache)

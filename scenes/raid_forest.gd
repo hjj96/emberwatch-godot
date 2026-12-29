@@ -36,8 +36,7 @@ var trees: Array[String]=[]
 var clearing: Array[String]=[]
 var growth_reserves: Array[Vector3]=[]
 var treasure_reserves: Array[Vector3]=[]
-var fall_mesh: Mesh
-var fall_count:=0
+var timber:=preload("res://scenes/forest/timber.gd").new()
 var outcrops: Array[String]=[]
 var renewable: Dictionary={}
 var depleted_at: Dictionary={}
@@ -74,6 +73,7 @@ func setup(live: Node3D) -> void:
 		var group={"center":at,"out":outward,"right":right,"pockets":_pockets(at,outward,right,i),"trees":[]}
 		groves.append(group)
 	_fill_groves()
+	timber.setup(self,game)
 	_fill_outcrops()
 	_prepare_gates()
 
@@ -338,19 +338,9 @@ func _fill_groves() -> void:
 			transforms.append_array(_flat(tf))
 	_fill_woodline(strikes,wind_parts,transforms)
 	if strikes.is_empty(): return
-	fall_mesh=spruce
 	var forest:=_batch(spruce,strikes.size(),STEMS,true)
-	var cylinder:=CylinderMesh.new()
-	cylinder.radial_segments=7
-	cylinder.rings=1
-	cylinder.top_radius=.196
-	cylinder.bottom_radius=.245
-	cylinder.height=.30
-	var bark:=StandardMaterial3D.new()
-	bark.albedo_color=Color("#695039")
-	bark.roughness=1.0
-	cylinder.material=bark
-	var stumps:=_batch(cylinder,strikes.size(),STUMPS,false)
+	var base:=preload("res://scenes/forest/trees.gd").stump(Vector3(.245,.30,.245))
+	var stumps:=_batch(base,strikes.size(),STUMPS,false)
 	stumps.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for i in strikes.size():
 		forest.multimesh.set_instance_transform(i,strikes[i])
@@ -387,28 +377,6 @@ func _fill_outcrops() -> void:
 	for i in poses.size(): node.multimesh.set_instance_transform(i,poses[i])
 	game.batch_matrices[ROCKS]=matrices
 
-func fell_tree(id: String) -> void:
-	if DisplayServer.get_name()=="headless" or fall_count>=5 or not is_instance_valid(fall_mesh): return
-	var parts:Array=game.data.slots.get(id,{}).get("parts",[])
-	if parts.is_empty() or parts[0][0]!=STEMS: return
-	var node:=MeshInstance3D.new()
-	node.mesh=fall_mesh
-	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(node)
-	var rest:Transform3D=game._matrix(game.batch_matrices[STEMS],int(parts[0][1])*16)
-	node.transform=rest
-	var point:=Vector2(rest.origin.x,rest.origin.z)
-	var away:Vector2=(point-game.position_xz).normalized()
-	if away.is_zero_approx(): away=point.normalized()
-	var axis:=Vector3(away.y,0,-away.x)
-	fall_count+=1
-	var fall:=create_tween()
-	fall.tween_method(func(t:float): node.basis=rest.basis.rotated(axis,t),0.0,1.47,.54).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	fall.tween_property(node,"scale",Vector3.ZERO,.14).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-	fall.tween_callback(func():
-		fall_count-=1
-		node.queue_free())
-
 func depleted(id: String) -> void:
 	var row:Dictionary=game.resources.get(id,{})
 	if row.get("clearing",false):
@@ -430,6 +398,7 @@ func _reserved_for_building(at: Vector2) -> bool:
 	return false
 
 func renew() -> void:
+	if not timber.falling.is_empty(): timber.advance(game.now)
 	if depleted_at.is_empty() or game.now<next_refresh or game.siege.phase!="prep": return
 	next_refresh=float(game.now)+1.2
 	var budget:=4

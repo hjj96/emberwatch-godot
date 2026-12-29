@@ -16,6 +16,7 @@ var _last:=[-1.,-1.]
 func setup(g:Node3D) -> void:
 	var spruce:=g.raid_forest.get_node_or_null("RaidForestSpruce") as MultiMeshInstance3D
 	if spruce and spruce.material_override is ShaderMaterial: trees.append(spruce.material_override)
+	trees.append(g.raid_forest.timber.stump_ink)
 	var tuft:=g.terrain.find_child("Tufts_*",true,false) as MultiMeshInstance3D
 	if tuft: tips=tuft.multimesh.mesh.surface_get_material(0) as ShaderMaterial
 	var plant:=g.terrain.find_child("Flowers_*",true,false) as MeshInstance3D
@@ -33,7 +34,25 @@ func setup(g:Node3D) -> void:
 
 func sample(g:Node3D, daylight:Vector3, night:float, dusk:float, front:float, power:float) -> void:
 	var time:float=g.now
-	for mat in trees: mat.set_shader_parameter("scene_clock",time)
+	var leaves:ShaderMaterial=g.raid_forest.timber.leaves.material
+	if leaves:
+		leaves.set_shader_parameter("clock",time)
+		leaves.set_shader_parameter("night",night)
+		leaves.set_shader_parameter("dusk",dusk)
+	var p:Vector3=g.actor.global_position
+	var ally:=Vector4.ZERO
+	if g.crew.local_player and g.crew.hp>0:
+		var q:Vector3=g.crew.model.global_position
+		ally=Vector4(q.x,q.y+.97,q.z,1.)
+	for mat in trees:
+		mat.set_shader_parameter("first_hero",Vector4(p.x,p.y+.97,p.z,float(g.hp>0)))
+		mat.set_shader_parameter("second_hero",ally)
+		mat.set_shader_parameter("scene_clock",time)
+		mat.set_shader_parameter("night",night)
+		mat.set_shader_parameter("dusk",dusk)
+		mat.set_shader_parameter("sunlight",daylight)
+		mat.set_shader_parameter("wave",Vector2(front,power))
+		mat.set_shader_parameter("wave_origin",g.hearth_call.origin)
 	if tips:
 		tips.set_shader_parameter("scene_clock",time)
 		tips.set_shader_parameter("hero",Vector3(g.position_xz.x,g.air,g.position_xz.y))

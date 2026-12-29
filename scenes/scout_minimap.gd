@@ -2,7 +2,7 @@ extends Control
 ## North-up view centred on the fire. Render the terrain once, then update the
 ## live contacts at the same cadence as the HUD and actual spawn forecast.
 const UI = preload("res://scenes/ember_ui.gd")
-const COVER = preload("res://assets/meadow/frontier-coverage.png")
+const MEADOW = preload("res://scenes/meadow.gd")
 const MID := Vector2(94,94)
 const DISPLAY_SIZE := 162.0
 const TOP := 14.0
@@ -17,7 +17,7 @@ const NEEDLE := Color("#b5f2ff")
 const HOT := Color("#ffac53")
 var g: Node3D
 var sketch: ImageTexture
-var domain := 104.0
+var domain := float(preload("res://scenes/main_mode.gd").MAP_LIMIT)
 var contacts := PackedVector2Array()
 var markers: MultiMesh
 var chiefs := PackedVector2Array()
@@ -61,8 +61,12 @@ func to_map(world: Vector2) -> Vector2:
 	var r := minf(1.0,d*(1.0+FALL_OFF/domain)/(d+FALL_OFF))
 	return MID + world.normalized()*r*RADIUS
 
+func _coverage_at(uv: Vector2, dimensions: Vector2i) -> Vector2i:
+	var world := uv*FALL_OFF/(1.0+FALL_OFF/domain-uv.length())
+	return MEADOW.coverage_pixel(world,dimensions)
+
 func _bake_map() -> void:
-	var mask: Image = COVER.get_image()
+	var mask: Image = MEADOW.FRONTIER.get_image()
 	if mask.is_compressed(): mask.decompress()
 	var pixels := int(RADIUS)*2
 	var image := Image.create_empty(pixels,pixels,false,Image.FORMAT_RGBA8)
@@ -70,8 +74,7 @@ func _bake_map() -> void:
 		for x in pixels:
 			var uv := (Vector2(x,y)+Vector2(.5,.5))/RADIUS-Vector2.ONE
 			if uv.length_squared()>1.0: continue
-			var world := uv*FALL_OFF/(1.0+FALL_OFF/domain-uv.length())
-			var coord := Vector2i((world/(domain*2.0)+Vector2.ONE*.5)*Vector2(mask.get_size()))
+			var coord := _coverage_at(uv,mask.get_size())
 			var land := mask.get_pixelv(coord)
 			var color := Color("#32472d").lerp(Color("#6d863c"),land.r*.82)
 			color = color.lerp(Color("#e4ac59"),.89*(1.0-smoothstep(.15,.31,land.g)))

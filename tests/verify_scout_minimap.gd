@@ -25,6 +25,17 @@ func _run() -> void:
 	g.updating = false
 	var mode: Node = g.arcade_horde
 	var radar: Control = mode.minimap
+	check(is_equal_approx(radar.domain,52.0),"cropped projection radius")
+	# The compass rim is 52 m from the fire. The imported coverage still
+	# spans 208 m, so the four road ends lie halfway to its texture edges.
+	for direction in [Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT,Vector2.UP]:
+		var world: Vector2=direction*radar.domain
+		check(radar.to_map(world).is_equal_approx(radar.MID+direction*radar.RADIUS),"road projection reaches rim")
+		for step in 5:
+			var uv: Vector2=(radar.to_map(direction*step*13)-radar.MID)/radar.RADIUS
+			var pixel: Vector2i=radar._coverage_at(uv,Vector2i(1024,1024))
+			var expected := Vector2i(512,512)+Vector2i(direction)*(step*64)
+			check(pixel.distance_to(expected)<=1.0,"marker and terrain agree along the road")
 	check(radar.is_visible_in_tree() and radar.mouse_filter==Control.MOUSE_FILTER_IGNORE,"passive and always on")
 	check(radar.contacts.is_empty() and radar.fronts.size()==2 and
 		radar.fronts.values().all(func(f): return f.level==2),"two incoming fronts before the first spawn")

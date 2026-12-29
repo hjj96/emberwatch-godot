@@ -139,10 +139,15 @@ static func placements(game: Node, seeds: PackedFloat32Array) -> PackedFloat32Ar
 				if trial%6==5: delta*=.5
 	return _layout
 
+# The imported coverage keeps its original scale when the playable field
+# is cropped. Use the same texel for grass and the minimap's underlay.
+static func coverage_pixel(world: Vector2, size: Vector2i) -> Vector2i:
+	return Vector2i((world/SPAN+Vector2.ONE*.5)*Vector2(size))
+
 static func _clear(p: Vector2, mask: Image, game: Node, portals: PackedVector2Array) -> bool:
 	if maxf(absf(p.x),absf(p.y))>MAIN.MAP_LIMIT: return false
 	if p.length_squared()<GRASS_START*GRASS_START: return false
-	var tex := Vector2i((p/SPAN+Vector2.ONE*.5)*mask.get_size().x)
+	var tex := coverage_pixel(p,mask.get_size())
 	var zone := mask.get_pixelv(tex)
 	if zone.g<.354 or zone.b>.03 or game._surface(p,game.data.wet)>.06: return false
 	for gate in portals:

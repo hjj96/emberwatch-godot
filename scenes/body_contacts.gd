@@ -54,10 +54,12 @@ func candidates() -> void:
 
 func shift(g: Node3D, b: Body, delta: Vector2) -> bool:
 	var dest:=b.at+delta
+	if b.kind in [HOST,ALLY] and dest.distance_squared_to(g.camp_center)>g.MAIN.HERO_RADIUS*g.MAIN.HERO_RADIUS:
+		return false
 	if maxf(absf(dest.x),absf(dest.y))>limit and dest.length_squared()>b.at.length_squared(): return false
 	if b.kind==GUARD:
 		if not g.guarded_treasure._walk(b.site,b.actor,dest): return false
-	elif g._blocked(b.at,dest,b.height,minf(.32,b.radius) if b.kind else float(b.actor.stats.radius)):
+	elif g._blocked(b.at,dest,b.height,minf(g.MAIN.HERO_FOOTPRINT,b.radius) if b.kind else float(b.actor.stats.radius)):
 		return false
 	b.at=dest
 	return true
@@ -66,8 +68,8 @@ func solve(g: Node3D) -> void:
 	count=0
 	limit=g.data.meta.limit
 	if g.hp>0 and (not is_instance_valid(g.watchtower) or g.watchtower.climb.is_empty()):
-		add_body(g.position_xz,.46,g.air,HOST)
-	if g.crew.local_player and g.crew.hp>0: add_body(g.crew.at,.46,0,ALLY)
+		add_body(g.position_xz,g.MAIN.HERO_BODY,g.air,HOST)
+	if g.crew.local_player and g.crew.hp>0: add_body(g.crew.at,g.MAIN.HERO_BODY,0,ALLY)
 	if is_instance_valid(g.guarded_treasure) and g.guarded_treasure._phase_open():
 		for site: Dictionary in g.guarded_treasure.sites:
 			for guard: Dictionary in site.guards:

@@ -331,6 +331,7 @@ func _march(i: int, t: float) -> void:
 		roll = 0.16*sin(t*53+i)
 	var pivot: Node3D = a.root
 	var shadow: Node3D = a.shadow
+	size *= preload("res://scenes/bestiary/threat_roster.gd").FIELD_SCALE
 	pivot.visible = size > 0.06
 	shadow.visible = pivot.visible and lift < 0.9
 	shadow.transform = a.base

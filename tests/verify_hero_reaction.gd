@@ -20,6 +20,7 @@ func clear_course(g:Node3D)->Vector2:
 	for z in range(-37,39,3):
 		for x in range(-39,38,3):
 			var p:=Vector2(x,z)
+			if p.length()>g.MAIN.HERO_RADIUS-8: continue
 			if not g._blocked(p,p,0.0,5.2,"",false) and g._surface(p,g.data.wet)<.06: return p
 	return Vector2(0,7)
 
@@ -93,7 +94,7 @@ func reaction_case(g:Node3D,direction:Vector2,style:StringName,map:String)->void
 		" arm offsets=",max_hands," recoil=",shift," settle=",settle," finish=",head_finish,
 		" high chin=",head_high," reset pitch=",head_reset," hip dip=",hip_drop," brush=",sweep," brace reach=",brace_x,
 		" drift=",peak_step_error," contacts=",contact_map)
-	if minf(max_lift.x,max_lift.y)<.105 or minf(max_shift.x,max_shift.y)<.098 or maxf(max_shift.x,max_shift.y)<.28:
+	if minf(max_lift.x,max_lift.y)<.105*g.MAIN.ACTOR_SCALE or minf(max_shift.x,max_shift.y)<.098*g.MAIN.ACTOR_SCALE or maxf(max_shift.x,max_shift.y)<.28*g.MAIN.ACTOR_SCALE:
 		fail(map+" no separate lift/replant on both feet")
 	if minf(max_hands.x,max_hands.y)<.18 or head_finish<.060 or shift<.15 or settle>.046:
 		fail(map+" lost directional full body pose or return")
@@ -107,7 +108,7 @@ func reaction_case(g:Node3D,direction:Vector2,style:StringName,map:String)->void
 		&"rising":
 			if head_high<.37 or head_reset<.10 or hip_drop>.24: fail(map+" lost chin pop and nod")
 		&"overhead":
-			if hip_drop<.27 or brace_x<.22 or head_reset<.05: fail(map+" lost the deep weighted brace")
+			if hip_drop<.27*g.MAIN.ACTOR_SCALE or brace_x<.22*g.MAIN.ACTOR_SCALE or head_reset<.05: fail(map+" lost the deep weighted brace")
 
 func run()->void:
 	var f:Node3D=load("res://scenes/fort.tscn").instantiate()

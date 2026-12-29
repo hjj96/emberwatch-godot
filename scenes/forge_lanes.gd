@@ -148,6 +148,7 @@ func ride(s:Dictionary) -> void:
 
 func fan(s:Dictionary,muzzle:Vector3) -> void:
 	var shatter:bool = s.id == 54
+	var flight: float = s.get("knife_flight",.21)
 	var start:Vector2 = s.aim if shatter else s.origin
 	var reach := 6.5 if shatter else minf(s.range,start.distance_to(s.aim)+1.4)
 	if not shatter: c.fields.blades[s.source] = s.cycle
@@ -155,7 +156,7 @@ func fan(s:Dictionary,muzzle:Vector3) -> void:
 	if shatter: seen[s.target.id] = true
 	for i in [0,-1,1]:
 		var aim:Vector2 = start+s.direction.rotated(i*(.41 if shatter else .25))*reach
-		var ray := _ray(s,start,aim,.21,"shard" if shatter else "knife")
+		var ray := _ray(s,start,aim,flight,"shard" if shatter else "knife")
 		ray.shard = shatter
 		ray.radius = FAN_HALF_WIDTH[s.id]*s.get("area_scale",1.0)
 		ray.seen = seen
@@ -171,7 +172,7 @@ func fan(s:Dictionary,muzzle:Vector3) -> void:
 					ray.target = foe
 					ray.air_contact = contact
 				break
-		c.projectile(ray,muzzle,contact,.21,0.0,.14,0.0)
+		c.projectile(ray,muzzle,contact,flight,0.0,.14,0.0)
 
 func targets(s:Dictionary) -> Array[Dictionary]:
 	if s.has("contact"): c.g.scenery.hit(s.contact,s.source)

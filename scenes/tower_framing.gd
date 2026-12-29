@@ -20,8 +20,8 @@ func _pair(g: Node3D, frame: Vector2, tower: Vector2, target: Vector2) -> float:
 	# camera at maximum zoom for an entire wave.
 	if tower.distance_squared_to(g.position_xz) > 20*20 and target.distance_squared_to(g.position_xz) > 20*20:
 		return 0.0
-	var a := Vector3(tower.x,g.ground(tower)+1.5,tower.y)
-	var b := Vector3(target.x,g.ground(target)+.8,target.y)
+	var a := Vector3(tower.x,g.ground(tower)+g.build.PLATFORM.HEIGHT+.5,tower.y)
+	var b := Vector3(target.x,g.ground(target)+.8*g.siege.ThreatRoster.FIELD_SCALE,target.y)
 	return maxf(_extent(g.cam,frame,a),_extent(g.cam,frame,b))
 
 # The limit is often reached by the first tower in large fights. Avoid

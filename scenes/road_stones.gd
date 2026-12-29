@@ -1,6 +1,7 @@
 extends RefCounted
 ## Low, embedded stones. No bodies, navigation shapes, per-frame scripts or shadow passes.
 const PATH := "res://assets/meadow/frontier-stones.resbin"
+const MAIN = preload("res://scenes/main_mode.gd")
 const STRIDE := 6 # XYZ + horizontal components of the surface normal + radius.
 const TILE := 16.0
 const LIMIT := 46.0
@@ -24,6 +25,7 @@ static func apply(root: Node3D) -> void:
 		normal.y = sqrt(maxf(0,1.0-normal.length_squared()))
 		var basis := Basis(Quaternion(Vector3.UP,normal))*Basis(Vector3.UP,rng.randf()*TAU)
 		var scale := Vector3(1,rng.randf_range(.68,1.14),rng.randf_range(.56,.95))*stream[i+5]
+		if maxf(absf(pos.x),absf(pos.z))>MAIN.MAP_LIMIT: continue
 		if not groups.has(key): groups[key] = []
 		var local := pos-Vector3(key.x*TILE,0,key.y*TILE)
 		groups[key].append(Transform3D(basis.scaled_local(scale),local))

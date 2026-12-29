@@ -110,6 +110,9 @@ func _forest_bend() -> void:
 		var e:=_spawn(unit,start[i])
 		e.raid=row
 		e.raid_link=true
+		# The narrower bodies can pass without a jam. Recreate a leader
+		# blocked for the preceding probe period, then let the column move.
+		if i==0: e.queue_origin=e.at
 		e.raid_axis=e.at.normalized()
 		e.raid_base_pace=row.raid_pace
 		e.goal=goals[i]

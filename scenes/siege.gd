@@ -25,6 +25,7 @@ var tide_fx: Node3D
 var arcade_volley: Node3D
 const REFERENCE := "res://data/normal-campaign.json"
 const DAMAGE_UNITS := 400 * 100
+const PANEL_RATE := 245
 const PLATFORM = preload("res://scenes/forge_platform.gd")
 const BOLT_LIFT := 1.49 * PLATFORM.FIELD_SCALE + PLATFORM.HEIGHT
 const MOTION_PARTS := ["FootL","FootR","HandL","HandR","BodyPivot","HeadPivot"]
@@ -148,10 +149,11 @@ func setup(live: Node3D) -> void:
 
 # Combine the perimeter ratio (/400) and threat percentage before rounding.
 # Keep rates until the last projectile or poison tick from a dead caster.
-func incoming_damage(source: String, victim: String, amount: int) -> int:
+func incoming_damage(source: String, victim: String, amount: int, exposed := false) -> int:
 	if not damage_rates.has(source) or amount<=0: return amount
 	var rates := damage_rates[source]
 	var ratio := rates.y if victim.begins_with("building:") else rates.x
+	if exposed: ratio=ratio*400/PANEL_RATE
 	var units:=int(damage_remainders.get(victim,0))+amount*ratio
 	damage_remainders[victim]=units%DAMAGE_UNITS
 	return units/DAMAGE_UNITS
@@ -397,7 +399,7 @@ func _spawn(entry: Dictionary) -> bool:
 	elif entry.get("mage",false):
 		model_key="_runner_orc_mage_Slate" if entry.get("palette","")=="Slate" else "_runner_orc_mage_CreamCrest"
 		family="mage"
-	var stats: Dictionary=db.stats.get(family,db.stats.runner)
+	var stats: Dictionary
 	if not skin.is_empty():
 		stats = ThreatRoster.UNITS[skin].duplicate()
 		family = stats.type
@@ -405,6 +407,8 @@ func _spawn(entry: Dictionary) -> bool:
 		# large wings, multi-headed enemies and siege machines.
 		if not skin.begins_with("B"):
 			stats.radius=clampf(float(stats.radius)*float(stats.scale),.29,.82)
+	else:
+		stats=db.stats.get(family,db.stats.runner).duplicate()
 	if entry.get("palette") is String and family in ["orc","runner"]:
 		var match_skin: String="_runner_orc__"+entry.palette
 		if cast.has(match_skin): model_key=match_skin
@@ -415,7 +419,6 @@ func _spawn(entry: Dictionary) -> bool:
 	var guardian := family=="guardian"
 	var warlord: bool=entry.get("warlord",false)
 	if warlord:
-		stats=stats.duplicate()
 		if entry.get("arcade_elite",false): stats.radius*=BestiaryActor.BOSS_SCALE
 		stats.damage=42 if entry.get("arcade_elite",false) else 25
 		stats.interval=1.8
@@ -428,6 +431,7 @@ func _spawn(entry: Dictionary) -> bool:
 	if not skin.is_empty(): model=BestiaryActor.new(skin,spawn_index)
 	elif guardian: model=RunicGuardian.new()
 	else: model=horde_render.spawn(src,parts) if horde_render else src.duplicate(0)
+	if skin.is_empty(): model.scale*=ThreatRoster.FIELD_SCALE
 	add_child(model)
 	model.position=_world(spawn,0)
 	model.rotation.y=_yaw(spawn.direction_to(forest.get("neck",goal)))
@@ -459,7 +463,6 @@ func _spawn(entry: Dictionary) -> bool:
 		foe.hp = ThreatRoster.combat_hp(foe.hp, foe.threat)
 	if not skin.is_empty(): stats.hp = foe.hp
 	if entry.get("haste",false):
-		foe.stats=stats.duplicate()
 		foe.stats.speed*=g.arcade_horde.PRESSURE.EVENTS.HASTE
 	# The roster's archer is tougher than a light runner. The Crest skin
 	# alone also appears on ordinary units and does not change their armour.
@@ -479,7 +482,15 @@ func _spawn(entry: Dictionary) -> bool:
 	if model_key=="_runner_orc_mage_Slate": foe.sweep_staff=true
 	if entry.has("raid_pack"):
 		foe.raid=entry.duplicate()
+		if entry.has("reward") and not foe.get("arcade_elite",false): foe.reward=entry.reward
 		foe.raid_base_pace=entry.raid_pace
+		if entry.has("approach_seconds") and not warlord:
+			# Bring each front together just outside the firing line. The
+			# longer diagonal roads need a faster march than the axes do.
+			var road:=spawn.distance_to(forest.neck)+Vector2(forest.neck).length()-17.0 if not forest.is_empty() else spawn.length()-17.0
+			var speed:=road/float(entry.approach_seconds)
+			if entry.get("haste",false): speed*=g.arcade_horde.PRESSURE.EVENTS.HASTE
+			foe.approach_pace=clampf(speed/float(stats.speed),.95,2.85)
 		foe.raid_link=family!="flyer"
 		foe.raid_axis=to_center
 		if not forest.is_empty() and family!="flyer":
@@ -508,6 +519,8 @@ func _spawn(entry: Dictionary) -> bool:
 			title.modulate=Color("#ffd17a")
 			model.add_child(title)
 			title.position=Vector3.UP*(2.84 if elite else 2.52)
+	stats.radius*=ThreatRoster.FIELD_SCALE
+	foe.body_radius*=ThreatRoster.FIELD_SCALE
 	Reach.bind(foe)
 	foe.crowd_radius=_crowd_radius(foe)
 	if entry.has("raid_pack") or entry.get("lab_scatter",false):
@@ -530,7 +543,7 @@ func _spawn(entry: Dictionary) -> bool:
 	if entry.has("plate"):
 		g.arcade_horde.PRESSURE.EVENTS.equip(foe,entry.plate,DamageType.crown(foe))
 	var perimeter := entry.has("gate") and is_instance_valid(g.raid_forest)
-	var rates := Vector2i(112,245) if perimeter else Vector2i(400,400)
+	var rates := Vector2i(112,PANEL_RATE) if perimeter else Vector2i(400,400)
 	damage_rates[foe.id] = rates * int(ThreatRoster.DAMAGE_PERCENT[foe.threat - 1])
 	enemies.append(foe)
 	if foe.get("lab",false): return true
@@ -601,7 +614,13 @@ func _structure_hit(row: Dictionary, foe: Dictionary, spell := 0) -> void:
 	var raw:=spell if spell>0 else int(foe.stats.damage)
 	if spell<=0 and foe.has("bestiary"): raw=roundi(raw*float(foe.stats.get("siege",1.0)))
 	if spell<=0 and elapsed<float(foe.get("embers_until",0.0)): raw=roundi(raw*1.30)
-	row.hp=maxi(0,int(row.hp)-incoming_damage(foe.id,"building:"+str(row.id),raw))
+	# An exposed gun takes the full melee blow. Stone panels retain
+	# their siege resistance. Ranged chips and boss spells are unchanged.
+	var exposed: bool=spell<=0 and foe.has("raid") and foe.raid.has("gate") and g.arcade_horde.ARTILLERY.has(row.type)
+	# Contact renews the reservation even if the gun is now silent.
+	if spell<=0 and foe.has("raid") and foe.get("siege_target","")==row.id:
+		g.arcade_horde.targets.fired(foe,row.id)
+	row.hp=maxi(0,int(row.hp)-incoming_damage(foe.id,"building:"+str(row.id),raw,exposed))
 	if g.battle_forge: g.battle_forge.combat.resonance.structure_hits += 1
 	g.events.append({"kind":"raidHit","target":row.id,"source":foe.id,"hp":row.hp,"type":row.type,"at":_point(row)})
 	if row.hp==0:
@@ -647,10 +666,11 @@ func _destroy_structure(row: Dictionary) -> void:
 		# check still guards surviving panels and any newly placed walls.
 		for nearby in enemies:
 			if nearby.family=="flyer" or nearby.at.distance_squared_to(latest_breach.at)>28.0: continue
+			if nearby.has("siege_target"): g.arcade_horde.targets.release(nearby)
 			nearby.erase("arcade_detour")
 			nearby.erase("wall_probe")
 			nearby.probe_at=0.0
-			if nearby.has("attackers"): nearby.choose_at=0.0
+			if nearby.has("attackers"): nearby.choose_at=g.now+.75
 			nearby.route=PackedVector2Array()
 			nearby.point=0
 			nearby.stuck=0.0
@@ -702,7 +722,7 @@ func _finish_bat_hunt(foe: Dictionary, order: Dictionary, blocked: bool) -> void
 	var struck:=false
 	var reach:=float(foe.melee_reach)+.05
 	if not blocked and order.mark.distance_squared_to(host)<.86*.86 and here.distance_squared_to(host)<reach*reach and g.air<.86:
-		var head:=_world(host,float(g.air)+.56)
+		var head:=_world(host,float(g.air)+.56*g.MAIN.ACTOR_SCALE)
 		if projectile_clear(_world(here,float(foe.lift)),head,""):
 			struck=g.hurt_hero(int(foe.stats.damage),String(foe.id))
 	order.done=true
@@ -955,7 +975,7 @@ func _hero_attack(foe: Dictionary, forward := Vector2.ZERO) -> bool:
 	# soon as the hero moves aside, jumps, falls or takes cover.
 	if elapsed<float(foe.next):
 		var offset: Vector2 = g.position_xz - at
-		if offset.dot(forward)<=0.0 or absf(offset.cross(forward))>float(foe.body_radius)+.46: return false
+		if offset.dot(forward)<=0.0 or absf(offset.cross(forward))>float(foe.body_radius)+Reach.HERO: return false
 		if g.now<g.recover_at or not g.hero_melee_reachable(at,reach): return false
 		foe.hero_aim = offset.normalized()
 		return true
@@ -1002,7 +1022,7 @@ func _crowd_radius(foe: Dictionary) -> float:
 			"guardian": span=.98
 			"flyer": span=.76
 		span*=absf(model.scale.x)
-	return maxf(foe.body_radius,span)+.06
+	return maxf(foe.body_radius,span)+.06*ThreatRoster.FIELD_SCALE
 
 func _crowd_cell(at: Vector2) -> Vector2i:
 	return Vector2i(floori(at.x/CROWD_CELL),floori(at.y/CROWD_CELL))
@@ -1159,6 +1179,7 @@ func _turn_in_queue(foe: Dictionary, at: Vector2) -> bool:
 
 func _guide(foe: Dictionary) -> void:
 	if foe.family=="flyer" or foe.has("forest_edge") or foe.stun>0: return
+	g.arcade_horde.targets.survey(foe)
 	if foe.has("attackers") and g.arcade_horde.targets.guide(foe): return
 	if g.arcade_horde.detour(foe): return
 	if elapsed<float(foe.probe_at): return
@@ -1317,7 +1338,8 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 		if not panel.is_empty() and g.arcade_horde.ARTILLERY.has(panel.type) and g.arcade_horde.targets.can_divert(foe):
 			# Do not attack a different rig in passing or steal another slot.
 			if panel.id!=foe.get("siege_target",""):
-				if elapsed>=float(foe.get("bypass_until",-1.0)): _tide_bypass(foe,forward)
+				if elapsed>=float(foe.get("bypass_until",-1.0)):
+					_tide_bypass(foe,forward)
 				panel=NO_PANEL
 			elif foe.point<foe.route.size()-1:
 				panel=NO_PANEL
@@ -1650,7 +1672,6 @@ func projectile_clear(start: Vector3,finish: Vector3,ignore: String,own_deck := 
 		for hit in candidates:
 			if point.y<hit[1] or point.y>hit[2]: continue
 			var row: Dictionary=hit[0]
-			if row.has("sockets") and point.y>float(hit[1])+.06+g.build.panel_height(row,at): continue
 			if row.type=="frame":
 				var p:=_point(row)
 				for x in [-.78,.78]:
@@ -1705,7 +1726,7 @@ func _target(row: Dictionary) -> Dictionary:
 
 func _bolt_cycle(row: Dictionary, cycle: Dictionary) -> float:
 	var interval:=float(cycle.interval)*(1.0-.09*String(row.get("forge_spares","")).count("B"))
-	return interval/g.build.upgrades.run_multiplier(row,"rate")
+	return g.build.upgrades.firing_interval(row,interval)
 
 func _shot(row: Dictionary, target: Dictionary, _manual: bool) -> void:
 	var from := _point(row)
@@ -1858,7 +1879,7 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 		if g.battle_forge: g.battle_forge.combat.foe_down(foe)
 		if not foe.get("lab",false):
 			kills+=1
-			if g.experience: g.experience.launch(arcade_volley.aim_point(foe),foe.threat)
+			if g.experience: g.experience.launch(arcade_volley.aim_point(foe),foe.threat,foe.get("reward",0))
 			g.arcade_horde.award(foe)
 		g.events.append({"kind":"foeDown","id":foe.id,"threat":foe.threat,"at":foe.at,"family":foe.family,"bestiary":foe.get("bestiary","")})
 		var node: Node3D=foe.node
@@ -1916,7 +1937,7 @@ func axe(heading: float, style:=&"", move:Dictionary={}) -> int:
 		var delta: Vector2=foe.at-from
 		if not Forms.contains(move,delta,dir): continue
 		if foe.family=="flyer":
-			var hand := _world(from,g.air+1.05)
+			var hand := _world(from,g.air+1.05*g.MAIN.ACTOR_SCALE)
 			var body: Vector3=arcade_volley.aim_point(foe)
 			if hand.distance_squared_to(body)>float(move.reach)*float(move.reach) or not projectile_clear(hand,body,""): continue
 		elif g.air>.55 or float(foe.lift)>g.air+.67 or not _line_clear(from,foe.at,"",.78): continue
@@ -1931,7 +1952,7 @@ func axe(heading: float, style:=&"", move:Dictionary={}) -> int:
 		var foe: Dictionary=hits[i]
 		var at: Vector2=foe.at
 		var root_height: float = foe.lift if foe.family=="flyer" else float(foe.node.position.y)-g.ground(at)
-		var height: float = root_height+float(foe.get("hit_height",.83))
+		var height: float = root_height+float(foe.get("hit_height",.83*ThreatRoster.FIELD_SCALE))
 		_damage(foe,amount,from,true,style,i,DamageType.SUPPORT,true,false,true)
 		last_axe_impacts.append({"at":at,"family":foe.family,"remaining_hp":foe.hp,"id":foe.id,"height":height,"actual_damage":before-int(foe.hp)})
 		g.events.append({"kind":"axeHit","weapon":move.get("weapon",Forms.AXE),"target":foe.id,"hp_before":before,"hp":foe.hp,"damage":amount,"style":style,"at":at})
@@ -2018,7 +2039,10 @@ func tick(dt: float) -> void:
 			var approach:=1.0+.65*smoothstep(23.0,70.0,distance)
 			if foe.raid.has("opening_rush"):
 				approach+=foe.raid.opening_rush*smoothstep(14.0,33.0,distance)
-			foe.raid.raid_pace=foe.raid_base_pace*approach
+			var pace: float=foe.raid_base_pace*approach
+			if foe.has("approach_pace"):
+				pace=lerpf(foe.raid_base_pace,foe.approach_pace,smoothstep(13.,20.,distance))
+			foe.raid.raid_pace=pace
 		_guide(foe)
 		if horde_kernel and not foe.has("forge_ice") and (foe.has("native_gait") or foe.has("native_march")) and not foe.has("siege_target") and not foe.has("arcade_detour") and not _special_attack_near(foe) and (not has_rocks or g.battle_forge.combat.blocking_stone(foe.at,foe.tower_reach+.2).is_empty()):
 			var target: Vector2=foe.goal

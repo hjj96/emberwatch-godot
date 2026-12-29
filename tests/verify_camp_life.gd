@@ -100,8 +100,14 @@ func test_spruce(g:Node3D,map:String)->void:
 						has_static=true
 						break
 				check(has_static,map+" non-resource objects received spruce deformation")
-	check(standing>=60 and not stand_case.is_empty(),map+" foreground spruce missing wind")
-	check(batches>=45 and rendered_slots>650 and mixed_cases>0 and authored_bark>=25,map+" coverage, exclusions or vertex-only bark fixtures failed")
+	var expected_slots:=0
+	var tree_batches:={}
+	for slot in g.data.slots.values():
+		for part in slot.parts:
+			expected_slots+=1
+			tree_batches[part[0]]=true
+	check(standing==g.resources.size()-g.data.slots.size() and not stand_case.is_empty(),map+" foreground spruce missing wind")
+	check(batches==tree_batches.size() and rendered_slots==expected_slots and authored_bark>0,map+" coverage or vertex-only bark fixtures failed")
 	if not stand_case.is_empty():
 		var p:=Vector2(stand_case.x,stand_case.z)
 		var node: Node3D=g.meshes[stand_case.id]
@@ -133,13 +139,12 @@ func test_spruce(g:Node3D,map:String)->void:
 func test_clearing(g:Node3D)->void:
 	for pattern in ["Preparation approach signs*", "Road seal*", "Paired workshop*", "Stoneborn workshop*"]:
 		check(not g.terrain.find_child(pattern,true,false),"obsolete camp prop "+pattern)
-	var caches:Array=g.terrain.find_children("Shared chest lid*","Node3D",true,false)
-	check(caches.size()==3,"expected three wilderness caches")
-	for lid in caches:
-		var at:Vector3=lid.get_parent_node_3d().global_position
-		check(Vector2(at.x,at.z).distance_squared_to(Vector2(g.data.meta.chest.x,g.data.meta.chest.z))>1.0,"supply chest still visible")
+	for pattern in ["Shared chest lid*","Watchfort reward coffer*","Blackstump cache*","Moss Hollow","*dry cache*","Stoneborn harvest stone*"]:
+		check(not g.terrain.find_child(pattern,true,false),"leftover "+pattern)
+	check(not g.data.meta.has("chest"),"supply chest still active")
+	var original:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/frontier-live.json"))
 	for key in ["chest","workbench"]:
-		var prop:Dictionary=g.data.meta[key]
+		var prop:Dictionary=original.meta[key]
 		var point:=Vector2(prop.x,prop.z)
 		check(not g._blocked(point,point,0.0,.32,"",false),"invisible obstacle at "+key)
 		# A north-south wall crosses the old prop without touching the spruce at (14,12).

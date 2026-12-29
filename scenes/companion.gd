@@ -5,7 +5,8 @@ const LANG = preload("res://scenes/language.gd")
 const COVER_RANGE := 2.28
 const CONTACT := .15
 const FINISH := .42
-const RADIUS := .32
+const MAIN = preload("res://scenes/main_mode.gd")
+const RADIUS := MAIN.HERO_FOOTPRINT
 const AllyPose = preload("res://scenes/ally_performance.gd")
 const DamageType = preload("res://scenes/damage_type.gd")
 const WoodlandMotion = preload("res://scenes/woodland_motion.gd")
@@ -54,6 +55,7 @@ func _attach_player() -> void:
 	var heroes: Node3D=load("res://assets/%s-live-heroes.glb"%g.map_id).instantiate()
 	model=heroes.find_child("Hero_guest",true,false)
 	model.get_parent().remove_child(model)
+	model.scale*=MAIN.ACTOR_SCALE
 	heroes.free()
 	g.actor.get_parent().add_child(model)
 	g.companion=model
@@ -146,7 +148,7 @@ func set_local(enabled: bool) -> void:
 	g.events.append({"kind":"crewSeat","local":enabled})
 
 func melee_reachable(from: Vector2, reach: float) -> bool:
-	return local_player and hp>0 and g.now>=recover_at and g.siege.phase=="wave" and from.distance_squared_to(at)<=reach*reach and absf(g.ground(at)-g.ground(from))<=.85 and g.siege.projectile_clear(Vector3(from.x,g.ground(from)+.58,from.y),Vector3(at.x,g.ground(at)+.56,at.y),"","")
+	return local_player and hp>0 and g.now>=recover_at and g.siege.phase=="wave" and from.distance_squared_to(at)<=reach*reach and absf(g.ground(at)-g.ground(from))<=.85 and g.siege.projectile_clear(Vector3(from.x,g.ground(from)+.58*MAIN.ACTOR_SCALE,from.y),Vector3(at.x,g.ground(at)+.56*MAIN.ACTOR_SCALE,at.y),"","")
 
 func hurt(amount: int, source: String) -> bool:
 	if not local_player or hp<=0 or amount<=0 or g.now<recover_at or g.siege.phase!="wave": return false
@@ -154,7 +156,7 @@ func hurt(amount: int, source: String) -> bool:
 	if amount==0: return true
 	var before:=hp
 	hp=maxi(0,hp-amount)
-	g.show_damage(&"Viking/guest",Vector3(at.x,g.ground(at)+1.76,at.y),before-hp,DamageType.INCOMING)
+	g.show_damage(&"Viking/guest",Vector3(at.x,g.ground(at)+1.76*MAIN.ACTOR_SCALE,at.y),before-hp,DamageType.INCOMING)
 	hurt_at=g.now
 	g.events.append({"kind":"crewHit","source":source,"hp":hp,"at":at})
 	if hp==0:
@@ -287,9 +289,8 @@ func _local_tick(dt: float) -> void:
 	if g.engineering: wish*=float(g.engineering.lab.hero_speed)
 	pace=pace.lerp(wish,1.0-exp(-26.0*dt))
 	var old:=at
-	var limit:=float(g.data.meta.limit)
-	var desired: Vector2=(at+pace*dt).clamp(Vector2.ONE*-limit,Vector2.ONE*limit)
-	for step in [desired,Vector2(desired.x,at.y),Vector2(at.x,desired.y)]:
+	var desired: Vector2=g.hero_position(at+pace*dt)
+	for step in [desired,g.hero_position(Vector2(desired.x,at.y)),g.hero_position(Vector2(at.x,desired.y))]:
 		if not g._blocked(at,step,0.0,RADIUS):
 			at=step
 			break

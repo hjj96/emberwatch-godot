@@ -96,7 +96,7 @@ func _reserve_slot() -> int:
 
 # The sight line must match the path as the bolt descends past cover.
 func aim_point(foe: Dictionary, height := .93) -> Vector3:
-	return battle._world(foe.at,float(foe.get("hit_height",height))+float(foe.get("lift",0)))
+	return battle._world(foe.at,float(foe.get("hit_height",height*battle.ThreatRoster.FIELD_SCALE))+float(foe.get("lift",0)))
 
 static func bolt_arc(muzzle: Vector3, goal: Vector3) -> float:
 	return minf(MAX_RISE,muzzle.distance_to(goal)*RISE_PER_METRE)

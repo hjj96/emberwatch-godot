@@ -43,6 +43,9 @@ func _opening(starter: int, site: Vector2) -> void:
 	var step:=1.0/Engine.physics_ticks_per_second
 	while g.now<26 and g.siege.phase in ["wave","prep"]:
 		if g.now>=next_action:
+			# Let each starter take its own first shot. Otherwise the axe
+			# can kill both scouts outside a rear catapult's reduced range.
+			mode="casual" if first==0. else "active"
 			_decide()
 			next_action=g.now+.2
 		g.tick(step,move,true)

@@ -130,6 +130,10 @@ func breach() -> void:
 			if outward.dot(offset)<-.65 and absf(axis.dot(offset))<.8: crossed=true
 		if crossed: break
 	check(crossed and shoulders.all(func(panel): return panel.hp>0),"no passage through one broken section")
+	# Wait until the last orc has cleared the wider footprint before rebuilding.
+	for i in 480:
+		if mode.reason(g.build.snap("wall",center,TURNS)).is_empty(): break
+		g.tick(STEP,Vector2.ZERO)
 	var rebuilt := place(center)
 	if rebuilt.is_empty(): return
 	check(not clear_shot(center,.8) and siege.dismantle(rebuilt) and clear_shot(center,.8) and

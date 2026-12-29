@@ -2,7 +2,10 @@ extends RefCounted
 ## A stone plinth with a timber deck shared by all rigs and previews. The
 ## world-space footprint must fit a 2 m grid cell even on a rotated deck.
 const FIELD_SCALE := .70
-const STONE_HEIGHT := .68
+# Actual top of Kit_wall after bevels, measured from its ground pivot.
+# Keep the weapon and footprint at field scale, including in placement ghosts.
+const WALL_TOP := 1.842
+const STONE_HEIGHT := WALL_TOP / FIELD_SCALE
 const MESH_HEIGHT := STONE_HEIGHT + .34
 const HEIGHT := MESH_HEIGHT * FIELD_SCALE
 const BLOCK_HEIGHT := HEIGHT + 1.45 * FIELD_SCALE
@@ -55,9 +58,9 @@ static func _course(tool: SurfaceTool,p: Vector3,half: Vector3,ink: Color,bevel:
 			var edge := p+corner*(half-cut)
 			rim.append(edge+Vector3.UP*(half.y-bevel))
 			top.append(edge-corner*bevel*.8+Vector3.UP*half.y)
-	# Between the two stone courses and the deck, the sill is recessed.
+	# Between the stone courses and the deck, the sill is recessed.
 	# Follow the real beam ends, including the notches and iron straps.
-	if not stone and absf(p.y-.80)<half.y:
+	if not stone and absf(p.y-(STONE_HEIGHT+.12))<half.y:
 		var footprint := PackedVector2Array()
 		for edge in rim: footprint.append(Vector2(edge.x,edge.z))
 		sill_outline = footprint if sill_outline.is_empty() else Geometry2D.merge_polygons(sill_outline,footprint)[0]
@@ -98,16 +101,28 @@ static func _stone(tool: SurfaceTool,p: Vector3,half: Vector3,ink: Color) -> voi
 
 static func _foundation(tool: SurfaceTool) -> void:
 	# A recessed mortar core closes the gaps even on uneven terrain.
-	_beam(tool,Vector3.UP*.30,Vector3(1.71,.70,1.71),Color("393f4a"))
+	_beam(tool,Vector3.UP*(STONE_HEIGHT*.5-.04),Vector3(1.71,STONE_HEIGHT,1.71),Color("393f4a"))
 	for x in [-1,1]:
 		for z in [-1,1]:
 			var tint := int(x>0) + 2*int(z>0)
 			_stone(tool,Vector3(.496*x,.134,.496*z),Vector3(.487,.20,.487),Color(SLATE[tint]).darkened(.13))
-			_stone(tool,Vector3(.615*x,.514,.615*z),Vector3(.304,.166,.304),Color(SLATE[tint+2]))
+	# Alternate the bond between courses rather than stretching the old blocks.
+	const COURSES := 5
+	const STEP := (STONE_HEIGHT-.334)/COURSES
+	for course in COURSES:
+		var y := .334+STEP*(course+.5)+.007
+		for x in [-1,1]:
+			for z in [-1,1]:
+				var tint := (int(x>0)+2*int(z>0)+course)%SLATE.size()
+				var half := Vector3(.304 if course%2==0 else .453,STEP*.5-.007,.304 if course%2==0 else .453)
+				var offset := .919-half.x
+				_stone(tool,Vector3(offset*x,y,offset*z),half,Color(SLATE[tint]))
+		if course%2==1: continue
+		for front: Vector3 in [Vector3.FORWARD,Vector3.RIGHT,Vector3.BACK,Vector3.LEFT]:
+			_stone(tool,Vector3.UP*y+front*.618,Vector3(.298,STEP*.5-.007,.298),Color("48586e"))
 	for front: Vector3 in [Vector3.FORWARD,Vector3.RIGHT,Vector3.BACK,Vector3.LEFT]:
 		var side := Vector3.UP.cross(front)
-		var center := Vector3.UP*.514+front*.618
-		_stone(tool,center,Vector3(.298,.166,.298),Color("48586e"))
+		var center := Vector3.UP*(STONE_HEIGHT-STEP*.5)+front*.618
 		# A little brass lozenge set into the centre block on each face.
 		var seal := center+front*.30
 		for i in 3:

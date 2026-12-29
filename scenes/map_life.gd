@@ -55,6 +55,7 @@ func setup(live: Node3D) -> void:
 func _anchor(entry: Array) -> void:
 	var kind: int=entry[3]
 	var point: Vector2=entry[1]
+	if point.distance_to(game.camp_center)>game.MAIN.HERO_RADIUS+ACQUIRE-2.: return
 	if kind!=WATER:
 		var usable:=false
 		for nudge in [Vector2.ZERO,Vector2(1.7,-.6),Vector2(-1.6,.7),Vector2(.6,2.0),Vector2(.5,-2.0)]:

@@ -43,7 +43,9 @@ func _dispatch(s: Node3D) -> bool:
 func _fatal(s: Node3D, foe: Dictionary) -> bool:
 	var xp: Node = s.g.experience
 	if not _check(foe.has("threat") and foe.threat in range(1,7), "missing threat tier"): return false
-	var gain := roundi(PREVIOUS_XP[foe.threat-1] * 1.30)
+	var gain: int=s.opening.queue[foe.march_id].reward
+	if not _check(foe.reward==gain and gain>0,"scheduled orb reward"): return false
+	if s.g.arcade_horde.total_kills<2: gain+=176
 	var before: int = xp.level
 	var pending: int = xp.pending
 	var cost: int = xp.required()
@@ -166,7 +168,7 @@ func _combat(fort: Node3D) -> void:
 	_check(xp.xp==0,"nonlethal hit gave XP")
 	if not _fatal(s, first): return
 	s._damage(first,100,first.at,false)
-	_check(xp.xp==xp.reward_for(first.threat) and xp.level==1 and s.kills==1 and not paused and xp.orbs.flights.is_empty(),"duplicate kill or early pause")
+	_check(xp.xp==first.reward+176 and xp.level==1 and s.kills==1 and not paused and xp.orbs.flights.is_empty(),"duplicate kill or early pause")
 	await _capture("experience-gain.png")
 	g._set_play_focus(true)
 	for i in 3:
@@ -293,9 +295,9 @@ func _drafts(g: Node3D) -> void:
 		var tier := 1 if earned<30 else 2 if earned<50 else 3 if earned<80 else 4
 		if earned in [2,29,30,31,49,50,51,79,80,81]:
 			var pool: Array = xp.tower_pool(earned)
-			_check(pool.size()==[10,50,80,95][tier-1],"pool size at level "+str(earned))
+			_check(pool.size()==[10,50,80,80][tier-1],"pool size at level "+str(earned))
 			for id in range(1,96):
-				_check((id in pool)==(xp.RECIPES.chain(id).size()<=tier),"wrong unlock %d at %d"%[id,earned])
+				_check((id in pool)==(xp.RECIPES.chain(id).size()<=mini(3,tier)),"wrong unlock %d at %d"%[id,earned])
 			for i in stats.size():
 				_check(xp.boost_range(stats[i],earned)==intervals[tier-1][i],"boost tier at "+str(earned))
 		if not _check(xp.choices.size()==4 and xp.picked.is_empty(),"incomplete hand"): return
@@ -304,7 +306,7 @@ func _drafts(g: Node3D) -> void:
 		for card in xp.choices:
 			if card.stat=="base":
 				var id: int = card.tower
-				_check(not towers.has(id) and xp.RECIPES.chain(id).size()<=tier and card.kind==xp.RECIPES.family(id), "duplicate or locked tower")
+				_check(not towers.has(id) and xp.RECIPES.chain(id).size()<=mini(3,tier) and card.kind==xp.RECIPES.family(id), "duplicate or locked tower")
 				offered[id]=true
 				towers[id]=true
 			elif card.stat=="walls":
@@ -339,7 +341,7 @@ func _drafts(g: Node3D) -> void:
 				_check(xp.boosts.back()==card and not is_same(xp.boosts.back(),card),"lost or shared bonus")
 		chosen[types]=true
 	g.siege.wave = original_wave
-	_check(patterns.has_all([0,1,2]) and chosen.has_all([0,1,2]) and offered.size()==95, "unreachable rewards")
+	_check(patterns.has_all([0,1,2]) and chosen.has_all([0,1,2]) and offered.size()==80, "unreachable rewards")
 	_check(xp.pending==0 and xp.choices.is_empty() and g.battle_forge.cards.size()+packs==1+2*total, "lost rewards in queue")
 	_check(quantities.has_all([5,10,20]) and sizes.has_all([30,60,100]), "unreachable pack or shot tier")
 	print("DRAFTS levels=",total," towers=",offered.size()," boosts=",patterns.keys())

@@ -100,7 +100,7 @@ func _run() -> void:
 		rig.erase("aim_again")
 		siege.elapsed = 3.0
 		combat.fit_model(rig)
-		var target := origin+heading*6.0
+		var target := origin+heading*(4.0 if id==57 else 6.0)
 		for i in 4:
 			var p := target+heading*((i-1)*.86)+heading.orthogonal()*(.38*(i%2))
 			if id == 62 and i == 3: p = target + heading*3.0 # Rear line under the broadside.

@@ -3,12 +3,13 @@ extends RefCounted
 ## follow-through. X = capsule of a standing Viking, Y = flat wall, Z = tower.
 ## The target radius is added separately. Never inflate a navigation capsule
 ## to the length of an extended tongue, staff or axe.
-const HERO := .46
+const MAIN = preload("res://scenes/main_mode.gd")
+const HERO := MAIN.HERO_BODY
 const HEARTH := 1.15
 const STEP := .012
 const BACKSTEP := 5.2
 # Positions in the profile are rounded to the nearest centimetre.
-const CLEARANCE := .006
+const CLEARANCE := .012
 const SPAN := {
 	"01-drummer":      Vector3(1.49,1.49,1.49),
 	"02-horn":         Vector3(1.78,1.78,1.78),
@@ -79,7 +80,7 @@ const SPAN := {
 	"B07-kraken":      Vector3(3.25,3.26,3.25),
 	"B08-minotaur":    Vector3(3.61,3.90,3.63),
 	"B09-glacier":     Vector3(4.16,4.16,4.16),
-	"B10-dragon":      Vector3(3.11,3.21,3.22),
+	"B10-dragon":      Vector3(3.11,3.23,3.22),
 }
 
 # The rigid kits share pivots. Their individual scale is applied after the
@@ -87,7 +88,7 @@ const SPAN := {
 static func _rigid(foe: Dictionary) -> Vector3:
 	match foe.family:
 		"brute": return Vector3(2.08,2.10,2.09)
-		"guardian": return Vector3(1.78,2.06,1.91)
+		"guardian": return Vector3(1.81,2.06,1.91)
 		"flyer": return Vector3(.45,.49,.46)
 		"mage": return Vector3(2.,2.01,2.)
 		"bone": return Vector3(1.65,1.70,1.67)
@@ -98,7 +99,9 @@ static func _rigid(foe: Dictionary) -> Vector3:
 	return Vector3(1.55,plane,1.55 if foe.get("short_blade",false) else 1.56)
 
 static func bind(foe: Dictionary) -> void:
-	var front: Vector3 = SPAN[foe.bestiary] if foe.has("bestiary") else _rigid(foe)
+	# Bestiary rigs scale below the actor so their world-space spells stay put.
+	# Rigid kits carry the same factor on the root itself.
+	var front: Vector3 = SPAN[foe.bestiary]*MAIN.ACTOR_SCALE if foe.has("bestiary") else _rigid(foe)
 	front = (front*foe.node.scale.y).max(Vector3.ONE*foe.body_radius)+Vector3.ONE*CLEARANCE
 	foe.melee_reach=front.x+HERO
 	foe.wall_reach=front.y
@@ -153,7 +156,7 @@ static func side_plant(battle: Node3D, foe: Dictionary, mark: Vector2, aim: Vect
 	var rear: float=foe.crowd_radius
 	if foe.get("bestiary","")=="41-copper":
 		# Leave space for both the winding key and the cocked spring glove.
-		rear=maxf(rear,1.55*foe.node.scale.y)
+		rear=maxf(rear,1.55*MAIN.ACTOR_SCALE*foe.node.scale.y)
 	var end:=mark-aim*radius
 	if not battle.g._blocked(end,end,0.,rear): return Vector2.INF
 	for angle in [-.24,.24,-.40,.40,-.57,.57,-.72,.72]:

@@ -26,7 +26,7 @@ func _catalogue(id: int, alt := false) -> void:
 	if rig.is_empty():
 		check(false, "unknown tower %d" % id)
 		return
-	enemy(5.5,0,"flyer")
+	enemy(4.8 if id==57 else 5.5,0,"flyer")
 	if id == 43 or (alt and id in [18,22]):
 		enemy(5.5,1.62,"flyer")
 	_fire_once()

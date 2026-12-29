@@ -54,9 +54,9 @@ func _fall(key: String, push: Vector2, style: StringName) -> float:
 	if fall.skinned:
 		_check(absf(body.position.y-ground)<.001 and body.basis.y.is_equal_approx(Vector3.UP),key+" missed clip contact")
 	elif key=="brute":
-		_check(body.basis.y.y<-.95 and body.position.y-ground>1.0,"spider shell buried")
+		_check(body.basis.y.normalized().y<-.95 and absf(body.position.y-ground-1.2*body.scale.y)<.01,"spider shell buried")
 	elif key=="flyer":
-		_check(absf(body.position.y-ground-.41)<.01,"bat still airborne")
+		_check(absf(body.position.y-ground-.41*body.scale.y)<.01,"bat still airborne")
 	else:
 		var head:=body.basis.y.normalized()
 		_check(head.dot(Vector3(push.x,0,push.y))>.98 and body.position.y-ground>.3,key+" buried or reversed fall")

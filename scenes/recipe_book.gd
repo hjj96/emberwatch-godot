@@ -248,13 +248,14 @@ func _draw_stats(id: int) -> void:
 			damage = "%d / %d" % [UPGRADES.base_damage(profile.damage),UPGRADES.base_damage(UPGRADES.runner_damage(profile.damage))]
 		else:
 			damage = str(UPGRADES.base_damage(profile.damage))
-		interval = profile.interval
+		interval = UPGRADES.base_interval(profile.interval)
 		reach = profile.max if id == 2 else profile.range
 	else:
 		var attack: Array = COMBAT.ATTACKS[id]
 		damage = str(UPGRADES.base_damage(attack[1]))
-		interval = attack[2]
+		interval = UPGRADES.base_interval(attack[2])
 		reach = attack[3]
+	reach = UPGRADES.base_range(reach)
 	var strip := _panel(_page,Rect2(20,200,742,68),UI.INK,UI.LINE)
 	var titles := [LANG.t("Базовый урон"),LANG.t("Интервал"),LANG.t("Дальность"),LANG.t("Цели")]
 	if id in [1,2]: titles[0] = LANG.t("Урон  ·  орк / бегун")

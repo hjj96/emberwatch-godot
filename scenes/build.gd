@@ -10,7 +10,7 @@ const SIGNALS = preload("res://scenes/field_signals.gd")
 const JOINT = preload("res://scenes/barrier_joint.gd")
 const PLATFORM = preload("res://scenes/forge_platform.gd")
 const NAMES := {"wall":"Каменная стена","turret":"Баллиста","catapult":"Катапульта","cannon":"Тяжёлая пушка","spikes":"Шипы","gustplate":"Вихревая плита","gate":"Ворота","parapet":"Парапет","snare":"Колючий ковёр","stoneBasket":"Корзина","watchtower":"Дозорная башня","rollstone":"Валун"}
-const SPECS := {"wall":[220,.27,1.89,1],"turret":[140,.92*PLATFORM.FIELD_SCALE,100.0,1],"catapult":[146,1.04*PLATFORM.FIELD_SCALE,100.0,1],"cannon":[230,1.10*PLATFORM.FIELD_SCALE,100.0,1],"spikes":[80,.82,0.0,1],"gustplate":[82,.83,0.0,1],"rollstone":[126,.79,1.55,1],"stoneBasket":[72,.63,.58,1],"watchtower":[185,1.23,4.1,1]}
+const SPECS := {"wall":[220,.27*JOINT.WALL_DEPTH,1.89,1],"turret":[140,.92*PLATFORM.FIELD_SCALE,100.0,1],"catapult":[146,1.04*PLATFORM.FIELD_SCALE,100.0,1],"cannon":[230,1.10*PLATFORM.FIELD_SCALE,100.0,1],"spikes":[80,.82,0.0,1],"gustplate":[82,.83,0.0,1],"rollstone":[126,.79,1.55,1],"stoneBasket":[72,.63,.58,1],"watchtower":[185,1.23,4.1,1]}
 const MATERIALS := ["wood","stone","shard"]
 var game: Node3D
 var db: Dictionary
@@ -204,6 +204,7 @@ func setup(session: Node3D) -> void:
 	# Prototypes are hidden. Placements, repair copies and ghosts share their mesh.
 	for kind in ["wall","gate","parapet","spikes","gustplate","snare","stoneBasket","rollstone"]:
 		if models.has(kind): BEVELS.apply(models[kind], kind == "wall")
+	JOINT.prepare_wall(models.wall)
 	for kind in storeys.KITS:
 		BEVELS.apply(storeys.models[kind], kind == "edge_wall")
 	plan_paint.albedo_color=Color("#68d0f9")
@@ -318,10 +319,13 @@ func _wall_center(aim: Vector2, grid: Vector2, yaw: float, angled: bool, wall: b
 		if not is_barrier(other.type) or anchor.distance_squared_to(aim)>10.0: continue
 		var tangent := Vector2.RIGHT.rotated(other.yaw)
 		var start := anchor-tangent
-		if not angled and is_zero_approx(sin(other.yaw*2.0)) and start.is_equal_approx(start.snapped(Vector2(2,2))): continue
+		var on_grid:=not angled and is_zero_approx(sin(other.yaw*2.0)) and start.is_equal_approx(start.snapped(Vector2(2,2)))
 		for end in [anchor-tangent,anchor+tangent]:
 			for candidate: Vector2 in [end-axis,end+axis]:
-				if candidate.distance_squared_to(anchor)<.54*.54: continue
+				# A grid join competes with a tower socket for the same aim.
+				# Don't pull a wider wall off a matching end and leave a gap.
+				if on_grid and not candidate.is_equal_approx(grid): continue
+				if candidate.distance_to(anchor)<float(SPECS.wall[1])*2.: continue
 				var d := candidate.distance_squared_to(aim)
 				if d < best:
 					center = candidate
@@ -360,11 +364,8 @@ func _free_end(section: Dictionary, side: int, tip: Vector2) -> bool:
 			if minf((delta-axis).length_squared(),(delta+axis).length_squared())<.0001: return false
 	return true
 
-func panel_height(row: Dictionary,at: Vector2) -> float:
-	var full: float = SPECS[row.type][2]
-	if not row.has("sockets"): return full
-	var local_x := (at-_at(row)).dot(Vector2.RIGHT.rotated(row.yaw))
-	return JOINT.height(row,local_x,full)
+func panel_height(row: Dictionary,_at_point: Vector2) -> float:
+	return SPECS[row.type][2]
 
 func is_passable(row: Dictionary) -> bool:
 	return (row.type=="rollstone" and game.siege and int(row.get("rolled_wave",-1))==int(game.siege.wave)) or traps.has(row.type) or row.type in ["snare","stoneBasket"] or (row.type=="gate" and row.get("open",false))
@@ -459,8 +460,6 @@ func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := fa
 			if _point_gap(_point(v),a,b)<radius+1: return LANG.t("Оставь галерею свободной")
 	if _point_gap(_point(game.data.meta.camp),a,b)<3.0+radius: return LANG.t("Оставь место вокруг костра")
 	if _point_gap(_point(db.ruin),a,b)<float(db.ruin.radius)+radius: return LANG.t("Оставь руины в покое")
-	for f in map_data.finds:
-		if _point_gap(Vector2(f[0],f[1]),a,b)<.86+radius: return LANG.t("Здесь старый тайник")
 	for portal in game.data.meta.portals:
 		if _point_gap(_point(portal),a,b)<4.3+radius: return LANG.t("Слишком близко к порталу")
 	for anchor in db.landmarks:
@@ -501,11 +500,11 @@ func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := fa
 			if foe.hp<=0 or foe.get("family","")=="flyer": continue
 			if _point_gap(foe.at,a,b)<radius+float(foe.get("stats",{}).get("radius",.42)):
 				return LANG.t("Враг на месте стены")
-	if _point_gap(game.position_xz,a,b)<radius+.48: return LANG.t("Отойди от места постройки")
+	if _point_gap(game.position_xz,a,b)<radius+game.MAIN.HERO_BODY+.02: return LANG.t("Отойди от места постройки")
 	var partner: Node3D = game.companion
-	if is_instance_valid(partner) and _point_gap(game.crew.at if for_crew else Vector2(partner.position.x,partner.position.z),a,b)<radius+.48:
+	if is_instance_valid(partner) and _point_gap(game.crew.at if for_crew else Vector2(partner.position.x,partner.position.z),a,b)<radius+game.MAIN.HERO_BODY+.02:
 		return LANG.t("Второй игрок стоит на месте стройки")
-	var spacing := radius if mounts.RIGS.has(type) or type==WATCHTOWER.TYPE else .28
+	var spacing := radius if barrier or mounts.RIGS.has(type) or type==WATCHTOWER.TYPE else .28
 	var heights: Array = []
 	for v in [a,b,p,p+Vector2.RIGHT*spacing,p+Vector2.LEFT*spacing,p+Vector2.UP*spacing,p+Vector2.DOWN*spacing]:
 		heights.append(game.ground(v))
@@ -1260,15 +1259,10 @@ func _focus_hit(row: Dictionary, origin: Vector3, ray: Vector3) -> float:
 		var height: float = SPECS[row.type][2]
 		var box := AABB(Vector3(-1, 0, -radius), Vector3(2, height, radius*2))
 		if row.has("sockets"):
-			var span := JOINT.crown(row.sockets)
-			var base := box
-			base.size.y=JOINT.cap_height(row.sockets)
-			var foot := _ray_distance(model,base,origin,ray)
-			if row.sockets.x*row.sockets.y>0: return foot
-			box.position.x=span.x
-			box.size.x=span.y-span.x
-			box.size.y=JOINT.height(row,0.0,height)
-			return minf(foot,_ray_distance(model,box,origin,ray))
+			if row.sockets.x:
+				box.position.x-=JOINT.LIP
+				box.size.x+=JOINT.LIP
+			if row.sockets.y: box.size.x+=JOINT.LIP
 		return _ray_distance(model, box, origin, ray)
 	# Gun collision height is deliberately unbounded for navigation. Pick the
 	# actual parts instead, including rotating heads and replacement forge models.

@@ -47,6 +47,14 @@ func check_batches(g: Node3D, source: Dictionary) -> void:
 	for key: String in used:
 		var expected:=int(old[key].matrices.size()/16)-int(used[key].get(-1,0))
 		check(g.batches[key].multimesh.instance_count==expected,"incorrect compacted count "+key)
+	for key in CLEARINGS.STONE_BATCHES:
+		var points: Array=current[key].matrices
+		var box: AABB=g.batches[key].multimesh.mesh.get_aabb()
+		check(points.size()<old[key].matrices.size(),"decorative boulders still active "+key)
+		check(current[key].colors.size()*16==points.size()*3,"stone colors out of sync "+key)
+		for i in range(0,points.size(),16):
+			var bounds: AABB=g._matrix(points,i)*box
+			check(bounds.get_longest_axis_size()<=.55,"large stone "+key)
 
 func run() -> void:
 	var fort: Node3D=load("res://scenes/fort.tscn").instantiate()
@@ -62,6 +70,7 @@ func run() -> void:
 	check(forest.gates.size()==20,"missing approaches")
 	for row: Dictionary in g.resources.values():
 		var at:=Vector2(row.x,row.z)
+		check(row.type!="rock" and maxf(absf(at.x),absf(at.y))<=g.data.meta.limit,"unexpected resource "+row.id)
 		check(g._blocked(at,at,0.0,.1,"",false),"missing solid "+row.id)
 		if at.length()<=CLEARINGS.RADIUS:
 			close+=1
@@ -74,16 +83,18 @@ func run() -> void:
 		for solid: Array in bucket:
 			check(solid[6]==null or g.resources.has(solid[6]),"stale solid "+str(solid[6]))
 	for shape: Array in source.solids:
-		if shape[6]==null and Vector2(shape[0],shape[1]).length()>CLEARINGS.RADIUS:
-			check(shape in g.data.solids,"lost landmark "+str(shape[7]))
+		if shape[6]!=null: continue
+		var keep: bool=shape[7] not in ["chest","workbench","cache","watchfort cache","portal pillar","hollow boulder","hollow waystone"]
+		for i in 4:
+			if absf(shape[i])>52.: keep=false
+		check((shape in g.data.solids)==keep,"unexpected landmark collision "+str(shape[7]))
 	for row: Dictionary in source.resources:
-		if Vector2(row.x,row.z).length()<=CLEARINGS.RADIUS:
+		if row.type!="rock" and Vector2(row.x,row.z).length()<=CLEARINGS.RADIUS:
 			check(g.resources.has(row.id),"missing near resource "+row.id)
 		if not g.resources.has(row.id):
 			check(not g.meshes.has(row.id) and not forest.renewable.has(row.id),"hidden blocker or regrowth "+row.id)
 	check_batches(g,source)
-	# Original Frontier had 300 resources in the inner 44 m, 478 outside.
-	check(close==300 and far>=135 and far<=175,"unexpected density")
+	check(close>=190 and close<=205 and far>=80 and far<=100,"unexpected density on the smaller map")
 	for group: Dictionary in forest.groves:
 		check(group.trees.size()==7,"portal grove density")
 		if group.trees.is_empty(): continue

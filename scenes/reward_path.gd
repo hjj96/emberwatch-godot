@@ -50,23 +50,3 @@ func guide(forge: Node, choices: Array[Dictionary], level: int) -> void:
 
 static func tower_card(id: int) -> Dictionary:
 	return {"kind":RECIPES.family(id),"stat":"base","tower":id}
-
-# The milestone grants a choice, not a free fifth item. Prefer replacing
-# the least advanced tower before checking for a guided ingredient.
-static func offer_final(choices: Array[Dictionary], rng: RandomNumberGenerator, component_id := 0) -> void:
-	var replace := -1
-	var lowest := 5
-	for i in choices.size():
-		if choices[i].stat!="base": continue
-		var tier := RECIPES.chain(choices[i].tower).size()
-		if tier==4: return
-		# Preserve an ingredient that rolled naturally if another base
-		# can be promoted instead.
-		if tier<lowest or (tier==lowest and choices[replace].tower==component_id):
-			lowest=tier
-			replace=i
-	if replace<0: return
-	var pool := []
-	for id in RECIPES.PAIRS:
-		if RECIPES.chain(id).size()==4: pool.append(id)
-	choices[replace]=tower_card(pool[rng.randi_range(0,pool.size()-1)])

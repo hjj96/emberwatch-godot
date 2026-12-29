@@ -138,7 +138,7 @@ func sample(t: float) -> void:
 		# Roll the shell about its centre. The leg pairs close in a wave.
 		var angle := PI*(spin+.04*kick)
 		roll = Basis(axis,angle)*Basis(Vector3.UP,yaw)
-		pos.y += .60*(1.0-cos(angle))+.085*kick
+		pos.y += size.y*(.60*(1.0-cos(angle))+.085*kick)
 		for i in joints.size():
 			var curl := smoothstep(.02+.046*(i%4),.65,t)
 			var sign_x := signf(initial[i].origin.x)
@@ -146,7 +146,7 @@ func sample(t: float) -> void:
 	elif family=="flyer":
 		# One wing stalls before the other, then the membranes flare at impact.
 		roll = Basis(axis,.49*swept)*Basis(Vector3.UP,yaw+bank*spin*.90)
-		pos.y += .41*fly+.09*kick
+		pos.y += size.y*(.41*fly+.09*kick)
 		for i in joints.size():
 			var fold := smoothstep(.07*i,.48,t)*(1.0-smoothstep(.62,.95,t))
 			var flutter := (.34-.15*i)*kick

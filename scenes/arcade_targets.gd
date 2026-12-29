@@ -1,5 +1,7 @@
 extends RefCounted
-## Reservations live only as long as the owner is alive and under fire.
+## A push toward the hearth. Only nearby threats and structures blocking
+## the approach are worth a diversion. Reservations belong to living foes.
+const Reach=preload("res://scenes/enemy_reach.gd")
 const MEMORY:=6.0
 const SLOTS:=4
 const DECISIONS:=3
@@ -13,12 +15,52 @@ func _init(arcade:Node) -> void:
 func can_divert(foe:Dictionary) -> bool:
 	return foe.family not in ["flyer","mage","guardian"] and not foe.carries_bow and not foe.thrower and not foe.warlord and not foe.get("lab",false)
 
+# Nearest face cutting across the current line to the fire. Test the actual
+# rotated panel, not its grid centre. The same cover matters to casters.
+func blocker(at: Vector2, radius: float, reach: float) -> Dictionary:
+	var builder: Node3D=mode.g.build
+	var end:=at.move_toward(Vector2.ZERO,reach)
+	var best: Dictionary={}
+	var limit:=reach
+	for row: Dictionary in builder.along(at,end):
+		if row.hp<=0 or row.type not in mode.STRUCTURES or builder.is_passable(row): continue
+		var shape: Array=builder.shape(row)
+		var a:=Vector2(shape[0],shape[1])
+		var b:=Vector2(shape[2],shape[3])
+		if builder._gap_line(at,end,a,b)>float(shape[4])+radius: continue
+		var face:=Reach.face(shape,at)
+		if (at-face).dot(at)<=0.: continue
+		var distance:=at.distance_to(face)
+		if distance>limit: continue
+		best=row
+		limit=distance
+	return best
+
+func on_approach(at: Vector2, row: Dictionary) -> bool:
+	var center:=Vector2(row.x,row.z)
+	if center.length_squared()>=at.length_squared(): return false
+	# Reject a long sideways chase, especially after passing the gun.
+	return at.distance_to(center)+center.length()-at.length()<=2.7
+
 func fired(foe:Dictionary,id:String) -> void:
 	if foe.hp<=0 or id.is_empty() or not can_divert(foe): return
 	if not foe.has("attackers"):
 		foe.attackers={}
 		foe.choose_at=mode.g.now+.012*(int(foe.march_id)%11)
 	foe.attackers[id]=mode.g.now+MEMORY
+
+# A column can see a gun directly in its way without first taking a shot.
+# Stagger the short probes and use the same four slots as retaliation.
+func survey(foe: Dictionary) -> void:
+	if not foe.has("raid") or foe.has("attackers") or not can_divert(foe): return
+	var at: Vector2=foe.at
+	if mode.g.now<foe.get("survey_at",0.) or at.length_squared()<=foe.hearth_limit2: return
+	foe.survey_at=mode.g.now+.35+.03*(int(foe.march_id)%7)
+	if mode.g.build.nearby(at).is_empty(): return
+	var obstacle:=blocker(at,foe.stats.radius+.32,4.)
+	if obstacle.is_empty() or obstacle.type=="wall": return
+	fired(foe,obstacle.id)
+	foe.choose_at=mode.g.now
 
 func artillery() -> void:
 	var raid:Node=mode.g.siege
@@ -105,6 +147,10 @@ func _path(at:Vector2,center:Vector2,slot:Vector2,radius:float) -> PackedVector2
 func guide(foe:Dictionary) -> bool:
 	var g:Node=mode.g
 	var at:Vector2=foe.at
+	if g.siege._at_hearth(foe):
+		release(foe)
+		foe.erase("attackers")
+		return false
 	var old:String=foe.get("siege_target","")
 	if old!="" and (foe.attackers.get(old,0.0)<=g.now or g.build.records.get(old,{}).get("hp",0)<=0):
 		release(foe)
@@ -117,9 +163,18 @@ func guide(foe:Dictionary) -> bool:
 		var row:Dictionary=g.build.records.get(id,{})
 		if row.is_empty() or row.hp<=0 or foe.attackers[id]<=g.now:
 			foe.attackers.erase(id)
-		else:
+		elif not foe.has("raid") or on_approach(at,row):
 			candidates.append(row)
 	if foe.attackers.is_empty(): foe.erase("attackers")
+	if foe.has("raid") and not candidates.is_empty():
+		var obstacle:=blocker(at,foe.stats.radius,6.0)
+		if not obstacle.is_empty():
+			# Keep the existing wall approach. The column will use a nearby
+			# gap, or attack the panel rather than chasing the gun behind it.
+			if obstacle.type=="wall":
+				release(foe)
+				return false
+			candidates=[obstacle]
 	candidates.sort_custom(func(a,b): return _score(a,old,at)<_score(b,old,at))
 	for row in candidates:
 		var center:=Vector2(row.x,row.z)

@@ -48,6 +48,7 @@ func monolith(s:Dictionary,victims:Array[Dictionary]) -> void:
 
 func split(s:Dictionary,muzzle:Vector3) -> void:
 	var side: Vector2 = s.direction.orthogonal()*FLANK
+	var flight: float = s.get("knife_flight",.55)
 	if s.id == 18: blades[s.source] = s.cycle
 	if s.id == 22: s.radius = SPLIT_RADIUS*s.get("area_scale",1.0)
 	var wire := {}
@@ -65,9 +66,9 @@ func split(s:Dictionary,muzzle:Vector3) -> void:
 			strike = c._queue(s,"area",.55,aim)
 			strike.rune = "F"
 		elif s.id == 18:
-			strike = c._queue(s,"plant",.55,aim)
+			strike = c._queue(s,"plant",flight,aim)
 			strike.radius = .78*s.get("area_scale",1.0)
-		c.projectile(strike,start,point,.55,0.0,.22,0.0 if s.id == 22 else 1.65)
+		c.projectile(strike,start,point,flight,0.0,.22,0.0 if s.id == 22 else 1.65)
 
 func plant(s:Dictionary) -> void:
 	var trap: Dictionary = c._queue(s,"trap",0.0,s.aim)

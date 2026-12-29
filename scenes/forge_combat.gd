@@ -37,7 +37,7 @@ const ATTACKS := {
 	44:["bridge",67,1.78,17.0,4.0], 45:["boom",142,3.45,19.0,4.1],
 	46:["storm_eye",72,4.25,18.0,2.6], 47:["hydra",0,3.30,13.0,1.3],
 	48:["ignite_poison",100,1.50,17.0,3.65], 49:["spruce",112,1.56,15.0,2.75],
-	50:["fireworks",38,4.50,21.0,2.25], 51:["frost",0,1.05,18.0,0.0],
+	50:["fireworks",40,4.50,21.0,2.25], 51:["frost",0,1.05,18.0,0.0],
 	52:["rink",0,3.65,17.0,2.65], 53:["ice_shell",0,2.65,16.0,2.65],
 	54:["ice_shards",0,1.50,18.0,1.8], 55:["ridge",0,2.85,15.0,1.45],
 	56:["snowball",0,2.50,16.0,1.55], 57:["volcano",0,3.50,7.2,3.3],
@@ -59,7 +59,7 @@ const ATTACKS := {
 	88:["thorns",155,2.85,17.0,4.60], 89:["stars",148,3.00,20.0,5.40],
 	90:["comet",154,2.70,20.0,4.10], 91:["mask",151,3.30,17.0,5.20],
 	92:["king",154,3.15,17.0,4.80], 93:["swan",143,3.00,19.0,5.20],
-	94:["whale",327,4.05,21.0,7.60], 95:["phoenix",304,4.05,21.0,7.20],
+	94:["whale",327,4.05,21.0,7.60], 95:["phoenix",330,4.05,21.0,7.20],
 }
 const FIRE_TOWERS := [7,11,15,17,27,41,47,57]
 const BURN_SECONDS := 2.18
@@ -226,10 +226,10 @@ func _cooldown(row: Dictionary,id: int) -> float:
 	var backup := 1.0 if row.get("branch","") != "control" else 0.89
 	var rhythm := 1.0 - String(row.get("forge_spares","")).count("B") * .09
 	var interval := float(ATTACKS[id][2])*rhythm*backup*(1.0-.12*int(row.get("forge_heat",0)))
-	return interval/g.build.upgrades.run_multiplier(row,"rate")
+	return g.build.upgrades.firing_interval(row,interval)
 
 func reach(row: Dictionary,id: int) -> float:
-	return float(ATTACKS[id][3])*g.build.upgrades.run_multiplier(row,"range")
+	return g.build.upgrades.firing_range(row,ATTACKS[id][3])
 
 func _point(row: Dictionary) -> Vector2:
 	return Vector2(row.x,row.z)
@@ -366,7 +366,11 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 	if float(profile[4]) == 0.0 and extra.contains("K"): s.radius += .88
 	s.radius *= s.area_scale
 	s.echo = int(row.forge_cycle)%2 == 0
-	var muzzle: Vector3 = MOTION.fire(row,heading,battle.elapsed,_cooldown(row,id))
+	var interval := _cooldown(row,id)
+	# The next knife volley retires the previous traps. Leave time to land
+	# and test contact even when rate cards shorten the reload.
+	if id == 18: s.knife_flight = minf(.55 if s.alternate else .21, interval*.70)
+	var muzzle: Vector3 = MOTION.fire(row,heading,battle.elapsed,interval)
 	row.erase("forge_tracking")
 	row.last_shot = battle.elapsed
 	if row.type == "turret": consume_mark(row,target)
@@ -721,7 +725,7 @@ func _intercept_stone(row: Dictionary) -> void:
 		var spot: Vector3 = shot.model.position
 		if s.origin.distance_to(Vector2(spot.x,spot.z)) > s.range:
 			continue
-		row.forge_crows = battle.elapsed+2.35/g.build.upgrades.run_multiplier(row,"rate")
+		row.forge_crows = battle.elapsed+g.build.upgrades.firing_interval(row,2.35)
 		battle.throwers.discard(i)
 		tower_phase(s,"intercept",Vector2(spot.x,spot.z))
 		for foe in battle.enemies:

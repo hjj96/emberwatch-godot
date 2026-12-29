@@ -54,7 +54,10 @@ var woodland_walk:=WoodlandMotion.new()
 var guarded_treasure: Node3D
 var axes := Vector2.ZERO
 var pace := Vector2.ZERO
-var position_xz := Vector2.ZERO
+var camp_center := Vector2.ZERO
+var position_xz := Vector2.ZERO:
+	set(value): position_xz=hero_position(value)
+
 var air := 0.0
 var floor_id := ""
 var lift_velocity := 0.0
@@ -134,6 +137,9 @@ var lens: CanvasLayer
 var battle_forge: Node
 var experience: Node
 
+func hero_position(point: Vector2) -> Vector2:
+	return camp_center+(point-camp_center).limit_length(MAIN.HERO_RADIUS)
+
 func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun: DirectionalLight3D=null, light: Environment=null) -> void:
 	if id != MAIN.MAP_ID or mode != MAIN.ID: return
 	map_id = id
@@ -143,6 +149,7 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 	add_child(hearth_call)
 	cam = camera
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/%s-live.json" % id))
+	camp_center=Vector2(data.meta.camp.x,data.meta.camp.z)
 	stock = data.meta.stock.duplicate()
 	bag = data.meta.players.host.bag.duplicate()
 	var terrain_path := "res://assets/%s-live.gltf" % id
@@ -156,6 +163,7 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 	heroes.find_child("Hero_guest",true,false).free()
 	add_child(heroes)
 	actor = heroes.find_child("Hero_host", true, false)
+	actor.scale*=MAIN.ACTOR_SCALE
 	for key in ["FootL","FootR","HandL","HandR","BodyPivot","HeadPivot"]:
 		var part: Node3D = actor.find_child(key,true,false)
 		if part:
@@ -171,7 +179,7 @@ func open(id: String, camera: Camera3D, ui := true, mode: String = MAIN.ID, sun:
 	woodland_walk.setup(actor,motion_keys,-1)
 	for node in terrain.find_children("Gather_*", "Node3D", true, false):
 		meshes[String(node.name).trim_prefix("Gather_")] = node
-	preload("res://scenes/frontier_clearings.gd").apply(data,meshes)
+	preload("res://scenes/frontier_clearings.gd").apply(self)
 	for row in data.resources:
 		resources[row.id] = row
 	_restore_batches()
@@ -283,15 +291,14 @@ func refresh_language() -> void:
 
 func _clear_legacy_camp() -> void:
 	# The export also contains a baked copy of each loose throwing stone.
-	for pattern in ["Camp watch*", "Preparation approach signs*", "Frontier yard*paired workcourt*", "Stoneborn workshop*", "Field stone*ready to pick up*"]:
+	for pattern in ["Camp watch*", "Preparation approach signs*", "Frontier yard*paired workcourt*", "Stoneborn workshop*", "Field stone*ready to pick up*",
+			"Watchfort reward coffer*", "Blackstump cache*", "Moss Hollow", "Moss Hollow *dry cache*"]:
 		for prop in terrain.find_children(pattern,"Node3D",true,false):
 			prop.free()
-	# The supply chest has an unnamed root. Wilderness caches share its lid mesh.
-	var at := Vector2(data.meta.chest.x,data.meta.chest.z)
+	# The supply chest and wilderness caches all have unnamed roots.
 	for lid: Node3D in terrain.find_children("Shared chest lid*","Node3D",true,false):
-		var chest := lid.get_parent_node_3d()
-		if Vector2(chest.position.x,chest.position.z).distance_squared_to(at)<.01:
-			chest.free()
+		lid.get_parent_node_3d().free()
+	data.meta.erase("chest")
 	for i in range(data.solids.size()-1,-1,-1):
 		if data.solids[i][7] in ["chest","workbench"]:
 			data.solids.remove_at(i)
@@ -403,7 +410,7 @@ func _gap(point: Vector2,s: Array) -> float:
 	if a.is_equal_approx(b): return point.distance_to(a)
 	return point.distance_to(Geometry2D.get_closest_point_to_segment(point,a,b))
 
-func _blocked(from: Vector2,to: Vector2,height: float, padding := .32, ignore := "", escape := true, camera_ray := false) -> bool:
+func _blocked(from: Vector2,to: Vector2,height: float, padding := MAIN.HERO_FOOTPRINT, ignore := "", escape := true, camera_ray := false) -> bool:
 	if is_instance_valid(build) and build.blocking(from,to,height,padding,escape): return true
 	var key := Vector2i(floori(to.x/5.0),floori(to.y/5.0))
 	for s: Array in buckets.get(key,[]):
@@ -516,16 +523,18 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 		var lunge:=burst and frame_start<hero_kit.dash_start+hero_kit.DASH_TIME and hp>0
 		if lunge: offset=hero_kit.displacement(frame_start,frame_start+slice)
 		var slice_origin:=position_xz
-		var want := (position_xz+offset).clamp(Vector2.ONE*-float(data.meta.limit),Vector2.ONE*float(data.meta.limit))
-		if floor_id=="" and before>predicted and _blocked(position_xz,position_xz,move_height,.32,"",false) and not _blocked(position_xz,position_xz,air,.32,"",false):
+		# Project each step before checking terrain so a dash can slide along
+		# the invisible rim, including where it meets a tree or a wall.
+		var want := hero_position(position_xz+offset)
+		if floor_id=="" and before>predicted and _blocked(position_xz,position_xz,move_height,MAIN.HERO_FOOTPRINT,"",false) and not _blocked(position_xz,position_xz,air,MAIN.HERO_FOOTPRINT,"",false):
 			predicted=before
 			move_height=air
 			lift_velocity=0
 		if not _blocked(position_xz,want,move_height):
 			position_xz=want
 		else:
-			var x := Vector2(want.x,position_xz.y)
-			var z := Vector2(position_xz.x,want.y)
+			var x := hero_position(Vector2(want.x,position_xz.y))
+			var z := hero_position(Vector2(position_xz.x,want.y))
 			if not _blocked(position_xz,x,move_height): position_xz=x
 			elif not _blocked(position_xz,z,move_height): position_xz=z
 		if lunge:
@@ -585,7 +594,7 @@ func hero_melee_reachable(at: Vector2, reach: float) -> bool:
 		return false
 	var y := ground(position_xz)+air
 	if absf(y-ground(at))>.85: return false
-	return siege.projectile_clear(Vector3(at.x,ground(at)+.58,at.y),Vector3(position_xz.x,y+.56,position_xz.y),"",floor_id)
+	return siege.projectile_clear(Vector3(at.x,ground(at)+.58*MAIN.ACTOR_SCALE,at.y),Vector3(position_xz.x,y+.56*MAIN.ACTOR_SCALE,position_xz.y),"",floor_id)
 
 func hurt_hero(amount: int, source: String, impact_from := Vector2.INF, impact_style := &"", local_guard := false) -> bool:
 	if amount<=0 or hp<=0 or now<recover_at or (siege.phase!="wave" and not (local_guard and siege.phase=="prep")): return false
@@ -593,7 +602,7 @@ func hurt_hero(amount: int, source: String, impact_from := Vector2.INF, impact_s
 	if amount==0: return true
 	var before:=hp
 	hp=maxi(0,hp-amount)
-	show_damage(&"Viking/host",Vector3(position_xz.x,ground(position_xz)+air+1.79,position_xz.y),before-hp,
+	show_damage(&"Viking/host",Vector3(position_xz.x,ground(position_xz)+air+1.79*MAIN.ACTOR_SCALE,position_xz.y),before-hp,
 		DamageType.CRUSH if impact_style==&"overhead" else DamageType.INCOMING)
 	hit_at=now
 	field_stones.windup.clear()
@@ -623,7 +632,7 @@ func hurt_hero(amount: int, source: String, impact_from := Vector2.INF, impact_s
 func _enemy_contact(from: Vector2, style: StringName, damage: int, source: String) -> void:
 	var away:=from.direction_to(position_xz)
 	if away.is_zero_approx(): away=Vector2.DOWN.rotated(-visual_yaw)
-	var high:=1.26 if style==&"overhead" else .85 if style==&"rising" else 1.04
+	var high:=(1.26 if style==&"overhead" else .85 if style==&"rising" else 1.04)*MAIN.ACTOR_SCALE
 	# The previous contact point was inside the torso mesh from most views.
 	var rim:=.50 if style==&"overhead" else .55 if style==&"rising" else .58
 	var edge:=position_xz-away*rim
@@ -665,7 +674,7 @@ func _revive_hero(fallback: bool) -> void:
 		var preferred:=Vector2(-1.5,3.25)
 		var home_point:=Vector2(spawn.x,spawn.z)
 		for point in [preferred,home_point,preferred+Vector2(-1,0),preferred+Vector2(1,0),preferred+Vector2(0,1)]:
-			if not _blocked(point,point,0.0,.32,"",false):
+			if not _blocked(point,point,0.0,MAIN.HERO_FOOTPRINT,"",false):
 				position_xz=point
 				floor_id=""
 				air=0.0
@@ -1129,16 +1138,6 @@ func _impact() -> void:
 		var floor_y:=ground(at_hit)
 		melee_fx.contact(Vector3(at_hit.x,floor_y+float(contact.height),at_hit.y),
 			position_xz.direction_to(at_hit),style,now,floor_y,i==0)
-
-func deposit() -> bool:
-	var chest: Dictionary = data.meta.chest
-	if position_xz.distance_to(Vector2(chest.x,chest.z))>4.5: return false
-	if int(bag.wood)+int(bag.stone)+int(bag.shard)==0: return false
-	for key in ["wood","stone","shard"]:
-		stock[key]+=bag[key]
-		bag[key]=0
-	_say(LANG.t("Ресурсы в общем сундуке"))
-	return true
 
 func _shake(id: String) -> void:
 	if DisplayServer.get_name()=="headless": return

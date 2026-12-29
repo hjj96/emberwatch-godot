@@ -20,6 +20,9 @@ var next_build := 0.0
 var next_action := 0.0
 var move := Vector2.ZERO
 var peak := 0
+var near_fort := {}
+var near_fire := {}
+var peak_near_fort := 0
 var low := 100000
 var opened := 0
 var uses := 0
@@ -104,6 +107,7 @@ func _run() -> void:
 		var fire: int = g.siege.fire
 		var count: int = g.siege.spawn_index
 		g.tick(step,move,true)
+		if frames % maxi(1,roundi(hz*.1))==0: _sample_approach()
 		if iv_shot<0: _follow_iv()
 		if not g.build.wall_site.is_empty():
 			g.build.tick_wall(step)
@@ -146,6 +150,19 @@ func _run() -> void:
 	await process_frame
 	quit(0 if finished else 1)
 
+# Sample living enemies at 10 Hz. Count an individual only once per radius,
+# including enemies that are knocked back and subsequently return.
+func _sample_approach() -> void:
+	var nearby := 0
+	for foe: Dictionary in g.siege.enemies:
+		if foe.hp<=0: continue
+		var distance_sq: float=foe.at.length_squared()
+		if distance_sq>144.0: continue
+		near_fort[foe.id]=true
+		nearby+=1
+		if distance_sq<=36.0: near_fire[foe.id]=true
+	peak_near_fort=maxi(peak_near_fort,nearby)
+
 func _report(count: int) -> void:
 	var raid: Node = g.siege
 	var chief := int(previous_wave == g.arcade_horde.PRESSURE.BOSS_WAVE and g.arcade_horde.warlord.summoned)
@@ -166,13 +183,14 @@ func _report(count: int) -> void:
 	total_earned=g.experience.xp
 	for level in range(1,g.experience.level):
 		total_earned+=g.experience.level_cost(level)
+	print("APPROACH ",previous_wave," total=",arrivals," r12=",near_fort.size()," r6=",near_fire.size()," peak12=",peak_near_fort)
 	print("WAVE ",previous_wave," t=",snappedf(raid.assault_time(),.1)," fire=",raid.fire," min=",low,
 		" peak=",peak," arrived=",count+chief," kills=",g.arcade_horde.total_kills," lvl=",g.experience.level,
 		" hp=",g.hp," down=",knockouts," rigs=",living," lost=",lost," intact=",intact,"/",durability,
 		" xp=",total_earned," hand=",g.battle_forge.cards.size()," real=",Time.get_ticks_msec()/1000)
 
-# Keep a distinction between the time a player can choose an IV card
-# and the first IV built (including a manual fusion) and fired in play.
+# Level 80 unlocks stronger boosts. The first tier IV is always a fusion
+# and can be completed well before that milestone.
 func _follow_iv() -> void:
 	if cursor>g.events.size(): cursor=0 # compact_log retained the newest entries
 	for i in range(cursor,g.events.size()):

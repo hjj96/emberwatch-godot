@@ -32,6 +32,7 @@ func _run() -> void:
 	var sizes:=OS.get_cmdline_user_args().has("--size-sweep")
 	for id in range(1,96):
 		_equip(id)
+		_cadence(id)
 		for branch in ["","power","control"]:
 			var base := _power(id,branch)
 			if not _status_key(id).is_empty():
@@ -115,6 +116,19 @@ func _equip(id: int) -> void:
 	rig.type = kit.type
 	g.battle_forge._install(rig,kit)
 
+func _cadence(id: int) -> void:
+	var base: Dictionary=g.build.upgrades.profile(rig.type)
+	var original: float=base.interval if id<=3 else combat.ATTACKS[id][2]
+	var saved: Dictionary=rig.get("boosts",{})
+	for boost in [0,50,300]:
+		rig.boosts={"rate":boost}
+		var actual: float
+		if id==1: actual=siege._bolt_cycle(rig,base)
+		elif id<=3: actual=siege.heavy._cycle(rig)
+		else: actual=combat._cooldown(rig,id)
+		check(is_equal_approx(actual,original/(2.*(1.+boost*.01))),"fire rate x2 with %d%% boost"%boost)
+	rig.boosts=saved
+
 func _power(id: int, branch: String) -> int:
 	if not _status_key(id).is_empty(): return int(combat.ATTACKS[id][1])
 	if id > 3: return int(combat.ATTACKS[id][1]) + (7 if branch=="power" else 0)
@@ -124,7 +138,7 @@ func _power(id: int, branch: String) -> int:
 func _opening() -> void:
 	# Expected hits on a normal target and a runner near the blast centre.
 	# Runner mitigation precedes the global bonus. Archers take full damage.
-	var hits := {1:[20,13], 2:[35,23], 3:[34,34]}
+	var hits := {1:[18,12], 2:[31,21], 3:[30,30]}
 	for id in hits:
 		_equip(id)
 		var opening_hp := {"orc":range(39,50)+[76],"runner":range(23,33)+[43],"archer":[40]}
@@ -163,19 +177,19 @@ func _pool() -> void:
 	for i in shots: siege._shot(rig,foe,false)
 	check(siege.arcade_volley.bolts.size()==shots,"lost in-flight bolts when streaks fill")
 	for i in 24: siege.arcade_volley.tick(STEP)
-	check(foe.hp==10000-shots*20 and siege.arcade_volley.promised.is_empty(),"pool damage and reservations")
+	check(foe.hp==10000-shots*18 and siege.arcade_volley.promised.is_empty(),"pool damage and reservations")
 	_reset()
 
 func _fusion_damage() -> void:
 	# Round once after both multipliers. Keep the card across a real 1+1 fusion.
 	_equip(1)
 	rig.boosts = {"damage":50}
-	check(_fire()==roundi(17*1.20*1.50),"boosted ballista damage")
+	check(_fire()==roundi(17*1.08*1.50),"boosted ballista damage")
 	g.battle_forge.grant_card(1)
 	check(g.battle_forge.fuse(rig.id,1) and rig.forge_id==16,"ballista fusion")
-	check(_fire()==3*roundi(24*1.20*1.50),"boosted burst after fusion")
+	check(_fire()==3*roundi(24*1.08*1.50),"boosted burst after fusion")
 	rig.erase("boosts")
-	check(_fire()==3*roundi(24*1.20),"unboosted burst after fusion")
+	check(_fire()==3*roundi(24*1.08),"unboosted burst after fusion")
 	_reset()
 
 func _sample(count: int) -> float:
@@ -195,6 +209,8 @@ func _sample(count: int) -> float:
 			Vector2(8.2,-.7),Vector2(8.2,.7),
 		]
 	for i in count:
+		# The volcano covers 5.04 m. Keep its formation inside the cone.
+		if rig.forge_id==57: points[i]*=.72
 		_spawn(AT+points[i])
 		siege.enemies[i].hp = HEALTH
 	check(AIM.face(rig,siege.enemies[0]),"failed to align the test rig")

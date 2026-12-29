@@ -239,9 +239,9 @@ func spider_pose(foe: Dictionary, travel: float, dt: float) -> void:
 	var rise:=.128*rear-.061*coil-.043*snap
 	var surge := .42*snap-.13*rear-.06*coil
 	if free:
-		node.position.y+=rise
+		node.position.y+=rise*Reach.MAIN.ACTOR_SCALE
 		node.rotation.x=pitch
-		node.position+=Vector3.FORWARD.rotated(Vector3.UP,node.rotation.y)*surge
+		node.position+=Vector3.FORWARD.rotated(Vector3.UP,node.rotation.y)*surge*Reach.MAIN.ACTOR_SCALE
 	var unpitch:=Basis(Vector3.RIGHT,-pitch)
 	for i in 8:
 		var data: Array=foe.parts["Leg%d"%i]

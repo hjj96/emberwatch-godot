@@ -87,7 +87,8 @@ func _run() -> void:
 	# moving front, including a hero running away after casting.
 	for i in 19: raid._damage(_foe(Vector2(-6,3),1),10,Vector2.ZERO,false)
 	skill.tick(STEP)
-	var center:=Vector2(32,0)
+	# Stay on the playable circle and away from the surviving eastern foe.
+	var center:=Vector2(0,MAIN.HERO_RADIUS-2.0)
 	g.position_xz=center
 	var signals: RefCounted=g.arcade_horde.signals
 	signals.sample(g)

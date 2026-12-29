@@ -123,6 +123,7 @@ var play_focused := true
 var field_stones: Node3D
 var siege_audio: Node3D
 const CampLife = preload("res://scenes/camp_life.gd")
+const ForestCells = preload("res://scenes/forest/forest_cells.gd")
 var camp_life: Node3D
 var raid_forest: Node3D
 var scenery := preload("res://scenes/scenery.gd").new()
@@ -1140,7 +1141,11 @@ func deposit() -> bool:
 	return true
 
 func _shake(id: String) -> void:
-	if not meshes.has(id) or DisplayServer.get_name()=="headless": return
+	if DisplayServer.get_name()=="headless": return
+	if resources.has(id) and resources[id].type=="tree":
+		raid_forest.timber.strike(id)
+		return
+	if not meshes.has(id): return
 	var node: Node3D = meshes[id]
 	var base := node.rotation.z
 	var tween := create_tween()
@@ -1150,20 +1155,12 @@ func _shake(id: String) -> void:
 func _fell(row: Dictionary, animate := true) -> void:
 	scenery.refresh_navigation(row)
 	var id := str(row.id)
-	if animate and row.type=="tree" and is_instance_valid(raid_forest): raid_forest.fell_tree(id)
-	if meshes.has(id):
-		var model: Node3D = meshes[id]
-		if animate and row.type=="tree" and DisplayServer.get_name()!="headless":
-			var tween := create_tween()
-			model.set_meta("fall_tween",tween)
-			if not model.has_meta("unfallen"): model.set_meta("unfallen",model.rotation)
-			tween.tween_property(model,"rotation:z",model.rotation.z+1.43,.42).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-			tween.tween_callback(model.hide)
-		else: model.hide()
+	if row.type=="tree" and is_instance_valid(raid_forest): raid_forest.timber.fell(id,animate)
+	if meshes.has(id): meshes[id].hide()
 	var slot: Dictionary = data.slots.get(id,{})
 	for part in slot.get("parts",[]):
 		var batch: MultiMeshInstance3D = batches.get(part[0])
-		if batch: batch.multimesh.set_instance_transform(part[1],Transform3D(Basis.from_scale(Vector3.ZERO),Vector3.ZERO))
+		if batch: ForestCells.place(batch,part[1],Transform3D(Basis.from_scale(Vector3.ZERO),Vector3.ZERO))
 	var stump: Variant = slot.get("stump")
 	if stump!=null and animate:
 		var batch: MultiMeshInstance3D = batches.get(stump[0])
@@ -1171,18 +1168,13 @@ func _fell(row: Dictionary, animate := true) -> void:
 
 func _restore_resource(id: String) -> void:
 	scenery.refresh_navigation(resources[id])
+	if resources[id].type=="tree": raid_forest.timber.restore(id)
 	var model: Node3D=meshes.get(id)
-	if is_instance_valid(model):
-		if model.has_meta("fall_tween"):
-			var tween: Tween=model.get_meta("fall_tween")
-			if tween and tween.is_valid(): tween.kill()
-			model.remove_meta("fall_tween")
-		if model.has_meta("unfallen"): model.rotation=model.get_meta("unfallen")
-		model.show()
+	if is_instance_valid(model): model.show()
 	var slot: Dictionary=data.slots.get(id,{})
 	for part in slot.get("parts",[]):
 		var batch: MultiMeshInstance3D=batches.get(part[0])
-		if batch: batch.multimesh.set_instance_transform(part[1],_matrix(batch_matrices[part[0]],int(part[1])*16))
+		if batch: ForestCells.place(batch,part[1],_matrix(batch_matrices[part[0]],int(part[1])*16))
 	var stump: Variant=slot.get("stump")
 	if stump!=null:
 		var batch: MultiMeshInstance3D=batches.get(stump[0])

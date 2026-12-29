@@ -21,12 +21,16 @@ const OXIDE := Color("942e26")
 const AXIS := Vector3.UP
 const FACE := Vector3.BACK
 const SIDE := Vector3.RIGHT
+const Print = preload("res://scenes/bestiary/style/print.gd").Plate
+enum ClothPanel { PLAIN, JERKIN, STRAP, COLLAR, CLOAK, HELM, GUARD, TUSK, EARRING }
+var panel := ClothPanel.PLAIN
 
 var detail:=0
 var _vertices:=PackedVector3Array()
 var _normals:=PackedVector3Array()
 var _paint:=PackedColorArray()
 var _uv:=PackedVector2Array()
+var _panel:=PackedVector2Array()
 var _full:=PackedInt32Array()
 var _mid:=PackedInt32Array()
 var _far:=PackedInt32Array()
@@ -38,6 +42,7 @@ func bake() -> ArrayMesh:
 	data[Mesh.ARRAY_NORMAL]=_normals
 	data[Mesh.ARRAY_COLOR]=_paint
 	data[Mesh.ARRAY_TEX_UV]=_uv
+	data[Mesh.ARRAY_TEX_UV2]=_panel
 	data[Mesh.ARRAY_INDEX]=_full
 	var lods:={}
 	if _mid.size()<_full.size(): lods[.017]=_mid
@@ -51,6 +56,7 @@ func _vertex(pos:Vector3,n:Vector3,dye:Color,kind:int,swing:float) -> void:
 	_normals.append(n)
 	_paint.append(dye)
 	_uv.append(Vector2(kind,swing))
+	_panel.append(Vector2(panel,Print.SCOUT+int(role)))
 
 func _triangle(a:int,b:int,c:int) -> void:
 	_full.append(a)

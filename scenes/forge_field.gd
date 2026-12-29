@@ -1,6 +1,7 @@
 extends Node3D
 ## Deterministic timeline for the forge. Props and actors are disposable copies.
 const PLATFORM = preload("res://scenes/forge_platform.gd")
+const Gaze = preload("res://scenes/mob_gaze.gd")
 const UP := Vector3.UP
 const FORWARD := Vector3.RIGHT
 const NEAR := Vector3.BACK
@@ -59,6 +60,10 @@ func setup(id: int) -> void:
 		_payload.reparent(self)
 		_loaded = _payload.transform
 	var cast: Node3D = load("res://assets/enemy-cast.glb").instantiate()
+	# The book shows the same targets as the live Frontier wave.
+	cast.hide()
+	add_child(cast)
+	preload("res://scenes/frontier_finish.gd").apply(cast)
 	for skin in _cast_skins():
 		var actor: Node3D = cast.find_child("Foe__runner_orc__"+skin+"*",true,false).duplicate()
 		var pivot := Node3D.new()
@@ -72,7 +77,9 @@ func setup(id: int) -> void:
 			var part := actor.find_child(key+"*",true,false) as Node3D
 			if part:
 				joints[key] = [part, part.transform]
-		actors.append({"root":pivot,"body":actor,"shadow":shadow,"base":shadow.transform,"joints":joints})
+		var look := Gaze.new(skin,actors.size())
+		look.bind(actor)
+		actors.append({"root":pivot,"body":actor,"shadow":shadow,"base":shadow.transform,"joints":joints,"look":look})
 	cast.free()
 	pose(0.0)
 
@@ -333,6 +340,10 @@ func _march(i: int, t: float) -> void:
 	pivot.rotation.z = roll
 	pivot.scale = Vector3.ONE*maxf(0.01,size)
 	a.body.rotation.y = yaw
+	# Seekable timeline. Use preview time even when the scene is paused.
+	var look: Gaze = a.look
+	look.advance(t,1.,Vector2(.29,.12),absf(roll)>.1)
+	look.display(a.body)
 	for key: String in a.joints:
 		var info: Array = a.joints[key]
 		var joint: Node3D = info[0]

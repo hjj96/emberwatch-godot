@@ -1,134 +1,126 @@
 shader_type spatial;
-render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+render_mode cull_disabled, diffuse_lambert, specular_disabled;
+#include "res://scenes/bestiary/style/gouache.gdshaderinc"
 
-// The two coloured head groups use common coordinates in HeadPivot. The
-// face paint crosses the cheek and jaw without needing a seam in the UVs.
-uniform sampler2D brush : filter_linear_mipmap,repeat_enable;
+#include "res://scenes/bestiary/style/expression.gdshaderinc"
+#include "res://scenes/bestiary/style/batch.gdshaderinc"
+uniform float side;
+
+// The snout, ears and jaw share HeadPivot space. The same paint frame
+// also follows the rigid crowd's moving joints without a second draw.
 uniform int part;
-uniform int tattoo;
-uniform vec4 ink:source_color;
-uniform vec4 tint:source_color;
+uniform int crest;
+uniform vec4 ink : source_color;
+uniform vec4 tint : source_color;
+uniform float shade = 1.;
 varying vec3 local;
 
 void vertex() {
-	local=VERTEX;
+	local = VERTEX;
+	if (part<=1) {
+		vec4 intent = read_face(INSTANCE_ID);
+		if (part==0) {
+			// The separate nose is the only island in front of the sphere.
+			float nose = smoothstep(.365,.482,local.z);
+			VERTEX.y += nose*(intent.w*.012 + intent.z*.004);
+			VERTEX.x *= 1.+nose*intent.w*.074;
+		} else if (local.z<.13) {
+			VERTEX.y += ear_lift(intent,local.x);
+		} else {
+			float lower = 1.-smoothstep(-.266,-.194,local.y);
+			VERTEX.y += lower*jaw_lift(intent);
+		}
+	}
 	if (part==1 && COLOR.r>.84) {
-		// The large curved replacement grows from the old ivory socket.
-		// Collapse the tiny baked tooth inside the new root, never the jaw.
-		VERTEX=vec3(sign(local.x)*.133,-.28,.458);
+		// Hide only the tiny tooth inside the new curved tusk.
+		VERTEX = vec3(sign(local.x)*.133,-.28,.458);
 	}
-	if(part>=2) COLOR=tint;
-}
-
-float line(float d,float w,float aa) {
-	return 1.-smoothstep(w-aa,w+aa,abs(d));
-}
-
-float sigil(vec3 p,float aa) {
-	float x=abs(p.x);
-	float cheek=1.-smoothstep(-.095,.055,p.y);
-	float paint=0.;
-	if(tattoo==0) {
-		float offset=p.x-.293-.31*p.y;
-		paint=max(line(offset,.036,aa),line(offset+.089,.013,aa));
-	} else if(tattoo==1) {
-		paint=line(p.y+x*.48-.006,.018,aa)+line(p.y+x*.48+.063,.009,aa);
-		paint*=smoothstep(.143,.214,x);
-	} else if(tattoo==2) {
-		paint=smoothstep(.04,.087,p.x)*smoothstep(-.29,-.159,p.y);
-		paint*=1.-line(p.y-p.x*.27+.20,.019,aa);
-	} else if(tattoo==3) {
-		paint=max(line(x+.58*p.y-.176,.023,aa),line(x+.58*p.y-.242,.012,aa));
-		paint*=cheek;
-	} else if(tattoo==4) {
-		paint=line(p.x+.214+.138*p.y,.032,aa);
-		paint+=line(p.y+p.x*.16+.071,.018,aa)*smoothstep(.212,.284,x);
-	} else {
-		paint=line(x-.23-.41*p.y,.023,aa)+line(x-.30-.41*p.y,.045,aa);
+	if (part==4) {
+		VERTEX.y += .091*brow_lift(read_face(INSTANCE_ID),side,local.x*side*7.5);
 	}
-	float front=smoothstep(-.09,.186,p.z);
-	return clamp(paint,0.,1.)*front*smoothstep(-.41,-.29,p.y);
+	if (part>=2 && part<=4) { COLOR = tint; }
 }
 
 void fragment() {
-	vec3 n=normalize(NORMAL);
-	if(dot(n,VIEW)<0.) n=-n;
-	NORMAL=n;
-	vec3 normal=(INV_VIEW_MATRIX*vec4(n,0.)).xyz;
-	float facing=max(0.,dot(n,VIEW));
-	float rim=(1.-facing)*(1.-facing);
-	float sky=smoothstep(-.55,.83,normal.y);
-	vec3 dye=COLOR.rgb;
-	vec3 edge=vec3(0.);
-	vec3 p=local;
-	vec2 uv=p.xy+p.z*vec2(.73,.41);
-	vec3 grain=texture(brush,uv*vec2(2.94,1.65)).rgb-.5;
-	float aa=clamp(length(fwidth(p))*.42,.001,.031);
-	float near=1.-smoothstep(.006,.026,aa);
-	float rough=.83;
-	float shine=.2;
-	float metal=0.;
-	float wear=near*(grain.x*.22+grain.y*.15);
-	if(part<=1) {
-		// Cooler occlusion at the sockets, warm reflected light on the snout.
-		vec3 cheek=vec3(abs(p.x),p.y,p.z);
-		float socket=1.-smoothstep(.098,.24,distance(cheek,vec3(.143,.029,.371)));
-		float nose=smoothstep(.347,.422,p.z)*(1.-smoothstep(.059,.102,abs(p.x)));
-		float bridge=1.-smoothstep(.026,.11,length(vec2(p.x,p.y+.077)));
-		vec2 nostril=(cheek.xy-vec2(.035,-.114))*vec2(1.,1.36);
-		float slit=line(length(nostril),.017,aa)*smoothstep(.483,.511,p.z);
-		float mouth=(1.-smoothstep(.012,.029,abs(p.y+.24)))*smoothstep(.47,.49,p.z);
-		dye*=.93+sky*.12+wear*.56;
-		dye*=1.-.35*socket*(1.-nose);
-		dye=mix(dye,ink.rgb,sigil(p+grain*.009,aa)*(.87+wear));
-		dye=mix(dye,dye*vec3(1.11,.84,.72)+vec3(.1,.025,.02),nose*bridge*.69);
-		dye*=1.-.7*max(slit,mouth);
-		// A shallow healed nick with an offset, highlighted lower edge.
-		float cut=p.x+.27-.41*(p.y+.028);
-		float ends=smoothstep(-.196,-.136,p.y)*(1.-smoothstep(.043,.092,p.y))*smoothstep(.029,.11,p.z);
-		dye*=1.+(.28*line(cut+.014,.008,aa)-.52*line(cut,.009,aa))*ends*near;
-		edge=dye*(.11+rim*.22)+vec3(.086,.042,.019)*rim;
-	} else if(part==2) {
-		// Fingerless mitt with two leather turns and a small bronze clasp.
-		float y=p.y+.17*p.z;
-		float cuff=smoothstep(.051-aa,.051+aa,-y);
-		float seam=line(y+.096,.009,aa)+line(y+.171,.008,aa);
-		float top=line(y+.054,.013,aa);
-		vec3 leather=vec3(.295,.151,.093)*(.86+.31*sky+wear);
-		dye=mix(dye*(.95+wear*.51),leather,cuff);
-		dye*=1.-seam*.46;
-		float stitching=line(y+.079,.005,aa)*step(.42,fract(p.x*26.+p.z*22.))*near;
-		float rivet=line(length(vec2(p.x,p.y+.116)),.022,aa)*step(.09,p.z);
-		metal=clamp(.65*top+stitching+rivet,0.,1.);
-		dye=mix(dye,vec3(.89,.562,.224),metal);
-		float crease=line(abs(p.x)-.068,.006,aa)*smoothstep(.082,.122,p.y)*smoothstep(.1,.15,p.z);
-		dye*=1.-crease*.32*near;
-		edge=dye*(.09+.13*rim+.17*metal);
-	} else if(part==3) {
-		float sole=smoothstep(-.137-aa,-.137+aa,p.y);
-		float seam=line(p.y+.119,.011,aa);
-		float cap=smoothstep(.227-aa,.227+aa,p.z-.4*p.y);
-		float strap=line(p.z-.72*p.y-.067,.039,aa);
-		dye*=.88+.23*sky+wear*1.35;
-		dye=mix(dye*.45,dye,sole);
-		dye=mix(dye,vec3(.173,.182,.197)+wear*.42,cap*sole);
-		dye=mix(dye,vec3(.48,.244,.145),strap*sole);
-		float stud=line(length(vec2(abs(p.x)-.198,p.z-.72*p.y-.067)),.022,aa);
-		metal=max(stud,line(p.z-.4*p.y-.227,.01,aa)*.62)*sole;
-		dye=mix(dye,vec3(.94,.612,.33),metal);
-		dye=mix(dye,vec3(.72,.421,.207),seam*.51);
-		edge=dye*(.06+.24*rim+.24*metal);
+	vec3 n = normalize(NORMAL);
+	if (dot(n,VIEW)<0.) { n = -n; }
+	NORMAL = n;
+	vec3 normal = (INV_VIEW_MATRIX*vec4(n,0.)).xyz;
+	vec3 direction = (INV_VIEW_MATRIX*vec4(VIEW,0.)).xyz;
+	vec3 dye = COLOR.rgb*shade;
+	vec3 p = local;
+	vec3 at = p;
+	float aa = clamp(length(fwidth(p))*.41,.001,.031);
+	int kind = SKIN;
+	float visibility = 1.;
+	if (part<=1) {
+		at = p/vec3(.385,.39,.45);
+		vec3 cheek = vec3(abs(p.x),p.y,p.z);
+		float socket = 1.-smoothstep(.102,.234,distance(cheek,vec3(.143,.029,.371)));
+		float nose = smoothstep(.347,.422,p.z)*(1.-smoothstep(.055,.105,abs(p.x)));
+		float bridge = 1.-smoothstep(.009,.112,length(vec2(p.x,p.y+.077)));
+		vec2 nostril = (cheek.xy-vec2(.035,-.114))*vec2(1.,1.36);
+		float slit = stroke(length(nostril),.017,aa)*smoothstep(.483,.511,p.z);
+		float mouth = (1.-smoothstep(.01,.027,abs(p.y+.24)))*smoothstep(.47,.49,p.z);
+		float blush = 1.-smoothstep(.043,.165,distance(cheek,vec3(.239,-.12,.277)));
+		float inner = smoothstep(.337,.47,cheek.x)*smoothstep(.012,.153,p.z);
+		visibility -= socket*.817*(1.-nose);
+		visibility -= .42*smoothstep(.181,.267,-p.y)*smoothstep(.38,.435,p.z);
+		dye = mix(dye,dye*vec3(1.05,.749,.717)+vec3(.117,.017,.021),max(blush*.59,inner*.83));
+		if (part==0) { inlay(dye,at,7); }
+		float stripe = stroke(p.x+.267-.28*p.y,.046,aa)*smoothstep(.10,.23,p.z);
+		dye = mix(dye,ink.rgb,stripe*ink.a*smoothstep(-.336,-.207,p.y));
+		dye = mix(dye,dye*vec3(1.11,.84,.72)+vec3(.122,.032,.02),nose*bridge*.74);
+		dye *= 1.-.78*max(slit,mouth);
+	} else if (part==2) {
+		at = p/vec3(.224,.28,.165);
+		float edge = -p.y-.17*p.z-.082;
+		if (edge<0.) { inlay(dye,at,2); }
+		else { kind = LEATHER; }
+		dye = mix(dye,vec3(.35,.168,.132),smoothstep(-aa,aa,edge));
+		dye += vec3(.226,.141,.082)*stroke(edge-.03,.01,aa);
+		visibility -= .51*stroke(edge+.008,.007,aa+.013);
+	} else if (part==3) {
+		at = (p-vec3(0.,-.02,.06))/vec3(.305,.17,.33);
+		float sole = smoothstep(-.115-aa,-.115+aa,p.y);
+		dye = mix(dye*.41,dye*vec3(1.31,1.21,1.13),sole);
+		vec3 boot = dye;
+		inlay(dye,at,1);
+		dye = mix(boot,dye,.791);
+		kind = LEATHER;
+	} else if (part==4) {
+		at = p/vec3(.13,.05,.058);
+		kind = PELT;
+		dye *= vec3(.848,.738,.797);
+	} else if (part==5) {
+		// The body, breeches and belt were merged by the rigid importer.
+		// A single tunic pattern stays inside the waist and under the strap.
+		at = (p-vec3(0.,.111,0.))/vec3(.627,.337,.49);
+		if (p.y>-.174) {
+			kind = WOOL;
+			vec3 wool = dye;
+			inlay(dye,at,crest);
+			dye = mix(wool,dye,.703);
+			visibility -= .508*smoothstep(.173,.444,p.y);
+			visibility -= .412*stroke(p.y+.176,.008,.062);
+		} else {
+			kind = LEATHER;
+			at = p/vec3(.623,.56,.49);
+			float seam = stroke(p.y+.296,.008,aa);
+			float stitch = 1.-smoothstep(.136,.172+aa*6.,abs(fract(p.x*11.)-.5));
+			dye += vec3(.232,.139,.074)*seam*stitch;
+		}
 	} else {
-		float locks=sin(187.*p.x+85.*p.y+4.*grain.x);
-		dye*=.76+.18*sky+near*.067*locks+wear;
-		dye*=1.-.64*line(p.x+.032-.36*p.y,.008,aa)*near;
-		edge=dye*(.076+.23*rim);
+		kind = BRASS;
+		at = (p-vec3(0.,-.266,.446))/vec3(.215,.135,.064);
+		float d = abs(at.x)+abs(at.y)*.71;
+		dye *= 1.-.459*stroke(d-.312,.047,aa*6.);
+		dye += vec3(.186,.122,.061)*stroke(d-.405,.03,aa*6.);
 	}
-	ALBEDO=dye;
-	METALLIC=metal*.33;
-	ROUGHNESS=mix(rough,.43,metal);
-	SPECULAR=shine+metal*.41;
-	EMISSION=edge;
-	RIM=.134;
-	RIM_TINT=.55;
+	vec3 glow;
+	gouache(dye,glow,at,normal,direction,kind,max(0.,visibility));
+	ALBEDO = dye;
+	EMISSION = glow;
+	ROUGHNESS = 1.;
+	SPECULAR = 0.;
 }

@@ -1,8 +1,8 @@
 shader_type spatial;
-render_mode cull_disabled,diffuse_burley,specular_schlick_ggx;
+render_mode cull_disabled, diffuse_lambert, specular_disabled;
+#include "res://scenes/bestiary/style/gouache.gdshaderinc"
 
 uniform int tool;
-uniform sampler2D brush : filter_linear_mipmap, repeat_enable;
 varying vec3 p;
 
 void vertex() {
@@ -13,7 +13,8 @@ void fragment() {
 	vec3 n=normalize(NORMAL);
 	if(dot(n,VIEW)<0.) n=-n;
 	NORMAL=n;
-	vec3 sky=(INV_VIEW_MATRIX*vec4(reflect(-VIEW,n),0.)).xyz;
+	vec3 sky=(INV_VIEW_MATRIX*vec4(n,0.)).xyz;
+	vec3 direction=(INV_VIEW_MATRIX*vec4(VIEW,0.)).xyz;
 	float band=1.-smoothstep(.044,.27,abs(sky.y+.38*sky.x-.19));
 	float grazing=1.-max(0.,dot(n,VIEW));
 	float rim=grazing*grazing;
@@ -26,7 +27,7 @@ void fragment() {
 	if(tool==3) {
 		float facet=.5+.5*sky.y;
 		base=mix(vec3(.344,.099,.78),vec3(.876,.46,1.),clamp(.44*p.y+facet*.34+base.r*.31,0.,1.));
-		light=base*(.17+.54*rim+.19*band)+vec3(.64,.42,.89)*pow(clamp(p.y/.82,0.,1.),4.);
+		light=base*(.091+.135*rim+.126*band)+vec3(.431,.32,.61)*pow(clamp(p.y/.82,0.,1.),4.);
 		metal=.28;
 	} else if(tool==2) {
 		float grip=1.-smoothstep(.169,.192,abs(p.y));
@@ -34,7 +35,7 @@ void fragment() {
 		base=mix(base,vec3(.36,.129,.072),grip);
 		base=mix(base,vec3(1.,.66,.25),stripe);
 		base*=.91+wear.r*.39;
-		light=base*(.117+.28*rim+.19*stripe);
+		light=base*(.07+.11*rim+.086*stripe);
 		metal=.32*stripe;
 	} else {
 		float blade=smoothstep(-.031,.02,base.b-base.r);
@@ -57,13 +58,22 @@ void fragment() {
 		forged=mix(forged,vec3(.91,.646,.285),mark*.89);
 		base=mix(wood,forged,blade);
 		metal=max(blade,ferrule);
-		light=base*(.126+.24*rim+band*.26)*metal+vec3(.182,.285,.381)*blade*(.27+bevel*.54+rim*.76);
+		light=base*(.072+.101*rim+band*.108)*metal+vec3(.096,.153,.197)*blade*(.27+bevel*.54+rim*.76);
 	}
+	vec3 at = vec3(p.z*1.94,p.y*1.44,p.x*7.);
+	int finish = metal>.49 ? IRON : OAK;
+	int tile = metal>.49 ? 12 : 0;
+	if (tool==1) { at = vec3(p.x*4.,(p.y-.39)*1.58,p.z*13.); }
+	if (tool==3) {
+		at = vec3(p.x*3.4,(p.y-.366)*2.22,p.z*3.4);
+		tile = 10;
+		finish = GLASS;
+	}
+	inlay(base,at,tile);
+	vec3 glow;
+	gouache(base,glow,at,sky,direction,finish,1.);
 	ALBEDO=base;
-	METALLIC=metal*.32;
-	ROUGHNESS=mix(.78,.32,metal);
-	SPECULAR=.26+metal*.48;
-	EMISSION=light;
-	RIM=.17;
-	RIM_TINT=.39;
+	ROUGHNESS=1.;
+	SPECULAR=0.;
+	EMISSION=glow+light;
 }

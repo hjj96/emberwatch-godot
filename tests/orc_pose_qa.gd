@@ -106,22 +106,47 @@ static func run(root: Node3D,capture: bool) -> void:
 		s.elapsed=due+.003
 		s._wall_resolve(foe)
 		if panel.hp!=hp-damage or visible_wind<.24: errors.append(family+": missing wall hit or readable charge (before %s after %s)"%[hp,panel.hp])
-		# A second wind-up interrupted by actual damage leaves no delayed hit.
+		# Interrupt a real second wind-up. The cooldown blocks new orders
+		# on the contact tick, while the first follow-through is still visible.
 		foe.stun=0.0
+		s.elapsed=foe.next
+		s._pose(foe,facing,0,1.0/60.0)
 		var unchanged: int=panel.hp
+		var serial: int=foe.attack_serial
 		s._wall_begin(foe,panel,facing)
+		if not foe.has("wall_order") or not foe.has("actor_attack") or foe.attack_serial!=serial+1:
+			errors.append(family+": missing second wind-up")
+			continue
+		var interrupted_due: float=foe.wall_order.contact
+		var hit_at:=lerpf(foe.wall_order.start,interrupted_due,.68)
+		while s.elapsed<hit_at:
+			s.elapsed=minf(s.elapsed+1.0/60.0,hit_at)
+			s._wall_resolve(foe)
+			s._pose(foe,facing,0,1.0/60.0)
 		s._damage(foe,1,foe.at-Vector2(1,0),true)
 		if foe.has("wall_order") or foe.has("actor_attack") or not foe.has("impact_cue") or panel.hp!=unchanged:
 			errors.append(family+": interrupted attack still live or flinch missing")
 		var before: Vector2=foe.at
 		var reaction := 0.0
+		var shut := 0.0
+		var reopened := false
+		var checked_contact := false
 		for i in range(31):
 			s.elapsed+=1.0/60.0
 			s._enemy(foe,1.0/60.0)
+			if not checked_contact and s.elapsed>=interrupted_due:
+				checked_contact=true
+				if panel.hp!=unchanged: errors.append(family+": damage after cancelled wind-up")
+			if foe.has("expression"):
+				var blink: float=foe.expression.frame.z
+				if i<8: shut=maxf(shut,blink)
+				elif i>=12 and blink<.1: reopened=true
 			var body: Node3D=foe.parts.BodyPivot[0]
 			if i<14: reaction=maxf(reaction,absf(body.rotation.z))
+		if not checked_contact: errors.append(family+": did not reach cancelled contact time")
+		if shut<.94 or not reopened: errors.append(family+": missing blink or recovery after hit")
 		var core: Node3D=foe.parts.BodyPivot[0]
-		timings[family]={"wind":due-from,"wrist":visible_wind,"recoil":reaction,"travel":before.distance_to(foe.at),"recover_roll":absf(core.rotation.z)}
+		timings[family]={"wind":due-from,"wrist":visible_wind,"recoil":reaction,"blink":shut,"travel":before.distance_to(foe.at),"recover_roll":absf(core.rotation.z)}
 		if before.distance_to(foe.at)<.19 or reaction<.035 or absf(core.rotation.z)>reaction:
 			errors.append(family+": didn't receive, travel, and settle after knockback")
 	if not timings.has("runner") or not timings.has("champion") or float(timings.champion.wind)<=float(timings.runner.wind)+.08:
@@ -131,6 +156,7 @@ static func run(root: Node3D,capture: bool) -> void:
 	for error in errors: print("FAIL ",error)
 	root._leave_live()
 	await root.get_tree().process_frame
+	await root.menu.stop_music_for_exit()
 	root.get_tree().quit(0 if errors.is_empty() else 1)
 
 static func _profile_variation(s: Node3D,errors: Array[String])->void:
@@ -221,4 +247,5 @@ static func _capture(root: Node3D,g: Node3D,s: Node3D) -> void:
 		if frame%30==22: print("ORC CAPTURE ",frame," active=",s.enemies.size())
 	root._leave_live()
 	await root.get_tree().process_frame
+	await root.menu.stop_music_for_exit()
 	root.get_tree().quit(int(failed))

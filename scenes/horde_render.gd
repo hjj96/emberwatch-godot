@@ -7,6 +7,8 @@ var skins := {}
 var accelerated := false
 
 class DrawGroup:
+	const FaceRow = preload("res://scenes/bestiary/style/expression_row.gd")
+	var expressions: FaceRow
 	const COAT = preload("res://scenes/forge_coat.gdshader")
 	const Departure = preload("res://scenes/enemy_departure.gd")
 	var coat: ShaderMaterial
@@ -127,17 +129,27 @@ class DrawGroup:
 			for part in surfaces: part.material_overlay = coat if active else null
 			coated = active
 
+	# Compatibility defers updating the MultiMesh bounds. An empty box
+	# otherwise culls the first visible frame. Flush only on activation or
+	# resize, never on a steady stream of transform updates.
+	func _publish_bounds() -> void:
+		if meshes.is_empty() or meshes[0].visible_instance_count<=0: return
+		for mesh in meshes: mesh.get_aabb()
+
 	func draw(to_local_space: Transform3D) -> void:
 		if actors.is_empty(): return
 		var count := 0
 		for i in range(actors.size() - 1, -1, -1):
 			if not is_instance_valid(actors[i][0]): actors.remove_at(i)
+		var activate := actors.size()>capacity or (not meshes.is_empty() and meshes[0].visible_instance_count==0)
 		if actors.size() > capacity:
 			capacity = actors.size() * 2
 			for mesh in meshes: mesh.instance_count = capacity
 		if coat: _sync_coat()
+		if expressions: expressions.sync(actors,capacity)
 		if uploader:
 			uploader.draw(actors, to_local_space)
+			if activate: _publish_bounds()
 			return
 		if matrices.is_empty() and not actors.is_empty(): matrices.resize(actors[0].size())
 		for points in actors:
@@ -153,6 +165,7 @@ class DrawGroup:
 			count += 1
 		for mesh in meshes:
 			if mesh.visible_instance_count != count: mesh.visible_instance_count = count
+		if activate: _publish_bounds()
 
 func _enter_tree() -> void:
 	RenderingServer.frame_pre_draw.connect(_draw_skins)
@@ -218,6 +231,10 @@ func prepare(source: Node3D, stash: Node3D, parts: Dictionary) -> void:
 		mesh.visible_instance_count = 0
 		group.multimesh = mesh
 		group.material_override = detail.material_override
+		var appearance := detail.get_active_material(0) as ShaderMaterial
+		if DrawGroup.FaceRow.Gaze.animated(appearance,detail.name):
+			if not skin.expressions: skin.expressions=DrawGroup.FaceRow.new()
+			skin.expressions.attach(group,appearance)
 		group.material_overlay = detail.material_overlay
 		group.cast_shadow = detail.cast_shadow
 		group.layers = detail.layers

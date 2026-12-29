@@ -14,6 +14,7 @@ const Cast = preload("res://scenes/bestiary/cast_motion.gd")
 const MeleeMotion = preload("res://scenes/bestiary/melee_motion.gd")
 const Mammoth = preload("res://scenes/bestiary/mammoth_motion.gd")
 const Stride = preload("res://scenes/bestiary/bestiary_stride.gd")
+const Finish = preload("res://scenes/bestiary/style/finish.gd")
 const BOSS_SCALE := .50
 # Main contact frame in each authored one-second attack.
 const IMPACT := {
@@ -40,7 +41,7 @@ static var _loading := {}
 var rig: Skeleton3D
 var eyes := preload("res://scenes/bestiary/eye_rig.gd").new()
 var _gaze := Vector2.ZERO
-var _serial := 0
+var _face: LOOK
 var _next_look := 0.0
 var _last_look := -1.0
 var cast_bone := -1
@@ -59,6 +60,7 @@ var _fall_frame := 25
 var _stride := 0.0
 var _gait: Stride
 var _species: String
+var _body_bounds: AABB
 var _acting: CombatPose
 var _hurt_at := -5.0
 var _next_sample := 0.0
@@ -122,9 +124,12 @@ func _init(id: String, serial: int) -> void:
 	else:
 		cast_bone = rig.find_bone(&"CastPoint")
 	_species = id
-	_serial = serial
+	_face = LOOK.new(id,serial)
 	_mesh=actor.find_children("*","MeshInstance3D",true,false)[0]
 	eyes.bind(id,rig,_mesh)
+	eyes.prepare(id,serial)
+	_body_bounds=_mesh.mesh.get_aabb()
+	Finish.apply(id,_mesh)
 	crown_height=_mesh.mesh.get_aabb().end.y*body_scale
 	if id==Mammoth.ID: crown_height+=Mammoth.bind(rig)*body_scale
 	_gait = Stride.new(id,rig,body_scale,serial)
@@ -150,7 +155,7 @@ func _ready() -> void:
 	player = actor.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	_install_actions()
-	var bounds:=_mesh.mesh.get_aabb()
+	var bounds:=_body_bounds
 	# Mean horizontal half-extent, trimmed to the occupied silhouette.
 	# A weapon tip, wing or tail should not claim a whole empty lane.
 	crowd_radius = (bounds.size.x + bounds.size.z) * body_scale * .19
@@ -212,7 +217,7 @@ func sync_skill() -> void:
 	if skill and skill.is_casting() and not _dead:
 		_sample(&"Skill", skill.elapsed, skill.elapsed)
 		_gaze = _gaze.lerp(Vector2(0,-.46),smoothstep(.0,.32,skill.elapsed))
-		eyes.apply(rig,_gaze)
+		eyes.hold(rig,_mesh,Vector4(_gaze.x,_gaze.y,0.,.78))
 
 func hurt(now: float, push := Vector2.ZERO, strength := 0.0) -> void:
 	if _dead or (skill and skill.is_casting()): return
@@ -227,7 +232,7 @@ func die(landed := Callable(), fall: EnemyFall = null) -> void:
 	if _dead: return
 	_dead = true
 	_gait.release(rig)
-	eyes.apply(rig,Vector2.ZERO)
+	eyes.hold(rig,_mesh,Vector4(0.,0.,1.,0.))
 	if skill: skill.cancel()
 	set_meta(&"trial_effect", true)
 	if not fall:
@@ -278,12 +283,13 @@ func _look(foe: Dictionary, forward: Vector2, now: float) -> void:
 	var camera:=get_viewport().get_camera_3d()
 	var gap:=camera.global_position.distance_squared_to(global_position) if camera else 0.0
 	if gap>1600.0 or (not skill and gap>841.0):
+		eyes.open_far(_mesh,_face)
 		_next_look=now+.2
 		return
 	var delta:=clampf(now-_last_look,0.0,.12)
 	_last_look=now
 	_next_look=now+(.05 if gap>196.0 else .015)
-	var focus:=foe.has("hero_swing") or foe.has("ranged_order") or foe.has("hex_order") or foe.has("wall_order") or foe.has("actor_attack")
+	var focus:=foe.has("hero_swing") or foe.has("ranged_order") or foe.has("hex_order") or foe.has("wall_order") or foe.has("actor_attack") or now-float(foe.strike)<.13
 	var side:=Vector2(cos(rotation.y),-sin(rotation.y)).dot(forward)
 	var aim:=Vector2(clampf(side*1.7,-.85,.85),0)
 	if foe.has("ranged_order") or foe.has("hex_order"):
@@ -291,10 +297,8 @@ func _look(foe: Dictionary, forward: Vector2, now: float) -> void:
 		aim.y=clampf((to.y-global_position.y-hit_height)*.32,-.6,.6)
 	elif focus:
 		aim.y=clampf((1.05-hit_height)*.68,-.58,.44)
-	var target:=LOOK.offset(now,_serial,aim,focus)
-	if now-_hurt_at<.21: target*=.18
-	_gaze=_gaze.lerp(target,1.0-exp(-delta*(24.0 if focus else 18.0)))
-	eyes.apply(rig,_gaze)
+	eyes.advance(rig,_mesh,_face,now,delta,aim,focus,now-_hurt_at)
+	_gaze=_face.gaze
 
 func pose(foe: Dictionary, forward: Vector2, distance: float, dt: float, now: float) -> void:
 	if _dead: return

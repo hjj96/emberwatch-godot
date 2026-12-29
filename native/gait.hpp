@@ -29,7 +29,6 @@ class EmberGait : public RefCounted {
 	const Variant key_stun = "stun";
 	const Variant key_lift = "lift";
 	const Variant key_gust = "gust";
-	const Variant key_hero_swing = "hero_swing";
 	const Variant key_stride = "stride";
 	Array stamps, soles;
 	struct Gait {
@@ -397,13 +396,19 @@ public:
 			double steer = spider || skeleton ? 14. : (chief ? 10.5 : 15.4) * (hit ? .42 : 1.);
 			rot.y = Math::lerp_angle(double(rot.y), yaw, gain(steer, dt));
 		}
+		// Match EnemyMelee.brace_weight before planting the feet. A strike
+		// can outlive its target order or be aimed at a wall. Use the same
+		// root lean as EnemyMelee.LEAN for the whole attack and recovery.
 		double wind = 0;
-		if (foe.has(key_hero_swing)) {
-			Dictionary order = foe[key_hero_swing];
-			double begin = order["start"], end = order["contact"];
-			wind = Math::smoothstep(0., .75, (clock - begin) / (end - begin));
+		if (!recoil && foe.has(key_actor_attack)) {
+			const Dictionary order = foe[key_actor_attack];
+			const double begin = order["start"], contact = order["contact"], end = order["end"];
+			wind = Math::smoothstep(begin, blend(begin, contact, .83), clock)
+					* (1. - Math::smoothstep(contact, end, clock));
+			rot.x = -.112 * wind;
+		} else {
+			rot.x = recoil ? bounce.y : blend(rot.x, 0., gain(10, dt));
 		}
-		rot.x = recoil ? -.15 * wind + bounce.y : blend(rot.x, -.15 * wind, gain(10, dt));
 		root->set_rotation(rot);
 		foe[key_stride] = double(foe[key_stride]) + distance * 5.25;
 		Ground g;

@@ -79,6 +79,9 @@ func surface(foe: Dictionary, kind: String, radius: float, center := PLACE) -> f
 	if not foe.has("bestiary"):
 		var near:=INF
 		for part: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
+			# The guardian paints the attack sector on the ground in the
+			# graphical client. It must cover the target during the wind-up.
+			if foe.family=="guardian" and part==model.tell: continue
 			if not part.is_visible_in_tree() or not part.mesh or not part.mesh.get_surface_count(): continue
 			var mesh: PackedVector3Array=part.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 			for point: Vector3 in part.global_transform*mesh:
@@ -189,17 +192,21 @@ func pinned() -> void:
 	g.build.invalidate_index()
 	var radius:=float(g.build.shape(row)[4])
 	var foe:=spawn({"bestiary":"41-copper"})
-	var start:=PLACE+Vector2.UP*2.40
+	# Place the rear rim halfway through the backstep, even on smaller platforms.
+	var rim:=radius+float(foe.stats.radius)
+	var mark:=tower+Vector2.DOWN*(rim+.5*(2.40+float(foe.melee_reach)))
+	g.position_xz=mark
+	var start:=mark+Vector2.UP*2.40
 	foe.at=start
 	check(not g._blocked(start,start,0.,foe.stats.radius,"",false),"blocked start")
-	check(g._blocked(start,PLACE+Vector2.UP*foe.melee_reach,0.,foe.stats.radius),"backstep unobstructed")
+	check(g._blocked(start,mark+Vector2.UP*foe.melee_reach,0.,foe.stats.radius),"backstep unobstructed")
 	tick(foe)
 	check(foe.has("hero_swing") and foe.hero_swing.has("plant"),"no sidestep")
 	for i in 75:
 		tick(foe)
 		check(surface(foe,"turret",radius,tower)>=-.001,"backswing through rear tower")
 		if g.hp<1000: break
-	var clearance:=surface(foe,"hero",Reach.HERO)
+	var clearance:=surface(foe,"hero",Reach.HERO,mark)
 	check(g.hp<1000 and clearance>=-.001 and clearance<.09,"pinned impact gap "+str(clearance))
 	retire(foe)
 	# Dodge while the feet are still moving. The glove must hit the
@@ -207,13 +214,14 @@ func pinned() -> void:
 	foe=spawn({"bestiary":"41-copper"})
 	foe.at=start
 	tick(foe)
-	g.position_xz=PLACE+Vector2.RIGHT*1.5
+	g.position_xz=mark+Vector2.RIGHT*1.5
 	for i in 75:
 		tick(foe)
 		if g.events.any(func(e): return e.kind=="enemySwingMiss"): break
-	clearance=surface(foe,"hero",Reach.HERO)
+	clearance=surface(foe,"hero",Reach.HERO,mark)
 	check(g.hp==1000 and clearance>=-.001 and clearance<.09,"sidestep chased a dodge")
 	retire(foe)
+	g.position_xz=PLACE
 	g.build.records.erase(row.id)
 	row.node.free()
 	g.build.invalidate_index()
@@ -295,4 +303,5 @@ func run() -> void:
 	print("ENEMY REACH ",g.map_id," orders=",tests," measured=",contacts," gap=",worst," errors=",errors)
 	fort._leave_live()
 	await process_frame
+	await fort.menu.stop_music_for_exit()
 	quit(1 if errors else 0)

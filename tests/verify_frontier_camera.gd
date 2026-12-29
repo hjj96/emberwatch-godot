@@ -136,17 +136,28 @@ func _check_wheel(g: Node3D) -> void:
 	forge.clear_hand()
 	forge.grant_card(1,forge.HOTKEYS.size())
 	var zoom: float = g.distance
+	_mouse(MOUSE_BUTTON_WHEEL_DOWN,true)
+	_check(forge.page==0 and is_equal_approx(g.distance,zoom),"one page must not change Shift into zoom")
 	_mouse(MOUSE_BUTTON_WHEEL_DOWN)
 	_check(g.distance>zoom and forge.page==0,"one page should allow unmodified zoom out")
 	_mouse(MOUSE_BUTTON_WHEEL_UP)
 	_check(is_equal_approx(g.distance,zoom),"wheel up did not return to the original zoom")
 	forge.grant_card(2)
 	_mouse(MOUSE_BUTTON_WHEEL_DOWN)
-	_check(forge.page==1 and is_equal_approx(g.distance,zoom),"extra cards should take wheel priority")
-	for i in 12: _mouse(MOUSE_BUTTON_WHEEL_DOWN,true)
-	_check(forge.page==1 and is_equal_approx(g.distance,11.0),"Shift + wheel down zoom limit or page leak")
-	for i in 12: _mouse(MOUSE_BUTTON_WHEEL_UP,true)
-	_check(forge.page==1 and is_equal_approx(g.distance,4.5),"Shift + wheel up zoom limit or page leak")
+	_check(forge.page==0 and g.distance>zoom,"ninth card stole zoom")
+	_mouse(MOUSE_BUTTON_WHEEL_UP)
+	_mouse(MOUSE_BUTTON_WHEEL_DOWN,true)
+	_check(forge.page==1 and is_equal_approx(g.distance,zoom),"Shift + wheel should turn pages")
+	for i in 16: _mouse(MOUSE_BUTTON_WHEEL_DOWN)
+	_check(forge.page==1 and is_equal_approx(g.distance,12.65),"wheel down zoom limit or page leak")
+	for i in 16: _mouse(MOUSE_BUTTON_WHEEL_UP)
+	_check(forge.page==1 and is_equal_approx(g.distance,4.5),"wheel up zoom limit or page leak")
+	forge.grant_card(3,7)
+	_mouse(MOUSE_BUTTON_WHEEL_DOWN,true)
+	_check(forge.page_count()==2 and forge.page==0 and is_equal_approx(g.distance,4.5),"sixteen cards wrap to page 1")
+	forge.grant_card(3)
+	_mouse(MOUSE_BUTTON_WHEEL_UP,true)
+	_check(forge.page_count()==3 and forge.page==2 and is_equal_approx(g.distance,4.5),"seventeen cards wrap to page 3")
 
 func _run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
@@ -226,7 +237,7 @@ func _run() -> void:
 	# At the shallowest tilt and widest zoom the camera can be farther
 	# away than the terrain ray's entire 22 metre sampling interval.
 	g.pitch = .18
-	g.distance = 11.0
+	g.distance = g.MAX_DISTANCE
 	g._update_view(.025,true)
 	var distant: Vector2 = g.build.aim_point(center,true)
 	_check(distant.is_finite() and distant.distance_to(g.position_xz)>10.0,"shallow terrain ray")

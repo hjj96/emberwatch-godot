@@ -11,7 +11,8 @@ const ACTIVE_SECONDS := 30.0
 const BREAK_SECONDS := 45.0
 const STAGE_SECONDS := ACTIVE_SECONDS + BREAK_SECONDS
 # Added to march pace for the leading ranks on each opening front.
-const OPENING_RUSH := [4.2,1.35,.8]
+const OPENING_RUSH := [4.2,5.5,.8]
+const PATROL_RUSH := 3.2
 const FIRST_HEARTH_HIT := 20.0 # From entering the run, including preparation.
 # A regular siege lasts 24 complete stages. The Warlord takes one of
 # the last 200 places. Cap is high enough to dispatch even slow packs.
@@ -27,7 +28,7 @@ const ROUND_SECONDS := BOSS_WAVE*STAGE_SECONDS
 const MAX_ENEMIES := 200
 const GATES_PER_PORTAL := 5 # RaidForest: gate = route + 4 * mouth
 
-static func plan(number: int, portals: Array, perimeter := true, endless_from := 0) -> Dictionary:
+static func plan(number: int, portals: Array, perimeter := true, endless_from := 0, route_seed := 0) -> Dictionary:
 	var wave := maxi(1, number)
 	var endless := endless_from>0 and wave>=endless_from
 	var endless_step := maxi(0,wave-endless_from) if endless else 0
@@ -91,6 +92,9 @@ static func plan(number: int, portals: Array, perimeter := true, endless_from :=
 						# Send the first two pairs down the direct north and west
 						# approaches. Keep both rifts and warnings at the actual gate.
 						if row.rank<2: row.gate=route
+					elif wave in [2,3] and route==routes[0] and row.rank<2:
+						row.opening_rush=PATROL_RUSH
+						row.gate=route
 				if row.get("thrower", false):
 					row.palette = "Ash" if packet % 2 == 0 else "CreamCrest"
 				queue.append(row)
@@ -102,10 +106,7 @@ static func plan(number: int, portals: Array, perimeter := true, endless_from :=
 		# replays remain debuggable but neighboring actors are never synced.
 		clock += (4.6 if chapter < 2 else 3.75) + (.95 if beat % 3 == 2 else -.36) + rng.randf_range(-.47, .77)
 		beat += 1
-	queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		if a.startAt == b.startAt:
-			return int(a.raid_pack) * 5 + int(a.raid_slot) < int(b.raid_pack) * 5 + int(b.raid_slot)
-		return a.startAt < b.startAt)
+	queue.sort_custom(_earlier)
 	var reserved := ROSTER.arcade(queue, wave, endless_step)
 	THREATS.distribute(queue, wave, cap, reserved, endless_step)
 	EVENTS.apply(queue,reserved,result.event)
@@ -125,7 +126,64 @@ static func plan(number: int, portals: Array, perimeter := true, endless_from :=
 			row.hp+=row.plate
 		if row.threat == 6: row.wave_toughness = toughness
 		row.raid_pace *= pace
+		# Change only arrival times after assigning the original roster.
+		if rift_mouths and wave==1 and row.rank==1:
+			row.startAt=.85 if row.portal==routes[0] else 1.05
+	if wave==1:
+		queue.sort_custom(_earlier)
+	elif wave>8 and rift_mouths:
+		_shift_packs(result,wave,route_seed)
 	return result
+
+static func _earlier(a: Dictionary, b: Dictionary) -> bool:
+	if a.startAt == b.startAt:
+		return int(a.raid_pack) * 5 + int(a.raid_slot) < int(b.raid_pack) * 5 + int(b.raid_slot)
+	return a.startAt < b.startAt
+
+# Change whole packs after the roster roll. Keep opening ranks, bosses, gate
+# offsets and the time / XP budgets. A forecast and a replay use the same seed.
+static func _shift_packs(plan: Dictionary, wave: int, route_seed: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = route_seed ^ (wave*1299709)
+	var packs := {}
+	var fixed := {}
+	for row: Dictionary in plan.queue:
+		if not packs.has(row.raid_pack): packs[row.raid_pack]=[]
+		packs[row.raid_pack].append(row)
+		if row.rank<5 or row.threat==6 or row.get("warlord",false):
+			fixed[row.raid_pack]=true
+	var sides := [0,1,2,3]
+	# A seed-specific four-way rotation prevents consecutive assaults on
+	# the same road. Do not add that pressure to the Warlord wave.
+	var assault := wave%2==0 and wave!=BOSS_WAVE
+	var side := posmod(route_seed+wave/2,4) if assault else rng.randi_range(0,3)
+	var target := ceili(plan.queue.size()*.36) if assault else 0
+	if assault: plan.focus_front=side
+	sides.erase(side)
+	for i in rng.randi_range(0,2): sides.push_back(sides.pop_front())
+	for source: int in sides:
+		var options := []
+		for id in packs:
+			if not fixed.has(id) and packs[id][0].portal==source:
+				options.append(id)
+		if options.is_empty(): continue
+		# For a regular wave, redirect just one formation. In a concentrated
+		# wave each of the other three roads contributes a limited detachment.
+		var count := maxi(1,roundi(plan.queue.size()*.037)) if assault else 1
+		while count>0 and not options.is_empty():
+			var packet: Array=packs[options.pop_at(rng.randi_range(0,options.size()-1))]
+			if plan.fronts[source]-packet.size()<plan.queue.size()*.14: break
+			for row: Dictionary in packet:
+				row.gate+=side-source
+				row.portal=side
+			count-=packet.size()
+			plan.fronts[source]-=packet.size()
+			plan.fronts[side]+=packet.size()
+		if not assault or plan.fronts[side]>=target: break
+	plan.fronts.fill(0)
+	for row: Dictionary in plan.queue:
+		row.rank=plan.fronts[row.portal]
+		plan.fronts[row.portal]+=1
 
 static func _routes(portals: Array, wave: int) -> Array[int]:
 	var sorted: Array[int] = []

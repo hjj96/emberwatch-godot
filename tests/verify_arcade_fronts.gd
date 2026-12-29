@@ -38,6 +38,12 @@ func test(fort: Node3D, map_id: String) -> void:
 	var h: Node=g.arcade_horde
 	var b: Node3D=g.siege
 	var sign_node: Control=h.approaches
+	var middle:=Vector2(640,360)
+	var limit:=Vector2(990,218)
+	for rim: Vector2 in [Vector2(1240,140),Vector2(1050,115),Vector2(1240,500)]:
+		var point:=SIGNS.clear_dial(rim,middle,limit)
+		check(point.x<=limit.x+.001 or point.y>=limit.y-.001,"front clear of minimap alert")
+		check(middle.direction_to(rim).is_equal_approx(middle.direction_to(point)),"portal bearing preserved")
 	check(is_instance_valid(sign_node) and sign_node.mouse_filter==Control.MOUSE_FILTER_IGNORE,map_id+" interactive HUD path")
 	check(b.opening.queue.size()==34,map_id+" prep plan matches Arcade")
 	check(g.raid_forest.gates.size()==20,map_id+" five gates per side")

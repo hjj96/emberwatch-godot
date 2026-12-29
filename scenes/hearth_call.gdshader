@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 
 uniform sampler2D brush : filter_linear_mipmap, repeat_enable;
+#include "res://scenes/hearth_terrain.gdshaderinc"
 uniform float radius;
 uniform float age;
 uniform float intensity;
@@ -12,6 +13,7 @@ void vertex() {
 	VERTEX.xz *= radius+1.25;
 	point = VERTEX.xz;
 	VERTEX.y += .083;
+	VERTEX.y += surface_delta(VERTEX.xz,MODEL_MATRIX[3].xyz);
 }
 
 // Fold the circle into sectors, then carve fork, lozenge and arrow runes.

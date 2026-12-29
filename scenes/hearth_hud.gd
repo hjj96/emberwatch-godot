@@ -7,8 +7,10 @@ const LEATHER := Color("#0b1521")
 const COPPER := Color("#93653d")
 const EMBER := Color("#ff8035")
 const RED := Color("#d74225")
-const TOP := Vector2(308, 62)
-const CALL := Vector2(190, 58)
+const TOP := Vector2(370, 68)
+const LONG_RANGE := ["Костёр · готов","Герой · готов"]
+const NEARBY := ["Костёр · цель","Герой · цель"]
+const CALL := Vector2(216, 58)
 
 var g: Node3D
 var _stamp := []
@@ -27,12 +29,22 @@ func setup(game: Node3D) -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 
 func _duration() -> float:
-	return PRESSURE.STAGE_SECONDS if g.siege.wave == PRESSURE.BOSS_WAVE else PRESSURE.ACTIVE_SECONDS
+	return PRESSURE.STAGE_SECONDS
 
 func _seconds_left() -> float:
 	var spent: float = g.siege.assault_time() + g.arcade_horde.skipped_breaks
 	var stop: float = (g.siege.wave - 1) * PRESSURE.STAGE_SECONDS + _duration()
 	return clampf(stop - spent, 0.0, _duration())
+
+# Count the real dispatch queue rather than subtracting kills from the
+# scheduled roster. Surviving enemies may belong to a different wave.
+func _dispatch_left() -> int:
+	var raid: Node3D=g.siege
+	var mode: Node=g.arcade_horde
+	if raid.phase!="wave" or not mode.auto_spawn or mode.break_left>0: return 0
+	var waiting: int=raid.opening.queue.size()-raid.spawn_index
+	if raid.wave==PRESSURE.BOSS_WAVE and not mode.warlord.summoned: waiting+=1
+	return maxi(0,waiting)
 
 func _process(_delta: float) -> void:
 	if not is_visible_in_tree(): return
@@ -47,7 +59,9 @@ func _process(_delta: float) -> void:
 	var tick := floori(g.now * 20) if _charge == 100 else 0
 	# Watch the scout's visibility directly. A skipped break can take less than
 	# one normal HUD refresh interval, even with multiple physics ticks per draw.
-	var stamp := [LANG.current, g.arcade_horde.scout.visible, g.siege.phase, g.siege.wave,
+	var signals: RefCounted=g.arcade_horde.signals
+	var stamp := [LANG.current,signals.alive,signals.camp_target,signals.hero_target,
+		signals.priority.get("id",""),signals.priority.get("target",""),_dispatch_left(), g.arcade_horde.scout.visible, g.siege.phase, g.siege.wave,
 		ceili(_seconds_left() * 8), g.now < _danger_until, boss.get("hp",0), _charge, _blocked, tick]
 	if stamp == _stamp: return
 	_stamp = stamp
@@ -60,10 +74,23 @@ func _draw() -> void:
 		_watch(Vector2(roundf((size.x-TOP.x)*.5), 14))
 	# Respite stops dispatches, but a surviving chieftain can still attack.
 	var boss: Dictionary = g.arcade_horde.warlord.boss
+	var y := scout.get_rect().end.y if scout.visible else 14+TOP.y
 	if boss.get("hp",0) > 0:
-		var y := scout.get_rect().end.y if scout.visible else 14+TOP.y
-		_chief(Vector2(roundf(size.x*.5)-135,y-2),boss)
+		_chief(Vector2(roundf(size.x*.5)-175,y-2),boss)
+	elif g.siege.wave==PRESSURE.BOSS_WAVE and g.arcade_horde.warlord.defeated:
+		_strip(Vector2(roundf(size.x*.5)-106,y),212,LANG.t("Вождь повержен"),UI.MINT)
+	var target: Dictionary=g.arcade_horde.signals.priority
+	if not target.is_empty():
+		var hint:="%s · %s → %s"%[g.arcade_horde.signals.road(target.side),target.enemy,target.building]
+		var box: Rect2=g.arcade_horde.minimap.alert_box()
+		_strip(box.position,box.size.x,hint,UI.GOLD)
 	_call_sign(Vector2(UI.EDGE, size.y-UI.GAUGE_BOTTOM-UI.GAUGE_SIZE.y-CALL.y-6))
+
+func _strip(p: Vector2, width: float, label: String, tint: Color) -> void:
+	draw_style_box(_socket,Rect2(p,Vector2(width,25)))
+	var font_size:=15
+	while font_size>11 and UI.body().get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x>width-12: font_size-=1
+	draw_string(UI.body(),p+Vector2(5,17),label,HORIZONTAL_ALIGNMENT_CENTER,width-10,font_size,tint)
 
 func _watch(p: Vector2) -> void:
 	var alarm: bool = g.now < _danger_until
@@ -72,55 +99,82 @@ func _watch(p: Vector2) -> void:
 	var event: String = g.siege.opening.get("event","")
 	if PRESSURE.EVENTS.TITLES.has(event):
 		text = LANG.t(PRESSURE.EVENTS.TITLES[event])
+	var road: int=g.siege.opening.get("focus_front",-1)
+	if road>=0:
+		text=LANG.t("Главный удар · %s")%g.arcade_horde.signals.road(road)
+	if g.siege.wave==PRESSURE.BOSS_WAVE:
+		text=LANG.t("Сохрани костёр до рассвета")
 	if alarm:
 		text = LANG.t("Костёр под ударом!")
 		accent = UI.DANGER
 	UI.plank(self, Rect2(p,TOP), 9)
-	draw_texture_rect(UI.HELM, Rect2(p+Vector2(12,13), Vector2(50,30)), false)
+	var waiting:=_dispatch_left()
+	if waiting>0:
+		var full: bool=g.arcade_horde.signals.alive>=g.siege.opening.cap
+		var dispatch:=LANG.t("Ждут") if full else LANG.t("Выходят")
+		draw_style_box(_socket,Rect2(p+Vector2(11,10),Vector2(53,40)))
+		draw_string(UI.body(),p+Vector2(11,24),dispatch,HORIZONTAL_ALIGNMENT_CENTER,53,12,UI.MUTED)
+		draw_string(UI.heading(),p+Vector2(11,43),"+%d"%waiting,HORIZONTAL_ALIGNMENT_CENTER,53,17,UI.GOLD)
+	else:
+		draw_texture_rect(UI.HELM, Rect2(p+Vector2(12,13), Vector2(50,30)), false)
 	var wave_text := (LANG.t("Волна %d") % g.siege.wave).to_upper()
 	if g.siege.wave <= PRESSURE.BOSS_WAVE: wave_text += " / %d" % PRESSURE.BOSS_WAVE
 	var wave_size := 21
-	while wave_size>16 and UI.heading().get_string_size(wave_text,HORIZONTAL_ALIGNMENT_LEFT,-1,wave_size).x>148:
+	while wave_size>14 and UI.heading().get_string_size(wave_text,HORIZONTAL_ALIGNMENT_LEFT,-1,wave_size).x>114:
 		wave_size-=1
-	draw_string(UI.heading(), p+Vector2(68,27), wave_text, HORIZONTAL_ALIGNMENT_LEFT,150,wave_size,accent)
-	draw_string(UI.body(), p+Vector2(68,44), text, HORIZONTAL_ALIGNMENT_LEFT,152,14,accent if alarm else UI.TEXT)
-	draw_line(p+Vector2(220,11),p+Vector2(220,43),UI.LINE,1)
+	draw_string(UI.heading(), p+Vector2(68,27), wave_text, HORIZONTAL_ALIGNMENT_LEFT,116,wave_size,accent)
+	var px:=14
+	while px>11 and UI.body().get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>191: px-=1
+	draw_string(UI.body(),p+Vector2(68,46),text,HORIZONTAL_ALIGNMENT_LEFT,191,px,accent if alarm else UI.TEXT)
+	draw_line(p+Vector2(263,11),p+Vector2(263,47),UI.LINE,1)
+	var count: int=g.arcade_horde.signals.alive
+	draw_string(UI.body(),p+Vector2(185,26),LANG.t("Враги %d")%count,HORIZONTAL_ALIGNMENT_RIGHT,70,14,UI.DANGER if count else UI.MUTED)
 	var left := _seconds_left()
 	var seconds := ceili(left)
 	var time := "%02d:%02d" % [floori(seconds/60.0), seconds%60]
-	draw_string(UI.heading(), p+Vector2(221,35), time, HORIZONTAL_ALIGNMENT_CENTER,73,21,UI.TEXT)
-	# Drains toward the next respite in five-second lengths.
+	var until:=LANG.t("До рассвета") if g.siege.wave==PRESSURE.BOSS_WAVE else LANG.t("До волны")
+	draw_string(UI.body(),p+Vector2(265,22),until,HORIZONTAL_ALIGNMENT_CENTER,94,13,UI.MUTED)
+	draw_string(UI.heading(),p+Vector2(265,45),time,HORIZONTAL_ALIGNMENT_CENTER,94,22,UI.TEXT)
+	# The timer runs through dispatch and cleanup without resetting.
 	var span := int(_duration() / 5.0)
 	var unit := (TOP.x - 42) / span
 	for i in span:
-		var at := p+Vector2(21+i*unit,50)
+		var at := p+Vector2(21+i*unit,55)
 		var length := roundf(unit-3)
 		draw_line(at,at+Vector2.RIGHT*length,LEATHER,5)
 		var fill := length * clampf(left/5.0-i,0.0,1.0)
 		if fill > 0: draw_line(at,at+Vector2.RIGHT*fill,accent,3)
 
 func _chief(origin: Vector2, boss: Dictionary) -> void:
-	var fill := 264.0 * clampf(float(boss.hp)/boss.max_hp,0,1)
-	var caption := LANG.t("Вождь Орды")
-	draw_style_box(_socket,Rect2(origin,Vector2(270,26)))
+	var fill := 344.0 * clampf(float(boss.hp)/boss.max_hp,0,1)
+	var captain: RefCounted=g.arcade_horde.warlord
+	var caption:=LANG.t("Вождь в ярости") if captain.furious else LANG.t("Победи вождя")
+	caption+=" · %d/%d · "%[boss.hp,boss.max_hp]+LANG.t("Костёр до +%d")%captain.CAMP_REPAIR
+	draw_style_box(_socket,Rect2(origin,Vector2(350,26)))
 	draw_rect(Rect2(origin+Vector2(3,3),Vector2(fill,20)),RED)
 	draw_rect(Rect2(origin+Vector2(3,3),Vector2(fill,2)),UI.DANGER)
-	draw_string_outline(UI.body(),origin+Vector2(0,18),caption,HORIZONTAL_ALIGNMENT_CENTER,270,15,3,LEATHER)
-	draw_string(UI.body(),origin+Vector2(0,18),caption,HORIZONTAL_ALIGNMENT_CENTER,270,15,UI.TEXT)
+	var pixels:=15
+	while pixels>12 and UI.body().get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,pixels).x>340: pixels-=1
+	draw_string_outline(UI.body(),origin+Vector2(0,18),caption,HORIZONTAL_ALIGNMENT_CENTER,350,pixels,3,LEATHER)
+	draw_string(UI.body(),origin+Vector2(0,18),caption,HORIZONTAL_ALIGNMENT_CENTER,350,pixels,UI.TEXT)
 
 func _call_sign(p: Vector2) -> void:
 	var charged := _charge == 100
 	var title := LANG.t("Зов очага")
 	UI.plank(self,Rect2(p,CALL),8)
-	draw_string(UI.heading(),p+Vector2(59,25),title,HORIZONTAL_ALIGNMENT_LEFT,92,16,UI.TEXT)
-	draw_style_box(_gold if charged else _socket, Rect2(p+Vector2(151,17),Vector2(27,24)))
-	draw_string(UI.heading(),p+Vector2(151,35),"G",HORIZONTAL_ALIGNMENT_CENTER,27,17,LEATHER if charged else UI.GOLD)
-	if _blocked:
-		var notice := LANG.t("Цель далеко")
-		draw_string(UI.body(),p+Vector2(59,43),notice,HORIZONTAL_ALIGNMENT_LEFT,91,14,UI.DANGER)
-	elif charged:
-		draw_string(UI.body(),p+Vector2(59,43),LANG.t("Готово").to_upper(),HORIZONTAL_ALIGNMENT_LEFT,91,14,UI.MINT)
+	if charged:
+		var signals: RefCounted=g.arcade_horde.signals
+		for i in 2:
+			var hot: bool=signals.camp_target if i==0 else signals.hero_target
+			var at:=p+Vector2(59,8+i*22)
+			draw_style_box(_gold if hot else _socket,Rect2(at,Vector2(54,19)))
+			draw_string(UI.body(),at+Vector2(0,14),"G" if i==0 else "Shift+G",HORIZONTAL_ALIGNMENT_CENTER,54,13,LEATHER if hot else UI.GOLD)
+			var hint: String=LONG_RANGE[i] if not hot else NEARBY[i]
+			draw_string(UI.body(),at+Vector2(58,14),LANG.t(hint),HORIZONTAL_ALIGNMENT_LEFT,87,12,UI.MINT if hot else UI.DANGER if _blocked else UI.TEXT)
 	else:
+		draw_string(UI.heading(),p+Vector2(59,25),title,HORIZONTAL_ALIGNMENT_LEFT,120,16,UI.TEXT)
+		draw_style_box(_socket,Rect2(p+Vector2(173,17),Vector2(27,24)))
+		draw_string(UI.heading(),p+Vector2(173,35),"G",HORIZONTAL_ALIGNMENT_CENTER,27,17,UI.GOLD)
 		var at := p+Vector2(60,37)
 		draw_line(at,at+Vector2.RIGHT*46,LEATHER,7)
 		if _charge: draw_line(at,at+Vector2.RIGHT*(.46*_charge),UI.GOLD,4)

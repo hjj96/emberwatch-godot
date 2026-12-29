@@ -19,17 +19,19 @@ func _init(session: Node3D) -> void:
 	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	grid.update()
 
-func key(code: Key) -> void:
+func key(code: Key, shift := false) -> void:
 	for down in [true,false]:
 		var ev := InputEventKey.new()
 		ev.physical_keycode = code
 		ev.keycode = code
+		ev.shift_pressed = shift
 		ev.pressed = down
 		g.get_viewport().push_input(ev,true)
 
-func mouse(button: MouseButton, down := true) -> void:
+func mouse(button: MouseButton, down := true, shift := false) -> void:
 	var ev := InputEventMouseButton.new()
 	ev.button_index = button
+	ev.shift_pressed = shift
 	ev.position = g.aim_pixel()
 	ev.pressed = down
 	if button == MOUSE_BUTTON_LEFT: held = down

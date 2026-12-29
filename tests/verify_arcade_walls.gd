@@ -110,6 +110,12 @@ func _run() -> void:
 			if crossed: break
 		if not crossed: bad+=1
 		var reserve: int=g.arcade_horde.sections
+		var site: Dictionary=g.build.snap("wall",spot,0)
+		check(g.build.wall_seconds_at(site)==3.0,"breach is contested")
+		check(g.arcade_horde.place("wall",spot)=="" and g.arcade_horde.sections==reserve,"occupied breach must stay open")
+		for foe: Dictionary in b.enemies:
+			if foe.hp>0: b._damage(foe,foe.hp,foe.at,false)
+		check(g.build.wall_seconds_at(site)==1.0,"dead enemies do not delay rebuilding")
 		var replace: String=g.arcade_horde.place("wall",spot)
 		var rebuilt: bool=replace!="" and replace!=wall and g.arcade_horde.sections==reserve-1
 		print("ARCADE WALLS ",map_id," detour=",detoured," breach=",broken," replace=",rebuilt)

@@ -107,9 +107,10 @@ func _exercise(g: Node3D) -> void:
 	_move(point)
 	g._set_play_focus(true)
 	_click(point)
-	_check(hud._animating_pick and paused and xp.pending == 2, "click skipped confirmation")
+	_check(not hud._animating_pick and paused and xp.pending==2 and xp.picked==[slot] and tower.disabled,
+		"first click must seal its card immediately")
 	_click(point)
-	_key(KEY_2)
+	_key([KEY_1,KEY_2,KEY_3,KEY_4][slot])
 	_key(KEY_ESCAPE)
 	await create_timer(.8).timeout
 	if not _check(paused and hud.opened and not hud._animating_pick and xp.pending == 2
@@ -138,7 +139,6 @@ func _exercise(g: Node3D) -> void:
 	# All four hotkeys, including the last one, are owned by the overlay.
 	_expect(expected,xp.choices[3])
 	_key(KEY_4)
-	await create_timer(.55).timeout
 	_check(xp.picked==[3] and paused and g.battle_forge.cards==expected,"fourth card hotkey")
 	_expect(expected,xp.choices[1])
 	_key(KEY_2)

@@ -9,6 +9,7 @@ uniform float flash;
 uniform float hit;
 uniform vec2 hearth;
 uniform float pulse;
+uniform vec3 wave_origin;
 uniform float front;
 uniform float power;
 uniform vec3 gravity;
@@ -38,8 +39,8 @@ void fragment() {
 	if (power>.001) {
 		vec4 ray=clip_to_world[2];
 		vec4 sample_at=clip_to_world*vec4(uv*vec2(2.,-2.)+vec2(-1.,1.),0.,1.);
-		vec4 ground=sample_at*ray.y-ray*sample_at.y;
-		float dist=length(ground.xz)/max(.00001,abs(ground.w));
+		vec4 ground=sample_at*(ray.y-wave_origin.y*ray.w)-ray*(sample_at.y-wave_origin.y*sample_at.w);
+		float dist=length(ground.xz-wave_origin.xz*ground.w)/max(.00001,abs(ground.w));
 		float offset=dist-front-.23;
 		float crest=1.-smoothstep(.0,1.08,abs(offset));
 		float trough=1.-smoothstep(.0,.86,abs(offset+1.12));

@@ -12,6 +12,7 @@ const FIRST := 8
 var g: Node3D
 var charge := 0.0
 var age := -1.0
+var origin := Vector2.ZERO
 # One front for impact tests, grass, glow and camera refraction. Its
 # intensity falls off in place after reaching the final target.
 var front:float:
@@ -32,22 +33,32 @@ func setup(game: Node3D) -> void:
 	g=game
 	reset()
 	if DisplayServer.get_name()=="headless" or g.map_id!=MAIN.MAP_ID: return
-	# Frontier's central 30 m clearing is level. Draw above the road stones
-	# with the depth test intact so troops and fortifications stay legible.
+	# Raised rings must follow the same terrain whether fired from
+	# the level clearing or on a flank. Share one small height texture.
+	var width:=int(g.data.meta.limit)*2+1
+	var heights:=PackedFloat32Array(g.data.ground).to_byte_array()
+	var relief:=ImageTexture.create_from_image(Image.create_from_data(width,width,false,Image.FORMAT_RF,heights))
 	var plane := PlaneMesh.new()
 	plane.size=Vector2.ONE*2.0
+	plane.subdivide_depth=40
+	plane.subdivide_width=40
 	_seal=_layer(plane,preload("res://scenes/hearth_call.gdshader"))
 	_burst=_layer(_embers(),preload("res://scenes/hearth_burst.gdshader"))
 	_burst.render_priority=1
 	_plumes=_layer(_plume_mesh(),preload("res://scenes/hearth_surge.gdshader"))
 	_plumes.render_priority=-2
 	_seal.render_priority=-3
+	for material: ShaderMaterial in [_seal,_burst,_plumes]:
+		material.set_shader_parameter("ground_heights",relief)
+		material.set_shader_parameter("ground_width",float(width))
 	for material: ShaderMaterial in [_seal,_plumes]:
 		material.set_shader_parameter("brush",preload("res://assets/meadow/brush-field.png"))
 
 func reset() -> void:
 	hide()
 	age=-1.0
+	origin=Vector2.ZERO
+	position=Vector3.ZERO
 	missed=0.0
 	charge=0.0
 	_required=FIRST
@@ -65,18 +76,21 @@ func _count_defeats() -> void:
 		_observed=total
 		charge=float(_earned)/_required
 
-func _eligible(foe: Dictionary) -> bool:
-	return foe.hp>0 and not foe.get("lab",false) and foe.at.length_squared()<=RADIUS*RADIUS
+func in_reach(foe: Dictionary, center: Vector2) -> bool:
+	return foe.hp>0 and not foe.get("lab",false) and foe.at.distance_squared_to(center)<=RADIUS*RADIUS
 
-func cast() -> bool:
+func cast(from_hero := false) -> bool:
 	if g.map_id!=MAIN.MAP_ID or g.siege.phase!="wave" or get_tree().paused: return false
 	if not g.play_focused or g.hp<=0 or g.siege.fire<=0 or age>=0.0: return false
 	_count_defeats()
 	if charge<1.0: return false
-	if not g.siege.enemies.any(_eligible):
+	var center: Vector2=g.position_xz if from_hero else Vector2.ZERO
+	if not g.siege.enemies.any(in_reach.bind(center)):
 		missed=.8
 		cast_blocked.emit()
 		return false
+	origin=center
+	position=Vector3(center.x,g.ground(center),center.y)
 	var stage:=clampi(g.siege.wave-1,0,11)
 	_power=72+3*stage
 	_required=20+2*stage
@@ -112,14 +126,14 @@ func _sweep(radius: float) -> void:
 	# Called *before* siege.tick prunes the dead and starts planning motion.
 	# Use the common damage entry for shields, boss phases, reactions and rewards.
 	for foe: Dictionary in g.siege.enemies:
-		if not _eligible(foe) or _struck.has(foe.id): continue
-		var distance: float=foe.at.length()
+		if not in_reach(foe,origin) or _struck.has(foe.id): continue
+		var distance: float=foe.at.distance_to(origin)
 		if distance>radius: continue
 		_struck[foe.id]=true
 		var boss: bool=foe.threat==6 or foe.get("warlord",false) or foe.get("arcade_elite",false)
 		var damage:=_power-roundi(20.0*smoothstep(3.0,RADIUS,distance))
 		if boss: damage=mini(damage,maxi(1,floori(foe.max_hp*.05)))
-		g.siege._damage(foe,damage,Vector2.ZERO,not boss)
+		g.siege._damage(foe,damage,origin,not boss)
 
 func _show_front() -> void:
 	if not _seal: return
@@ -137,7 +151,7 @@ func _layer(mesh: Mesh, shader: Shader) -> ShaderMaterial:
 	layer.mesh=mesh
 	layer.material_override=material
 	layer.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	layer.custom_aabb=AABB(Vector3(-16,-1,-16),Vector3(32,7,32))
+	layer.custom_aabb=AABB(Vector3(-16,-9,-16),Vector3(32,24,32))
 	add_child(layer)
 	return material
 

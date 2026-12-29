@@ -171,7 +171,11 @@ func second_player() -> void:
 	g.crew.set_local(true)
 	g.crew.at = WALL+Vector2(1.45,1.55)
 	g.crew.set_local_focus(true)
+	# The camera now frames both players. Stand on opposite sides of the
+	# centre line so the reticle still points at the wall, beside the rig.
+	look(WALL+Vector2(-1.34,1.48))
 	steps(2)
+	check(b._selected_target().get("id","")==row.id,"shared camera aimed at the wall")
 	key(KEY_SLASH,true)
 	steps(8)
 	var tool = b.crew_repair.hammer

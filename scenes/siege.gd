@@ -40,6 +40,7 @@ var damage_rates: Dictionary[String, Vector2i] = {}
 var damage_remainders := {}
 var last_clear := {}
 var latest_breach := {}
+var opening_contacts := 0
 var cast := {}
 var horde_render: Node3D
 var horde_kernel: RefCounted
@@ -185,6 +186,7 @@ func begin() -> bool:
 	damage_remainders.clear()
 	rifts.reset()
 	latest_breach.clear()
+	opening_contacts=0
 	opening=g.arcade_horde.plan(wave)
 	if opening.has("packets") and DisplayServer.get_name()!="headless":
 		tide_fx=preload("res://scenes/orc_tide_fx.gd").new()
@@ -478,10 +480,6 @@ func _spawn(entry: Dictionary) -> bool:
 	if entry.has("raid_pack"):
 		foe.raid=entry.duplicate()
 		foe.raid_base_pace=entry.raid_pace
-		if entry.has("opening_rush"):
-			# Stagger the two fronts. Long weapons now reach the near edge
-			# early, but only the lead scout opens the fight at 20 s.
-			foe.hearth_ready=g.arcade_horde.PRESSURE.FIRST_HEARTH_HIT+.17*spawn_index
 		foe.raid_link=family!="flyer"
 		foe.raid_axis=to_center
 		if not forest.is_empty() and family!="flyer":
@@ -607,11 +605,12 @@ func _structure_hit(row: Dictionary, foe: Dictionary, spell := 0) -> void:
 	if g.battle_forge: g.battle_forge.combat.resonance.structure_hits += 1
 	g.events.append({"kind":"raidHit","target":row.id,"source":foe.id,"hp":row.hp,"type":row.type,"at":_point(row)})
 	if row.hp==0:
+		var breach: String=g.arcade_horde.record.breach(row,g.now)
 		g.events.append({"kind":"breach","target":row.id,"type":row.type,"at":_point(row)})
 		if is_instance_valid(g.arcade_horde.minimap):
 			g.arcade_horde.minimap.defense.breach(row,g.now)
 		_destroy_structure(row)
-		g._say(LANG.t("Пролом! Орки идут к костру"))
+		g._say(breach)
 	else:
 		g._chips(_point(row),"stone")
 

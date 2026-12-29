@@ -38,7 +38,8 @@ func progression(mode: Node) -> void:
 		var toughness := 1.0 + step*(.066 + .001*step)
 		var orc_hp := roundi(43 * toughness)
 		var last_at: float = (wave-1)*mode.PRESSURE.STAGE_SECONDS
-		check(plan.queue[2].type == "orc" and plan.queue[2].hp == roundi(roundi(orc_hp * 2.2) * .8), "reference orc HP")
+		var reference: Dictionary=plan.queue[3 if wave==1 else 2]
+		check(reference.type == "orc" and reference.hp == roundi(roundi(orc_hp * 2.2) * .8), "reference orc HP")
 		for row in plan.queue:
 			check(row.startAt>=last_at and row.startAt<plan.started_at+mode.PRESSURE.ACTIVE_SECONDS,"dispatch outside assault")
 			last_at=row.startAt

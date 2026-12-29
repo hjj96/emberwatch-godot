@@ -3,6 +3,7 @@ render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_dis
 
 uniform sampler2D brush : filter_linear_mipmap, repeat_enable;
 uniform float age;
+#include "res://scenes/hearth_terrain.gdshaderinc"
 uniform float radius;
 uniform float intensity;
 varying vec3 seed;
@@ -42,6 +43,7 @@ void vertex() {
 	vec2 v=(UV-.5)*vec2(width,height);
 	v.x+=(s-.5)*v.y*.57;
 	VERTEX=center+transpose(mat3(MODELVIEW_MATRIX))*vec3(v,0.);
+	VERTEX.y += surface_delta(VERTEX.xz,MODEL_MATRIX[3].xyz);
 }
 
 void fragment() {

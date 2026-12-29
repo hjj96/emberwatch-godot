@@ -11,6 +11,12 @@ const TEXELS := 6
 const TOP_OFFSET := 16.0 # Empty texels must remain zero below the river.
 var paint := ShaderMaterial.new()
 var reach := 0.0
+var previous_reach := 0.0
+var footprints := Vector2.ZERO
+# The preview shows a single hit, beam or first pulse, never a promise
+# about the number of enemies a full volley will find.
+enum Sample { CIRCLE, STRIP, PULSE }
+var sample_shape := Sample.CIRCLE
 var minimum := 0.0
 var indirect := false
 var arc := 0.0
@@ -64,6 +70,48 @@ func _profile(b: Node3D, row: Dictionary, id: int) -> void:
 		target_height=.8
 		if row.type=="catapult" or id in [25,28,50]: arc=2.8
 
+# Compare actual reach and a sample impact footprint without mutating
+# the aiming profile. The small gold ring is the current boundary.
+func _compare(b: Node3D, row: Dictionary, id: int) -> void:
+	previous_reach=0.0
+	footprints=Vector2.ZERO
+	sample_shape=Sample.CIRCLE
+	var intent: Dictionary=b.game.battle_forge.armed
+	if intent.is_empty() or intent.target!=row.get("id","") or not intent.card is Dictionary: return
+	var stat: String=intent.card.stat
+	var before: float=b.upgrades.run_multiplier(row,stat)
+	var after: float=1.0+intent.info.total*.01
+	if stat=="range":
+		previous_reach=reach
+		reach*=after/before
+	elif stat=="size":
+		_sample_size(b,row,id,before,after)
+
+func _sample_size(b: Node3D, row: Dictionary, id: int, before: float, after: float) -> void:
+	var combat: Node3D=b.game.battle_forge.combat
+	var radius:=0.0
+	var spares:=String(row.get("forge_spares","")).count("K")
+	# Rapid-fire, swarms and Odin use graze on their individual hits.
+	# The lightning ballista's secondary arc has a fixed search distance.
+	if id==6: return
+	if id in [2,3]:
+		radius=b.upgrades.profile(row.type,row.get("branch","")).radius+spares*.32
+	elif id>3 and id not in [16,23,26,33,39,40,58]:
+		radius=combat.ATTACKS[id][4]
+		if spares>0: radius+=spares*.32+(.88 if radius==0.0 else 0.0)
+		if id==57:
+			sample_shape=Sample.PULSE
+			radius=combat.LANES.volcano_radius(reach,0)
+		elif id in [17,18,19,24,27,30,31,32,41,42,47,54,55,56,62,63,64,65,66,68]:
+			sample_shape=Sample.STRIP
+			if id==19: radius=combat.FIELDS.TESLA_HALF_WIDTH
+			elif id in combat.LANES.FAN_HALF_WIDTH: radius=combat.LANES.FAN_HALF_WIDTH[id]
+	if radius>0.0:
+		footprints=Vector2(radius*before,radius*after)
+	else:
+		var volley: Node3D=b.game.siege.arcade_volley
+		footprints=Vector2(volley.graze_radius(before),volley.graze_radius(after))
+
 func _port(model: Node3D,id: int) -> Vector3:
 	if not _ports.has(id):
 		var rig: Dictionary=model.get_meta(MOTION.KEY,{})
@@ -106,10 +154,13 @@ func present(b: Node3D,row: Dictionary,model: Node3D) -> void:
 		hide()
 		return
 	var before:=reach
+	var prior:=previous_reach
+	var sample:=footprints
 	_profile(b,row,id)
+	_compare(b,row,id)
 	var origin:=Vector2(row.x,row.z)
 	var changed:=_changed(b)
-	if before==reach and id==_kind and _identity==model.get_instance_id() and origin==center and not changed:
+	if before==reach and prior==previous_reach and sample==footprints and id==_kind and _identity==model.get_instance_id() and origin==center and not changed:
 		show()
 		return
 	_kind=id
@@ -135,6 +186,9 @@ func present(b: Node3D,row: Dictionary,model: Node3D) -> void:
 		custom_aabb=AABB(Vector3(-span*.5,-2,-span*.5),Vector3(span,14,span))
 		paint.set_shader_parameter("span",float(span))
 	paint.set_shader_parameter("reach",reach)
+	paint.set_shader_parameter("previous_reach",previous_reach)
+	paint.set_shader_parameter("footprints",footprints)
+	paint.set_shader_parameter("sample_shape",sample_shape)
 	paint.set_shader_parameter("minimum",minimum)
 	paint.set_shader_parameter("indirect",indirect)
 	paint.set_shader_parameter("arc",arc)

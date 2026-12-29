@@ -12,6 +12,7 @@ uniform float dusk;
 uniform vec2 omen;
 uniform float clock;
 uniform float fire;
+uniform vec2 wave_origin;
 uniform float front;
 uniform float power;
 uniform int light_count;
@@ -109,6 +110,7 @@ void fragment() {
 	float r=length(p.xz);
 	float heat=fire*(1.-smoothstep(1.4,5.2,r))*(.044+.10*night);
 	if (power>.001) {
+		r=length(p.xz-wave_origin);
 		heat+=power*(.56*(1.-smoothstep(.0,2.1,abs(r-front)))
 			+.16*smoothstep(-.4,.03,front-r)*(1.-smoothstep(.61,4.,front-r)))*near;
 	}

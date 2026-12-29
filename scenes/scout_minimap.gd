@@ -4,6 +4,9 @@ extends Control
 const UI = preload("res://scenes/ember_ui.gd")
 const COVER = preload("res://assets/meadow/frontier-coverage.png")
 const MID := Vector2(94,94)
+const DISPLAY_SIZE := 162.0
+const TOP := 14.0
+const ALERT_SIZE := Vector2(284,25)
 const RADIUS := 79.0
 const FALL_OFF := 36.0
 const SECTORS := 16
@@ -31,14 +34,25 @@ func setup(live: Node3D) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	offset_right = -UI.EDGE
 	offset_left = offset_right - MID.x*2
-	offset_top = 14
+	offset_top = TOP
 	offset_bottom = offset_top + MID.y*2
 	# Scale the complete dial together with its already projected markers.
 	pivot_offset = Vector2(MID.x*2,0)
-	scale = Vector2.ONE*(162.0/(MID.x*2))
+	scale = Vector2.ONE*(DISPLAY_SIZE/(MID.x*2))
 	domain = float(g.data.meta.limit)
 	if DisplayServer.get_name() != "headless":
 		_bake_map()
+
+func alert_box() -> Rect2:
+	return Rect2(Vector2(get_parent_control().size.x-UI.EDGE-ALERT_SIZE.x,TOP+DISPLAY_SIZE+6),ALERT_SIZE)
+
+# Bottom-left limit of the upper-right corner occupied by the dial and
+# the active alert, in the HUD coordinate system (before dial scaling).
+func rim_limit() -> Vector2:
+	if g.arcade_horde.signals.priority.is_empty():
+		return Vector2(get_parent_control().size.x-UI.EDGE-DISPLAY_SIZE,TOP+DISPLAY_SIZE)
+	var box:=alert_box()
+	return Vector2(box.position.x,box.end.y)
 
 # The inner defence needs more space than the distant forest. Use the same
 # radial projection for players, mobs and terrain, preserving every bearing.
@@ -106,7 +120,7 @@ func sample(cues: Array) -> void:
 		for foe: Dictionary in g.siege.enemies:
 			if foe.hp <= 0: continue
 			var at: Vector2 = foe.at
-			var chief: bool = foe.get("warlord",false)
+			var chief: bool = foe.get("warlord",false) or foe.get("threat",1)==6
 			if chief: chiefs.append(to_map(at))
 			else: contacts.append(to_map(at))
 			var close := at.length_squared()<18.0*18.0
@@ -160,6 +174,10 @@ func _stud(ray: Vector2) -> void:
 func _draw() -> void:
 	if not is_instance_valid(g): return
 	_dial()
+	var reach: Node3D=g.build.tower_range
+	if reach.visible and reach.previous_reach>0:
+		_coverage(reach.center,reach.previous_reach,UI.GOLD)
+		_coverage(reach.center,reach.reach,UI.MINT)
 	if is_instance_valid(g.arcade_horde.scout) and g.arcade_horde.scout.visible:
 		g.arcade_horde.SCOUT.fronts_on_map(self,g.arcade_horde.scout.report)
 	var pulse := .5+.5*sin(g.now*6.0)
@@ -187,7 +205,52 @@ func _draw() -> void:
 		draw_circle(p,6.5,UI.INK)
 		draw_colored_polygon(PackedVector2Array([p+Vector2.UP*6,p+Vector2.RIGHT*5,p+Vector2.DOWN*6,p+Vector2.LEFT*5]),UI.GOLD)
 		draw_circle(p,2.7,ALERT)
+	_signals(pulse)
 	var pin := PackedVector2Array([hero+forward*6.5,hero-forward*4.0+forward.orthogonal()*4.6,hero-forward*2,hero-forward*4.0-forward.orthogonal()*4.6])
 	draw_colored_polygon(pin,NEEDLE)
 	pin.append(pin[0])
 	draw_polyline(pin,UI.INK,1.4,true)
+
+# Project the circumference point by point. A circle translated away
+# from the fire changes shape under this dial's radial projection.
+func _coverage(origin: Vector2, radius: float, color: Color) -> void:
+	var ring:=PackedVector2Array()
+	for i in 49:
+		ring.append(to_map(origin+Vector2.from_angle(i*TAU/48.0)*radius))
+	draw_polyline(ring,UI.INK,3.2,true)
+	draw_polyline(ring,color,1.6,true)
+
+func _signals(phase: float) -> void:
+	var signals: RefCounted=g.arcade_horde.signals
+	var target: Dictionary=signals.priority
+	if not target.is_empty():
+		var enemy:=to_map(target.at)
+		var site:=to_map(target.site)
+		draw_line(enemy,site,UI.INK,4,true)
+		draw_line(enemy,site,UI.GOLD,2,true)
+		draw_circle(enemy,7+phase*2,UI.INK,false,4,true)
+		draw_circle(enemy,7+phase*2,UI.GOLD,false,2,true)
+		draw_rect(Rect2(site-Vector2.ONE*3,Vector2.ONE*6),UI.MINT)
+	# A brief mark at the real impact site also works when both
+	# endpoints of a new weapon's first hit are outside the camera.
+	var record: RefCounted=g.arcade_horde.record
+	var cue: Dictionary=record.cue
+	if not cue.is_empty() and g.now-cue.time<record.LIFE:
+		var age: float=(g.now-cue.time)/record.LIFE
+		var ring:=to_map(cue.at)
+		var radius:=6.+age*9.
+		var fade:=1.-smoothstep(.45,1.,age)
+		draw_circle(ring,radius,Color(UI.INK,fade),false,4,true)
+		draw_circle(ring,radius,Color(UI.MINT,fade),false,2,true)
+	var burst: Dictionary=signals.pulse
+	if burst.is_empty(): return
+	var dir: Vector2=signals.SIDES[burst.side]
+	var offset:=MID+dir*45+dir.orthogonal()*26-Vector2(20,10)
+	draw_style_box(UI.box(UI.INK,UI.GOLD,5),Rect2(offset,Vector2(40,20)))
+	# Two crossed blades keep the kill count distinct from scouts' arrows.
+	var pivot:=offset+Vector2(9,10)
+	for sign_x in [-1,1]:
+		var edge:=Vector2(sign_x*4,5)
+		draw_line(pivot+edge,pivot-edge,UI.GOLD,1.75,true)
+		draw_line(pivot+edge*.5-edge.orthogonal()*.35,pivot+edge*.5+edge.orthogonal()*.35,UI.GOLD,1.75,true)
+	draw_string(UI.body(),offset+Vector2(15,15),str(burst.count),HORIZONTAL_ALIGNMENT_CENTER,23,14,UI.GOLD)

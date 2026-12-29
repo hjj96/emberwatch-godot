@@ -17,11 +17,15 @@ func cast() -> bool:
 	var call: Node = g.hearth_call
 	if call.age >= 0: return call.age < .94
 	if call.charge < 1: return false
-	var close := 0
+	var camp := 0
+	var hero := 0
 	for foe: Dictionary in g.siege.enemies:
-		if foe.hp > 0 and foe.at.length_squared() < 11.9*11.9: close += 1
-	if close >= 3 or (close >= 1 and g.hp < 50):
-		controls.key(KEY_G)
+		if call.in_reach(foe,Vector2.ZERO): camp+=1
+		if call.in_reach(foe,g.position_xz): hero+=1
+	var away:=hero>=camp+2
+	var close:=hero if away else camp
+	if close>=3 or (close>=1 and g.hp<50):
+		controls.key(KEY_G,away)
 		return call.age >= 0
 	return false
 

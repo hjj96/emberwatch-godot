@@ -45,6 +45,8 @@ var stat: String
 var reward: String
 var title: String
 var _usage: String
+var advice := {}
+var _stamp := 0.0
 var art: Texture2D
 var _tower := 0
 var _tier := 0
@@ -93,7 +95,7 @@ func configure(slot: int, track: Node) -> void:
 		title = row.name
 		art = load("res://assets/forge/%d.webp" % _tower)
 		reward = LANG.t(ATTACK.get(_tower,row.role))
-		_usage = LANG.t("Построй или объедини") if _tier==1 else LANG.t("Готовая башня")
+		_usage = LANG.t("Поставь отдельно") if _tier==1 else LANG.t("Готовая башня")
 		tone = ELEMENTS.get(_tower, UI.GOLD)
 	else:
 		art = null
@@ -101,10 +103,14 @@ func configure(slot: int, track: Node) -> void:
 		title = LANG.t(TRAIT[stat])
 		reward = "×%d" % item.count if stat == "walls" else "+%d%%" % item.percent
 		match stat:
-			"walls": _usage = LANG.t("Каменная стена · клавиша 2")
+			"walls": _usage = LANG.t("В бою · 2 для строительства")
 			"size": _usage = LANG.t("Шире зона попадания")
 			_: _usage = LANG.t("Усиление одной башни")
+	advice=preload("res://scenes/reward_advice.gd").describe(track._forge,item)
+	_stamp=0.0
+	if not advice.is_empty(): _usage=advice.usage
 	accessibility_name = "%d. %s. %s. %s" % [slot_number, title, reward, _usage]
+	if not advice.is_empty(): accessibility_name+=". "+advice.effect+". "+advice.note
 	if art: accessibility_name += ". " + LANG.t("УРОВЕНЬ  %d") % _tier
 	_age = -.065*slot
 	_choice = 0.0
@@ -116,6 +122,7 @@ func configure(slot: int, track: Node) -> void:
 
 func mark_taken() -> void:
 	disabled = true
+	_stamp=.26
 	mouse_default_cursor_shape = Control.CURSOR_ARROW
 	accessibility_name += ". " + LANG.t("В запасе")
 	select(false)
@@ -130,6 +137,7 @@ func select(active: bool, pointer := Vector2.ZERO) -> void:
 
 func animate(dt: float, selected: int, progress: float, finishing: bool) -> void:
 	_age += dt
+	_stamp=maxf(0.0,_stamp-dt)
 	_hover_age += dt
 	_choice = progress if highlight or disabled else 0.0
 	_departing = finishing
@@ -171,7 +179,7 @@ static func star(canvas: CanvasItem, point: Vector2, radius: float, color: Color
 
 func _line(value: String, y: float, px: int, ink: Color, width := 282.0, body := false) -> void:
 	var font := UI.body() if body else UI.heading()
-	while px > 14 and font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > width:
+	while px > 12 and font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > width:
 		px -= 1
 	var start := Vector2((size.x-width)*.5,roundf(y+(font.get_ascent(px)-font.get_descent(px))*.5))
 	draw_string_outline(font,start,value,HORIZONTAL_ALIGNMENT_CENTER,width,px,3,UI.INK)
@@ -208,12 +216,19 @@ func _face(t: float, lift: float) -> void:
 	_line(title,261,27,UI.TEXT,size.x-35)
 	_line(reward,302,20 if art else 43,UI.MINT if art else UI.GOLD,size.x-36,art!=null)
 	if disabled:
+		if _stamp>0: glow(self,Vector2(size.x*.5,344),Vector2(302,118),Color(UI.MINT,_stamp*3.0))
 		draw_style_box(_key_on,Rect2(53,328,size.x-106,32))
 		var title_font := UI.heading()
 		var y := 344+(title_font.get_ascent(20)-title_font.get_descent(20))*.5
 		draw_string(title_font,Vector2(53,y),LANG.t("В запасе").to_upper(),HORIZONTAL_ALIGNMENT_CENTER,size.x-106,20,UI.INK)
 	else:
-		_line(_usage,345,18,UI.MUTED,249,true)
+		if advice.is_empty():
+			_line(_usage,345,18,UI.MUTED,263,true)
+		else:
+			var label: String=_usage
+			if advice.more>0: label+="  +%d"%advice.more
+			_line(label,333,16,UI.TEXT,276,true)
+			_line(advice.effect,354,15,UI.DANGER if advice.warning else UI.MINT,276,true)
 
 # Draw the key and tier above the illustration, even during a tilt.
 func _badges() -> void:

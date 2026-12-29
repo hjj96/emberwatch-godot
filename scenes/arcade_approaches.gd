@@ -50,6 +50,15 @@ func sample() -> void:
 	cues=fresh
 	if changed: queue_redraw()
 
+# Follow the ray back to the inner edge of the minimap or its caption,
+# preserving the actual direction to the spawning portal.
+static func clear_dial(point: Vector2, middle: Vector2, limit: Vector2) -> Vector2:
+	if point.x<=limit.x or point.y>=limit.y: return point
+	if middle.x>=limit.x or middle.y<=limit.y: return point
+	var to:=point-middle
+	var corner:=limit-middle
+	return middle+to*maxf(corner.x/to.x,corner.y/to.y)
+
 func _draw() -> void:
 	if cues.is_empty() or not is_instance_valid(horde) or size.x<160 or size.y<155: return
 	var g: Node3D=horde.g
@@ -58,6 +67,7 @@ func _draw() -> void:
 	# Clip to a quiet inner frame, clear of the top title and the bottom build prompt.
 	var frame:=Rect2(Vector2(24,114),size-Vector2(48,264))
 	var middle:=frame.get_center()
+	var limit: Vector2=horde.minimap.rim_limit()+Vector2(-15,15)
 	for signal_row in cues:
 		var at: Vector2=signal_row.at
 		var world:=Vector3(at.x,g.ground(at)+1.85,at.y)
@@ -75,6 +85,10 @@ func _draw() -> void:
 			if point.x<margin and middle.x>margin:
 				point=middle+delta*((middle.x-margin)/-delta.x)
 				rim=true
+		var adjusted:=clear_dial(point,middle,limit)
+		if adjusted!=point:
+			point=adjusted
+			rim=true
 		var axis:=delta.normalized() if rim else Vector2.DOWN
 		var normal:=Vector2(-axis.y,axis.x)
 		var warm:=1.0-clampf(float(signal_row.eta)/HORIZON,0.0,1.0)

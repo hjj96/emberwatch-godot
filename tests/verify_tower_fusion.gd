@@ -60,10 +60,10 @@ func _check_icons(gray: Array, context: String) -> void:
 
 func _place_reward() -> Dictionary:
 	var xp: Node = g.experience
-	for i in 8: xp.award_kill()
-	if not _check(xp.xp == 1760 and xp.pending == 0, "early level reward"): return {}
 	xp.award_kill()
-	if not _check(xp.xp == 180 and xp.pending == 1 and xp.choices.size() == 4, "four level-up choices"): return {}
+	if not _check(xp.xp == 220 and xp.pending == 0, "early level reward"): return {}
+	xp.award_kill()
+	if not _check(xp.xp == 88 and xp.pending == 1 and xp.choices.size() == 4, "four level-up choices"): return {}
 	# Fix the offered tower so the input test is independent of draft RNG.
 	var slot: int = xp.choices.find_custom(func(card): return card.stat == "base")
 	if not _check(slot >= 0, "missing tower choice"): return {}
@@ -172,6 +172,8 @@ func _merge(row: Dictionary) -> void:
 		row.hp==hp and g.build.selected=="" and forge.cards==[2,3,1,1,14],"invalid recipe changed state")
 	await _capture("error")
 	_key(KEY_6)
+	_check(forge.armed.get("target","")==row.id and forge.hand==hand and row.forge_id==1,"fusion waits for a click")
+	_mouse(MOUSE_BUTTON_LEFT)
 	hand.B -= 1
 	_view(AIM)
 	_check(forge.hand==hand and row.forge_id==16 and row.node!=model and row.hp==hp and
@@ -180,6 +182,7 @@ func _merge(row: Dictionary) -> void:
 	_check_icons([0,1,2],"after fusion")
 	await _capture("done")
 	model = row.node
+	_key(KEY_6)
 	_key(KEY_6)
 	_check(forge.card_count(14)==0 and forge.hand.B==hand.B and forge.hand.K==hand.K and
 		forge.hand.P==hand.P and row.forge_id==31 and row.node!=model and row.hp==hp and
@@ -208,6 +211,7 @@ func _target_lock(row: Dictionary, other: Dictionary) -> void:
 	_view(OTHER + Vector2.DOWN*2)
 	_check(g.field_hud.matches==[false,false,true],"reacquired target")
 	_key(KEY_5)
+	_mouse(MOUSE_BUTTON_LEFT)
 	_check(other.forge_id==16 and forge.card_count(1)==0 and not g.field_hud.matches.has(true),"repeat recipe consumed final card")
 
 func _run() -> void:

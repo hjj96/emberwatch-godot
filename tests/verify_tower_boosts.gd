@@ -32,6 +32,7 @@ func _mouse(code: MouseButton) -> void:
 	for down in [true,false]:
 		var event := InputEventMouseButton.new()
 		event.button_index = code
+		event.shift_pressed=code in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]
 		event.pressed = down
 		event.position = root.get_visible_rect().get_center()
 		root.push_input(event,true)
@@ -131,6 +132,8 @@ func _apply() -> void:
 	var first := stock[0]
 	var duplicate_card := stock[1]
 	_key(KEY_3)
+	_check(forge.armed.target==rig.id and stock.size()==7,"boost waits for a click")
+	_mouse(MOUSE_BUTTON_LEFT)
 	if not _check(not paused and stock.size()==6 and is_same(stock[0],duplicate_card) and
 			rig.get("boosts",{})=={"damage":15} and forge.hand==hand,"consume exactly one of two equal cards"): return
 	_check(not forge.apply_boost(rig.id,first) and not forge.apply_boost(rig.id,duplicate_card.duplicate()) and
@@ -138,9 +141,11 @@ func _apply() -> void:
 	# After each successful choice the next card slides into slot two.
 	for stat in ["rate","range"]:
 		_key(KEY_4)
+		_mouse(MOUSE_BUTTON_LEFT)
 		_check(not paused and rig.boosts.has(stat),"select "+stat)
 	await _capture("after")
 	_key(KEY_4)
+	_mouse(MOUSE_BUTTON_LEFT)
 	var expected := {"damage":35,"rate":35,"range":65}
 	_check(stock.size()==3 and rig.boosts==expected and forge.hand==hand and
 		neighbor.get("boosts",{}).is_empty(),"boosts must accumulate on one ballista only")
@@ -149,6 +154,7 @@ func _apply() -> void:
 			g.build.upgrades.run_multiplier(neighbor,stat)==1.0,"isolated "+stat+" multiplier")
 	_mouse(MOUSE_BUTTON_WHEEL_UP)
 	_key(KEY_3)
+	_mouse(MOUSE_BUTTON_LEFT)
 	hand.B -= 1
 	_check(not paused and rig.forge_id==16 and rig.boosts==expected and stock.size()==3 and
 		forge.hand==hand and neighbor.forge_id==1 and neighbor.get("boosts",{}).is_empty() and

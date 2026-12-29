@@ -26,13 +26,16 @@ func refresh() -> void:
 	visible=not g.shortcuts_open and g.hp>0 and g.siege.phase in ["wave","prep"]
 	if not visible: return
 	var m:RefCounted=g.hero_motion
-	var state:=[kit.weapon,kit.pending,kit.points,kit.dash_ready,kit.healing_at,g.build.selected!="",g.now<kit.charged_until,
+	var state:=[kit.weapon,kit.pending,kit.points,kit.dash_ready,kit.healing_at,_cancel_ready(),g.now<kit.charged_until,
 		m.chain_next if g.now<m.chain_until else -1,LANG.current]
 	if _last!=state:
 		_last=state
 		accessibility_name=LANG.t("Герой")+" · "+LANG.t(T.NAMES[kit.weapon])+" · "+LANG.t("Очки героя") +" "+str(kit.points)
 		queue_redraw()
 		set_process(true)
+
+func _cancel_ready() -> bool:
+	return g.build.selected!="" or not g.battle_forge.armed.is_empty()
 
 func _process(_dt:float) -> void:
 	var animate:bool=g.now-maxf(kit.earned_at,kit.healing_at)<2.7 or g.now-kit.switched_at<.46 or g.now<kit.dash_ready+.4
@@ -60,7 +63,7 @@ func _draw() -> void:
 		draw_set_transform(Vector2(x,18),PI*.25)
 		draw_rect(Rect2(-2.8,-2.8,5.6,5.6),paint if active else Color("524939"))
 		draw_set_transform(Vector2.ZERO)
-	var building:bool=g.build.selected!=""
+	var building:bool=_cancel_ready()
 	var ready:=clampf(1.-(kit.dash_ready-g.now)/kit.dash_period(),0.,1.)
 	var empowered:bool=g.now<=kit.charged_until
 	var value:=LANG.t("Отмена") if building else LANG.t("Рывок") if ready>=1. else LANG.decimal("%.1f"%maxf(.1,kit.dash_ready-g.now))

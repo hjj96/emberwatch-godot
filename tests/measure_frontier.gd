@@ -7,7 +7,7 @@ extends SceneTree
 ## mixed (takes the first two towers/boosts available), casual (builds only),
 ## breaks (same draft and attacks as mixed, spends cards only in breaks after the opener),
 ## fortified (active with a stone perimeter), flanks (leaves an opening on each road),
-## idle (negative control). Seed fixes both the starter and the draft.
+## idle (negative control). Seed fixes the starter, the draft and the roads.
 const MAIN = preload("res://scenes/main_mode.gd")
 const RECIPES = preload("res://scenes/fusion_recipes.gd")
 const WALL_SLOTS := {"fortified":[-1,1,-3,3,-5,5], "flanks":[-3,3,-5,5]}
@@ -43,6 +43,13 @@ var total_earned := 0
 var spent_time := 0.0
 var lowest_hp := 10000
 var lost := 0
+var first_draft := -1.0
+var final_draft := -1.0
+var first_iv := -1.0
+var iv_shot := -1.0
+var iv_type := 0
+var iv_source := ""
+var cursor := 0
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -69,6 +76,7 @@ func _run() -> void:
 	g.open(MAIN.MAP_ID,camera,false)
 	g._set_play_focus(true)
 	g.experience._rng.seed = run_seed
+	g.arcade_horde.route_seed = run_seed
 	var forge: Node = g.battle_forge
 	# Replay one of the three valid openings instead of the OS entropy draw.
 	forge.clear_hand()
@@ -96,6 +104,7 @@ func _run() -> void:
 		var fire: int = g.siege.fire
 		var count: int = g.siege.spawn_index
 		g.tick(step,move,true)
+		if iv_shot<0: _follow_iv()
 		if not g.build.wall_site.is_empty():
 			g.build.tick_wall(step)
 			if g.build.wall_site.is_empty():
@@ -119,6 +128,8 @@ func _run() -> void:
 	var chief: bool=g.arcade_horde.warlord.summoned and g.arcade_horde.warlord.boss.is_empty()
 	var alive: int=g.siege.enemies.size()
 	var actual: int=g.arcade_horde.total_kills+alive
+	print("CHOICES first_draft=",snappedf(first_draft,.01)," draft_80=",snappedf(final_draft,.01),
+		" first_iv=",snappedf(first_iv,.01)," tower=",iv_type," first_iv_launch=",snappedf(iv_shot,.01))
 	print("CHECK scheduled=",queued," dispatched=",arrivals," accounted=",actual,
 		" alive=",alive," boss_defeated=",chief," hero_xp=",total_earned," first_hit=",snappedf(fired_on,.1),
 		" min_late_towers=",lowest_defences if late_samples else 0)
@@ -160,10 +171,28 @@ func _report(count: int) -> void:
 		" hp=",g.hp," down=",knockouts," rigs=",living," lost=",lost," intact=",intact,"/",durability,
 		" xp=",total_earned," hand=",g.battle_forge.cards.size()," real=",Time.get_ticks_msec()/1000)
 
+# Keep a distinction between the time a player can choose an IV card
+# and the first IV built (including a manual fusion) and fired in play.
+func _follow_iv() -> void:
+	if cursor>g.events.size(): cursor=0 # compact_log retained the newest entries
+	for i in range(cursor,g.events.size()):
+		var e: Dictionary=g.events[i]
+		if e.kind=="forgeInstalled" and first_iv<0 and RECIPES.chain(e.tower).size()==4:
+			first_iv=g.siege.assault_time()
+			iv_type=e.tower
+			iv_source=e.source
+		elif e.kind=="forgeLaunch" and e.source==iv_source and e.tower==iv_type:
+			iv_shot=g.siege.assault_time()
+			break
+	cursor=g.events.size()
+
 func _pick() -> bool:
 	var best := -INF
 	var choice := -1
 	var track: Node = g.experience
+	if track.picked.is_empty():
+		if first_draft<0: first_draft=g.siege.assault_time()
+		if track.level-track.pending+1==80: final_draft=g.siege.assault_time()
 	for i in track.choices.size():
 		if i in track.picked: continue
 		var card: Dictionary=track.choices[i]
@@ -237,11 +266,10 @@ func _defend() -> bool:
 		var site: Dictionary = build.snap("wall",point,side)
 		if g.arcade_horde.reason(site)!="": continue
 		build.choose("wall")
-		build.wall_site=site
-		build.wall_elapsed=0.0
+		build.begin_wall(site)
 		g.melee_held=false
 		move=Vector2.ZERO
-		next_build=g.now+build.WALL_SECONDS+.5
+		next_build=g.now+build.wall_duration+.5
 		return true
 	return false
 

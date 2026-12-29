@@ -72,7 +72,10 @@ func first_wave() -> void:
 	for child in g.field_hud.get_children():
 		if child is Label:
 			check(child in [g.readout,g.preview,g.prompt],"unexpected permanent combat title")
+	var watch: Control=g.field_hud.get_node("HearthHUD")
+	check(watch._dispatch_left()==0,"no dispatch countdown in prep")
 	raid.begin()
+	check(watch._dispatch_left()==34 and is_equal_approx(watch._seconds_left(),75.),"dispatch and wave clocks are distinct")
 	raid.fire=300
 	raid.elapsed=PRESSURE.ACTIVE_SECONDS-2*STEP
 	g.now+=raid.elapsed
@@ -83,10 +86,12 @@ func first_wave() -> void:
 	raid.opening.cap=1
 	g.tick(STEP,Vector2.ZERO)
 	check(mode.break_left==0 and raid.spawn_index==1 and raid.departure_delay==0,"cap before break")
+	check(watch._dispatch_left()==33,"the cap holds 33 pending enemies, not 33 enemies in play")
 	raid.opening.cap=30
 	g.tick(STEP,Vector2.ZERO)
 	g._update_hud()
 	check(raid.phase=="wave" and raid.wave==1 and raid.enemies.has(survivor),"entry lost survivor")
+	check(watch._dispatch_left()==0 and is_equal_approx(watch._seconds_left(),45.),"no stale queued enemies after dispatch closes")
 	check(raid.spawn_index==1 and is_equal_approx(mode.break_left,45.0) and mode.scout.seconds_left==45,"first frame of rest")
 	check(mode.scout.visible and mode.scout.report.wave==2 and mode.scout.can_skip,"next wave and early start")
 	check(g.arcade_horde.sections==0 and raid.fire==348,"hearth repair on entry")

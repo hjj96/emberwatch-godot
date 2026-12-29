@@ -6,6 +6,7 @@ const LANG = preload("res://scenes/language.gd")
 const REPAIR = preload("res://scenes/building_repair.gd")
 const UI = preload("res://scenes/ember_ui.gd")
 const BEVELS = preload("res://scenes/structure_bevels.gd")
+const SIGNALS = preload("res://scenes/field_signals.gd")
 const JOINT = preload("res://scenes/barrier_joint.gd")
 const PLATFORM = preload("res://scenes/forge_platform.gd")
 const NAMES := {"wall":"Каменная стена","turret":"Баллиста","catapult":"Катапульта","cannon":"Тяжёлая пушка","spikes":"Шипы","gustplate":"Вихревая плита","gate":"Ворота","parapet":"Парапет","snare":"Колючий ковёр","stoneBasket":"Корзина","watchtower":"Дозорная башня","rollstone":"Валун"}
@@ -23,6 +24,10 @@ var repair_id: String:
 	get: return repair.id
 const DISMANTLE_SECONDS := .5
 const WALL_SECONDS := 3.0
+const SAFE_SECONDS := 1.0
+const DANGER_RANGE := 3.5
+var wall_duration := SAFE_SECONDS
+var drag_anchor := ""
 const WALL_RISING := 2
 var wall_site := {}
 var last_wall_id := ""
@@ -210,7 +215,9 @@ func setup(session: Node3D) -> void:
 func hide_selection() -> void:
 	cancel_wall()
 	last_wall_id=""
-	if game.battle_forge: game.battle_forge.pending.clear()
+	if game.battle_forge:
+		game.battle_forge.pending.clear()
+		game.battle_forge.armed.clear()
 	selected=""
 	overlay.hide()
 	tower_range.hide()
@@ -220,7 +227,9 @@ func choose(key: String) -> void:
 	cancel_wall()
 	last_wall_id=""
 	cancel_repair()
-	if game.battle_forge: game.battle_forge.pending.clear()
+	if game.battle_forge:
+		game.battle_forge.pending.clear()
+		game.battle_forge.armed.clear()
 	game.cancel_melee_input()
 	selected=key if (SPECS.has(key) or storeys.KITS.has(key)) else ""
 	if selected=="": hide_selection()
@@ -247,13 +256,16 @@ func placement_hint(title: String, cost: String) -> String:
 	if selected=="wall":
 		if last_wall_id!="": return LANG.t("Стена построена  %d°   ·   Выбери следующий участок") % roundi(rotation_index*90.0)
 		if not wall_site.is_empty():
-			var percent:=floori(100.0*wall_elapsed/WALL_SECONDS+.000001)
+			var percent:=floori(100.0*wall_elapsed/wall_duration+.000001)
 			return LANG.t("Кладка стены  %d%%   ·   %s   ·   Отпусти для отмены") % [percent,cost]
-		var instruction:=last_hint if last_hint!="" else LANG.t("Удерживай левую кнопку 3 секунды   ·   Правая — отмена")
+		var instruction := last_hint
+		if instruction=="":
+			instruction=LANG.t("ЛКМ 3 с · Под угрозой · ПКМ отмена") if wall_duration==WALL_SECONDS else LANG.t("Веди ЛКМ вдоль стыков · 1 с · ПКМ отмена")
 		return "%s  %d°   ·   %s   ·   %s" % [title,roundi(rotation_index*90.0),cost,instruction]
-	var action := last_hint if last_hint != "" else LANG.t("Левая кнопка — поставить   ·   Правая — отменить")
 	var controls := LANG.t("Колесо 15° · Shift + колесо 1° · R 90°") if _free_rotation(selected) else LANG.t("Колесо мыши / R — поворот")
-	return "%s  %d°   ·   %s   ·   %s   ·   %s" % [title, roundi(rotation_index*90.0), controls, cost, action]
+	var hint:="%s  %d°   ·   %s   ·   %s" % [title, roundi(rotation_index*90.0), controls, cost]
+	if last_hint!="": hint+="   ·   "+last_hint
+	return hint
 
 func is_barrier(type: String) -> bool:
 	return type=="wall"
@@ -484,6 +496,11 @@ func _placement(row: Dictionary, except := "", needs_kit := true, for_crew := fa
 			if _gap_line(a,b,Vector2(o[0],o[1]),Vector2(o[2],o[3]))<radius+float(o[4])+.14: return LANG.t("Мешает другая постройка")
 	var obstruction:=harvest_obstruction(a,b,radius,barrier)
 	if obstruction!="": return obstruction
+	if type=="wall" and game.siege:
+		for foe: Dictionary in game.siege.enemies:
+			if foe.hp<=0 or foe.get("family","")=="flyer": continue
+			if _point_gap(foe.at,a,b)<radius+float(foe.get("stats",{}).get("radius",.42)):
+				return LANG.t("Враг на месте стены")
 	if _point_gap(game.position_xz,a,b)<radius+.48: return LANG.t("Отойди от места постройки")
 	var partner: Node3D = game.companion
 	if is_instance_valid(partner) and _point_gap(game.crew.at if for_crew else Vector2(partner.position.x,partner.position.z),a,b)<radius+.48:
@@ -707,16 +724,58 @@ func confirm() -> bool:
 		if why!="":
 			game._say(why)
 			return true
-		cancel_dismantle()
-		cancel_repair()
-		wall_site=site
-		wall_elapsed=0.0
+		begin_wall(site)
 		preview()
 		return true
 	game.arcade_horde.place(selected,aim_point(),rotation_index)
 	return true
 
+# Freeze the quoted cost when work begins. Revalidate the footprint and
+# inventory on completion even if an enemy moved in during the hold.
+func wall_seconds_at(site: Dictionary) -> float:
+	var center := _at(site)
+	var axis := Vector2.RIGHT.rotated(site.yaw)
+	for foe: Dictionary in game.siege.enemies:
+		if foe.hp<=0: continue
+		if _point_gap(foe.at,center-axis,center+axis)<=DANGER_RANGE: return WALL_SECONDS
+		var target := SIGNALS.ordered_target(foe)
+		var row: Dictionary=records.get(target,{})
+		if row.get("hp",0)>0 and _at(row).distance_squared_to(center)<=DANGER_RANGE*DANGER_RANGE:
+			return WALL_SECONDS
+	return SAFE_SECONDS
+
+func begin_wall(site: Dictionary) -> void:
+	cancel_dismantle()
+	cancel_repair()
+	drag_anchor=""
+	last_wall_id=""
+	wall_site=site
+	wall_duration=wall_seconds_at(site)
+	wall_elapsed=0.0
+
+func _continue_wall(site: Dictionary) -> void:
+	var last: Dictionary=records.get(drag_anchor,{})
+	if last.get("hp",0)<=0 or not game.play_focused or get_tree().paused:
+		drag_anchor=""
+		return
+	var axis_last:=Vector2.RIGHT.rotated(last.yaw)
+	var center:=_at(last)
+	if _at(site).is_equal_approx(center): return
+	# Angled walls use quarter-metre snapping. A slow drag traverses
+	# blocked previews over the segment just laid before reaching its end.
+	if last_hint!="" and _point_gap(cursor,center-axis_last,center+axis_last)<=SPECS.wall[1]: return
+	for sign_x in [-1.0,1.0]:
+		var end := center+axis_last*float(sign_x)
+		if absf(end.distance_to(_at(site))-1.0)>.001: continue
+		var axis := Vector2.RIGHT.rotated(site.yaw)
+		if _point_gap(end,_at(site)-axis,_at(site)+axis)<.001 and last_hint=="":
+			begin_wall(site)
+			return
+	# Never skip a broken joint, an occupied segment or a gap in the row.
+	drag_anchor=""
+
 func cancel_wall() -> void:
+	drag_anchor=""
 	if wall_site.is_empty(): return
 	wall_site={}
 	wall_elapsed=0.0
@@ -732,14 +791,15 @@ func tick_wall(dt: float) -> void:
 		cancel_wall()
 		return
 	wall_elapsed+=dt
-	if wall_elapsed+.000001<WALL_SECONDS:
-		var fraction:=wall_elapsed/WALL_SECONDS
+	if wall_elapsed+.000001<wall_duration:
+		var fraction:=wall_elapsed/wall_duration
 		if is_instance_valid(game.crosshair): game.crosshair.set_hold(fraction)
 		wall_paint.set_shader_parameter("progress",fraction)
 		return
 	var site:=wall_site
 	cancel_wall()
 	last_wall_id=game.arcade_horde.place_section(site)
+	drag_anchor=last_wall_id
 
 func _line(mesh: ImmediateMesh,a: Vector2,b: Vector2) -> void:
 	var mounted: bool=mounts.enabled and mounts.RIGS.has(selected)
@@ -758,11 +818,14 @@ func preview() -> void:
 	cursor=aim_point() if wall_site.is_empty() else _at(wall_site)
 	var row := snap(selected,cursor,rotation_index) if wall_site.is_empty() else wall_site.duplicate()
 	last_hint=_preview_reason(row)
-	if last_hint!="": cancel_wall()
+	if not wall_site.is_empty() and last_hint!="": cancel_wall()
+	if selected=="wall" and wall_site.is_empty():
+		if drag_anchor!="": _continue_wall(row)
+		if wall_site.is_empty() and last_hint=="": wall_duration=wall_seconds_at(row)
 	# Don't draw a red duplicate on top of the section that just finished.
 	if last_wall_id!="":
 		var placed: Dictionary=records.get(last_wall_id,{})
-		if placed.get("hp",0)>0 and _at(placed).is_equal_approx(_at(row)):
+		if placed.get("hp",0)>0 and (drag_anchor==last_wall_id or _at(placed).is_equal_approx(_at(row))):
 			ghost.hide()
 			overlay.hide()
 			last_grid=""
@@ -809,7 +872,7 @@ func preview() -> void:
 			var bounds:=child.get_aabb()
 			if paint_mode==WALL_RISING and bounds.size.y>.01:
 				wall_paint.set_shader_parameter("height",bounds.end.y)
-				wall_paint.set_shader_parameter("progress",wall_elapsed/WALL_SECONDS)
+				wall_paint.set_shader_parameter("progress",wall_elapsed/wall_duration)
 				child.material_override=wall_paint
 			else:
 				child.material_override=valid_paint if valid else invalid_paint
@@ -1273,6 +1336,18 @@ func update_focus() -> void:
 	if focused_id != dismantle_id: cancel_dismantle()
 	if focused_id != repair.id: cancel_repair()
 	show_focus(row)
+	var action: String=""
+	if not game.battle_forge.armed.is_empty():
+		if game.battle_forge.armed.target!=focused_id: action=LANG.t("ПКМ · Отменить")
+		elif game.battle_forge.armed.card is int: action=LANG.t("ЛКМ · Слить   ПКМ · Отменить")
+		else: action=LANG.t("ЛКМ · Усилить   ПКМ · Отменить")
+	elif selected=="wall":
+		action=LANG.t("Зажми ЛКМ · Кладка") if wall_site.is_empty() else LANG.t("Отпусти для отмены")
+	elif selected!="":
+		action=LANG.t("ЛКМ · Поставить   ПКМ · Отменить")
+	elif row.get("idle_reason","")!="":
+		action=LANG.t(row.idle_reason)
+	game.crosshair.set_action(action)
 
 func show_focus(row: Dictionary) -> void:
 	game.crosshair.show_target(_focus_hint(row),row.get("boosts",{}))
@@ -1289,7 +1364,7 @@ func _focus_hint(row: Dictionary) -> String:
 	var gold := UI.GOLD.to_html(false)
 	return (LANG.t("[color=#%s]%s[/color]\nПрочность   %d / %d\n") +
 		LANG.t("[color=#%s]У (E)[/color]    Ремонт · держать\n[color=#%s]Й (Q)[/color]    Разобрать")) % [
-		gold, game.battle_forge._rig_name(row), row.hp, row.max_hp, key_color.to_html(false), gold]
+		gold, game.battle_forge._rig_name(row), row.hp, row.max_hp, key_color.to_html(false), gold] + ("\n"+LANG.t(row.idle_reason) if not row.get("idle_reason","").is_empty() else "")
 
 func begin_dismantle() -> void:
 	if not dismantle_id.is_empty(): return

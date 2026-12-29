@@ -21,10 +21,11 @@ func _foe(at: Vector2, hp: int, options := {}) -> Dictionary:
 	raid.spawn_index+=1
 	return raid.enemies.back()
 
-func _press(keycode: Key) -> void:
+func _press(keycode: Key, shifted := false) -> void:
 	for down in [true,false]:
 		var key:=InputEventKey.new()
 		key.physical_keycode=keycode
+		key.shift_pressed=shifted
 		key.pressed=down
 		root.push_input(key,true)
 
@@ -82,6 +83,29 @@ func _run() -> void:
 	for i in 24: g.tick(STEP,Vector2.ZERO)
 	_check(skill.age<0.0 and not skill.visible and not raid.enemies.has(victim),"cleanup in normal simulation")
 	_check(is_equal_approx(skill.charge,.05),"subsequent charge is slower")
+	# Both origins share one meter. Validate both input and the actual
+	# moving front, including a hero running away after casting.
+	for i in 19: raid._damage(_foe(Vector2(-6,3),1),10,Vector2.ZERO,false)
+	skill.tick(STEP)
+	var center:=Vector2(32,0)
+	g.position_xz=center
+	var signals: RefCounted=g.arcade_horde.signals
+	signals.sample(g)
+	_check(skill.charge==1.0 and signals.camp_target and not signals.hero_target,"distinct reach indicators")
+	_press(KEY_G,true)
+	_check(skill.charge==1.0 and skill.age<0 and skill.missed>0,"empty remote cast keeps charge")
+	var remote:=_foe(center+Vector2(5,0),1)
+	var halo:=_foe(center+Vector2(-12,0),100)
+	var away:=_foe(center+Vector2(12.1,0),100)
+	signals.sample(g)
+	_check(signals.camp_target and signals.hero_target and signals.alive>=4,"both origins find targets without truncating the census")
+	var held: int=boss.hp
+	_press(KEY_G,true)
+	_check(skill.origin==center and skill.age==0 and skill.charge==0.0 and not skill.cast(),"shared charge from hero")
+	g.position_xz=Vector2.ZERO
+	for i in 60: skill.tick(STEP)
+	_check(remote.hp==0 and halo.hp<100 and away.hp==100 and boss.hp==held,"cast position, exact radius and no damage near the fire")
+	_check(skill.charge==0 and skill.age<0 and not skill.visible,"shifted wave cleanup and no recursion")
 	_press(KEY_BACKSPACE)
 	await process_frame
 	await process_frame

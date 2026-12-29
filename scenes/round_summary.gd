@@ -1,5 +1,6 @@
 extends Control
 ## A single timed defence, followed by optional endless play in the same fort.
+const LANG = preload("res://scenes/language.gd")
 const UI = preload("res://scenes/ember_ui.gd")
 var game: Node3D
 var _won := false
@@ -23,13 +24,13 @@ func present(live: Node3D) -> void:
 	sheet.add_theme_stylebox_override("panel",UI.oak_box(46,40))
 	add_child(sheet)
 	sheet.set_anchors_preset(PRESET_CENTER)
-	sheet.offset_left=-344
-	sheet.offset_right=344
-	sheet.offset_top=-228
-	sheet.offset_bottom=228
+	sheet.offset_left=-378
+	sheet.offset_right=378
+	sheet.offset_top=-292
+	sheet.offset_bottom=292
 	var stack:=VBoxContainer.new()
 	stack.alignment=BoxContainer.ALIGNMENT_CENTER
-	stack.add_theme_constant_override("separation",16)
+	stack.add_theme_constant_override("separation",12)
 	sheet.add_child(stack)
 	var crest:=TextureRect.new()
 	crest.texture=UI.HELM
@@ -51,6 +52,21 @@ func present(live: Node3D) -> void:
 		stats.add_child(cell)
 		_label(cell,str(pair[1]),31,UI.TEXT)
 		_label(cell,pair[0],17,UI.MUTED)
+	var summary:=VBoxContainer.new()
+	summary.add_theme_constant_override("separation",6)
+	stack.add_child(summary)
+	var captain: RefCounted=live.arcade_horde.warlord
+	var record: RefCounted=live.arcade_horde.record
+	var catalog: Dictionary=live.battle_forge.combat.rules.catalog
+	var state:=LANG.t("Вождь ещё не вышел")
+	if captain.defeated: state=LANG.t("Вождь повержен")
+	elif captain.summoned: state=LANG.t("Вождь уцелел")
+	var losses:=LANG.t("Потери · башни %d, стены %d")%[record.towers,record.walls]
+	_label(summary,state+"   ·   "+losses,18,UI.TEXT)
+	var best: String=record.highlight(catalog)
+	if not best.is_empty(): _label(summary,best,17,UI.GOLD)
+	var replay: String=record.next_run(catalog)
+	if not replay.is_empty(): _label(summary,replay,17,UI.MINT)
 	var primary: Button
 	if _won:
 		primary=_button(stack,"Продолжить в бесконечном режиме",_endless,true)
@@ -69,7 +85,9 @@ func _draw() -> void:
 
 func _label(parent: Control, caption: String, pixels: int, tint: Color) -> void:
 	var label:=Label.new()
-	label.text=caption
+	label.text=LANG.t(caption)
+	if pixels<=18:
+		while pixels>13 and UI.body().get_string_size(label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,pixels).x>652: pixels-=1
 	label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	label.add_theme_font_override("font",UI.heading() if pixels>18 else UI.body())
 	label.add_theme_font_size_override("font_size",pixels)
@@ -78,7 +96,7 @@ func _label(parent: Control, caption: String, pixels: int, tint: Color) -> void:
 
 func _button(parent: Control, caption: String, action: Callable, primary := false) -> Button:
 	var button:=Button.new()
-	button.text=caption
+	button.text=LANG.t(caption)
 	button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	UI.button(button,primary,20)
 	button.pressed.connect(action)

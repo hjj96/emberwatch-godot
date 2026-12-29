@@ -1,13 +1,14 @@
 extends Control
 ## The gauge ignores input. Only the draft owns pause, focus and mouse capture.
 const LANG = preload("res://scenes/language.gd")
+const CONTACT = preload("res://scenes/contact_flash.gd")
 const CARD = preload("res://scenes/experience_card.gd")
 const UI = preload("res://scenes/ember_ui.gd")
 const GAUGE_SIZE := UI.GAUGE_SIZE
 const CARD_SIZE := CARD.FACE
 const CARD_OFFSET := 21.0
 const WINDOW_SIZE := Vector2(3*CARD.STRIDE+CARD_SIZE.x+72,CARD_SIZE.y+166)
-const PICK_SECONDS := .32
+const PICK_SECONDS := .16
 const ARM_MS := 180
 
 var game: Node3D
@@ -23,7 +24,11 @@ var _board := UI.oak_box()
 var _animating_pick := false
 var _pick_time := 0.0
 var _draft_scale := 1.0
+var _latest_cue := -1
+var _feedback_line := ""
+var _explained_pages := false
 var _first_reward := ""
+var _next_tower := ""
 var _feedback: Tween
 var _last_gain := 0
 var _gain_tail := 0.0
@@ -89,6 +94,14 @@ func _deal() -> void:
 	_animating_pick = false
 	_pick_time = 0.0
 	_first_reward = ""
+	_next_tower=preload("res://scenes/reward_advice.gd").closest_iv(track._forge,track.choices) if track.level-track.pending+1>=30 else ""
+	# Give a hit that coincided with a level-up time to register. No
+	# delayed pause and no repeat on subsequent drafts in the same batch.
+	_feedback_line=""
+	var cue: Dictionary=game.arcade_horde.record.cue
+	if not cue.is_empty() and cue.revision!=_latest_cue and game.now-cue.time<.6:
+		_latest_cue=cue.revision
+		_feedback_line=CONTACT.describe(game,cue)
 	_age = 0.0
 	_layout()
 	for i in cards.size():
@@ -130,6 +143,11 @@ func _pick(slot: int) -> void:
 	if not opened or _animating_pick or not game.play_focused or not _armed(): return
 	if slot<0 or slot>=track.choices.size() or slot in track.picked: return
 	_select(slot)
+	# The first seal animates independently. A different card is usable
+	# immediately, while repeated keys and the sealed button are ignored.
+	if track.picked.is_empty():
+		track.choose(slot)
+		return
 	_animating_pick = true
 
 func _process(dt: float) -> void:
@@ -170,7 +188,11 @@ func after_choice(item: Dictionary) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	game.cancel_melee_input()
 	game.prompt.show()
-	game._say(LANG.t("В запасе   ·   %s") % (_first_reward + "   ·   " + _reward_name(item)))
+	var message:=LANG.t("В запасе   ·   %s") % (_first_reward + "   ·   " + _reward_name(item))
+	if not _explained_pages and game.battle_forge.page_count()>1:
+		_explained_pages=true
+		message+="   ·   "+LANG.t("Shift + колесо   Страницы карт")
+	game._say(message)
 	Input.mouse_mode = _old_mouse
 	get_tree().paused = false
 	queue_redraw()
@@ -277,6 +299,9 @@ func _draw_draft() -> void:
 	var frame := Rect2((mid-WINDOW_SIZE*.5).round(),WINDOW_SIZE)
 	_board.modulate_color = Color(Color.WHITE,veil)
 	draw_style_box(_board,frame)
+	if _feedback_line!="" and _age<1.5 and (size.y/_draft_scale-WINDOW_SIZE.y)>72:
+		var ink:=Color(UI.GOLD,alpha*(1.-smoothstep(.9,1.5,_age)))
+		_text(_feedback_line,Vector2(mid.x,frame.position.y-23),WINDOW_SIZE.x-100,20,ink)
 	var top := frame.position+Vector2(32,40)
 	draw_texture_rect(UI.HELM,Rect2(top-Vector2(0,19),Vector2(60,36)),false,Color(Color.WHITE,alpha))
 	var title := LANG.t("Выбери ещё одну") if second else LANG.t("Выбери две карты")
@@ -291,7 +316,10 @@ func _draw_draft() -> void:
 		draw_polyline(diamond,Color(UI.MINT if lit else UI.LINE,alpha),2,true)
 	_text(LANG.t("УРОВЕНЬ  %d") % earning,top+Vector2(WINDOW_SIZE.x-136,0),172,23,Color(UI.TEXT,alpha),UI.heading())
 	draw_line(frame.position+Vector2(25,72),frame.position+Vector2(WINDOW_SIZE.x-25,72),Color(UI.LINE,veil),1)
-	_text(LANG.t("Нажми на карту или используй клавиши 1–4"),mid+Vector2(0,WINDOW_SIZE.y*.5-34),665,18,Color(UI.MUTED,alpha))
+	var hint:=_next_tower if not _next_tower.is_empty() else LANG.t("Нажми на карту или используй клавиши 1–4")
+	if _selected>=0 and not cards[_selected].advice.is_empty():
+		hint=cards[_selected].advice.note
+	_text(hint,mid+Vector2(0,WINDOW_SIZE.y*.5-32),WINDOW_SIZE.x-100,18,Color(UI.MUTED,alpha))
 	if _animating_pick:
 		var hit := mid+(cards[_selected].get_rect().get_center()-mid)/_draft_scale
 		var wave := 1.0-pow(1.0-progress,3.0)

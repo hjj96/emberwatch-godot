@@ -60,7 +60,7 @@ func _fatal(s: Node3D, foe: Dictionary) -> bool:
 	if not _check(xp.overlay._last_gain == previous + gain, "wrong XP feedback on multi-kill"): return false
 	if not _check(xp.level == before + int(sum >= cost), "wrong level for threat %d" % foe.threat): return false
 	if not _check(xp.pending == pending + int(sum >= cost), "wrong number of queued rewards"): return false
-	return _check(xp.xp == sum % cost, "incorrect XP carry for threat %d" % foe.threat)
+	return _check(xp.xp == sum - (cost if sum>=cost else 0), "incorrect XP carry for threat %d" % foe.threat)
 
 # The third draft may fall in the next wave. Keep the queue closed until
 # the input test, while checking the actual transition for each roster.
@@ -223,10 +223,11 @@ func _next_wave(g: Node3D) -> void:
 
 func _curve() -> void:
 	tag = "main level curve"
-	var milestones := {8:1, 9:2, 17:2, 18:3, 27:3, 28:4, 39:4, 40:5, 300:18, 500:25, 700:30, 1000:37, 3100:70}
+	var milestones := {1:1, 2:2, 11:2, 12:3, 22:3, 23:4, 35:4, 36:5, 300:18, 500:25, 700:30, 1000:37, 3100:71, 3799:79, 3800:80, 3989:80, 3990:81}
 	var xp := preload("res://scenes/hero_experience.gd").new()
 	xp._rng.seed = 430
 	_check(xp.XP_BY_THREAT.size()==PREVIOUS_XP.size(),"unexpected threat count")
+	xp.level=2 # Isolate award values from the new two-kill threshold.
 	for threat in range(1, 7):
 		var reward := xp.reward_for(threat)
 		xp.award_kill(threat)
@@ -234,14 +235,21 @@ func _curve() -> void:
 		xp.xp = 0
 	_check(xp.reward_for(2) == 220 and xp.XP_PER_KILL == 220, "ordinary enemy reward")
 	# Check thresholds and carry independently of the mix of enemies in a wave.
+	xp.level=1
 	var cost := xp.required()
-	_check(cost==1800,"initial level threshold")
+	_check(cost==352,"initial level threshold")
 	var spent := 0
-	for kills in range(1,3101):
+	for kills in range(1,4001):
 		xp.award_kill()
 		if xp.required()!=cost:
-			_check(xp.required()==cost+235, "level threshold increment")
+			var delta:=235 if xp.level<=50 or xp.level>80 else 165
+			if xp.level==2: delta=1864
+			if xp.level==10: delta=54
+			if xp.level==80: delta=42000-cost
+			_check(xp.required()==cost+delta, "level threshold increment %d"%xp.level)
 			spent += cost
+			if xp.level==10: _check(spent==24660,"original level 10 budget")
+			if xp.level==80: _check(spent==835785,"final timing")
 			cost = xp.required()
 			_check(xp.pending==xp.level-1,"lost a queued level")
 		_check(spent + xp.xp == kills*220 and xp.xp < cost, "incorrect XP carry")
@@ -354,7 +362,7 @@ func _simultaneous(g: Node3D) -> void:
 	g.siege.wave += 1
 	xp.tick(1.0)
 	var remaining := total
-	for i in range(1,xp.level): remaining-=1800+235*(i-1)
+	for i in range(1,xp.level): remaining-=xp.level_cost(i)
 	_check(xp.pending==xp.level-1 and xp.xp==remaining and xp.orbs.flights.is_empty(),"simultaneous arrival")
 	xp.tick(1.0)
 	_check(xp.xp==remaining, "duplicate absorption")

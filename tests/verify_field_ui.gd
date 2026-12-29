@@ -146,7 +146,7 @@ func _slots() -> void:
 			if not _check(index>=0,"missing earned card "+SLOTS[i]): return
 			var size: int = forge.HOTKEYS.size()
 			var page := floori(float(index)/size)
-			for step in posmod(page-forge.page,forge.page_count()): _mouse(MOUSE_BUTTON_WHEEL_DOWN)
+			for step in posmod(page-forge.page,forge.page_count()): _mouse(MOUSE_BUTTON_WHEEL_DOWN,true)
 			_key(forge.HOTKEYS[index%size])
 			_check(forge.pending.get("slot")==index, "preview the exact inventory card")
 		_check(g.build.selected == SLOTS[i], "slot " + str(i+2))
@@ -329,7 +329,7 @@ func _run() -> void:
 	await _capture("hud")
 	_key(KEY_F1)
 	_check(g.preview.visible and g.preview.text.contains("Журнал рецептов") and
-		g.preview.text.contains("Shift + колесо   Масштаб") and not g.preview.text.contains("Колесо строительства") and
+		g.preview.text.contains("Shift + колесо   Страницы карт") and not g.preview.text.contains("Колесо строительства") and
 		g.preview.text.contains("У (E)") and g.preview.text.contains("ремонта") and g.preview.text.contains("20%") and
 		g.preview.text.contains("Й (Q)   Разобрать · держать 0,5 с") and g.preview.text.contains("Пауза"), "F1 help")
 	await _capture("help")

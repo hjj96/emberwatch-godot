@@ -242,7 +242,7 @@ func _build_input(stack: VBoxContainer) -> void:
 	for b in _groups.Language: b.auto_translate_mode=Node.AUTO_TRANSLATE_MODE_DISABLED
 	_slider(stack,"Чувствительность мыши","Sensitivity",20,250,_change_slider)
 	_choices(_row(stack,"Инверсия мыши по вертикали"),"InvertY",["Выкл.","Вкл."],_option_changed.bind("invert"))
-	stack.add_child(_label("V   Сменить вид камеры      ·      Shift + колесо   Масштаб",17,UI.MINT))
+	stack.add_child(_label("V   Сменить вид камеры      ·      Колесо   Масштаб",17,UI.MINT))
 
 func _build_audio(stack: VBoxContainer) -> void:
 	var sound:=_row(stack,"Звук")

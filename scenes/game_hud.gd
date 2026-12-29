@@ -132,6 +132,7 @@ func refresh() -> void:
 	if active >= 1:
 		var offset: int = forge.pending.get("slot",-1) - start
 		active = offset+1 if offset >= 0 else -1
+	if not forge.armed.is_empty(): active=forge.armed.slot-start+1
 	var state := [g.hp,g.siege.fire,active,cards,compatible,targeting,
 		forge.page,forge.page_count(),g.arcade_horde.infinite_sections,g.arcade_horde.sections,g.arcade_horde.round_clock()]
 	if state == snapshot: return
@@ -313,7 +314,14 @@ func _ribbon() -> void:
 	if _pages>1:
 		UI.plank(self,Rect2(pos,Vector2(PAGE_WIDTH,SLOT.y)),7.0,false)
 		_text(pos+Vector2(0,19),"%d/%d"%[_page+1,_pages],14,UI.GOLD,PAGE_WIDTH,HORIZONTAL_ALIGNMENT_CENTER)
-		_text(pos+Vector2(0,35),LANG.t("Колесо"),13,UI.MUTED,PAGE_WIDTH,HORIZONTAL_ALIGNMENT_CENTER)
+		_text(pos+Vector2(7,35),"Shift",12,UI.MUTED,31,HORIZONTAL_ALIGNMENT_CENTER)
+		# Mouse silhouette with an illuminated wheel.
+		var mouse:=pos+Vector2(44,30)
+		draw_arc(mouse,5,PI,TAU,9,UI.MUTED,1.3,true)
+		draw_arc(mouse+Vector2.DOWN*3,5,0,PI,9,UI.MUTED,1.3,true)
+		for side in [-5,5]:
+			draw_line(mouse+Vector2(side,0),mouse+Vector2(side,3),UI.MUTED,1.3,true)
+		draw_line(mouse+Vector2.UP*2,mouse+Vector2.DOWN*1.5,UI.GOLD,2.2,true)
 
 func _wall_icon(center: Vector2, width: float) -> void:
 	var unit := width * .01

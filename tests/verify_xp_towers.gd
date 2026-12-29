@@ -124,6 +124,7 @@ func _check_kill() -> void:
 func _check_rewards() -> void:
 	rig.erase("boosts")
 	var xp: int = g.experience.xp
+	var level: int = g.experience.level
 	var index: int = siege.spawn_index
 	var kills: int = siege.kills
 	var reserve: float = g.arcade_horde.sections
@@ -139,9 +140,15 @@ func _check_rewards() -> void:
 	check((dead==0)==(not _status_key(rig.forge_id).is_empty()),"unexpected lethal volley result")
 	check(g.arcade_horde.sections==reserve and g.experience.xp==xp,"no sections and deferred XP")
 	g.experience.tick(2.0)
-	check(siege.kills-kills==dead and g.experience.xp-xp==earned,"one XP reward per kill")
+	# A multi-kill can now cross the first level boundary.
+	var total: int=g.experience.xp-xp
+	for crossed in range(level,g.experience.level): total+=g.experience.level_cost(crossed)
+	check(siege.kills-kills==dead and total==earned,"one XP reward per kill")
 	check(g.arcade_horde.sections==reserve,"XP absorption changed wall stock")
-	g.experience.xp = xp # Keep each sample below the level-up threshold.
+	g.experience.xp=xp
+	g.experience.level=level
+	g.experience.pending=0
+	g.experience.choices.clear()
 	siege.spawn_index = index # Preserve the normal samples' palette sequence.
 
 func _cycle() -> float:

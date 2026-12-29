@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled, blend_add;
 
+#include "res://scenes/hearth_terrain.gdshaderinc"
 uniform float radius;
 uniform float age;
 uniform float intensity;
@@ -38,6 +39,7 @@ void vertex() {
 		fire = vec4(1.,.70,.20,h);
 	}
 	fire.a *= intensity*smoothstep(.1,1.6,radius);
+	VERTEX.y += surface_delta(VERTEX.xz,MODEL_MATRIX[3].xyz);
 }
 
 void fragment() {

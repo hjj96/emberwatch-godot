@@ -7,6 +7,9 @@ uniform sampler2D terrain : filter_linear, repeat_disable;
 uniform sampler2D cover : filter_nearest, repeat_disable;
 uniform float span;
 uniform float reach;
+uniform float previous_reach;
+uniform vec2 footprints;
+uniform int sample_shape;
 uniform float minimum;
 uniform bool indirect;
 uniform float arc;
@@ -75,4 +78,26 @@ void fragment() {
 	float hatch = smoothstep(.62,.85,sin(band*TAU))*(1.-smoothstep(.10,.43,fwidth(band)));
 	ALBEDO = mix(clear_ink,danger_ink,mask);
 	ALPHA = alpha*min(.92,.073+fade*.16+mask*(.112+.097*hatch)+line*.73);
+	vec3 prior_ink = vec3(1.,.61,.16);
+	if (previous_reach > 0.) {
+		float previous = 1.-smoothstep(.045,.09+edge,abs(d-previous_reach));
+		ALBEDO = mix(ALBEDO,prior_ink,previous);
+		ALPHA = max(ALPHA,.94*previous);
+	} else if (footprints.y > .0) {
+		float sample_at = min(reach*.55,max(3.8,minimum+footprints.y));
+		float dist = length(offset-vec2(0.,-sample_at));
+		if (sample_shape == 1) {
+			// A short segment with round caps uses the same closest-point
+			// distance as the line attack in forge_combat.
+			dist = length(offset-vec2(0.,clamp(offset.y,-reach*.65,-1.1)));
+		} else if (sample_shape == 2) {
+			dist = d;
+		}
+		float prior = (1.-smoothstep(.045,.09+edge,abs(dist-footprints.x)))*step(.01,footprints.x);
+		float proposed = 1.-smoothstep(.045,.09+edge,abs(dist-footprints.y));
+		float growth = step(footprints.x,dist)*step(dist,footprints.y);
+		ALBEDO = mix(ALBEDO,clear_ink,max(proposed,growth));
+		ALBEDO = mix(ALBEDO,prior_ink,prior);
+		ALPHA = max(ALPHA,max(.94*max(prior,proposed),growth*.23));
+	}
 }

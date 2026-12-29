@@ -17,6 +17,8 @@ static func _frozen(foe: Dictionary, source: String, now: float) -> bool:
 	return now < float(foe.get("combo_frost_until",0)) and source != foe.combo_frost_source and now >= float(foe.get("combo_ready",0))
 
 static func _consume(c: Node3D, foe: Dictionary, source: String, kind: StringName) -> void:
+	if kind==&"shatter" and c.g.arcade_horde: c.g.arcade_horde.record.shatter(c.g,foe)
+	foe.erase("frost_revision")
 	foe.erase("combo_frost_until")
 	foe.erase("combo_frost_source")
 	_react(c,foe,source,kind)
@@ -45,6 +47,7 @@ static func impact(c: Node3D, s: Dictionary, foe: Dictionary, rune: String, dama
 	if rune == "I" or s.id == 54:
 		foe.combo_frost_until = now+FROST_SECONDS
 		foe.combo_frost_source = source
+		foe.frost_revision=s.get("revision",0)
 	if s.mode == "line" and s.id in [24,62,64]:
 		_soak(foe,source,now)
 	return damage
@@ -87,7 +90,9 @@ static func discharge(c: Node3D, s: Dictionary, struck: Array[Dictionary], origi
 		c.fx.beam(start,end,Color("65efff"),.115,.32)
 		# Secondary damage bypasses forge hit resolution. It neither consumes
 		# an ice shell nor primes further reactions, even in a fully soaked mob.
+		var before: int=other.hp
 		c.battle._damage(other,amount,at,false,&"",0,&"support",false)
+		if other.hp<before and s.get("revision",0)>0: c.g.arcade_horde.record.hit(c.g,s,other.at,"chain",1,other.id)
 		if other.hp > 0 and c.g.arcade_horde: c.g.arcade_horde.targets.fired(other,s.source)
 		hits += 1
 		if hits == MAX_ARCS: break

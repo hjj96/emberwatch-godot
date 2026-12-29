@@ -9,6 +9,8 @@ const ROW_HEIGHT := 25
 var bonuses := {}
 var hint := RichTextLabel.new()
 var hold := 0.0
+var action := ""
+var _action_box := UI.box(Color(UI.INK,.87),Color(UI.LINE,.76),6)
 var repair_bars := [Vector2.ZERO,Vector2.ZERO]
 var durability := [-1.0,-1.0]
 
@@ -56,6 +58,11 @@ func show_target(caption: String, applied: Dictionary = {}) -> void:
 		hint.size.y = 0
 		_layout_hint()
 
+func set_action(label: String) -> void:
+	if label==action: return
+	action=label
+	queue_redraw()
+
 func set_hold(fraction: float) -> void:
 	hold = clampf(fraction, 0.0, 1.0)
 	queue_redraw()
@@ -89,6 +96,7 @@ func _durability_bar(at: Vector2, value: float) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PAUSED:
 		show_target("")
+		set_action("")
 
 func _draw_bonuses() -> void:
 	var box := hint.get_rect()
@@ -113,6 +121,10 @@ func _draw() -> void:
 		UI.plank(self, hint.get_rect(), 8.0, false)
 		draw_circle(Vector2.ZERO, 9.0, ink, false, 4.0, true)
 		draw_circle(Vector2.ZERO, 9.0, UI.GOLD, false, 2.0, true)
+	if action!="":
+		var width:=UI.body().get_string_size(action,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x+24
+		draw_style_box(_action_box,Rect2(34,-12,width,24))
+		draw_string(UI.body(),Vector2(34,5),action,HORIZONTAL_ALIGNMENT_CENTER,width,14,UI.TEXT)
 	if hold > 0.0:
 		var start := -PI*.5
 		var finish := start + TAU*hold

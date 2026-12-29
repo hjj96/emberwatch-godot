@@ -12,6 +12,11 @@ static func panel(battle: Node3D, foe: Dictionary, row: Dictionary, facing: Vect
 	_begin(battle,foe,row,PANEL,point,Reach.edge(foe,shape)+float(shape[4]),facing)
 
 static func hearth(battle: Node3D, foe: Dictionary) -> void:
+	# Paired scouts can overtake each other. Stagger in order of arrival
+	# at the fire, independent of portal dispatch order or physics rate.
+	if battle.wave==1 and foe.get("raid",{}).has("opening_rush") and not foe.has("hearth_ready"):
+		foe.hearth_ready=battle.g.arcade_horde.PRESSURE.FIRST_HEARTH_HIT+.17*battle.opening_contacts
+		battle.opening_contacts+=1
 	var remaining:=float(foe.get("hearth_ready",0.))-float(battle.g.now)
 	if remaining>float(foe.windup)+.000001: return
 	_begin(battle,foe,FIRE,HEARTH,Vector2.ZERO,foe.hearth_reach,Vector2.UP,remaining)

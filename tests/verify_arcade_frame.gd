@@ -12,6 +12,8 @@ func run() -> void:
 		game._open_live(map,"arcade_horde")
 		var g:Node3D=game.session
 		g.updating=false
+		# Keep the concentrated flank and packet routing identical between samples.
+		g.arcade_horde.route_seed=28
 		g.engineering.spawn_switch.button_pressed=true
 		g.siege.wave=g.arcade_horde.PRESSURE.PEAK_WAVE
 		g.siege.fire=100000

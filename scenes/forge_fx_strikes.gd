@@ -1,4 +1,4 @@
-extends "res://scenes/forge_fx_lines.gd"
+extends "res://scenes/forge_fx_launch.gd"
 ## Shared accents for the live rigs. No private clocks or
 ## per-particle nodes. Pausing the siege holds a complete frame in place.
 const STANDARD := {"turret":1,"catapult":2,"cannon":3}
@@ -125,7 +125,7 @@ func _release(p: Vector3,target: Vector3,id: int,tone: Color) -> void:
 		direction = (direction+UP*1.4).normalized()
 	if direction.is_zero_approx(): direction = UP
 	_cue(Layer.DEBRIS,_flash,.41 if id in BELLS else .32,
-		{"p":p,"d":direction,"tone":tone,"id":id,"target":target})
+		{"p":p,"d":direction,"tone":tone,"id":id,"target":target,"tier":_launch_tier(id)})
 
 func _flash(c: Dictionary,t: float,sec: float) -> void:
 	var p: Vector3 = c.p
@@ -137,6 +137,8 @@ func _flash(c: Dictionary,t: float,sec: float) -> void:
 	var axis := view.x if absf(d.y)>.98 else UP
 	var across := d.cross(axis).normalized()
 	var flash := 1.0-smoothstep(.04,.50,t)
+	var crest: bool = c.tier>=3 and not crowded
+	if crest: _launch_crest(c,t,across)
 	_illuminate(LightSlot.MUZZLE,p,tone,2.1*hot,4.0)
 	_halo(p,(4.7 if bell else 3.8)*k,tone,.94*k)
 	if not crowded:
@@ -165,7 +167,7 @@ func _flash(c: Dictionary,t: float,sec: float) -> void:
 		_streak(p,p+d*2.45,.82,tone,flash)
 		if not crowded and c.id in ARCANE:
 			_sigil(p+d*.34,.93*(1.0-hot),tone,sec,k)
-	for i in (3 if crowded else 9):
+	for i in (3 if crowded else 4 if crest else 9):
 		var ray := across.rotated(d,2.4*i)
 		var v := d*(.86+.44*(i%3))+ray*(.49+.21*(i%4))
 		var head := p+v*(.18+(1.0-hot)*(1.12 if bell else .78))-UP*.37*t*t
@@ -189,6 +191,29 @@ func _burst(c: Dictionary,t: float,sec: float) -> void:
 	var core := p+view.z*.54 if small else p+UP*.44
 	_illuminate(LightSlot.IMPACT,p+UP*.65,tone,(3.2 if c.major else 1.65)*(1.0-t)*(1.0-t),5.2 if c.major else 3.4)
 	_halo(core,(3.1 if small else minf(r,3.8)*1.89)*(1.0-.25*t),tone,.89*(1-t))
+	if not crowded:
+		match id:
+			23,28,33,40,48:
+				_venom_break(core,id,front,t,fade)
+			37:
+				if c.stamp:
+					# A serrated seal anticipates the buried second charge.
+					var press := smoothstep(0,.21,t)*fade
+					for i in 8:
+						var ray := _dir(i*TAU/8)
+						var foot := p+ray*front*.61+UP*.19
+						var tooth := foot+(ray*.51+UP*(1.09 if i%2 else .72))*press
+						_rod(foot,tooth,.37*press,GOLD,Shape.CONE)
+						_streak(foot,tooth,.65*press,EMBER,press)
+			57:
+				# Ballistic cinders hang briefly above the moving lava front.
+				for i in 7:
+					var ray := _dir(i*TAU/7+r)
+					var rock := p+ray*front*.9+UP*t*(1.-t)*(9.+i%3*3.)
+					var drift := ray+UP*(1.-2.*t)*2.
+					_draw_part(Shape.BLOCK,rock,ONE*.47*fade,Color("643024"),Basis(ray,t*8.))
+					_rod(rock,rock-drift*.83,.51*fade,SUNSET,Shape.FLAME_JET)
+					_streak(rock,rock-drift,.7*fade,GOLD,fade)
 	if id == 50:
 		_firework(core,r,tone,t)
 		return
@@ -274,6 +299,14 @@ func _burst(c: Dictionary,t: float,sec: float) -> void:
 			_rod(p,knot,.31*fade,Color("7c4825"))
 			_rod(knot,p+ray*front+UP*.13,.26*fade,Color("b0803a"),Shape.CONE)
 			_rod(knot,knot+UP*.79,.28*fade,VENOM,Shape.CONE)
+			if not crowded and i%2:
+				# Paired needles sprout out of every other root.
+				var bud := knot+UP*.48
+				for signum: int in [-1,1]:
+					var leaf := bud+(UP*.54+ray.cross(UP)*signum*.56)*sin(PI*t)
+					_rod(bud,leaf,.35*fade,Color("15945a"),Shape.GEM)
+					_streak(bud,leaf,.31*fade,VENOM,fade)
+				_draw_part(Shape.DROPLET,knot+UP*.83,ONE*.33*fade,GOLD)
 		elif id in FLAME or id == 3:
 			var tongue := ray*.56+UP*(.65+.24*(i%3))
 			_rod(point-tongue*.47,point+tongue*.58,(.26 if small else .63)*fade,EMBER,Shape.FLAME_JET)
@@ -283,6 +316,51 @@ func _burst(c: Dictionary,t: float,sec: float) -> void:
 			var tail := point-(ray+UP*(1-t*2))*(.98 if c.major else .59)
 			_streak(point,tail,.46,ink,fade)
 			_rod(point,tail,.18*fade,ink,Shape.CONE)
+
+# Several weapons apply the same poison. Their distinct fracture shapes
+# identify the source even when the tower is outside the camera frame.
+func _venom_break(p: Vector3,id: int,r: float,t: float,k: float) -> void:
+	var open := sin(PI*t)
+	match id:
+		23:
+			# Honeycomb stamp suspended over the marked victim.
+			var hive := p+UP*(1.+.59*t)
+			for j in 3:
+				var center := hive+view.x*(j-1)*.49+view.y*(j%2)*.29
+				var prev := center+view.y*.31
+				for i in range(1,7):
+					var next := center+view.y.rotated(view.z,i*TAU/6)*.31
+					_rod(prev,next,.091*k,GOLD)
+					prev=next
+				_orb(center,.28*k,Color("e68b25"))
+		28:
+			for i in 6:
+				var ray := _dir(i*TAU/6)
+				var tip := p+(ray*r*.76+UP*(2.1+i%2))*open
+				_rod(p,tip,.56*k,Color("4eae30"),Shape.CONE)
+				_draw_part(Shape.DROPLET,tip,ONE*.55*k,VENOM)
+				_streak(p,tip,.44*k,VENOM,k)
+		33:
+			for j: int in [-1,1]:
+				var jaw := p+view.x*j*(.72-.49*open)+UP*.93
+				var tip := jaw-UP*1.55*open-view.x*j*.21
+				_rod(jaw,tip,.41*k,PEARL,Shape.CONE)
+				_streak(jaw,tip,.66*k,VENOM,k)
+				_draw_part(Shape.DROPLET,tip-UP*t*.72,ONE*.29*k,VENOM)
+		40:
+			for i in 4:
+				var axis := view.x.rotated(view.z,i*PI*.5+.49)
+				var tip := p+axis*(.56+open*.67)
+				_rod(tip-axis*.48,tip,.29*k,Color("52ebc1"),Shape.GEM)
+				_streak(p,tip,.36*k,VENOM,k)
+		48:
+			for i in 3:
+				var v := _dir(i*TAU/3)
+				var top := p+UP*(3.8+i*.48)+v*(.72+.53*open)
+				var elbow := p+UP*1.9+v*r*.64
+				_arc(p,elbow,.14*k,VENOM,t)
+				_arc(elbow,top,.092*k,ICE,t)
+				_streak(p,elbow,.64*k,VENOM,k)
 
 # A fast cone of debris above the hit, followed by slower curling dust.
 # The pressure wave on the ground is still the actual gameplay radius.
@@ -313,6 +391,11 @@ func _upheaval(p: Vector3,r: float,id: int,tone: Color,t: float,fade: float) -> 
 		var smoke := peak.lerp(origin,.34)+UP*t*2.7
 		_mist(smoke,(1.22+t*1.64)*power,ash,.77*fade)
 		if meteor:
+			if id==35 and i%2:
+				var curl := ray.cross(UP)*surge
+				var tip := peak+ray*surge+curl
+				_rod(peak,tip,.51*surge,EMBER,Shape.FLAME_JET)
+				_streak(peak,tip,.73*surge,GOLD,fade)
 			_draw_part(Shape.BLOCK,peak+UP*.34,ONE*.34*fade,Color("642e29"),Basis(ray,t*TAU+i))
 			_rod(peak,peak+UP*.62,.37*fade,GOLD,Shape.CONE)
 		elif not stone:
@@ -353,6 +436,11 @@ func _firework(p: Vector3,r: float,tone: Color,t: float) -> void:
 		_orb(tip,.18*fade,PEARL if i%3 else GOLD)
 		if packed: continue
 		if i%2==0:
+			if i%4==0:
+				var glint := fade*pow(absf(sin(t*13.+i)),3.)
+				for arm in [view.x,view.y]:
+					var edge: Vector3 = arm*(.25+.37*glint)
+					_streak(tip-edge,tip+edge,.27*glint,PEARL,glint)
 			_halo(tip,.85,ink,fade*.86)
 			var sparkle := smoothstep(.33,.79,t)
 			if sparkle>0:

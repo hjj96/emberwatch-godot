@@ -50,6 +50,9 @@ func _flight_trail(c: Dictionary,b: Vector3,p: Vector3,side: Vector3,t: float,se
 	# Cap both the flight fraction and the world length. Vertical meteors
 	# still have a valid trail even when there is no horizontal motion.
 	var length := 7.4 if heavy else 6.7 if id in [29,44,50] else 5.15
+	# The swept portal and gravity seed need negative space behind the
+	# payload. Keep its rim readable as it crosses the coloured wake.
+	if id in [44,59,60]: width *= .78
 	var path_length := a.distance_to(b)+2.0*arc
 	var turned: bool = c.shot.has("turn_at")
 	if turned: path_length = a.distance_to(c.shot.turn_point)+b.distance_to(c.shot.turn_point)
@@ -82,9 +85,18 @@ func _flight_trail(c: Dictionary,b: Vector3,p: Vector3,side: Vector3,t: float,se
 			var up := side.cross(dir).normalized()
 			var signum := 1 if i%2 else -1
 			var spin := sec*11.0+u*TAU
+			if id==59: spin = sec*17.-u*TAU
 			var offset := side*sin(spin)+up*cos(spin)
 			match kind:
 				Wake.TOXIN:
+					if id==33:
+						# A lateral weave follows the knife-carrying snake.
+						var coil := at+side*sin(u*TAU*1.68+t*TAU)*.48
+						_streak(edge,coil,.39*k,VENOM,.8)
+						if not crowded and i%2: _orb(coil,.17*k,GOLD)
+						edge=coil
+						prev=at
+						continue
 					# Droplets swell, then pull away under gravity.
 					var drop := at+offset*.48*width-UP*.84*u*u
 					var r := width*(.10+.18*k)
@@ -95,6 +107,7 @@ func _flight_trail(c: Dictionary,b: Vector3,p: Vector3,side: Vector3,t: float,se
 						_ring(drop,r*.64,Color("dbffa4",k),view.z,1.7*k)
 				Wake.RUNE:
 					var spiral := offset*width*.62*sin(u*PI)
+					if id==59: spiral = offset*width*u*.85
 					_streak(edge,at+spiral,.43,MAGIC,.46+.52*k)
 					_streak(tail,at-spiral,.43,Color("86a4ff"),.46+.52*k)
 					if not crowded and i%4 == 2:
@@ -118,6 +131,11 @@ func _flight_trail(c: Dictionary,b: Vector3,p: Vector3,side: Vector3,t: float,se
 					edge = point
 				Wake.FIRE:
 					var spark := at+offset*width*(.25+.41*u)+UP*u*.24
+					if id==50 and not crowded:
+						# Falling stars retain the colour of the rocket rail.
+						var star := spark-UP*u*u*1.6
+						_rod(star,star+UP*.43,.11,tone,Shape.CONE)
+						_orb(star,.18*k,PEARL)
 					_rod(spark,spark-dir*1.24*k,.26*k,ink,Shape.CONE)
 					if not crowded and id in [22,35,50]:
 						_halo(spark,1.65*k,ink,.72)
@@ -140,19 +158,32 @@ func _flight_trail(c: Dictionary,b: Vector3,p: Vector3,side: Vector3,t: float,se
 						_mist(at,width*1.68,Color("a7faff"),.54*k)
 						_streak(at-offset*.51,at-dir*.68-offset*.78,.51*k,ICE)
 				Wake.RAINBOW:
-					var spread := up*.44
-					_streak(prev+spread,at+spread,.89,Color("ff4940"),.41+.51*k)
-					_streak(prev,at,.89,Color("70ff4b"),.41+.51*k)
-					_streak(prev-spread,at-spread,.89,Color("4697ff"),.41+.51*k)
+					# The prismatic strands share one curved centreline.
+					# Join consecutive edges to prevent gaps at the apex.
+					var spread := up*(.54+.27*u)
+					_streak(edge,at+spread,.78,Color("ff4940"),.41+.51*k)
+					_streak(prev,at,.78,Color("70ff4b"),.41+.51*k)
+					_streak(tail,at-spread,.78,Color("4697ff"),.41+.51*k)
+					if not crowded:
+						_streak(at-spread,at+spread,.17,PEARL,.7*k)
+						_orb(at+spread*signum,.19*k,GOLD)
+					edge=at+spread
+					tail=at-spread
 				Wake.SAND:
-					var grain := at+offset*.61-UP*.92*u*u
+					var grain := at+offset*(.18+.65*absf(2.*u-1.))-UP*.92*u*u
 					_draw_part(Shape.BLOCK,grain,ONE*.23*k,GOLD,Basis(side,spin))
 					_streak(grain,grain-UP*.59*k,.35,GOLD)
 					if not crowded and i%2: _ring(at,.36+.34*u,Color(GOLD,.74*k),dir,1.8)
 				Wake.DUST:
 					var chip := at+offset*.38*width-UP*.52*u*u
-					_mist(chip,1.51*width,Color("ffe2b7"),.82*k)
-					_draw_part(Shape.BLOCK,chip,ONE*.27*k,Color("886359"),Basis(side,spin))
+					if id==49:
+						var needle := chip+offset*.84-dir*.48
+						_rod(chip,needle,.15*k,Color("26644c"),Shape.CONE)
+						_streak(chip,needle,.18,GOLD,k)
+						_draw_part(Shape.DROPLET,chip,ONE*.26*k,Color("ffb13d"))
+					else:
+						_mist(chip,1.51*width,Color("ffe2b7"),.82*k)
+						_draw_part(Shape.BLOCK,chip,ONE*.27*k,Color("886359"),Basis(side,spin))
 				Wake.BRASS:
 					if i%2: _streak(at+offset*.33,prev+offset*.26,.31,GOLD,k)
 		prev = at

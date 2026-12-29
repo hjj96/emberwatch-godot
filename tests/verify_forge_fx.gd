@@ -184,6 +184,7 @@ func _run() -> void:
 			checked += 1
 			await process_frame
 		_check(checked == 98,"expected 95 rigs plus three alternate attacks")
+		_test_release_shapes(b,fx)
 		_test_impacts(b,fx)
 		for legend in [63,64,65]:
 			_stress(b,fx,map,legend)
@@ -192,6 +193,41 @@ func _run() -> void:
 	await game.menu.stop_music_for_exit()
 	print("FORGE FX checked=",checked," peak=",peak," failures=",errors.size())
 	quit(0 if errors.is_empty() else 1)
+
+# Every advanced weapon has a directional release. Under load the
+# silhouette gives way to the shared flash without dropping the cast.
+func _test_release_shapes(b: Node3D,fx: Node3D) -> void:
+	var recipes = preload("res://scenes/fusion_recipes.gd")
+	var p: Vector3 = b._world(Vector2(-4,4),2.3)
+	var target := p+Vector3.RIGHT*6.
+	var groups := [0,0,0,0,0]
+	for id in recipes.PAIRS:
+		var tier: int = recipes.chain(id).size()
+		if tier<3: continue
+		groups[tier]+=1
+		fx._release(p,target,id,fx.GOLD)
+		var clip: Dictionary = fx.clips[fx.Layer.DEBRIS][0]
+		_check(clip.tier==tier,"wrong launch tier "+str(id))
+		b.elapsed+=.09
+		fx._process(.09)
+		var detail: PackedInt32Array = fx.count.duplicate()
+		# Only the additional strokes differ. Compare the same frame.
+		clip.tier=2
+		fx.last_frame=-1.
+		fx._process(.09)
+		_check(fx.count!=detail,"missing launch silhouette "+str(id))
+		fx.clear()
+	_check(groups[3]==30 and groups[4]==15,"unexpected high-tier coverage")
+	for id in recipes.PAIRS:
+		if recipes.chain(id).size()>=3: fx._release(p,target,id,fx.GOLD)
+	b.elapsed+=.09
+	fx._process(.09)
+	_check(fx.crowded and fx.skipped==0,"saturated release battery")
+	_check(fx.clips[fx.Layer.DEBRIS].size()==45,"lost high-tier release")
+	b.elapsed+=.5
+	fx._process(.5)
+	_check(not fx.is_processing(),"stale muzzle strokes")
+	fx.clear()
 
 func _stress(b: Node3D,fx: Node3D,map: String,legend: int) -> void:
 	var kind := str(legend)+" "+map

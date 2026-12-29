@@ -34,6 +34,8 @@ const ATTACK := {
 var _well := UI.box(UI.INK,UI.LINE,8)
 var _key := UI.box(UI.INK,UI.LINE,5,0,0,2)
 var _key_on := UI.box(UI.GOLD,UI.MINT,5,0,0,2)
+var _rank := UI.box(UI.INK,UI.LINE,5)
+var _percent := UI.box(UI.MINT,UI.INK,15,0,0,2)
 var _focus := UI.box(Color.TRANSPARENT,UI.GOLD,10,0,0,3)
 var _shadow := UI.box(Color("#180c0999"),Color.TRANSPARENT,10,0,0,0)
 
@@ -43,6 +45,7 @@ var slot_number := 0
 var kind: String
 var stat: String
 var reward: String
+var badge: String
 var title: String
 var _usage: String
 var advice := {}
@@ -106,6 +109,7 @@ func configure(slot: int, track: Node) -> void:
 			"walls": _usage = LANG.t("В бою · 2 для строительства")
 			"size": _usage = LANG.t("Шире зона попадания")
 			_: _usage = LANG.t("Усиление одной башни")
+	badge=LANG.t("УР. %d")%_tier if art else reward
 	advice=preload("res://scenes/reward_advice.gd").describe(track._forge,item)
 	_stamp=0.0
 	if not advice.is_empty(): _usage=advice.usage
@@ -214,7 +218,9 @@ func _face(t: float, lift: float) -> void:
 		draw_circle(point,2.8,Color(tone,.74),true,-1,true)
 	UI.divider(self,Vector2(size.x*.5,232),86,tone)
 	_line(title,261,27,UI.TEXT,size.x-35)
-	_line(reward,302,20 if art else 43,UI.MINT if art else UI.GOLD,size.x-36,art!=null)
+	if art: _line(reward,302,20,UI.MINT,size.x-36,true)
+	elif stat=="walls": _line(reward,302,35,UI.GOLD)
+	else: _line(LANG.t("Усиление").to_upper(),302,21,tone.lightened(.22))
 	if disabled:
 		if _stamp>0: glow(self,Vector2(size.x*.5,344),Vector2(302,118),Color(UI.MINT,_stamp*3.0))
 		draw_style_box(_key_on,Rect2(53,328,size.x-106,32))
@@ -240,11 +246,19 @@ func _badges() -> void:
 	else:
 		var y := key.get_center().y+(font.get_ascent(22)-font.get_descent(22))*.5
 		draw_string(font,Vector2(key.position.x,y),str(slot_number),HORIZONTAL_ALIGNMENT_CENTER,key.size.x,22,UI.INK if highlight else UI.TEXT)
+	if stat=="walls": return
+	# A framed tier belongs to a tower. Filled seals denote consumable boosts.
+	var width:=72. if art else 85.
+	var box:=Rect2(size.x-width-20.,20,width,32)
 	if art:
-		var badge := Rect2(size.x-86,20,66,32)
-		draw_style_box(_key,badge)
-		var y := badge.get_center().y+(font.get_ascent(18)-font.get_descent(18))*.5
-		draw_string(font,Vector2(badge.position.x,y),LANG.t("УР. %d") % _tier,HORIZONTAL_ALIGNMENT_CENTER,badge.size.x,18,TIER_TONES[_tier])
+		_rank.border_color=TIER_TONES[_tier]
+		draw_style_box(_rank,box)
+	else:
+		_percent.bg_color=tone.lightened(.2)
+		draw_style_box(_percent,box)
+	var px:=18 if art else 21
+	var base:=box.get_center().y+(font.get_ascent(px)-font.get_descent(px))*.5
+	draw_string(font,Vector2(box.position.x,base),badge,HORIZONTAL_ALIGNMENT_CENTER,width,px,TIER_TONES[_tier] if art else UI.INK)
 
 # Let the art demonstrate the reward on hover. All motion is local to the
 # illustration, independent of the paused battle and its random streams.

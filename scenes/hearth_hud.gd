@@ -125,7 +125,7 @@ func _watch(p: Vector2) -> void:
 	draw_string(UI.heading(), p+Vector2(68,27), wave_text, HORIZONTAL_ALIGNMENT_LEFT,116,wave_size,accent)
 	var px:=14
 	while px>11 and UI.body().get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>191: px-=1
-	draw_string(UI.body(),p+Vector2(68,46),text,HORIZONTAL_ALIGNMENT_LEFT,191,px,accent if alarm else UI.TEXT)
+	draw_string(UI.body(),p+Vector2(68,46),text,HORIZONTAL_ALIGNMENT_LEFT,191,px,accent if alarm else UI.MUTED)
 	draw_line(p+Vector2(263,11),p+Vector2(263,47),UI.LINE,1)
 	var count: int=g.arcade_horde.signals.alive
 	draw_string(UI.body(),p+Vector2(185,26),LANG.t("Враги %d")%count,HORIZONTAL_ALIGNMENT_RIGHT,70,14,UI.DANGER if count else UI.MUTED)
@@ -161,7 +161,7 @@ func _chief(origin: Vector2, boss: Dictionary) -> void:
 func _call_sign(p: Vector2) -> void:
 	var charged := _charge == 100
 	var title := LANG.t("Зов очага")
-	UI.plank(self,Rect2(p,CALL),8)
+	UI.plank(self,Rect2(p,CALL),8,true,not charged)
 	if charged:
 		var signals: RefCounted=g.arcade_horde.signals
 		for i in 2:
@@ -172,7 +172,7 @@ func _call_sign(p: Vector2) -> void:
 			var hint: String=LONG_RANGE[i] if not hot else NEARBY[i]
 			draw_string(UI.body(),at+Vector2(58,14),LANG.t(hint),HORIZONTAL_ALIGNMENT_LEFT,87,12,UI.MINT if hot else UI.DANGER if _blocked else UI.TEXT)
 	else:
-		draw_string(UI.heading(),p+Vector2(59,25),title,HORIZONTAL_ALIGNMENT_LEFT,120,16,UI.TEXT)
+		draw_string(UI.heading(),p+Vector2(59,25),title,HORIZONTAL_ALIGNMENT_LEFT,120,16,UI.MUTED)
 		draw_style_box(_socket,Rect2(p+Vector2(173,17),Vector2(27,24)))
 		draw_string(UI.heading(),p+Vector2(173,35),"G",HORIZONTAL_ALIGNMENT_CENTER,27,17,UI.GOLD)
 		var at := p+Vector2(60,37)

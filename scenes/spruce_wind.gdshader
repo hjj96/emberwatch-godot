@@ -155,8 +155,14 @@ float obstruction(vec3 pos,vec4 target,mat4 view,bool ortho) {
 	vec3 focus=(view*vec4(target.xyz,1.)).xyz;
 	if (pos.z<focus.z+.12 || focus.z>-.02) return 0.;
 	vec2 gap=pos.xy*(ortho ? 1. : focus.z/min(pos.z,-.01))-focus.xy;
-	float distance_to_focus=length(gap*vec2(.99,.756));
-	return (1.-smoothstep(.735,1.342,distance_to_focus))*smoothstep(.12,.48,pos.z-focus.z);
+	// Follow the projected torso. Keep the overlapping crown as a soft
+	// stipple instead of punching a fully transparent hole through the tree.
+	float distance_to_focus=length(gap*vec2(.98,.78));
+	float center=1.-smoothstep(.58,1.23,distance_to_focus);
+	float fringe=1.-smoothstep(.85,1.82,distance_to_focus);
+	float leaves=.70*center+.17*fringe;
+	float trunk=1.-smoothstep(.38,.78,distance_to_focus);
+	return mix(trunk,leaves,foliage.x)*smoothstep(.12,.48,pos.z-focus.z);
 }
 
 void fragment() {

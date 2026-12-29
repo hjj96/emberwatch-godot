@@ -1,6 +1,7 @@
 extends Node3D
 ## Rebuild only the live silhouettes, from the same clock used for damage.
 ## Geometry is pooled by shape, not by shot. An entire battery shares each draw.
+const DANGER = preload("res://scenes/danger_zone.gd")
 const MARKS = preload("res://scenes/impact_marks.gd")
 const UP := Vector3.UP
 const ONE := Vector3.ONE
@@ -13,7 +14,7 @@ const VENOM := Color("cafa59")
 const MAGIC := Color("df90ff")
 enum Shape {
 	ROD, CONE, GEM, METAL, ORB, RING, FAINT, POOL, AURA, BLOCK, STREAK, WAVE,
-	MIST, RUNES, ACCRETION, CINDERS, CRYSTAL, DROPLET, FLAME_JET,
+	MIST, RUNES, ACCRETION, CINDERS, CRYSTAL, DROPLET, FLAME_JET, DANGER_ZONE,
 }
 const SHADERS := {
 	Shape.AURA: preload("res://scenes/forge_radiance.gdshader"),
@@ -34,6 +35,8 @@ var count := PackedInt32Array()
 var clips: Array = [[], [], []]
 var view := Basis.IDENTITY
 var crowded := false
+# Merge identical targets only, preserving each distinct attack boundary.
+var danger_spots: Dictionary[Vector3,float] = {}
 # Local coordinates for the parts of one moving round. Never scale the
 # world-space destination, trail path, artillery mount or the next clip.
 var _shot_pivot := Vector3.ZERO
@@ -119,6 +122,7 @@ func setup(layer: Node3D, force_draw := false) -> void:
 	var flame:=prism.duplicate() as CylinderMesh
 	flame.rings=5
 	_batch(flame,768)
+	_batch(DANGER.tile(),BUDGET[Layer.FLIGHT],false,true)
 	for slot in LightSlot.size():
 		var lamp := OmniLight3D.new()
 		lamp.shadow_enabled = false
@@ -130,6 +134,14 @@ func setup(layer: Node3D, force_draw := false) -> void:
 		_strength.append(0.0)
 
 func _material(shape: int, lit: bool, translucent: bool) -> Material:
+	if shape == Shape.DANGER_ZONE:
+		var warning := ShaderMaterial.new()
+		warning.shader=DANGER.INK
+		warning.render_priority=1
+		warning.set_shader_parameter("pooled",true)
+		warning.set_shader_parameter("terrain",combat.g.build.tower_range.ground_texture(combat.g))
+		warning.set_shader_parameter("conform",true)
+		return warning
 	if SHADERS.has(shape):
 		var ink:=ShaderMaterial.new()
 		ink.shader=SHADERS[shape]
@@ -194,6 +206,7 @@ func clear() -> void:
 			_dispose(clip)
 		lane.clear()
 	for pool in batches: pool.visible_instance_count = 0
+	danger_spots.clear()
 	count.fill(0)
 	for lamp in lights: lamp.hide()
 	_strength.fill(0)
@@ -238,6 +251,7 @@ func _process(_delta: float) -> void:
 	if now == last_frame: return
 	last_frame = now
 	for material in _animated: material.set_shader_parameter("clock",now)
+	danger_spots.clear()
 	count.fill(0)
 	_strength.fill(0)
 	singularity=Vector4.ZERO
@@ -262,6 +276,9 @@ func _process(_delta: float) -> void:
 			if sec >= 0.0:
 				clip.render.call(clip,sec/float(clip.life),sec)
 				_shot_scale=1.0
+	for spot: Vector3 in danger_spots:
+		var at:=Vector2(spot.x,spot.y)
+		_draw_part(Shape.DANGER_ZONE,_at(at,.11),Vector3(spot.z,1.,spot.z),Color(1.,1.,1.,danger_spots[spot]))
 	for i in batches.size():
 		batches[i].visible_instance_count = count[i]
 	for slot in lights.size(): lights[slot].visible = _strength[slot] > 0

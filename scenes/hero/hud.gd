@@ -46,7 +46,7 @@ func _draw() -> void:
 	if not g: return
 	var index:int=kit.pending if kit.pending>=0 else kit.weapon
 	var paint:Color=T.TINT[index]
-	UI.plank(self,Rect2(Vector2.ZERO,size),7.,false)
+	UI.plank(self,Rect2(Vector2.ZERO,size),7.,false,kit.points==0 and not is_hovered())
 	var beat:=sin(PI*clampf((g.now-kit.switched_at)/.32,0.,1.))
 	draw_style_box(_watch,Rect2(8,7,48,48))
 	I.weapon(self,index,Vector2(32,31),45.+beat*7.,-.30*beat)
@@ -78,7 +78,7 @@ func _draw() -> void:
 	var zone:=Rect2(192,8,79,46).grow(1.38*pulse)
 	var on:bool=kit.points>0 or is_hovered()
 	draw_style_box(_gold if on else _watch,zone)
-	var ink:=UI.INK if on else UI.GOLD
+	var ink:=UI.INK if on else UI.MUTED
 	draw_string(UI.body(),Vector2(196,26),"H",HORIZONTAL_ALIGNMENT_CENTER,71,16,ink)
 	draw_string(UI.heading(),Vector2(196,45),"+%d"%kit.points if kit.points else LANG.t("Герой"),HORIZONTAL_ALIGNMENT_CENTER,71,17,ink)
 	# Keep the world live when a point arrives. The invitation expires

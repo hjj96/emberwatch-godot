@@ -1,5 +1,10 @@
 shader_type spatial;
 render_mode world_vertex_coords, cull_disabled, diffuse_lambert, specular_disabled;
+uniform sampler2D footprints : hint_default_black, filter_linear, repeat_disable;
+uniform float footprint_span=104.;
+uniform sampler2D coverage : filter_linear, repeat_disable;
+uniform float span;
+uniform float hearth_radius;
 uniform vec4 root_color : source_color = vec4(.265,.412,.293,1.0);
 uniform vec4 tip_color : source_color = vec4(.498,.579,.326,1.0);
 uniform float wind_clock = -1.0; // Negative uses the game clock; nonnegative is for matching capture frames.
@@ -23,6 +28,12 @@ void vertex() {
 	VERTEX.y=center.y+min(offset.y,0.0)+max(offset.y,0.0)*height;
 	float h=UV.y;
 
+	// The green channel is distance from the centreline as a fraction
+	// of nine metres. The seeded fans start 3.2 m out, well past the gravel itself.
+	float trail=textureLod(coverage,center.xz/span+.5,0.).g*9.;
+	float edge=min(trail-1.75,length(center.xz)-hearth_radius);
+	float wear=textureLod(footprints,center.xz/footprint_span+.5,0.).r;
+	float press=max(.66*(1.-smoothstep(1.,2.62,edge)),smoothstep(.01,.95,wear));
 	// One low wave runs across entire clumps. Only the upper blade responds
 	// to the quicker crosswind, and the buried feet have exactly zero motion.
 	float t=wind_clock<0.0 ? (scene_clock<0. ? TIME : scene_clock) : wind_clock;
@@ -48,8 +59,9 @@ void vertex() {
 		wind_bend+=radial/max(.01,r)*.28*swash*h*h;
 	}
 	wind_bend+=away/max(.12,dist)*.18*foot*h*h;
+	wind_bend=mix(wind_bend,wind*.22*h*h*width,press);
 	VERTEX.xz+=wind_bend;
-	VERTEX.y-=max(.0,offset.y)*(.62*foot+.27*swash);
+	VERTEX.y-=max(.0,offset.y)*height*max(.91*press,.62*foot+.27*swash);
 
 	// A smooth fold gives either side of the leaf its own soft facing,
 	// without turning the canopy into a pattern of dark cut-outs.
@@ -62,6 +74,7 @@ void vertex() {
 	float warmth=fract(dot(center.xz,vec2(.873,.413)))-.5;
 	blade_color=mix(root_color.rgb,tip_color.rgb,tone)*(vec3(1.0)+vec3(.21,.08,-.20)*warmth);
 	blade_color*=.88+.20*tip+.10*tip*gust;
+	blade_color*=1.-.24*press-.23*wear;
 	blade_color+=vec3(.62,.27,.03)*swash*tip;
 }
 

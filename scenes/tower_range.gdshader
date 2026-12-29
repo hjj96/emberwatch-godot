@@ -17,7 +17,12 @@ uniform float bolt_rise;
 uniform float target_height;
 uniform vec3 muzzle;
 uniform vec3 clear_ink : source_color = vec3(.38, .97, .81);
-uniform vec3 danger_ink : source_color = vec3(1., .285, .165);
+// Cool slate hatch means obstructed fire. Reserve red for hostile attacks.
+uniform vec3 cover_ink : source_color = vec3(.47, .59, .78);
+uniform int zone_count = 0;
+uniform vec3 zones[16];
+uniform vec3 arcs[16];
+varying float quiet;
 varying vec2 offset;
 varying float blocked;
 
@@ -28,6 +33,18 @@ float floor_at(vec2 p) {
 void vertex() {
 	offset = VERTEX.xz;
 	vec2 at = offset + MODEL_MATRIX[3].xz;
+	// Bounded per vertex, never per pixel. Silence the ally overlay only
+	// where an incoming hit needs contrast, including line-of-sight hatching.
+	quiet = 1.;
+	for (int i = 0; i < zone_count; i++) {
+		vec2 delta = at-zones[i].xy;
+		float radial = length(delta);
+		float dist = radial-zones[i].z;
+		if (arcs[i].z>0.) {
+			dist = max(dist,arcs[i].z*radial-dot(arcs[i].xy,delta));
+		}
+		quiet = min(quiet,smoothstep(.0,.56,dist));
+	}
 	float floor_y = floor_at(at);
 	VERTEX.y = floor_y+.065;
 	float d = length(offset);
@@ -76,8 +93,8 @@ void fragment() {
 	float line = max(max(max(rim,tick),graduations*.30),limit*step(.75,minimum));
 	float band = (offset.x+offset.y)*1.6;
 	float hatch = smoothstep(.62,.85,sin(band*TAU))*(1.-smoothstep(.10,.43,fwidth(band)));
-	ALBEDO = mix(clear_ink,danger_ink,mask);
-	ALPHA = alpha*min(.92,.073+fade*.16+mask*(.112+.097*hatch)+line*.73);
+	ALBEDO = mix(clear_ink,cover_ink,mask*.88);
+	ALPHA = alpha*min(.92,.047+fade*.13+mask*(.064+.126*hatch)+line*.75);
 	vec3 prior_ink = vec3(1.,.61,.16);
 	if (previous_reach > 0.) {
 		float previous = 1.-smoothstep(.045,.09+edge,abs(d-previous_reach));
@@ -100,4 +117,5 @@ void fragment() {
 		ALBEDO = mix(ALBEDO,prior_ink,prior);
 		ALPHA = max(ALPHA,max(.94*max(prior,proposed),growth*.23));
 	}
+	ALPHA *= mix(.07,1.,quiet);
 }

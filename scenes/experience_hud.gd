@@ -14,6 +14,7 @@ const ARM_MS := 180
 var game: Node3D
 var track: Node
 var cards: Array[Button] = []
+var fusion := preload("res://scenes/fusion_preview.gd").new()
 var opened := false
 var _selected := -1
 var _armed_at := 0
@@ -43,6 +44,8 @@ func setup(live: Node3D, experience: Node) -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_process_input(false)
 	set_process(false)
+	add_child(fusion)
+	fusion.size=fusion.DRAFT
 	for i in track.CARD_COUNT:
 		var b := CARD.new()
 		b.name = "Reward%d" % (i+1)
@@ -91,6 +94,7 @@ func present() -> void:
 func _deal() -> void:
 	_armed_at = Time.get_ticks_msec() + ARM_MS
 	_selected = -1
+	fusion.hide()
 	_animating_pick = false
 	_pick_time = 0.0
 	_first_reward = ""
@@ -114,6 +118,8 @@ func _deal() -> void:
 
 func _layout() -> void:
 	_draft_scale = minf(1.0,minf(size.x/(WINDOW_SIZE.x+32),size.y/(WINDOW_SIZE.y+32)))
+	fusion.position=(size*.5+Vector2(52.,-WINDOW_SIZE.y*.5+12.)*_draft_scale).round()
+	fusion.scale=Vector2.ONE*_draft_scale
 	for i in cards.size():
 		var offset := Vector2((i-(cards.size()-1)*.5)*CARD.STRIDE, CARD_OFFSET)
 		cards[i].scale = Vector2.ONE*_draft_scale
@@ -132,6 +138,9 @@ func _leave(slot: int) -> void:
 func _select(slot: int, pointer := Vector2.ZERO) -> void:
 	if _animating_pick or not opened: return
 	if slot in track.picked: slot = -1
+	if _selected!=slot:
+		if slot<0: fusion.hide()
+		else: fusion.present(track._forge.combat.rules.catalog,cards[slot].advice)
 	_selected = slot
 	for i in cards.size(): cards[i].select(i == slot,pointer if i==slot else Vector2.ZERO)
 
@@ -181,6 +190,7 @@ func after_choice(item: Dictionary) -> void:
 	if track.pending:
 		_deal()
 		return
+	fusion.hide()
 	for card in cards: card.hide()
 	opened = false
 	set_process_input(false)
@@ -251,7 +261,7 @@ func _draw() -> void:
 func _draw_gauge() -> void:
 	var corner := Vector2((size.x-GAUGE_SIZE.x)*.5, size.y-UI.GAUGE_BOTTOM-GAUGE_SIZE.y)
 	var frame := Rect2(corner, GAUGE_SIZE)
-	UI.plank(self, frame, 9.0)
+	UI.plank(self, frame, 9.0, true, _flash<.05)
 	var middle := frame.get_center().y
 	# The same ascending gold chevrons mark both the level and the leading spark.
 	var crest := corner+Vector2(31,17)
@@ -293,6 +303,7 @@ func _draw_draft() -> void:
 	var second: bool = not track.picked.is_empty()
 	var exit_progress := progress if second else 0.0
 	var alpha := smoothstep(0,.15,_age)*(1.0-smoothstep(.45,1.0,exit_progress))
+	fusion.modulate.a=alpha
 	var veil := _backdrop if track.pending>1 else _backdrop*(1.0-smoothstep(.57,1.0,exit_progress))
 	draw_rect(Rect2(Vector2.ZERO,size),Color(Color("#060e1a"),.76*veil))
 	draw_set_transform(mid*(1.0-_draft_scale),0.0,Vector2.ONE*_draft_scale)

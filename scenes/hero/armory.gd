@@ -12,6 +12,7 @@ const WELL:=Rect2(34,74,425,280)
 const LEFT:=34.
 const RIGHT:=495.
 const SKILL_W:=501.
+const MEASURES:=["Урон оружия","Скорость атак","Макс. здоровье","До нового рывка","Лечение за серию"]
 var g:Node3D
 var kit:RefCounted
 var opened:=false
@@ -29,6 +30,7 @@ var _cell:=UI.box(Color("111e2ce8"),Color("4b4c49"),8)
 var _highlight:=UI.box(Color("233648"),UI.GOLD,9,0,0,2)
 var _spend:=UI.face(true)
 var _selected:=-1
+var _pointer_selection:=false
 var _weapon:=0
 var _clock:=0.
 var _spent:=-10.
@@ -80,6 +82,7 @@ func setup(live:Node3D) -> void:
 		b.draw.connect(_row.bind(b,i))
 		b.pressed.connect(_train.bind(i))
 		b.gui_input.connect(_point_by_mouse.bind(i))
+		b.mouse_exited.connect(_leave_skill.bind(i))
 		skills.append(b)
 	_camera=_button(Rect2(LEFT,595,330,41))
 	_camera.pressed.connect(_toggle_camera)
@@ -117,7 +120,7 @@ func open() -> void:
 	get_viewport().gui_release_focus()
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	opened=true
-	_selected=-1
+	_point(-1)
 	_clock=0.
 	_spent=-10.
 	_hover.fill(0.)
@@ -169,10 +172,14 @@ func _spin(e:InputEvent) -> void:
 
 func _point_by_mouse(e:InputEvent,id:int) -> void:
 	# A stationary cursor under a moving panel must not steal keyboard focus.
-	if e is InputEventMouseMotion and e.relative.length_squared()>0.: _point(id)
+	if e is InputEventMouseMotion and e.relative.length_squared()>0.: _point(id,true)
 
-func _point(id:int) -> void:
+func _leave_skill(id:int) -> void:
+	if _pointer_selection and _selected==id: _point(-1)
+
+func _point(id:int,pointer:=false) -> void:
 	_selected=id
+	_pointer_selection=pointer
 
 func _demo() -> void:
 	if stage: stage.select(_weapon,kit.tempo(),true)
@@ -186,7 +193,7 @@ func _equip(id:int) -> void:
 
 func _train(id:int) -> void:
 	if not kit.spend(id): return
-	_selected=id
+	_point(id,skills[id].is_hovered())
 	_last=id
 	_spent=_clock
 	if stage: stage.tempo=kit.tempo()
@@ -212,6 +219,10 @@ func _update() -> void:
 		b.disabled=kit.points<=0 or rank>=KIT.MAX_RANK
 		b.mouse_default_cursor_shape=Control.CURSOR_ARROW if b.disabled else Control.CURSOR_POINTING_HAND
 		b.accessibility_name="%s  %d / %d  ·  %s"%[LANG.t(KIT.NAMES[i]),rank,KIT.MAX_RANK,LANG.t(KIT.NOTES[i])]
+		if rank<KIT.MAX_RANK:
+			b.accessibility_name+=". "+_comparison(i,rank)
+			if rank+1==KIT.RUNE_RANK:
+				b.accessibility_name+=". "+LANG.t("Откроется руна")+" "+LANG.t(KIT.RUNES[i])+". "+LANG.t(KIT.DETAILS[i])
 		b.queue_redraw()
 	panel.queue_redraw()
 
@@ -276,10 +287,23 @@ func _board() -> void:
 	I.string_at(panel,LEFT,553,425,LANG.t(T.NOTES[_weapon]),16,UI.TEXT)
 	var heading:=LANG.t("Рывок  ·  ПКМ")
 	var detail:=LANG.t("Первый удар за 0,66 с после рывка получает +%d%% урона.")%roundi(100.*(kit.dash_bonus()-1.))
+	var ink:=UI.MINT
+	var indent:=0.
 	if _selected>=0:
-		heading=LANG.t(KIT.RUNES[_selected])+"  ·  "+(LANG.t("Руна активна") if kit.rune(_selected) else LANG.t("Ранг 3"))
+		var status:=LANG.t("Руна активна") if kit.rune(_selected) else LANG.t("Ранг 3")
+		ink=I.TINT[_selected]
+		if kit.ranks[_selected]+1==KIT.RUNE_RANK:
+			status=LANG.t("Откроется руна")
+			ink=UI.GOLD
+		elif _selected==_last and kit.ranks[_last]==KIT.RUNE_RANK and _clock-_spent<1.5:
+			status=LANG.t("Новая руна")
+			ink=UI.GOLD
+		if ink==UI.GOLD:
+			I.mark(panel,5,Vector2(RIGHT+12,541),25.)
+			indent=29.
+		heading=LANG.t(KIT.RUNES[_selected])+"  ·  "+status
 		detail=LANG.t(KIT.DETAILS[_selected])
-	I.fill(panel,Vector2(RIGHT,548),heading,19,UI.MINT if _selected<0 else I.TINT[_selected],SKILL_W,HORIZONTAL_ALIGNMENT_LEFT,true)
+	I.fill(panel,Vector2(RIGHT+indent,548),heading,19,ink,SKILL_W-indent,HORIZONTAL_ALIGNMENT_LEFT,true)
 	I.fill(panel,Vector2(RIGHT,570),detail,16,UI.TEXT,SKILL_W)
 	UI.divider(panel,Vector2(515,584),469,Color(UI.LINE,.85))
 	I.string_at(panel,378,621,334,LANG.t("Удерживай ЛКМ для серии ударов"),16,UI.TEXT)
@@ -348,11 +372,16 @@ func _card(b:Button,id:int) -> void:
 
 func _bonus(id:int,rank:int) -> String:
 	match id:
-		KIT.Skill.POWER: return "+%d%%"%(rank*8)
-		KIT.Skill.TEMPO: return "+%d%%"%(rank*5)
-		KIT.Skill.VITALITY: return str(kit.max_health())
-		KIT.Skill.DASH: return LANG.decimal(LANG.t("%.2f с")%kit.dash_period())
-		_: return "+%d"%(rank*2)
+		KIT.Skill.POWER: return "+%d%%"%roundi((kit.power(false,rank)-1.)*100.)
+		KIT.Skill.TEMPO: return "+%d%%"%roundi((kit.tempo(rank)-1.)*100.)
+		KIT.Skill.VITALITY: return str(kit.max_health(rank))
+		KIT.Skill.DASH: return LANG.decimal(LANG.t("%.2f с")%kit.dash_period(rank))
+		_: return "+%d"%kit.blood_heal(rank)
+
+func _comparison(id:int,rank:int) -> String:
+	var text:=LANG.t(MEASURES[id])+"    "+_bonus(id,rank)
+	if rank<KIT.MAX_RANK: text+="  →  "+_bonus(id,rank+1)
+	return text
 
 func _row(b:Button,id:int) -> void:
 	var rank:int=kit.ranks[id]
@@ -364,20 +393,30 @@ func _row(b:Button,id:int) -> void:
 	var glow:=1.-smoothstep(.0,.46,_clock-_spent) if id==_last else 0.
 	I.mark(b,id,Vector2(34,38),44.+4*h+glow*9.)
 	I.fill(b,Vector2(67,30),LANG.t(KIT.NAMES[id]),21,hue,151,HORIZONTAL_ALIGNMENT_LEFT,true)
-	I.fill(b,Vector2(67,58),LANG.t(KIT.NOTES[id]),16,UI.TEXT,358)
+	var preview:=id==_selected and not maxed
+	var ready:bool=rank+1==KIT.RUNE_RANK and kit.points>0
+	if preview:
+		I.fill(b,Vector2(67,58),_comparison(id,rank),18,UI.MINT if not b.disabled else UI.MUTED,358)
+	else:
+		I.fill(b,Vector2(67,58),LANG.t(KIT.NOTES[id]),16,UI.TEXT,358)
 	for j in KIT.MAX_RANK:
 		var x:=228.+j*21.
 		var size:=8.+(glow*6. if j==rank-1 else 0.)
 		var tile:=Rect2(x,24.-size*.5,17.,size)
 		b.draw_rect(tile,Color("#060f19"))
 		b.draw_rect(tile.grow(-1.),hue if j<rank else Color("#374757"))
+		if preview and j==rank:
+			b.draw_rect(tile.grow(-1.),Color(hue,.45))
+			b.draw_rect(tile,hue,false,1.)
 		if j==KIT.RUNE_RANK-1:
 			var p:=tile.get_center()
-			b.draw_set_transform(p,PI*.25)
-			b.draw_rect(Rect2(-5,-5,10,10),UI.GOLD if rank>j else UI.LINE)
-			b.draw_rect(Rect2(-3,-3,6,6),Color.WHITE if rank>j else UI.INK)
+			if ready: b.draw_texture_rect(_light,Rect2(p-Vector2(19,19),Vector2(38,38)),false,Color(UI.GOLD,.8))
+			b.draw_set_transform(p,PI*.25,Vector2.ONE*(1.26 if ready else 1.))
+			b.draw_rect(Rect2(-5,-5,10,10),UI.GOLD if rank>j or ready else UI.LINE)
+			b.draw_rect(Rect2(-3,-3,6,6),UI.TEXT if rank>j else UI.INK)
 			b.draw_set_transform(Vector2.ZERO)
-	I.string_at(b,357,30,72,_bonus(id,rank),18,hue)
+	var label:="%d → %d"%[rank,rank+1] if preview else _bonus(id,rank)
+	I.string_at(b,357,30,72,label,18,UI.GOLD if ready else hue)
 	var button:=Rect2(442,16,42,45)
 	b.draw_style_box(_socket if b.disabled else _spend,button.grow(h*1.6))
 	if maxed:

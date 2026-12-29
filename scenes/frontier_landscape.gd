@@ -3,10 +3,16 @@ extends RefCounted
 ## Sample only simulation time so a draft, pause or restart freezes the scene.
 const WATER = preload("res://scenes/frontier_river.gdshader")
 const STEPS := 6
+const IMPRINT = preload("res://scenes/foundation_imprint.gd")
+const SIGHT = preload("res://scenes/hero/occlusion.gd")
+const RIM = preload("res://scenes/frontier_rim.gd")
+var outlines: Array[SIGHT]=[null,null]
+var sparks: Array[RIM]=[null,null]
 var trees:Array[ShaderMaterial]=[]
 var tips:ShaderMaterial
 var flowers:ShaderMaterial
 var river:ShaderMaterial
+var imprint: IMPRINT
 var _bounds:AABB
 var _rings:=PackedVector4Array()
 var _step:=0
@@ -21,6 +27,8 @@ func setup(g:Node3D) -> void:
 	if tuft: tips=tuft.multimesh.mesh.surface_get_material(0) as ShaderMaterial
 	var plant:=g.terrain.find_child("Flowers_*",true,false) as MeshInstance3D
 	if plant: flowers=plant.get_active_material(0) as ShaderMaterial
+	imprint=IMPRINT.new()
+	imprint.bind(g.arcade_horde.lighting.soil,tips,flowers)
 	var water:=g.terrain.find_child("Reedwater*surface",true,false) as MeshInstance3D
 	if not water: return
 	river=ShaderMaterial.new()
@@ -32,7 +40,26 @@ func setup(g:Node3D) -> void:
 	_rings.fill(Vector4(0.,0.,-5.,0.))
 	river.set_shader_parameter("wake",_rings)
 
+func _hero(g: Node3D, seat: int, model: Node3D, alive: bool) -> void:
+	if outlines[seat] and (not is_instance_valid(outlines[seat].actor) or outlines[seat].actor!=model):
+		outlines[seat].free()
+		sparks[seat].free()
+		outlines[seat]=null
+		sparks[seat]=null
+	if not model: return
+	if not outlines[seat]:
+		outlines[seat]=SIGHT.new()
+		g.terrain.add_child(outlines[seat])
+		outlines[seat].setup(model)
+		sparks[seat]=RIM.new()
+		g.terrain.add_child(sparks[seat])
+	outlines[seat].sample(g.cam,g.siege.enemies,alive)
+	sparks[seat].sample(g.camp_center,model.global_position,g.cam,g.now,alive and model.is_visible_in_tree())
+
 func sample(g:Node3D, daylight:Vector3, night:float, dusk:float, front:float, power:float) -> void:
+	imprint.refresh(g.build)
+	_hero(g,0,g.actor,g.hp>0)
+	_hero(g,1,g.crew.model if g.crew.local_player else null,g.crew.hp>0)
 	var time:float=g.now
 	var leaves:ShaderMaterial=g.raid_forest.timber.leaves.material
 	if leaves:

@@ -73,6 +73,13 @@ func _exercise(g: Node3D) -> void:
 	_check(not hud._animating_pick and xp.pending == 2, "opening input chose a card")
 	await create_timer(.65).timeout
 
+	for slot_id in xp.choices.size():
+		var item:Dictionary=xp.choices[slot_id]
+		var face:Button=hud.cards[slot_id]
+		if item.stat=="base":
+			_check(face.badge==face.LANG.t("УР. %d")%face._tier,"upper tower badge")
+		elif item.has("percent"):
+			_check(face.badge=="+%d%%"%item.percent,"upper boost badge")
 	var slot: int = xp.choices.find_custom(func(card): return card.stat == "base")
 	if not _check(slot >= 0, "missing tower"): return
 	var tower: Button = hud.cards[slot]

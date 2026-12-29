@@ -89,15 +89,17 @@ func setup(graphics_path: String = SETTINGS.GRAPHICS_PATH) -> void:
 	stack.add_theme_constant_override("separation",6)
 	_home.add_child(stack)
 	stack.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	stack.offset_left=-176
-	stack.offset_right=176
+	stack.offset_left=-192
+	stack.offset_right=192
 	stack.offset_top=-16
 	stack.offset_bottom=-16
 	stack.grow_vertical=Control.GROW_DIRECTION_BEGIN
-	var start:=_button(MAIN.TITLE,true,25)
+	var start:=_button(MAIN.TITLE,true,30)
 	start.name="MainMode"
 	start.tooltip_text="Продержись 30 минут · 24 волны"
-	start.custom_minimum_size.y=52
+	start.custom_minimum_size.y=64
+	start.add_theme_stylebox_override("focus",UI.box(Color.TRANSPARENT,Color("#ffecb6"),9,0,0,2))
+	start.draw.connect(_inlay.bind(start))
 	start.pressed.connect(func(): launch_requested.emit(MAIN.MAP_ID,MAIN.ID))
 	var sheen := ShaderMaterial.new()
 	sheen.shader = preload("res://scenes/start_sheen.gdshader")
@@ -108,19 +110,29 @@ func setup(graphics_path: String = SETTINGS.GRAPHICS_PATH) -> void:
 
 	var forge:=_button("Журнал рецептов",false,19)
 	forge.name="TowerForge"
-	forge.custom_minimum_size.y=42
+	forge.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
+	forge.custom_minimum_size.x=318
 	forge.tooltip_text="Все башни и последовательности слияния"
 	forge.pressed.connect(_open_forge.bind(forge))
 	stack.add_child(forge)
 
 	_settings_button = _button("Настройки",false,19)
 	_settings_button.name = "Settings"
+	_settings_button.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
+	_settings_button.custom_minimum_size.x=318
 	stack.add_child(_settings_button)
 	_settings_button.pressed.connect(_open_settings)
 	var exit := Button.new()
 	exit.name = "ExitGame"
 	exit.text = "Выйти из игры"
-	UI.button(exit,false,19,false,true)
+	UI.button(exit,false,16,true)
+	exit.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
+	exit.custom_minimum_size=Vector2(190,36)
+	exit.add_theme_stylebox_override("normal",UI.box(Color(UI.INK,.66),Color.TRANSPARENT,7))
+	exit.add_theme_stylebox_override("hover",UI.box(Color(UI.INK,.92),UI.LINE,7))
+	exit.add_theme_stylebox_override("pressed",UI.box(UI.INK,UI.LINE,7))
+	exit.add_theme_color_override("font_color",Color("#ccd2d6"))
+	exit.add_theme_color_override("font_hover_color",UI.TEXT)
 	exit.pressed.connect(_quit_game)
 	stack.add_child(exit)
 
@@ -131,6 +143,17 @@ func setup(graphics_path: String = SETTINGS.GRAPHICS_PATH) -> void:
 	_settings.closed.connect(_close_settings)
 	_settings.clicked.connect(_click)
 	_settings.audio_changed.connect(_refresh_music)
+
+func _inlay(button: Button) -> void:
+	# Keep the ornament outside both translated labels and inside the brass studs.
+	var middle := button.size*.5 + Vector2.DOWN * float(button.is_pressed())
+	var ink := Color("#64370e")
+	for side in [-1,1]:
+		var ray: Vector2 = Vector2.RIGHT * side
+		var jewel := middle+ray*147
+		button.draw_line(jewel+ray*7,jewel+ray*22,Color(ink,.6),1.5,true)
+		button.draw_colored_polygon(PackedVector2Array([jewel-Vector2(0,8),jewel+ray*5,jewel+Vector2(0,8),jewel-ray*5]),ink)
+		button.draw_circle(jewel,2.,UI.TEXT,true,-1,true)
 
 func _fit_menu(content: Control) -> void:
 	# Scale the logo, four-button stack and settings together on small viewports.

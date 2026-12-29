@@ -68,6 +68,39 @@ func _recipes(book: Control, en: bool) -> void:
 	_check(book._catalog[19].name == ("Tesla Tower" if en else "Башня Теслы"), "Tesla recipe")
 	await _screen(book, "journal")
 
+func _draft_previews(en:bool) -> void:
+	var xp:Node=game.experience
+	var forge:Node=game.battle_forge
+	var result:Control=xp.overlay.fusion
+	var catalog:Dictionary=forge.combat.rules.catalog
+	# The compact header is the narrower of the two presentations.
+	for id:int in forge.RECIPES.PAIRS:
+		var pair:Array=forge.RECIPES.PAIRS[id]
+		result.present(catalog,{"result":id,"effect":catalog[id].role,"warning":false})
+		_check(result.tier==forge.RECIPES.chain(id).size() and result.art==load("res://assets/forge/%d.webp"%id),"result tier and artwork "+str(id))
+		_check(result.recipe=="%s  +  %s"%[catalog[pair[0]].name,catalog[pair[1]].name],"directed ingredients "+str(id))
+		var width:float=result.size.x-result.size.y-18.
+		_check(UI.body().get_string_size(result.recipe,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x<=width,"recipe fits "+result.recipe)
+		if en: _english(result.accessibility_name,"fusion "+str(id))
+	result.hide()
+	forge.grant_card(93)
+	_check(forge.place_card(93,Vector2(-4,4))!="","place a tier III tower")
+	xp.pending=1
+	xp.choices.append(xp.PATH.tower_card(11))
+	xp.choices.append({"stat":"rate","percent":100})
+	xp.choices.append({"stat":"walls","count":10})
+	xp.choices.append(xp.PATH.tower_card(1))
+	xp.overlay.present()
+	xp.overlay._select(0)
+	_check(result.is_visible_in_tree() and result.result==95 and result.tier==4,"preview a matching draft reward")
+	xp.overlay._select(1)
+	_check(not result.visible and xp.overlay.cards[1].badge=="+100%","boost badge replaces fusion advice")
+	for i in [2,3]:
+		xp.overlay._select(i)
+		_check(not result.visible,"no stale preview on a non-recipe")
+	xp.pending=0
+	xp.overlay.after_choice(xp.choices[3])
+
 func _play(fort: Node3D, code: String) -> void:
 	LANG.select(code)
 	var en := code == "en"
@@ -123,6 +156,7 @@ func _play(fort: Node3D, code: String) -> void:
 	_check(card.title==("Projectile size" if en else "Размер снаряда"),"projectile size")
 	_check(card.accessibility_name.contains("Wider hit area" if en else "Шире зона попадания"),"larger hit area")
 	xp.choices.clear()
+	_draft_previews(en)
 	fort._leave_live()
 	await process_frame
 

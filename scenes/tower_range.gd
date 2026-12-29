@@ -3,6 +3,8 @@ extends MeshInstance3D
 ## standing infantry profile. Flying targets may clear a wall that infantry
 ## cannot. Preview queries never install moving parts on the visible ghost.
 const PAINT = preload("res://scenes/tower_range.gdshader")
+const DANGER = preload("res://scenes/danger_zone.gd")
+const MAX_DANGER := 16 # Keep in sync with tower_range.gdshader.
 const MOTION = preload("res://scenes/forge_motion.gd")
 # Same non-travelling attacks as forge_targeting._visible. Their sight test
 # uses the obstacle itself rather than a projectile's scenery hit height.
@@ -21,6 +23,9 @@ var minimum := 0.0
 var indirect := false
 var arc := 0.0
 var target_height := 0.0
+var _terrain: ImageTexture
+var _zones := PackedVector3Array()
+var _arcs := PackedVector3Array()
 var field: ImageTexture
 var heights := PackedFloat32Array()
 var width := 0
@@ -42,6 +47,46 @@ func _init() -> void:
 	paint.shader=PAINT
 	paint.render_priority=-2 # Keep the translucent placement model above the field.
 	material_override=paint
+	# Collect this frame's locked areas after the projectile batch.
+	process_priority=5
+
+func ground_texture(game: Node3D) -> ImageTexture:
+	if not _terrain:
+		var terrain:=PackedFloat32Array(game.data.ground)
+		var side:=roundi(sqrt(terrain.size()))
+		var image:=Image.create_from_data(side,side,false,Image.FORMAT_RF,terrain.to_byte_array())
+		_terrain=ImageTexture.create_from_image(image)
+	return _terrain
+
+func _process(_delta: float) -> void:
+	if not visible: return
+	var game: Node3D=get_parent().game
+	var active:=PackedVector3Array()
+	var arcs:=PackedVector3Array()
+	for mark: DANGER in get_tree().get_nodes_in_group(DANGER.GROUP):
+		if not mark.is_visible_in_tree() or mark.is_queued_for_deletion(): continue
+		var p:=mark.global_position
+		if center.distance_squared_to(Vector2(p.x,p.z))>pow(reach+mark.radius+.6,2.): continue
+		active.append(Vector3(p.x,p.z,mark.radius))
+		if mark.aperture<PI:
+			var heading:=mark.global_basis.z.normalized()
+			arcs.append(Vector3(heading.x,heading.z,cos(mark.aperture)))
+		else: arcs.append(Vector3.ZERO)
+		if active.size()==MAX_DANGER: break
+	var fx: Node3D=game.battle_forge.combat.fx
+	for zone: Vector3 in fx.danger_spots:
+		if active.size()==MAX_DANGER: break
+		if center.distance_squared_to(Vector2(zone.x,zone.y))<=pow(reach+zone.z+.6,2.):
+			active.append(zone)
+	if _zones==active and _arcs==arcs: return
+	_arcs=arcs.duplicate()
+	_zones=active.duplicate()
+	paint.set_shader_parameter("zone_count",active.size())
+	if not active.is_empty():
+		arcs.resize(MAX_DANGER)
+		paint.set_shader_parameter("arcs",arcs)
+		active.resize(MAX_DANGER)
+		paint.set_shader_parameter("zones",active)
 
 func invalidate() -> void:
 	_count=-1
@@ -168,11 +213,7 @@ func present(b: Node3D,row: Dictionary,model: Node3D) -> void:
 	muzzle=_port(model,id)
 	center=origin
 	position=Vector3(center.x,0,center.y)
-	if not mesh:
-		var terrain:=PackedFloat32Array(b.game.data.ground)
-		var side:=roundi(sqrt(terrain.size()))
-		var image:=Image.create_from_data(side,side,false,Image.FORMAT_RF,terrain.to_byte_array())
-		paint.set_shader_parameter("terrain",ImageTexture.create_from_image(image))
+	if not mesh: paint.set_shader_parameter("terrain",ground_texture(b.game))
 	var size: int=2*ceili(reach+.4)
 	if size!=span:
 		span=size

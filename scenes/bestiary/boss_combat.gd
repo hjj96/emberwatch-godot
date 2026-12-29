@@ -58,7 +58,7 @@ func _try_cast(battle: Node3D, foe: Dictionary, skill: Node3D) -> void:
 		return
 	var aim := target.global_position
 	foe.node.rotation.y = battle._yaw(at.direction_to(Vector2(aim.x, aim.z)))
-	if skill.cast(aim, candidates):
+	if skill.cast(aim, candidates, battle.g):
 		if not skill.web:
 			battle._trace_swing(foe,{"contact":battle.elapsed+skill.HAMMER_TIME},"hammer")
 		battle.g.events.append({"kind":"bossCast", "source":foe.id, "model":foe.bestiary, "at":aim, "origin":at, "time":battle.elapsed})

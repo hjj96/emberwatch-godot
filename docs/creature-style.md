@@ -253,6 +253,7 @@ godot --headless --path . --editor --import
 godot --headless --path . -- --verify
 godot --headless --path . --script res://tests/verify_creature_style.gd -- --expect-baked
 godot --headless --path . --script res://tests/verify_mob_gaze.gd
+godot --headless --path . -- --verify-orc-motion
 godot --headless --path . --script res://tests/verify_melee_sockets.gd
 godot --headless --path . --script res://tests/verify_glacier.gd
 godot --headless --path . --script res://tools/bake_status_contacts.gd

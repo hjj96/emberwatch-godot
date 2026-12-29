@@ -26,6 +26,7 @@ var scout: Control
 var infinite_sections := false
 var auto_spawn := true
 var approaches: Control
+var defense := preload("res://scenes/defense_damage.gd").new()
 var minimap: Control
 var defeat_shown := false
 var updated := -10.0
@@ -45,6 +46,9 @@ func setup(live: Node3D, ui: bool, key: DirectionalLight3D, light: Environment) 
 	for k in ["wood","stone","shard"]:
 		g.stock[k]=0
 		g.bag[k]=0
+	# The 3D structure renderer belongs to the world even in a HUD-less run.
+	g.add_child(defense)
+	defense.setup(g)
 	if not ui: return
 	var confirmation:=preload("res://scenes/contact_flash.gd").new()
 	g.field_hud.add_child(confirmation)
@@ -124,6 +128,9 @@ func start_early() -> bool:
 	return true
 
 func tick(dt := 0.0) -> void:
+	if not minimap and g.now-updated>=.09:
+		updated=g.now
+		defense.sample()
 	targets.budget=targets.DECISIONS
 	for id in scrap.keys():
 		if g.now<float(scrap[id]): continue

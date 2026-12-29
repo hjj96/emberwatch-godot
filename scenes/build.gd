@@ -7,6 +7,7 @@ const REPAIR = preload("res://scenes/building_repair.gd")
 const UI = preload("res://scenes/ember_ui.gd")
 const BEVELS = preload("res://scenes/structure_bevels.gd")
 const SIGNALS = preload("res://scenes/field_signals.gd")
+const MASONRY = preload("res://scenes/masonry.gd")
 const JOINT = preload("res://scenes/barrier_joint.gd")
 const PLATFORM = preload("res://scenes/forge_platform.gd")
 const NAMES := {"wall":"Каменная стена","turret":"Баллиста","catapult":"Катапульта","cannon":"Тяжёлая пушка","spikes":"Шипы","gustplate":"Вихревая плита","gate":"Ворота","parapet":"Парапет","snare":"Колючий ковёр","stoneBasket":"Корзина","watchtower":"Дозорная башня","rollstone":"Валун"}
@@ -642,11 +643,13 @@ func template_for(row:Dictionary) -> Node3D:
 
 func _create_model(row: Dictionary) -> Node3D:
 	var node: Node3D = template_for(row).duplicate(0)
+	if is_barrier(row.type): MASONRY.install(node,row)
 	JOINT.apply(node,row)
 	add_child(node)
 	node.position = Vector3(row.x,mounts.datum(row),row.z)
 	if mounts.RIGS.has(row.type):
 		PLATFORM.attach(node)
+		MASONRY.install(node,row)
 		node.position.y += PLATFORM.HEIGHT
 	node.rotation.y = -float(row.yaw)
 	return node

@@ -1,5 +1,5 @@
 extends RefCounted
-## Bridge the gap to a rotated plinth without changing any wall courses.
+## Bridge the gap to a rotated plinth independently of the wall courses.
 const SCALE := preload("res://scenes/forge_platform.gd").FIELD_SCALE
 const SNAP_RANGE := 1.10
 const CAP := preload("res://scenes/forge_platform.gd").WALL_TOP
@@ -76,12 +76,30 @@ static func release(section: Dictionary,end: int) -> void:
 	section.erase("sockets")
 	section.erase("joint_profiles")
 	for part: MeshInstance3D in section.node.find_children("*","MeshInstance3D",true,false):
-		if part.has_meta(&"joint_source"): part.mesh = part.get_meta(&"joint_source")
+		var courses := body(part)
+		if courses!=part:
+			part.mesh=courses.mesh
+			part.remove_child(courses)
+			courses.queue_free()
+		elif part.has_meta(&"joint_source"):
+			part.mesh = part.get_meta(&"joint_source")
+
+# Keep the angle-dependent collar in the original slot. A socketed wall
+# carries its current bond as a separate child, so damage and repairs never
+# rebuild the clipped infill or change the opposite end.
+static func body(part: MeshInstance3D) -> MeshInstance3D:
+	var child := part.get_node_or_null("Courses") as MeshInstance3D
+	return child if child else part
 
 static func apply(node: Node3D,row: Dictionary) -> void:
 	if not row.has("sockets"): return
 	for part: MeshInstance3D in node.find_children("*","MeshInstance3D",true,false):
-		if not part.mesh or part.get_aabb().size.y<.01: continue # contact shadow
+		if part.name==&"Courses" or not part.mesh or part.get_aabb().size.y<.01: continue
+		if row.type=="wall" and body(part)==part:
+			var child := MeshInstance3D.new()
+			child.name="Courses"
+			child.mesh=part.mesh
+			part.add_child(child)
 		if not part.has_meta(&"joint_source"): part.set_meta(&"joint_source",part.mesh)
 		var key := str(row.type,row.sockets)
 		if not _meshes.has(key):
@@ -106,16 +124,13 @@ static func apply(node: Node3D,row: Dictionary) -> void:
 		part.mesh = trim.commit(_meshes[key].duplicate())
 
 static func _join_mesh(source: Mesh,wall: bool,sockets: Vector2) -> ArrayMesh:
-	var data := source.surface_get_arrays(0)
-	var v: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
-	var ix: PackedInt32Array = data[Mesh.ARRAY_INDEX]
-	# A shared collar covers the last few centimetres. Preserve the original
-	# wall vertices, especially the crown when there are towers on both ends.
 	var batch := BEVELS.Batch.new()
-	batch.points=v
-	batch.normals=data[Mesh.ARRAY_NORMAL]
-	batch.colors=data[Mesh.ARRAY_COLOR]
-	batch.triangles=ix
+	if not wall:
+		var data := source.surface_get_arrays(0)
+		batch.points=data[Mesh.ARRAY_VERTEX]
+		batch.normals=data[Mesh.ARRAY_NORMAL]
+		batch.colors=data[Mesh.ARRAY_COLOR]
+		batch.triangles=data[Mesh.ARRAY_INDEX]
 	for i in 2:
 		if not sockets[i]: continue
 		var post := Vector3((i*2-1)*(1.0+LIP-HALF_SHOE),0,0)
@@ -135,9 +150,8 @@ static func _join_mesh(source: Mesh,wall: bool,sockets: Vector2) -> ArrayMesh:
 			batch.box(post+Vector3.UP*(CAP*.5-.02),Basis.IDENTITY,Vector3(HALF_SHOE,CAP*.5+.02,width),Color(.20,.083,.043))
 			for y in [.21,.86]:
 				batch.box(post+Vector3.UP*CAP*y,Basis.IDENTITY,Vector3(.067,.03,width+.013),Color(.074,.10,.14))
-	data=batch.arrays()
 	var result := ArrayMesh.new()
-	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,batch.arrays())
 	result.surface_set_material(0,source.surface_get_material(0))
 	return result
 

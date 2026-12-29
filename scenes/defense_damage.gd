@@ -1,31 +1,36 @@
 extends Node3D
-## Damage is sampled with the HUD. A model change or repair is reflected
-## without touching the siege clock, collision, targeting or shared GLBs.
+## The renderer owns the debris, not the building. A breach releases its
+## sockets and collision immediately, even while the stones are in flight.
+const MASONRY = preload("res://scenes/masonry.gd")
+const DEBRIS = preload("res://scenes/masonry_debris.gd")
 const WEAR = preload("res://scenes/defense_wear.gdshader")
 const PLATFORM = preload("res://scenes/forge_platform.gd")
 const ALERT_TIME := 1.35
 const PUFFS := 9
-const SHARDS := 6
 const INK := Color("#240f0c")
 const WARN := Color("#ffda56")
 const BREAK := Color("#ff613c")
-const STRUCK_BIT := 4
-const LEVEL := &"defense_wear"
+const FALL := .42
 var game: Node3D
 var breaches := {}
 var critical := PackedVector2Array()
 var outlets := PackedVector3Array()
 var smoke: MultiMesh
-var rubble: MultiMesh
-var _crumbling: Array[Dictionary] = []
+var debris := DEBRIS.new()
+var _falling: Array[Dictionary] = []
 var attacked := {}
 var _last_hits := {}
-var _materials := {}
+var _alarm := ShaderMaterial.new()
 var _sequence := -1
 
 func setup(live: Node3D) -> void:
 	game=live
 	name="DefenseDamage"
+	MASONRY.prepare()
+	_alarm.shader=WEAR
+	_alarm.set_shader_parameter("height",PLATFORM.STONE_HEIGHT)
+	add_child(debris)
+	debris.setup(game)
 	set_process(false)
 
 # Called only from the hostile breach path. Dismantling uses the same
@@ -53,7 +58,6 @@ func sample() -> void:
 	critical.clear()
 	outlets.clear()
 	attacked.clear()
-	_crumbling.clear()
 	for id in _last_hits.keys():
 		if game.now-_last_hits[id]>=ALERT_TIME or not game.build.records.has(id):
 			_last_hits.erase(id)
@@ -66,64 +70,90 @@ func sample() -> void:
 		for at: Vector2 in breaches.keys():
 			if _sealed(at): breaches.erase(at)
 	for row: Dictionary in game.build.records.values():
-		if not game.arcade_horde.STRUCTURES.has(row.type) or not is_instance_valid(row.node): continue
-		var stage := 0
-		if playing and row.hp>0 and row.hp<row.max_hp:
-			stage=3 if row.hp*10<=row.max_hp*3 else (2 if row.hp*10<=row.max_hp*6 else 1)
-		var alarm: bool = playing and row.hp>0 and (game.arcade_horde.signals.tower_orders.has(row.id) or _last_hits.has(row.id))
-		if alarm: attacked[Vector2(row.x,row.z)] = true
-		var state := stage | (STRUCK_BIT if alarm else 0)
-		if row.node.get_meta(LEVEL,0)!=state: _dress(row,stage,alarm)
-		if stage!=3: continue
+		if row.hp<=0 or not is_instance_valid(row.get("node")): continue
+		if not row.node.has_meta(MASONRY.LEVEL): continue
+		sync_stones(row)
+		if not MASONRY.wall(row):
+			var alarm: bool=playing and (game.arcade_horde.signals.tower_orders.has(row.id) or _last_hits.has(row.id))
+			if alarm: attacked[Vector2(row.x,row.z)] = true
+			var base: MeshInstance3D=row.node.get_node("TimberPlatform")
+			if alarm!=(base.material_overlay==_alarm):
+				base.material_overlay=_alarm if alarm else null
+		if not playing or row.hp*10>row.max_hp*3: continue
 		critical.append(Vector2(row.x,row.z))
-		if row.hp*10<row.max_hp*3: _crumbling.append(row)
 		if game.build.mounts.RIGS.has(row.type):
 			var side := Vector2(.53,.49).rotated(row.yaw)
 			outlets.append(Vector3(row.x+side.x,row.node.position.y+.12,row.z+side.y))
-	if not attacked.is_empty():
-		var pulse := .5+.5*sin(game.now*6.0)
-		for key: Vector3i in _materials:
-			if key.z==1: _materials[key].set_shader_parameter(&"alarm",pulse)
-	if _crumbling.is_empty():
-		if rubble: rubble.visible_instance_count=0
-	else:
-		if not rubble: _make_rubble()
-		if rubble.instance_count<_crumbling.size()*SHARDS:
-			rubble.instance_count=maxi(32,_crumbling.size()*SHARDS*2)
+	if not attacked.is_empty(): _alarm.set_shader_parameter(&"alarm",.5+.5*sin(game.now*6.0))
 	if outlets.is_empty():
 		if smoke: smoke.visible_instance_count=0
 	else:
 		if not smoke: _make_smoke()
 		if smoke.instance_count<outlets.size()*PUFFS:
 			smoke.instance_count=maxi(PUFFS*4,outlets.size()*PUFFS*2)
-	var active := not outlets.is_empty() or not _crumbling.is_empty()
+	var active := not outlets.is_empty() or not _falling.is_empty()
 	if active and not is_processing(): _process(0.0)
 	set_process(active)
 
-func _finish(kind: String, stage: int, alarm: bool) -> ShaderMaterial:
-	var key := Vector3i(int(kind!="wall"),stage,int(alarm))
-	if not _materials.has(key):
-		var mat := ShaderMaterial.new()
-		mat.shader=WEAR
-		mat.set_shader_parameter("severity",stage)
-		mat.set_shader_parameter("platform",key.x==1)
-		mat.set_shader_parameter("height",PLATFORM.STONE_HEIGHT if key.x==1 else PLATFORM.WALL_TOP)
-		_materials[key]=mat
-	return _materials[key]
-
-func _dress(row: Dictionary, stage: int, alarm: bool) -> void:
-	var state := stage | (STRUCK_BIT if alarm else 0)
+# Hits and repairs update immediately. The HUD pass also catches direct
+# HP changes, e.g. a restored state. No particles on repair or model swaps.
+func sync_stones(row: Dictionary, impact := false) -> void:
 	var model: Node3D=row.node
-	var paint := _finish(row.type,stage,alarm) if state>0 else null
-	# All mounted weapons share a stationary, full-scale plinth.
-	if game.build.mounts.RIGS.has(row.type):
-		var base := model.get_node_or_null("TimberPlatform") as MeshInstance3D
-		if base: base.material_overlay=paint
+	var previous: int=model.get_meta(MASONRY.LEVEL,-1)
+	if previous<0 or row.hp<=0: return
+	var level := MASONRY.stage(row.hp,row.max_hp)
+	if previous==level:
+		# Further severe hits still knock grit off the remaining courses.
+		if impact and row.hp*10<row.max_hp*3:
+			var chips: Array=MASONRY.layout(row,level).broken
+			var chip: Dictionary=chips[int(row.hp)%chips.size()].duplicate()
+			chip.lost=false
+			debris.burst(MASONRY.part(model,row).global_transform,[chip],false)
+		return
+	var body := MASONRY.part(model,row)
+	body.mesh=MASONRY.layout(row,level).mesh
+	model.set_meta(MASONRY.LEVEL,level)
+	if level>previous:
+		debris.burst(body.global_transform,MASONRY.layout(row,level).broken,false)
+	else: debris.cancel(body.global_position)
+
+func collapse(row: Dictionary) -> bool:
+	var model: Node3D=row.node
+	if not model.has_meta(MASONRY.LEVEL): return false
+	var level: int=model.get_meta(MASONRY.LEVEL)
+	var body := MASONRY.part(model,row)
+	var frame := body.global_transform
+	debris.burst(frame,MASONRY.layout(row,level).remaining,true)
+	if MASONRY.wall(row):
+		model.hide()
 	else:
-		for piece: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
-			if piece.mesh and piece.get_aabb().size.y>.01: piece.material_overlay=paint
-	if state>0: model.set_meta(LEVEL,state)
-	else: model.remove_meta(LEVEL)
+		# The heavy weapon pitches sideways, falls with its original deck,
+		# and scatters timber at contact, before the normal retirement time.
+		body.material_overlay=null
+		body.mesh=PLATFORM.deck_mesh()
+		for child: Node3D in body.get_children(): child.hide()
+		var sign_x := 1. if MASONRY.bond(row)==1 else -1.
+		var shift := frame.basis.x.normalized()*sign_x*.44
+		var landing := frame.translated(shift)
+		_falling.append({"model":model,"from":model.global_transform,"start":game.now,
+			"axis":frame.basis.z.normalized()*sign_x,"shift":shift})
+		debris.burst(landing,MASONRY.wreckage,true,FALL)
+		set_process(true)
+	return true
+
+func _topple() -> void:
+	for i in range(_falling.size()-1,-1,-1):
+		var fall := _falling[i]
+		var t := clampf((game.now-fall.start)/FALL,0.,1.)
+		if not is_instance_valid(fall.model) or t>=1.:
+			if is_instance_valid(fall.model): fall.model.hide()
+			_falling.remove_at(i)
+			continue
+		var pose: Transform3D=fall.from
+		pose.origin+=fall.shift*t+Vector3.DOWN*(PLATFORM.HEIGHT-.23)*t*t
+		pose.basis=pose.basis.rotated(fall.axis,-.72*t*t)
+		fall.model.global_transform=pose
+	if _falling.is_empty() and outlets.is_empty(): set_process(false)
 
 # All critical towers share one small low-poly smoke batch. No particles
 # are allocated or simulated while the defences are in good condition.
@@ -141,55 +171,8 @@ func _make_smoke() -> void:
 	batch.multimesh=smoke
 	add_child(batch)
 
-func _make_rubble() -> void:
-	var clay := StandardMaterial3D.new()
-	clay.vertex_color_use_as_albedo=true
-	clay.roughness=.95
-	var stone := PrismMesh.new()
-	stone.left_to_right=.34
-	stone.material=clay
-	rubble=MultiMesh.new()
-	rubble.mesh=stone
-	rubble.transform_format=MultiMesh.TRANSFORM_3D
-	rubble.use_colors=true
-	var batch := MultiMeshInstance3D.new()
-	batch.name="Spalling"
-	batch.multimesh=rubble
-	batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(batch)
-
-# Chips follow the faces of the section and fall under gravity. Their phase
-# comes from the game clock, independent of the gameplay RNG and frame rate.
-func _falling_stone() -> void:
-	var count := 0
-	for row in _crumbling:
-		if row.hp<=0 or not is_instance_valid(row.node): continue
-		var tower: bool = row.type!="wall"
-		var base: Vector3 = row.node.position
-		if tower: base.y-=PLATFORM.HEIGHT
-		var seed := base.x*.71+base.z*.31
-		var cycle := fposmod(game.now+seed,2.25)
-		if cycle>1.47: continue
-		for i in SHARDS:
-			var t := cycle-.10*i
-			if t<0. or t>.95: continue
-			var face := float(row.yaw) + (i%4*PI*.5 if tower else i%2*PI)
-			var out := Vector2.DOWN.rotated(face)
-			var offset := out*(.67 if tower else .24)+out.orthogonal()*sin(seed+2.1*i)*(.47 if tower else .82)
-			var start := 1.34+.33*sin(seed+i*5.3)
-			var fall := (.48+sqrt(.48*.48+19.62*start))/9.81
-			var bounce := maxf(t-fall,0.)
-			offset+=out*(.44+.23*cos(i*4.1+seed))*minf(t,fall+.12)
-			var y := start+.48*t-4.905*t*t if t<fall else maxf(0.,bounce*(1.26-4.905*bounce))
-			var scale := (.12+.043*sin(seed+i*3.4))*(1.-smoothstep(.72,.95,t))
-			var basis := Basis.from_euler(Vector3(seed+t*7.,face+i,t*5.)).scaled_local(Vector3(1,.74,1.3)*scale)
-			rubble.set_instance_transform(count,Transform3D(basis,base+Vector3(offset.x,y+scale*.42,offset.y)))
-			rubble.set_instance_color(count,Color(PLATFORM.SLATE[i%PLATFORM.SLATE.size()]).lightened(.26))
-			count+=1
-	rubble.visible_instance_count=count
-
 func _process(_dt: float) -> void:
-	if not _crumbling.is_empty(): _falling_stone()
+	if not _falling.is_empty(): _topple()
 	if outlets.is_empty(): return
 	var count := 0
 	var view: Basis=game.cam.global_basis.orthonormalized()

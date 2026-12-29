@@ -63,6 +63,7 @@ func advance(game: Node3D, row: Dictionary, dt: float) -> void:
 	credit -= gain
 	row.hp = mini(capacity,row.hp+gain)
 	expected = row.hp
+	if gain>0: game.arcade_horde.defense.sync_stones(row)
 
 	var first := floori((clock-CONTACT+EPS)/PERIOD)
 	# Fit the first swing into a minor repair, even for one missing HP.

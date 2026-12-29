@@ -124,6 +124,7 @@ func fit_model(row: Dictionary) -> void:
 		# The catalogue models share one ground datum with the live kits.
 		model.scale = Vector3.ONE * 0.88
 		g.build.PLATFORM.attach(model)
+		g.build.MASONRY.install(model,row)
 	before.hide()
 	before.queue_free()
 	row.node = model

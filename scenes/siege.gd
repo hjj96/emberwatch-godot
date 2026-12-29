@@ -602,6 +602,7 @@ func _near_panel(foe: Dictionary, toward: Vector2) -> Dictionary:
 
 func _collapse_model(row: Dictionary) -> void:
 	var model: Node3D=row.node
+	if g.arcade_horde.defense.collapse(row): return
 	if DisplayServer.get_name()=="headless":
 		model.hide()
 		return
@@ -627,13 +628,13 @@ func _structure_hit(row: Dictionary, foe: Dictionary, spell := 0) -> void:
 	if row.hp==0:
 		var breach: String=g.arcade_horde.record.breach(row,g.now)
 		g.events.append({"kind":"breach","target":row.id,"type":row.type,"at":_point(row)})
-		if is_instance_valid(g.arcade_horde.minimap):
-			g.arcade_horde.minimap.defense.breach(row,g.now)
+		g.arcade_horde.defense.breach(row,g.now)
 		_destroy_structure(row)
 		g._say(breach)
 	else:
-		if row.type in g.arcade_horde.ARTILLERY and is_instance_valid(g.arcade_horde.minimap):
-			g.arcade_horde.minimap.defense.struck(row.id)
+		g.arcade_horde.defense.sync_stones(row,true)
+		if row.type in g.arcade_horde.ARTILLERY:
+			g.arcade_horde.defense.struck(row.id)
 		g._chips(_point(row),"stone")
 
 func dismantle(row: Dictionary) -> bool:

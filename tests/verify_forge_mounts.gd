@@ -76,6 +76,17 @@ func _verify(g: Node3D, fixture: Dictionary, kind: String) -> void:
 		var key := "edge_wall" if p.kind=="wall" else str(p.kind)
 		matched[piece.id] = _build(g,key,Vector2(p.x,p.z),int(p.turn))
 		if matched[piece.id]=="": return
+		if key=="edge_wall":
+			var wall: Dictionary=b.records[matched[piece.id]]
+			var body: MeshInstance3D=b.MASONRY.part(wall.node,wall)
+			var original:=body.mesh
+			var wall_pose:=body.global_transform
+			wall.hp=floori(wall.max_hp*.17)
+			g.arcade_horde.defense.sync_stones(wall)
+			_check(body.mesh==b.MASONRY.layout(wall,3).mesh and body.mesh!=original,"upper wall fracture")
+			wall.hp=wall.max_hp
+			g.arcade_horde.defense.sync_stones(wall)
+			_check(body.mesh==original and body.global_transform==wall_pose,"upper wall bond or datum")
 	var deck: Dictionary = b.records[matched[claim.mountId]]
 	b.storeys.story = 1
 	b.mounts.enabled = true
@@ -98,6 +109,13 @@ func _verify(g: Node3D, fixture: Dictionary, kind: String) -> void:
 	if not _check(id!="" and g.battle_forge.base_count(kind)==0,"mount using one card"): return
 	var rig: Dictionary = b.records[id]
 	var timber := rig.node.get_node_or_null("TimberPlatform") as MeshInstance3D
+	var healthy:=timber.mesh
+	rig.hp=floori(rig.max_hp*.42)
+	g.arcade_horde.defense.sync_stones(rig)
+	_check(timber.mesh!=healthy and is_equal_approx(timber.global_position.y,deck.top),"damaged plinth moved")
+	rig.hp=rig.max_hp
+	g.arcade_horde.defense.sync_stones(rig)
+	_check(timber.mesh==healthy,"deck repair failed to restore mesh")
 	_check(timber!=null and is_equal_approx(timber.global_position.y,deck.top),"platform not seated on deck")
 	_check(rig.get("mount","")==deck.id and rig.ammo==AMMO[kind],"wrong mount or ammo")
 	_check(absf(float(rig.get("mount_y",-99))-g.ground(origin)-float(claim.mountLift))<.02,"mount datum")

@@ -28,15 +28,14 @@ var groups: Array[Dictionary] = []
 var nearest := Vector2.INF
 var markers: MultiMesh
 var chiefs := PackedVector2Array()
-var defense = preload("res://scenes/defense_damage.gd").new()
+var defense: Node3D
 var fronts := {}
 var urgent := false
 var _pack := UI.box(Color("#68232b"),Color("#ff8865"),5)
 
 func setup(live: Node3D) -> void:
 	g = live
-	g.add_child(defense)
-	defense.setup(g)
+	defense=g.arcade_horde.defense
 	name = "ScoutMinimap"
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)

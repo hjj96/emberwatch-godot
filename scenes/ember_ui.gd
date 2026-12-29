@@ -53,11 +53,12 @@ static func _slice(art: Texture2D, cut: int, x: int, y: int, tint := Color.WHITE
 static func oak_box(x := 0, y := 0) -> StyleBoxTexture:
 	return _slice(OAK, 25, x, y)
 
-static func plank(canvas: CanvasItem, rect: Rect2, radius := 8.0, hardware := true) -> void:
+static func plank(canvas: CanvasItem, rect: Rect2, radius := 8.0, hardware := true, muted := false) -> void:
 	var cap := clampi(roundi(radius * 2.65), 12, 24) if hardware else 12
-	var key := cap if hardware else 0
+	var key := (cap if hardware else 0) + (32 if muted else 0)
 	if not _bars.has(key):
-		_bars[key] = _slice(OAK if hardware else WOOD, cap, 0, 0, Color.WHITE if hardware else Color("#fafbff"))
+		var tint := Color("#998fa0ef") if muted else (Color.WHITE if hardware else Color("#fafbff"))
+		_bars[key] = _slice(OAK if hardware else WOOD, cap, 0, 0, tint)
 	canvas.draw_style_box(_bars[key], rect)
 
 static func box(fill: Color, stroke: Color, radius := 8, x := 0, y := 0, weight := 1) -> StyleBoxFlat:

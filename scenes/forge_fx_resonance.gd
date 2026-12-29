@@ -219,8 +219,12 @@ func resonance_contact(s: Dictionary,foe: Dictionary) -> void:
 	_cue(Layer.DEBRIS,_resonant_spark,.27,{"p":combat.battle.arcade_volley.aim_point(foe,.85),
 		"tone":s.tone,"id":s.id})
 
-func _resonant_spark(c: Dictionary,t: float,_sec: float) -> void:
+func _resonant_spark(c: Dictionary,t: float,sec: float) -> void:
 	var p: Vector3 = c.p
+	SPRAY.flash(self,p,c.tone,sec,.77)
+	if not crowded:
+		if c.id in [74,84,87,90,94]: SPRAY.discharge(self,p,c.tone,.76,sec)
+		if c.id in [71,81,88]: SPRAY.venom(self,p,_ground(p,.11),c.tone,.67,t)
 	_halo(p,1.56,c.tone,.87*(1.-t))
 	_orb(p,.42*(1.-t),PEARL)
 	for i in (2 if crowded else 5):

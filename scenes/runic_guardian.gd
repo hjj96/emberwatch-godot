@@ -10,15 +10,14 @@ const SPEED := 1.19
 const HP := 116
 var player: AnimationPlayer
 var actor: Node3D
-var tell: MeshInstance3D
-var cross_shape: Mesh
-var slam_shape: Mesh
+const DANGER = preload("res://scenes/danger_zone.gd")
+var tell: DANGER
 var state := &"Idle"
 var impact_at := INF
 var ready_at := 0.0
 var aim := Vector2.UP
 var attack_count := 0
-var cue_paint: StandardMaterial3D
+var cue_paint: ShaderMaterial
 var boots: Array[Node3D]
 var planted := [Vector2.INF,Vector2.INF]
 var corrections := [Vector2.ZERO,Vector2.ZERO]
@@ -36,30 +35,10 @@ func _ready() -> void:
 		player.get_animation(clip).loop_mode=Animation.LOOP_LINEAR
 	_play(&"Idle")
 	if DisplayServer.get_name()=="headless": return
-	cross_shape=_sector(CROSS_REACH,acos(CROSS_DOT))
-	slam_shape=_sector(SLAM_REACH,PI)
-	tell=MeshInstance3D.new()
-	tell.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	cue_paint=StandardMaterial3D.new()
-	cue_paint.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	cue_paint.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	cue_paint.cull_mode=BaseMaterial3D.CULL_DISABLED
-	cue_paint.albedo_color=Color("#e79c4680")
-	tell.material_override=cue_paint
+	tell=DANGER.new()
+	cue_paint=tell.paint
 	add_child(tell)
-	tell.position.y=.065
-	tell.hide()
-
-func _sector(radius:float, spread:float) -> Mesh:
-	var shape:=SurfaceTool.new()
-	shape.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in range(32):
-		var a:=lerpf(-spread,spread,float(i)/32.0)
-		var b:=lerpf(-spread,spread,float(i+1)/32.0)
-		shape.add_vertex(Vector3.ZERO)
-		shape.add_vertex(Vector3(sin(a)*radius,0,cos(a)*radius))
-		shape.add_vertex(Vector3(sin(b)*radius,0,cos(b)*radius))
-	return shape.commit()
+	tell.position.y=.11
 
 func _play(next:StringName, blend:=.10) -> void:
 	if next==state and player.current_animation==next and player.is_playing(): return
@@ -139,7 +118,7 @@ func tick(system:Node3D, site:Dictionary, foe:Dictionary, hero:Vector2, dt:float
 			if arc and clear: g.hurt_hero(19 if slam else 14,foe.id,at,&"overhead" if slam else &"side",true)
 		elif is_instance_valid(tell):
 			var duration:=SLAM_TIME if slam else CROSS_TIME
-			cue_paint.albedo_color.a=lerpf(.18,.58,1.0-clampf((impact_at-now)/duration,0,1))
+			tell.progress(1.0-(impact_at-now)/duration)
 		_place(system,at,facing,dt)
 		return
 	if now<ready_at:
@@ -157,8 +136,7 @@ func tick(system:Node3D, site:Dictionary, foe:Dictionary, hero:Vector2, dt:float
 		_place(system,at,facing,dt,true)
 		_play(&"GroundSlam" if slam else &"CrossStrike",.09)
 		if is_instance_valid(tell):
-			tell.mesh=slam_shape if slam else cross_shape
-			tell.show()
+			tell.mark(SLAM_REACH if slam else CROSS_REACH,PI if slam else acos(CROSS_DOT),g)
 		g.events.append({"kind":"runic_guardian_windup","id":foe.id,"attack":state,"impact_at":impact_at})
 		return
 	if distance>(1.38 if site.alert else .12):
@@ -174,12 +152,11 @@ func _place(system:Node3D, at:Vector2, facing:Vector2, dt:float, snap:=false) ->
 		var yaw:float=system._bearing(facing)+PI # Imported model faces local +Z.
 		rotation.y=yaw if snap else lerp_angle(rotation.y,yaw,1.0-exp(-11.0*dt))
 
-func begin_raid_attack(slam: bool) -> void:
+func begin_raid_attack(slam: bool, reach := CROSS_REACH, live: Node3D = null) -> void:
 	_play(&"GroundSlam" if slam else &"CrossStrike",.09)
 	player.speed_scale=0.
 	if is_instance_valid(tell):
-		tell.mesh=slam_shape if slam else cross_shape
-		tell.show()
+		tell.mark(SLAM_REACH if slam else reach,PI if slam else acos(.55),live)
 
 func hide_raid_tell() -> void:
 	if is_instance_valid(tell): tell.hide()
@@ -204,7 +181,10 @@ func raid_pose(foe: Dictionary, time: float, distance: float, dt: float) -> void
 		var strike := smoothstep(.76,1.,progress)*(1.-smoothstep(.05,.42,age))
 		actor.position=Vector3(0,-.07*load,.16*strike-.11*load)
 		if is_instance_valid(tell):
-			cue_paint.albedo_color.a=lerpf(.18,.58,progress)
+			tell.progress(progress)
+			if not order.is_empty() and order.has("aim"):
+				var bearing: Vector2=order.aim
+				tell.global_rotation.y=atan2(bearing.x,bearing.y)
 		return
 	actor.position=Vector3.ZERO
 	if recovering or foe.stun>0: return

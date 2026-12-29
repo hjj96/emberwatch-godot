@@ -7,35 +7,27 @@ const SPIDER_WINDUP := .50
 const SPIDER_RADIUS := 1.17
 var battle: Node3D
 var g: Node3D
-var spider_ring: TorusMesh
+const DANGER = preload("res://scenes/danger_zone.gd")
 var active := {}
 
 func setup(live: Node3D, siege: Node3D) -> void:
 	g=live
 	battle=siege
-	spider_ring=TorusMesh.new()
-	spider_ring.inner_radius=SPIDER_RADIUS-.065
-	spider_ring.outer_radius=SPIDER_RADIUS
-	spider_ring.rings=32
-	spider_ring.ring_segments=5
-	var paint:=StandardMaterial3D.new()
-	paint.albedo_color=Color("#ffb169")
-	paint.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	spider_ring.material=paint
 
-func _ring(at: Vector2) -> MeshInstance3D:
+func _ring(at: Vector2) -> DANGER:
 	if DisplayServer.get_name()=="headless": return null
-	var mark:=MeshInstance3D.new()
-	mark.mesh=spider_ring
-	mark.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mark)
-	mark.position=battle._world(at,.095)
-	return mark
+	var zone:=DANGER.new()
+	add_child(zone)
+	zone.position=battle._world(at,.11)
+	zone.mark(SPIDER_RADIUS,PI,g)
+	return zone
 
 func update(foe: Dictionary, forward: Vector2) -> bool:
 	var time: float=battle.elapsed
 	if foe.has("heavy_order"):
 		var order: Dictionary=foe.heavy_order
+		if is_instance_valid(order.marker):
+			order.marker.progress(inverse_lerp(order.start,order.contact,time))
 		if time+.000001>=order.contact:
 			_finish(foe,order)
 		return true
@@ -76,7 +68,7 @@ func update(foe: Dictionary, forward: Vector2) -> bool:
 	battle._trace_swing(foe,foe.heavy_order,"heavy_order")
 	if not spider:
 		foe.guardian_strikes=int(foe.get("guardian_strikes",0))+1
-		foe.node.begin_raid_attack(slam)
+		foe.node.begin_raid_attack(slam,float(foe.melee_reach)+.05,g)
 	active[foe.id]=foe
 	g.events.append({"kind":"spiderWindup" if spider else "guardianRaidWindup","source":foe.id,
 		"at":mark,"origin":at,"target":kind,"contact":time+duration,"slam":slam})
@@ -125,7 +117,9 @@ func _finish(foe: Dictionary, order: Dictionary) -> void:
 
 func _clear_order(foe: Dictionary) -> void:
 	var order: Dictionary=foe.heavy_order
-	if is_instance_valid(order.marker): order.marker.queue_free()
+	if is_instance_valid(order.marker):
+		order.marker.hide()
+		order.marker.queue_free()
 	if foe.family=="guardian": foe.node.hide_raid_tell()
 	active.erase(foe.id)
 	foe.erase("heavy_order")

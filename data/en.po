@@ -4077,3 +4077,27 @@ msgstr "Waiting"
 
 msgid "Выходят"
 msgstr "Arriving"
+
+msgid "Урон оружия"
+msgstr "Weapon damage"
+
+msgid "Скорость атак"
+msgstr "Attack speed"
+
+msgid "Макс. здоровье"
+msgstr "Max health"
+
+msgid "До нового рывка"
+msgstr "Dash cooldown"
+
+msgid "Лечение за серию"
+msgstr "Finisher healing"
+
+msgid "Откроется руна"
+msgstr "Unlocks rune"
+
+msgid "Новая руна"
+msgstr "Rune unlocked"
+
+msgid "Усиление"
+msgstr "Boost"

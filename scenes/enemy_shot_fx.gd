@@ -1,6 +1,7 @@
 extends RefCounted
 ## Paint enemy attacks in the existing tower batches. The simulation owns
 ## positions, time, interruption and expiry. No per-shot nodes or timers.
+const SPRAY = preload("res://scenes/impact_spray.gd")
 const Canvas = preload("res://scenes/forge_fx_canvas.gd")
 const Shape = Canvas.Shape
 const UP := Vector3.UP
@@ -108,7 +109,7 @@ func hit(shot: Dictionary, kind: String, p: Vector3) -> void:
 	kind = shot.get("appearance",kind)
 	var dir := Vector3(shot.from).direction_to(shot.to)
 	canvas._cue(Canvas.Layer.DEBRIS,_burst,.54 if kind in FLAME or kind in ["bomb","rock","brew","flask"] else .38,
-		{"p":p,"d":dir,"kind":kind,"tone":TONES[kind]})
+		{"p":p,"d":dir,"kind":kind,"tone":TONES[kind],"floor":canvas._ground(p,.1)})
 
 func _paint(c: Dictionary, _u: float, sec: float) -> void:
 	var s: Dictionary = c.shot
@@ -117,18 +118,15 @@ func _paint(c: Dictionary, _u: float, sec: float) -> void:
 	var launched := s.has("launch")
 	var now: float = canvas.combat.battle.elapsed
 	var charge := 1. if launched else clampf(inverse_lerp(s.start,s.contact,now),0.,1.)
+	var u := clampf((now-float(s.launch))/maxf(s.duration,.001),0.,1.) if launched else 0.
 	if k!="arrow":
-		var r := float(c.radius)*(1.+.4*(1.-charge))
-		canvas._ring(c.spot,r,Color(tone,.76),UP,.6)
-		if not canvas.crowded:
-			for i in 3:
-				var a := sec*2.7+TAU*i/3.
-				var ray := canvas._dir(a)
-				canvas._rod(c.spot+ray*(r+.14),c.spot+ray*(r-.04),.09,tone,Shape.CONE)
+		var spot := Vector3(c.spot.x,c.spot.z,c.radius)
+		# A release is not a hit. Keep the last part for the real flight.
+		var urgency := .55*charge+.45*u
+		canvas.danger_spots[spot]=maxf(canvas.danger_spots.get(spot,0.),urgency)
 	if not launched:
 		_charge(s.from,s.to,k,tone,charge,sec)
 		return
-	var u := clampf((now-float(s.launch))/maxf(s.duration,.001),0.,1.)
 	var p: Vector3 = s.last
 	var tangent := Vector3(s.to)-Vector3(s.from)+UP*(PI*cos(PI*u)*float(s.arc))
 	var d := tangent.normalized()
@@ -137,7 +135,8 @@ func _paint(c: Dictionary, _u: float, sec: float) -> void:
 	var side := normal.rotated(d,sec*9.)
 	# Sample the same arc and local clock as the projectile. Following a
 	# tangent instead cuts through a high lob and through its launch pose.
-	var prev := maxf(0.,u-minf(.26,1.08/maxf(.1,tangent.length())))
+	var length := 2.26 if k in ["arrow","bolt","rock"] else 1.46
+	var prev := maxf(0.,u-minf(.35,length/maxf(.1,tangent.length())))
 	var tail := _trail(s,prev)
 	var mid := _trail(s,(u+prev)*.5)
 	var run := minf(1.,p.distance_to(tail))
@@ -180,7 +179,7 @@ func _paint(c: Dictionary, _u: float, sec: float) -> void:
 				canvas._streak(p+ray*.16,tail+ray*.2,.08,tone)
 		"bolt","arrow":
 			_arrow(p,d,normal,tone,1.23 if k=="bolt" else .82)
-			canvas._streak(p-d*.51,tail-d*.72,.18,tone,.8)
+			SPRAY.tracer(canvas,p,tail,.39,tone)
 		"flask","bomb":
 			var axis := normal.rotated(d,sec*12.)
 			if k=="bomb":
@@ -283,7 +282,7 @@ func _charge(p: Vector3, to: Vector3, k: String, tone: Color, t: float, sec: flo
 	var d := p.direction_to(to)
 	if k=="arrow":
 		var side := d.cross(UP).normalized()
-		canvas._rod(p,to,.013+.009*t,Color(tone,.72),Shape.FAINT)
+		canvas._rod(p,to,.013+.009*t,Color("ff5136",.72),Shape.FAINT)
 		if t>.22: _arrow(p+d*.17,d,side,tone,.82*smoothstep(.22,.43,t))
 		return
 	if k=="rock": return
@@ -334,6 +333,10 @@ func _burst(c: Dictionary, t: float, sec: float) -> void:
 	var wet := k in VENOM
 	var fire := k in ["fire","breath","bomb"]
 	var ice := k in ["ice","shard"]
+	SPRAY.flash(canvas,p,tone,sec,size)
+	if k=="rock": SPRAY.stone(canvas,p,c.floor,1.02,t)
+	if wet: SPRAY.venom(canvas,p,c.floor,tone,.92,t)
+	if k in ["storm","pulse"]: SPRAY.discharge(canvas,p,tone,1.04,sec)
 	canvas._halo(p,size*(1.21+throw),tone,.92*fade*fade)
 	canvas._wave(p,.09+throw*size*.71,tone,fade*fade,canvas.view.z)
 	# A tight flash and a few reflected splinters read on the very first
@@ -357,20 +360,14 @@ func _burst(c: Dictionary, t: float, sec: float) -> void:
 		canvas._draw_part(Shape.CINDERS,p+UP*.28*throw,ONE*size*(.54+throw)*heat,Color(tone,.88*heat))
 	if k in GLYPHS: canvas._runes(p,size*throw,tone,fade,-t*1.4,d)
 	if wet:
-		var floor_hit := canvas._ground(p,.11)
-		canvas._wave(floor_hit,.16+throw*.47,tone,.86*fade)
+		if p.y-c.floor.y<1.65: canvas._wave(c.floor,.16+throw*.47,tone,.86*fade)
 		canvas._mist(p+.17*UP,.93*throw,tone,.68*fade)
+	if wet or k in ["storm","pulse","rock"]: return
 	for i in count:
 		var ray := (canvas._dir(2.4*i)+UP*(.27+.38*(i%4))-d*.32).normalized()
 		var speck := p+ray*(.28+.6*throw)*size-UP*t*t*size*.92
 		if ice:
 			canvas._rod(speck-ray*.29*fade,speck,.12*fade,tone,Shape.CRYSTAL)
-		elif wet:
-			canvas._draw_part(Shape.DROPLET,speck,ONE*fade*(.08+.043*(i%3)),tone)
-		elif k in ["storm","pulse"] and i%2==0:
-			canvas._arc(p,speck,.042*fade,tone,sec)
-		elif k=="rock":
-			canvas._draw_part(Shape.METAL,speck,ONE*.22*fade,Color("89675a"))
 		elif fire and i%2==0:
 			canvas._rod(p+ray*.13,speck+UP*.3,.41*fade,tone,Shape.FLAME_JET)
 		else:

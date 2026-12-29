@@ -631,6 +631,8 @@ func _structure_hit(row: Dictionary, foe: Dictionary, spell := 0) -> void:
 		_destroy_structure(row)
 		g._say(breach)
 	else:
+		if row.type in g.arcade_horde.ARTILLERY and is_instance_valid(g.arcade_horde.minimap):
+			g.arcade_horde.minimap.defense.struck(row.id)
 		g._chips(_point(row),"stone")
 
 func dismantle(row: Dictionary) -> bool:

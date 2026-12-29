@@ -1,5 +1,7 @@
 shader_type spatial;
 render_mode diffuse_lambert, specular_schlick_ggx;
+uniform sampler2D footprints : hint_default_black, filter_linear, repeat_disable;
+uniform float footprint_span=104.;
 uniform sampler2D coverage : filter_linear, repeat_disable;
 uniform sampler2D brush : filter_linear_mipmap, repeat_enable;
 uniform sampler2D soil_detail : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -92,7 +94,10 @@ void fragment() {
 	if (hearth>1.36 && hearth<11.) {
 		hearth_paving(p,hearth,soil,grit,brushwork,pixel,earth,relief,polish,glow);
 	}
-	ALBEDO=earth*(1.-wet*.11);
+	// Broad contact penumbra and a short, darker core under the sill.
+	float contact=texture(footprints,p/footprint_span+.5).r;
+	float occlusion=contact*contact*(.33+.32*smoothstep(.61,.98,contact));
+	ALBEDO=earth*(1.-wet*.11)*(1.-occlusion);
 	// Broad, wind-driven pools of light. Keep the centre of the hearth clear.
 	vec2 drift = vec2(.36,.154)*air_clock;
 	float cloud = texture(brush, (p-drift)/53.0).r;
@@ -105,5 +110,5 @@ void fragment() {
 	// Cold iridescence on rain-dark stone inside the reflected night sky.
 	float ribbon=.5+.5*sin(p.x*1.73-p.y*.57+air_clock*.52);
 	vec3 northern=mix(vec3(.048,.068,.20),vec3(.054,.217,.227),ribbon);
-	EMISSION=glow+northern*night_amount*polish*(.28+.57*wet);
+	EMISSION=(glow+northern*night_amount*polish*(.28+.57*wet))*(1.-occlusion);
 }

@@ -2,6 +2,7 @@ extends RefCounted
 ## Dress only an installed rig. Its blueprint, flying payload and shared GLB
 ## retain their own materials. Both shield bosses share a single draw.
 const FINISH = preload("res://scenes/forge_trim.gdshader")
+const PLATFORM = preload("res://scenes/forge_platform.gd")
 const PARTS = preload("res://scenes/forge_parts.gd")
 enum Mount { POST, AXLE, TRUNNION }
 enum Surface { FRAME, LUMINOUS, LIMB, CANNON, BASE_CANNON, MEDALLION, ARM, ROTOR }
@@ -20,6 +21,7 @@ const MARKS := {
 }
 static var _paints := {}
 static var _seals := {}
+static var _crests := {}
 static var _spindle: MultiMesh
 
 static func _paint(mark: int, finish: Surface) -> ShaderMaterial:
@@ -139,8 +141,36 @@ static func _mount_plates(model: Node3D,rig: Dictionary,mark: int) -> void:
 	# The A-frame follows the targeting head, the other supports stay put.
 	var carrier: Node3D = rig.get("head",model) if mount == Mount.AXLE and id not in [49,57] else model
 	carrier.add_child(pair)
+	var plinth := model.get_node_or_null("TimberPlatform")
+	if plinth: _inlay(plinth,key)
 	rig.fittings = plates
 	charge(rig,1.0,1.0)
+
+# Four sloped, enamelled bosses on the stationary stone crown. They stay
+# readable as the weapon traverses, including on the far side of a wall.
+# All four faces and all duplicates of the same design share one resource.
+static func _inlay(plinth: Node3D, key: Vector2i) -> void:
+	if not _crests.has(key):
+		var faces := MultiMesh.new()
+		faces.transform_format = MultiMesh.TRANSFORM_3D
+		faces.use_custom_data = true
+		faces.use_colors = true
+		faces.mesh = _seals[key]
+		faces.instance_count = 4
+		for i in 4:
+			var side := Basis(Vector3.UP,i*PI*.5)
+			var center := side * Vector3(0,PLATFORM.STONE_HEIGHT-.35,.928)
+			var tilt := side * Basis(Vector3.RIGHT,-.26)
+			faces.set_instance_transform(i,Transform3D(tilt.scaled_local(Vector3(.39,.39,.30)),center))
+			faces.set_instance_color(i,Color.WHITE)
+			faces.set_instance_custom_data(i,Color(0,1,1))
+		_crests[key] = faces
+	var seal := MultiMeshInstance3D.new()
+	seal.name = "ElementCrest"
+	seal.multimesh = _crests[key]
+	seal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	seal.material_override = _paint(key.x,Surface.MEDALLION)
+	plinth.add_child(seal)
 
 static func charge(rig: Dictionary,age: float,fraction: float) -> void:
 	# Pulse on release. The engraved ring relights as the weapon reloads.
@@ -200,17 +230,20 @@ static func _shield(mark: int,legend: bool) -> ArrayMesh:
 	else:
 		match mark:
 			Mark.DISC:
-				_rune(tool,[0,.51,.36,0,0,-.51,-.36,0,0,.51])
-				_rune(tool,[0,.06,0,-.06])
+				_rune(tool,[0,.44,.32,.32,.44,0,.32,-.32,0,-.44,-.32,-.32,-.44,0,-.32,.32,0,.44])
+				_rune(tool,[-.10,0,.10,0])
 			Mark.BELL:
 				_rune(tool,[-.42,-.09,-.26,.27,0,.46,.26,.27,.42,-.09,-.42,-.09,0,-.44,.42,-.09])
-			Mark.FIRE: _rune(tool,[.28,.45,-.29,0,.28,-.45])
+			Mark.FIRE:
+				_rune(tool,[-.33,.12,-.37,-.2,-.08,-.47,.20,-.42,.38,-.15,.27,.17,-.06,.51,-.12,.10,-.28,-.08])
 			Mark.VENOM:
-				_rune(tool,[-.32,.41,0,.07,0,-.50])
-				_rune(tool,[.32,.41,0,.07])
+				_rune(tool,[0,.52,-.35,-.06,-.27,-.34,0,-.47,.27,-.34,.35,-.06,0,.52])
 			Mark.STORM: _rune(tool,[.21,.52,-.24,-.02,.21,.04,-.23,-.51])
 			Mark.SORCERY: _rune(tool,[0,.51,.36,0,0,-.51,-.36,0,0,.51])
-			Mark.ICE: _rune(tool,[-.31,.32,0,.53,0,-.53,.31,-.32])
+			Mark.ICE:
+				_rune(tool,[0,.53,0,-.53])
+				_rune(tool,[-.43,.26,.43,-.26])
+				_rune(tool,[-.43,-.26,.43,.26])
 			Mark.TIDE: _rune(tool,[-.41,.4,-.23,-.35,.23,.35,.41,-.4])
 			Mark.SUN:
 				_rune(tool,[0,-.53,0,.5])

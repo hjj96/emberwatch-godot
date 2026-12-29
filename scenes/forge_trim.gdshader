@@ -6,6 +6,7 @@ uniform vec3 enamel : source_color;
 // use the bore treatment. Exotic launchers keep their sculpted mouths.
 uniform int finish = 0;
 uniform vec2 ignition = vec2(0.0,1.0);
+const int FRAME = 0;
 const int LUMINOUS = 1;
 const int LIMB = 2;
 const int CANNON = 3;
@@ -16,10 +17,12 @@ const int ROTOR = 7;
 varying vec3 local;
 varying vec2 pulse;
 varying float bore;
+varying float crest;
 
 void vertex() {
 	local = VERTEX;
 	pulse = INSTANCE_CUSTOM.xy;
+	crest = INSTANCE_CUSTOM.z;
 	// Normals point back towards the axis inside the flared muzzle.
 	float centre = finish == BASE_CANNON ? .30 : 1.26;
 	bore = 1.0 - smoothstep(-.23,.04,dot(VERTEX.xy - vec2(0,centre),NORMAL.xy));
@@ -85,6 +88,23 @@ void fragment() {
 			polish = .77;
 			albedo *= vec3(1.13,1.19,1.03);
 			light += vec3(.093,.042,.012);
+		}
+	}
+	// Preserve the close-up materials. Overhead, rake the exposed metal
+	// and moving edges with the same enamel as the crest below the gun.
+	if (PROJECTION_MATRIX[3][3] > .5) {
+		if (finish == MEDALLION && crest > .5) {
+			if (UV.y > .9) {
+				light += enamel * .58 + vec3(.075);
+			} else if (UV.y > .0) {
+				light *= .53;
+			}
+		} else if (finish != MEDALLION) {
+			float exposed = smoothstep(.18,.92,NORMAL.y + .38);
+			float weapon = (finish == FRAME) ? .13 : .38;
+			light += enamel * (rim * weapon + exposed * polish * .23);
+			light += vec3(.08,.11,.15) * rim * exposed;
+			if (finish == LUMINOUS) { light += .17*enamel; }
 		}
 	}
 	ALBEDO = albedo;

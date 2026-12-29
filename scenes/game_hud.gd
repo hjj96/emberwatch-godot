@@ -17,6 +17,7 @@ const BRASS := Color("#b47129")
 const SHADE := Color("#091320")
 var g: Node3D
 var journal := Button.new()
+var fusion := preload("res://scenes/fusion_preview.gd").new()
 var snapshot := []
 var inventory := []
 var matches: Array[bool] = []
@@ -26,9 +27,11 @@ var _icons := {}
 var _gray_icons := {}
 var _targeting_tower := false
 var _active_slot := -1
-var plate := UI.box(Color("#0b1523"), UI.LINE, 5)
+var plate := UI.box(Color("#0b1523"), Color("#6c5a44"), 5)
+var hint_key := UI.box(Color("#182333"),Color("#72654f"),4)
 var chosen := UI.box(UI.RAISED, UI.GOLD, 5, 0, 0, 2)
 var number := UI.box(SHADE,BRASS,4)
+var boost_badge := UI.box(UI.MINT,SHADE,8)
 var keycap := UI.box(UI.GOLD,BRASS,5)
 var gleam := Control.new()
 var _health_age := Vector2.ONE
@@ -54,7 +57,7 @@ func setup(game: Node3D) -> void:
 		label.add_theme_color_override("font_color", UI.TEXT)
 	g.readout.position = Vector2(57, 72)
 	g.readout.add_theme_font_override("font", UI.heading())
-	g.readout.add_theme_color_override("font_color", UI.GOLD)
+	g.readout.add_theme_color_override("font_color", UI.MUTED)
 	g.readout.add_theme_font_size_override("font_size", 16)
 	g.prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	g.prompt.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -63,7 +66,13 @@ func setup(game: Node3D) -> void:
 	g.prompt.offset_top = g.prompt.offset_bottom - 32
 	g.prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	g.prompt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	g.prompt.add_theme_stylebox_override("normal", UI.box(Color(UI.INK, .96), UI.LINE, 7, 15, 5))
+	g.prompt.add_theme_stylebox_override("normal", UI.box(Color(UI.INK, .88), Color(UI.LINE,.55), 7, 15, 5))
+	add_child(fusion)
+	fusion.set_anchors_preset(PRESET_CENTER_BOTTOM)
+	fusion.offset_left=-fusion.FIELD.x*.5
+	fusion.offset_right=fusion.FIELD.x*.5
+	fusion.offset_bottom=-RIBBON_TOP-7
+	fusion.offset_top=fusion.offset_bottom-fusion.FIELD.y
 	g.preview.reparent(self, false)
 	g.preview.position = Vector2(UI.EDGE, 111)
 	g.preview.hide()
@@ -92,6 +101,8 @@ func _setup_journal() -> void:
 	journal.focus_mode=Control.FOCUS_NONE
 	journal.alignment=HORIZONTAL_ALIGNMENT_RIGHT
 	UI.button(journal,false,14,true)
+	journal.add_theme_stylebox_override("normal", UI.face(false,12,4,Color("#998fa0ef")))
+	journal.add_theme_color_override("font_color",UI.MUTED)
 	for state in ["normal","hover","pressed"]:
 		journal.get_theme_stylebox(state).set_content_margin(SIDE_RIGHT,18)
 	journal.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
@@ -100,8 +111,8 @@ func _setup_journal() -> void:
 	journal.offset_top=-UI.GAUGE_BOTTOM-UI.GAUGE_SIZE.y
 	journal.offset_bottom=-UI.GAUGE_BOTTOM
 	journal.draw.connect(func():
-		journal.draw_style_box(keycap,Rect2(9,6,36,22))
-		journal.draw_string(UI.body(),Vector2(9,22),"Tab",HORIZONTAL_ALIGNMENT_CENTER,36,14,SHADE))
+		journal.draw_style_box(hint_key,Rect2(9,6,36,22))
+		journal.draw_string(UI.body(),Vector2(9,22),"Tab",HORIZONTAL_ALIGNMENT_CENTER,36,14,UI.TEXT))
 	journal.pressed.connect(func(): g.battle_forge.open())
 
 # Keep the compact HUD behind pause, but clear it for full-screen modals.
@@ -117,6 +128,7 @@ func refresh() -> void:
 	var start: int = forge.page * forge.HOTKEYS.size()
 	var cards: Array = forge.cards.slice(start,start+forge.HOTKEYS.size())
 	var rig: Dictionary = g.build.records.get(g.build.focused_id,{})
+	fusion.sync(g,rig)
 	# No target and no matching recipes can both produce an all-false list.
 	var targeting: bool = forge.CHASSIS.has(rig.get("type",""))
 	var compatible: Array[bool] = []
@@ -216,7 +228,7 @@ func _crest(center: Vector2, hero: bool) -> void:
 func _status(top: int, label: String, current: int, limit: int, tint: Color) -> void:
 	_crest(Vector2(39,top+13),label == LANG.t("Герой"))
 	_text(Vector2(57,top+14), label, 15, UI.TEXT)
-	_text(Vector2(128,top+14), "%d / %d" % [maxi(0,current),limit], 15, UI.TEXT, GAUGE_WIDTH-65, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(Vector2(128,top+14), "%d / %d" % [maxi(0,current),limit], 16, UI.DANGER if current*4<=limit else UI.TEXT, GAUGE_WIDTH-65, HORIZONTAL_ALIGNMENT_RIGHT)
 	var start := Vector2(60,top+22)
 	var finish := start + Vector2(GAUGE_WIDTH,0)
 	# A dark recessed track remains visible when the gauge is empty.
@@ -244,12 +256,23 @@ func _header() -> void:
 	draw_line(Vector2(190,75),Vector2(190,90),UI.LINE,1)
 	draw_circle(Vector2(206,82),7,UI.MUTED,false,1.5,true)
 	draw_polyline(PackedVector2Array([Vector2(206,77),Vector2(206,82),Vector2(210,84)]),UI.GOLD,1.5,true)
-	_text(Vector2(213,88),g.arcade_horde.round_clock(),16,UI.TEXT,59,HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(Vector2(213,88),g.arcade_horde.round_clock(),17,UI.GOLD,59,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func _badge(p: Vector2, text: String, tint: Color, width: float) -> void:
 	draw_style_box(number, Rect2(p,Vector2(width,16)))
 	var px := 13 if UI.body().get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x <= width-2 else 11
 	_text(p+Vector2(0,13),text,px,tint,width,HORIZONTAL_ALIGNMENT_CENTER)
+
+func _boost_badge(rect:Rect2,card:Dictionary) -> void:
+	var compact:=rect.size==SLOT
+	var width:=27. if compact else 43.
+	var box:=Rect2(rect.end.x-width-2.,rect.position.y+2.,width,16.)
+	var label:=(("%d%%" if compact else "+%d%%")%card.percent)
+	var px:=12
+	while px>9 and UI.body().get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>width-2: px-=1
+	boost_badge.bg_color=CARD.TONES[card.stat].lightened(.2)
+	draw_style_box(boost_badge,box)
+	draw_string(UI.body(),box.position+Vector2(0,12),label,HORIZONTAL_ALIGNMENT_CENTER,width,px,SHADE)
 
 func _tower_icon(index: int) -> Texture2D:
 	var id: int = inventory[index]
@@ -281,7 +304,7 @@ func _ribbon() -> void:
 			for ring in [4,2]:
 				draw_style_box(_halo,rect.grow(ring))
 		if active: _pick_frame = rect
-		UI.plank(self,rect,7.0,false)
+		UI.plank(self,rect,7.0,false,not ready and not active)
 		draw_style_box(match_frame if ready else chosen if active else plate,rect.grow(-3))
 		var center := rect.get_center()
 		if slot==0:
@@ -295,24 +318,22 @@ func _ribbon() -> void:
 				var ink: Color = UI.MUTED if _targeting_tower and not ready else CARD.TIER_TONES[tier]
 				if not _targeting_tower or ready:
 					draw_texture_rect(_aura,rect.grow(-3),false,ink)
-				var icon := Vector2.ONE * (tile.y-6)
-				draw_texture_rect(_tower_icon(slot-1),Rect2(center+Vector2(2,0)-icon*.5,icon),false)
-				if tier > 1:
-					draw_line(pos+Vector2(20,5),pos+Vector2(tile.x-9,5),ink,2)
-					_badge(rect.end-Vector2(22,18),["II","III","IV"][tier-2],ink,20)
+				var icon := Vector2.ONE * (tile.y-10)
+				draw_texture_rect(_tower_icon(slot-1),Rect2(center+Vector2(0,5)-icon*.5,icon),false)
+				_badge(pos+Vector2(tile.x-22,2),["I","II","III","IV"][tier-1],ink,20)
 			else:
-				CARD.draw_boost(self,card.stat,center+Vector2(4,-7),25+extra)
-				_badge(pos+Vector2(2+extra*.5,tile.y-18),"+%d%%"%card.percent,CARD.TONES[card.stat],44)
+				CARD.draw_boost(self,card.stat,center+Vector2(0,8),25+extra)
+				_boost_badge(rect,card)
 		var legend := str((slot+2)%10)
 		if active:
 			draw_style_box(keycap,Rect2(pos+Vector2(2,2),Vector2(17,17)))
 			draw_string(UI.body(),pos+Vector2(2,16),legend,HORIZONTAL_ALIGNMENT_CENTER,17,14,SHADE)
-			_diamond(pos+Vector2(tile.x*.5,3),4,UI.MINT)
+			_diamond(pos+Vector2(tile.x*.5,tile.y-3),4,UI.MINT)
 		else: _badge(pos+Vector2(2,2),legend,UI.TEXT,16)
-		if ready: _diamond(pos+Vector2(tile.x-8,8),4,UI.MINT)
+		if ready: _diamond(rect.end-Vector2(8,8),4,UI.MINT)
 		pos.x += tile.x + GAP
 	if _pages>1:
-		UI.plank(self,Rect2(pos,Vector2(PAGE_WIDTH,SLOT.y)),7.0,false)
+		UI.plank(self,Rect2(pos,Vector2(PAGE_WIDTH,SLOT.y)),7.0,false,true)
 		_text(pos+Vector2(0,19),"%d/%d"%[_page+1,_pages],14,UI.GOLD,PAGE_WIDTH,HORIZONTAL_ALIGNMENT_CENTER)
 		_text(pos+Vector2(7,35),"Shift",12,UI.MUTED,31,HORIZONTAL_ALIGNMENT_CENTER)
 		# Mouse silhouette with an illuminated wheel.
@@ -350,17 +371,17 @@ func _block(center: Vector2, unit: float, p: Vector3, dims: Vector3, pigment: Co
 	draw_colored_polygon(PackedVector2Array([tip,tip-front*2,tip-(front+right)*2,tip-right*2]),pigment.lightened(.32))
 
 func _key(at: Vector2, width: float, legend: String) -> void:
-	draw_style_box(keycap,Rect2(at,Vector2(width,22)))
-	draw_string(UI.body(),at+Vector2(0,16),legend,HORIZONTAL_ALIGNMENT_CENTER,width,14,SHADE)
+	draw_style_box(hint_key,Rect2(at,Vector2(width,22)))
+	draw_string(UI.body(),at+Vector2(0,16),legend,HORIZONTAL_ALIGNMENT_CENTER,width,14,UI.TEXT)
 
 func _shortcuts() -> void:
 	var y := size.y-UI.GAUGE_BOTTOM-UI.GAUGE_SIZE.y
 	var x := size.x-UI.EDGE-UI.SHORTCUT_WIDTH
-	UI.plank(self,Rect2(x,y,UI.SHORTCUT_WIDTH,UI.GAUGE_SIZE.y),9.0,false)
+	UI.plank(self,Rect2(x,y,UI.SHORTCUT_WIDTH,UI.GAUGE_SIZE.y),9.0,false,true)
 	_key(Vector2(x+8,y+6),26,"F1")
-	_text(Vector2(x+39,y+22),LANG.t("Справка"),14,UI.TEXT)
+	_text(Vector2(x+39,y+22),LANG.t("Справка"),14,UI.MUTED)
 	_key(Vector2(x+108,y+6),33,"Esc")
-	_text(Vector2(x+146,y+22),LANG.t("Пауза"),14,UI.TEXT)
+	_text(Vector2(x+146,y+22),LANG.t("Пауза"),14,UI.MUTED)
 
 func _draw() -> void:
 	if snapshot.is_empty(): return

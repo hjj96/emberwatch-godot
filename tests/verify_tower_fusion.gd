@@ -173,7 +173,16 @@ func _merge(row: Dictionary) -> void:
 	await _capture("error")
 	_key(KEY_6)
 	_check(forge.armed.get("target","")==row.id and forge.hand==hand and row.forge_id==1,"fusion waits for a click")
+	var preview:Control=g.field_hud.fusion
+	_check(preview.visible and preview.result==16 and preview.tier==2 and preview.art==load("res://assets/forge/16.webp")
+		and preview.recipe=="Баллиста  +  Баллиста" and preview.title=="Скорострел","directed recipe, tier and result thumbnail")
+	_view(AIM,.53,PI*.5)
+	_check(not preview.visible and g.prompt.self_modulate.a==1.,"lost target restores prompt")
+	_view(AIM)
+	_check(preview.visible and forge.hand==hand and preview.mouse_filter==Control.MOUSE_FILTER_IGNORE,"aim reacquired without spending")
+	await _capture("preview")
 	_mouse(MOUSE_BUTTON_LEFT)
+	_check(not preview.visible and g.prompt.self_modulate.a==1.,"commit clears preview")
 	hand.B -= 1
 	_view(AIM)
 	_check(forge.hand==hand and row.forge_id==16 and row.node!=model and row.hp==hp and
@@ -182,6 +191,10 @@ func _merge(row: Dictionary) -> void:
 	_check_icons([0,1,2],"after fusion")
 	await _capture("done")
 	model = row.node
+	_key(KEY_6)
+	_check(preview.visible and preview.result==31 and preview.tier==3,"third tier preview")
+	_mouse(MOUSE_BUTTON_RIGHT)
+	_check(not preview.visible and forge.hand==hand,"cancel hides preview without spending")
 	_key(KEY_6)
 	_key(KEY_6)
 	_check(forge.card_count(14)==0 and forge.hand.B==hand.B and forge.hand.K==hand.K and

@@ -82,17 +82,23 @@ func rune(skill:int) -> bool:
 func dash_bonus() -> float:
 	return 1.50 if rune(Skill.DASH) else 1.25
 
-func max_health() -> int:
-	return g.HERO_MAX_HP+12*ranks[Skill.VITALITY]
+# The armory can sample the next rank without spending points, healing,
+# changing a cooldown or touching the live attack in progress.
+func max_health(rank:int=ranks[Skill.VITALITY]) -> int:
+	return g.HERO_MAX_HP+12*rank
 
-func dash_period() -> float:
-	return DASH_PERIOD-.25*ranks[Skill.DASH]
+func dash_period(rank:int=ranks[Skill.DASH]) -> float:
+	return DASH_PERIOD-.25*rank
 
-func power(finisher:=false) -> float:
-	return (1.+.08*ranks[Skill.POWER])*(1.20 if finisher and rune(Skill.POWER) else 1.)
+func power(finisher:=false,rank:int=ranks[Skill.POWER]) -> float:
+	return (1.+.08*rank)*(1.20 if finisher and rank>=RUNE_RANK else 1.)
 
-func tempo() -> float:
-	return 1.+.05*ranks[Skill.TEMPO]
+func tempo(rank:int=ranks[Skill.TEMPO]) -> float:
+	return 1.+.05*rank
+
+func blood_heal(rank:int=ranks[Skill.BLOOD]) -> int:
+	var emergency:bool=rank>=RUNE_RANK and g.hp*2<max_health()
+	return (4 if emergency else 2)*rank
 
 func next_weapon() -> bool:
 	return equip(((pending if pending>=0 else weapon)+1)%T.NAMES.size())
@@ -183,8 +189,7 @@ func thrust_heading(yaw:float) -> float:
 func contact() -> void:
 	if not move.get("last",false) or ranks[Skill.BLOOD]==0 or g.hp<=0: return
 	# A sweep heals once, and only if a target actually lost health.
-	var emergency:bool=rune(Skill.BLOOD) and g.hp*2<max_health()
-	_heal((4 if emergency else 2)*ranks[Skill.BLOOD],"finisher")
+	_heal(blood_heal(),"finisher")
 
 func _heal(amount:int,source:String) -> void:
 	if g.hp<=0 or g.hp>=max_health(): return

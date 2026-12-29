@@ -103,6 +103,13 @@ func hit(s: Dictionary,aim: Vector2,victims: Array[Dictionary]) -> void:
 	elif mode=="line" and marks:
 		var point:Vector3=combat.battle.arcade_volley.aim_point(victims[0],.87)
 		marks.deposit(point,imprint(s.id),minf(1.7,s.radius),false)
+	# These travelling lanes have no blast at their terminus. Mark only
+	# real contacts along the path, including impacts on flying enemies.
+	if mode == "line" and s.id in [24,32,42,62] and clips[Layer.DEBRIS].size() < 8:
+		var points := PackedVector3Array()
+		for i in mini(victims.size(),4):
+			points.append(combat.battle.arcade_volley.aim_point(victims[i],.7))
+		_cue(Layer.DEBRIS,_lane_spray,.44,{"points":points,"id":s.id,"d":Vector3(s.direction.x,0,s.direction.y)})
 	if s.id == 61 and mode == "hammer":
 		for i in mini(victims.size(),4):
 			var a: Vector3 = combat.battle.arcade_volley.aim_point(victims[i],1.04)
@@ -113,6 +120,38 @@ func hit(s: Dictionary,aim: Vector2,victims: Array[Dictionary]) -> void:
 		for i in mini(victims.size(),5):
 			beam(combat.battle.arcade_volley.aim_point(victims[i],1.4),contact,VENOM,.087,.33)
 
+func _lane_spray(c: Dictionary,t: float,_sec: float) -> void:
+	var reach := 1.0-pow(1.0-t,3)
+	var k := 1.0-t*t
+	var d: Vector3 = c.d
+	var side := d.cross(UP)
+	for p: Vector3 in c.points:
+		if c.id==24:
+			# Detached wisps wrap upward after the funnel has passed.
+			var last := p
+			for i in range(1,9):
+				var f := i/8.0
+				var axis := _dir(TAU*(f*.84-t*1.5))
+				var tip := p+axis*(.53+.71*reach)*f+UP*(1.65*reach-.36)*f
+				_streak(last,tip,.29*k,PEARL,k)
+				last = tip
+		else:
+			for j: int in [-1,1]:
+				var ray := d*.78+side*j*.87
+				var tip := p+ray*reach+UP*(4*t*(1.-t)*(1.34+.42*j)-.53*t)
+				var tail := tip-(ray*.59+UP*(.88-1.76*t))*k
+				match c.id:
+					32:
+						_rod(tail,tip,.38*k,EMBER,Shape.FLAME_JET)
+						_streak(p,tip,.4*k,GOLD,k)
+					42:
+						_draw_part(Shape.DROPLET,tip,ONE*.47*k,VENOM)
+						_streak(tail,tip,.51*k,VENOM,k)
+					62:
+						_rod(tail,tip,.36*k,ICE,Shape.CRYSTAL)
+						_streak(p,tip,.5*k,PEARL,k)
+		if crowded: break
+
 func _axe(c: Dictionary,t: float,sec: float) -> void:
 	var a: Vector3 = c.a
 	var b: Vector3 = c.b
@@ -121,6 +160,10 @@ func _axe(c: Dictionary,t: float,sec: float) -> void:
 	p = p.lerp(_ground(b+offset,.15),smoothstep(.77,1,t))
 	var axis := UP.rotated(view.z,t*TAU+c.i*.71)
 	var edge := axis.cross(view.z)
+	if not crowded:
+		var wake := b.direction_to(a)
+		_streak(p,p+wake*1.25,.33,ICE,1.-t)
+		_streak(p+axis*.35+edge*.37,p+axis*.35+edge*.37+wake*.79,.22,PEARL,1.-t)
 	_rod(p-axis*.38,p+axis*.3,.093,Color("824322"))
 	_rod(p+axis*.15,p+axis*.15+edge*.37,.26,Color("78839d"))
 	_rod(p+axis*.35+edge*.37,p-axis*.05+edge*.37,.074,PEARL)
@@ -160,11 +203,26 @@ func _beam(c: Dictionary,t: float,sec: float) -> void:
 			_rod(prev+view.z*.17,p+view.z*.17,.14,VENOM)
 			if not crowded and i%2: _orb(p+UP*.14,.18,GOLD)
 			prev = p
+		if not crowded:
+			# A loop rises around both ends, tightening as the snake bites.
+			for anchor: Vector3 in [a,b]:
+				var foot := anchor-offset
+				var knee := foot
+				for i in range(1,11):
+					var u := i/10.
+					var radial := _dir(u*TAU*1.38+last_frame*3.)
+					var scale_point := foot+radial*sin(u*PI)*(.92-.31*t)+offset*u
+					_rod(knee,scale_point,.31,Color("157358"))
+					_streak(knee+UP*.1,scale_point+UP*.1,.24,VENOM,.83)
+					knee = scale_point
 		for p: Vector3 in [a,b]:
 			_ring(p,.52,VENOM,UP,1.96)
 			_rod(p,p-offset,.136,Color("27715a"))
 		_orb(b,.67,Color("27715a"))
-		for i: int in [-1,1]: _orb(b+view.x*.15*i+UP*.12+view.z*.28,.14,GOLD)
+		for i: int in [-1,1]:
+			_orb(b+view.x*.15*i+UP*.12+view.z*.28,.14,GOLD)
+			var fang := b+view.x*.17*i+view.z*.24
+			_rod(fang,fang-UP*.49,.16,PEARL,Shape.CONE)
 	elif c.id == 28 and c.alternate:
 		_rod(a,b,maxf(.056,w),VENOM)
 		for p: Vector3 in [a,b]: _vial(p+UP*.19,UP,.24)
@@ -226,6 +284,13 @@ func _field(c: Dictionary,t: float,sec: float) -> void:
 			for i in 12:
 				var ray := _dir(TAU*i/12)
 				_rod(p+ray*radius*.86,p+ray*radius*.97,.087,GOLD)
+			if not crowded:
+				# The pendulum loses a little more of its arc with each beat.
+				var pivot := p+UP*2.85+view.z*.32
+				var bob := pivot+(view.x*sin(sec*5.2)*.83*(1.-t)-UP*1.25)
+				_rod(pivot,bob,.086*k,GOLD)
+				_orb(bob,.36*k,GOLD)
+				_wave(bob,.34+.57*fmod(sec/.6,1.),GOLD,.69*k,view.z)
 			var hand := p+_dir(sec*1.1)*radius*.76
 			_streak(p,hand,.47,GOLD,.93*k)
 			_rod(p,hand,.084,PEARL)
@@ -254,6 +319,11 @@ func _field(c: Dictionary,t: float,sec: float) -> void:
 				var point := p+_dir(i*2.4)*radius*(.37+(i%3)*.26)
 				if c.id == 36:
 					var v := fmod(.24*i+sec*.92,1.0)
+					if not crowded:
+						var swell := sin(v*PI)
+						var foam := point+UP*.18
+						_ring(foam,.21+.46*v,Color(VENOM,(1.-v)*k))
+						_draw_part(Shape.DROPLET,foam,ONE*.74*swell,Color("54be38"))
 					_draw_part(Shape.DROPLET,point+UP*(.13+v*1.39),ONE*.48*(1-v),VENOM)
 					_mist(point+UP*v*.92,1.63,VENOM,.81*k*(1-v))
 				else:
@@ -298,6 +368,18 @@ func _gate(c: Dictionary,t: float,sec: float) -> void:
 	for i in 5:
 		var tone := Color.from_hsv(.03+i*.15,.71,1,.84)
 		_ring(p,(1.34+.16*i)*grow,tone,view.z,2.3)
+	if not crowded:
+		# Fold the seven ribbons back through the centre of the gate.
+		for i in 7:
+			var hue := Color.from_hsv(i*.116,.78,1.)
+			var start := p+view.x*((i-3)*.38)*grow-view.y*1.5*grow
+			var prev := start
+			for j in range(1,6):
+				var u := j/5.
+				var bend := view.z*(u*2.5)+UP*(1.69*u*u-1.34*u)
+				var foot := start+bend*grow+view.x*(i-3)*.26*u
+				_streak(prev,foot,.39*grow,hue,.88*grow)
+				prev=foot
 	_halo(p,4.35*grow,MAGIC,.68)
 
 func _vortex(c: Dictionary,t: float,sec: float) -> void:
@@ -319,6 +401,15 @@ func _stone(c: Dictionary,_t: float,sec: float) -> void:
 	var k := smoothstep(-.1,.19,sec)
 	_monolith(c.p+axis.y*1.18*k,axis,k)
 	_ring(c.p+UP*.08,.92,c.tone)
+	if not crowded:
+		var punch := 1.-smoothstep(.07,.66,sec)
+		for i in 7:
+			var ray := _dir(i*TAU/7)
+			var base: Vector3 = c.p+ray*.68
+			var tip := base+UP*punch*(.96+.49*(i%3))+ray*(1.-punch)
+			_draw_part(Shape.BLOCK,tip,ONE*.37*punch,Color("696575"),Basis(ray,sec*5.))
+			_streak(base,tip,.37*punch,MAGIC,punch)
+		_runes(c.p+UP*.07,1.13+.31*punch,MAGIC,k*(1.-smoothstep(3.,3.32,sec)),sec*.48)
 
 func mushroom(at: Vector2,radius: float,tone: Color,s: Dictionary={}) -> void:
 	if not visible_fx: return

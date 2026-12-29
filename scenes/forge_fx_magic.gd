@@ -58,6 +58,15 @@ func _thunder(c: Dictionary,t: float,sec: float) -> void:
 	if c.id == 19:
 		_halo(coil,3.95,ICE,.82*fade)
 		_wave(coil,.43+1.53*t,PEARL,fade,view.z)
+		if not crowded:
+			# Opposite charges orbit the conductor on tilted loops.
+			for j: int in [-1,1]:
+				var normal := UP.rotated(view.x,j*.66)
+				var edge := view.x.rotated(normal,j*sec*12.)
+				var node := coil+edge*1.03
+				_ring(coil,1.03,Color(ICE,fade),normal,1.37)
+				_orb(node,.32*fade,PEARL)
+				_streak(node,node+normal.cross(edge)*.83,.41,ICE,fade)
 	if not crowded:
 		for i in 5:
 			var ray := _dir(i*TAU/5+1.4)
@@ -94,6 +103,13 @@ func _allfather(c: Dictionary,t: float,sec: float) -> void:
 	_draw_part(Shape.ORB,eye,Vector3(.88,.88,.36)*span,Color("3b1937"),view)
 	_ring(eye+view.z*.11*span,.36*span,Color(GOLD,fade),view.z,2.65)
 	_draw_part(Shape.ORB,eye+view.z*.21*span,Vector3(.16,.68,.13)*span,PEARL,view)
+	if not crowded:
+		for i in 7:
+			var axis := view.y.rotated(view.z,(i-3)*.36)
+			var edge := eye+axis*span
+			var tip := edge+axis*(.27+.23*(i%2)+step*.17)*span
+			_rod(edge,tip,.15*span,GOLD,Shape.CONE)
+			_streak(edge,tip,.33*span,GOLD,fade)
 	_streak(eye-view.x*span*1.43,eye+view.x*span*1.43,.34,GOLD,fade)
 
 func _gravity(c: Dictionary,t: float,sec: float) -> void:
@@ -128,6 +144,14 @@ func _gravity(c: Dictionary,t: float,sec: float) -> void:
 				_streak(prev,at,(.91-u*.56)*k,hue if i%2 else rim,(.71-u*.47)*k)
 				_rod(prev,at,(.13-.092*u)*k,hue if i%2 else rim)
 			prev = at
+	if not bomb and not crowded:
+		# Matter crossing the inner disk feeds a narrow bipolar jet.
+		for j: int in [-1,1]:
+			var pole := p+normal*j*mass
+			var tip := pole+normal*j*mass*(1.23+.31*cos(15.*sec))
+			_rod(pole,tip,.33*k,Color(rim,.53*k),Shape.FAINT)
+			_streak(pole,tip,.67*k,hue,k)
+			_orb(pole,.29*k,rim)
 	if bomb: _helmet(p+UP*(mass+.15),view.x)
 	if crowded: return
 	for i in 15:
@@ -180,5 +204,13 @@ func _mushroom(c: Dictionary,t: float,sec: float) -> void:
 		_rod(spark,spark-ray*.32-UP*.61*(1-t*2),.15*fade,GOLD,Shape.CONE)
 		if i%3 == 0: _arc(foot,point,.083*k,MAGIC,sec)
 	_draw_part(Shape.CINDERS,cap+UP*k*1.17,Vector3(3.2,2.05,3.2)*k,Color("ff8d52"))
+	if not crowded:
+		# A second pressure front climbs the stem as the cap rolls out.
+		var lift := smoothstep(.19,.75,t)
+		var belt := p.lerp(cap,lift*.73)
+		for i in 8:
+			var edge := belt+_dir(i*TAU/8+sec)*(1.1+lift)
+			var lobes := Vector3(1.24,.54,1.24)*sin(PI*lift)
+			_draw_part(Shape.CINDERS,edge,lobes,Color("ff7e64"))
 	_wave(cap-UP*.73,2.84*bloom,GOLD,fade)
 	_helmet(p.lerp(c.b,t)+UP*8.15*sin(t*PI),view.x)

@@ -58,6 +58,7 @@ func _legend(c: Dictionary,_t: float,sec: float) -> void:
 				_ring(p,r,Color(ICE,alpha),dir,3.8)
 				_wave(p,r,ICE,alpha,dir if dir.dot(view.z) >= 0 else -dir)
 				if not crowded:
+					if i==0: _runes(p,r*.91,GOLD,alpha,-u*2.,dir)
 					for j in 6:
 						var spoke := side.rotated(dir,j*TAU/6+u*2)
 						var edge := p+spoke*r
@@ -199,6 +200,10 @@ func _kraken(root: Vector3,end: Vector3,d: Vector3,side: Vector3,warm: float,age
 					_rod(crest,breaker,h*.48,SEA,Shape.CONE)
 					_streak(crest,breaker,.56*k,VENOM,k)
 				if not crowded and i%3:
+					if i%3==1:
+						var spout := crest+side*s*crash+UP*crash*(1.3+surge)
+						_draw_part(Shape.DROPLET,spout,ONE*.46*crash,ICE)
+						_streak(crest,spout,.42*crash,PEARL,k)
 					var spray := crest+side*s*.52+UP*(.86+.68*cos(i*4.76-age*11))
 					_streak(crest,spray,.27*k,VENOM,.84*k)
 					_orb(spray,.13*k,VENOM)
@@ -247,6 +252,14 @@ func _solar_ray(a: Vector3,b: Vector3,d: Vector3,side: Vector3,age: float) -> vo
 	_streak(a,target,2.1*core,GOLD,.86)
 	_rod(a,target,1.04*core,SUNSET)
 	_rod(a+view.z*.32*core,target+view.z*.32*core,.64*core,Color("fff2ba"))
+	if not crowded:
+		# Hot plasma vents alternate sides of the second pulse.
+		for i in 6:
+			var knot := a.lerp(target,(i+.5)/6.)
+			var bend := side*(1 if i%2 else -1)*(.73+pulse)
+			var peak := knot+(UP*1.6+bend)*core
+			_rod(knot,peak,.47*core,EMBER,Shape.FLAME_JET)
+			_streak(knot,peak,.49*core,GOLD,k)
 	# Paired flares propagate from the jaws on the two damage beats.
 	for time: float in [age,age-.48]:
 		if time<0 or time>.4: continue
@@ -320,6 +333,13 @@ func _snow(c: Dictionary,t: float,_sec: float) -> void:
 		if i%2 and not crowded:
 			_mist(point,2.1,PEARL,k*.6)
 			_rod(point,point+ray*.52*k,.24*k,ICE,Shape.CRYSTAL)
+	if not crowded:
+		for i in 6:
+			var axis := view.y.rotated(view.z,i*TAU/6+t*.69)
+			var tip := p+axis*(.38+1.42*t)
+			_streak(p,tip,.28*k,PEARL,k)
+			for j: int in [-1,1]:
+				_rod(p.lerp(tip,.57),tip+axis.cross(view.z)*.33*j,.1*k,ICE,Shape.CRYSTAL)
 	_wave(p-UP*.43,.49+2*t,ICE,.93*k)
 	_halo(p,4.7,ICE,.76*k)
 	_wave(p+UP*.44,(.76+1.94*t)*k,PEARL,k,view.z)
@@ -345,6 +365,11 @@ func _line(c: Dictionary,t: float,sec: float) -> void:
 		"pierce":
 			var p := muzzle.lerp(b+UP*.85,t)
 			_bolt(p,dir,side,ICE,1.78,false)
+			if not crowded:
+				for j: int in [-1,1]:
+					var barb := p-dir*1.37+side*j*.75
+					_rod(barb,p,.32*fade,PEARL,Shape.CONE)
+					_arc(barb,p-dir*2.5,.084*fade,ICE,sec)
 			_ribbon(muzzle,p,2.05*fade,ARC_BLUE,.65*fade)
 			_arc(muzzle,b+UP*.85,.15*fade,ICE,sec)
 			_streak(muzzle,p,1.63,ARC_BLUE,fade)
@@ -368,6 +393,12 @@ func _line(c: Dictionary,t: float,sec: float) -> void:
 				_streak(fork,p,1.46,ARC_BLUE,fade)
 				_arc(p,fork,.15*fade,ICE,sec)
 				_wave(p-UP*.63,(.51+1.9*t),ICE,fade)
+				if c.id==46 and not crowded:
+					for i in 4:
+						var spoke := _dir(i*PI*.5+sec*11.)
+						var tip := p+spoke*(1.41+.73*t)
+						_arc(fork,tip,.095*fade,ICE,sec)
+						_streak(tip,tip+spoke.cross(UP),.39*fade,ARC_BLUE,fade)
 
 # Tar keeps burning after the brief initial jet. Its glowing banks stay put
 # when the barrel starts tracking another target.
@@ -401,6 +432,11 @@ func _pitch(a: Vector3,b: Vector3,dir: Vector3,side: Vector3,muzzle: Vector3,r: 
 			_rod(edge,tip,.55*k,SUNSET,Shape.CONE)
 			if not crowded:
 				_rod(edge+view.z*.14,edge.lerp(tip,.64)+view.z*.16,.28*k,GOLD,Shape.CONE)
+				if i%3==1:
+					var spit := fposmod(sec*1.27+i*.71+j*.29,1.)
+					var drop := edge-side*j*spit*.58+UP*(.22+1.35*sin(PI*spit))
+					_draw_part(Shape.METAL,drop,ONE*(.16+.28*sin(PI*spit))*k,Color("3b1726"))
+					_streak(drop,drop-UP*(.53-spit),.27,EMBER,k)
 				var rise := fmod(sec*1.91+.25*j+.27*i+1.0,1.0)
 				_orb(tip+UP*rise*.93,.19*(1.0-rise)*k,GOLD)
 				_streak(edge,tip+UP*.29,1.38*k,EMBER,.81*k)
@@ -420,6 +456,7 @@ func _breath(c: Dictionary,a: Vector3,b: Vector3,muzzle: Vector3,sec: float,k: f
 	var side := dir.cross(UP).normalized()
 	var scale := (1.0 if sweeping else .78)*k
 	var hot := Color("ffe594") if sweeping else Color("ffc444")
+	if not sweeping: hot = [Color("ff935a"),Color("fff8be"),Color("ffd05d")][c.head]
 	_streak(muzzle,tip,4.06*scale,SUNSET,.86*k)
 	_ribbon(muzzle,tip,3.89*scale,EMBER,.49*k)
 	_halo(muzzle,2.52*scale,hot,.79)
@@ -451,6 +488,11 @@ func _breath(c: Dictionary,a: Vector3,b: Vector3,muzzle: Vector3,sec: float,k: f
 				var ember := flare+(dir*1.16+UP*radius)*smoke
 				_rod(flare,ember,.39*(1.0-smoke)*radius,GOLD,Shape.CONE)
 				_streak(ember,ember+dir*.46,.38*scale,PEARL,k*(1.0-smoke))
+			if i%3==1:
+				var twist := side.rotated(dir,clock*13.-u*8.)*radius*.56
+				var plume := p+dir*.8+twist+UP*.41
+				_rod(p,plume,radius*.72,hot,Shape.FLAME_JET)
+				_streak(plume,plume+UP*.6,.25,hot,k)
 			var spark := p+curl*radius*.89
 			_streak(spark-dir*.59,spark,.23*scale,GOLD,k)
 			if i%3 == 0: _mist(p+UP*radius,2.35*radius,Color("703239"),.49*k)
@@ -473,6 +515,9 @@ func _crescent(center: Vector3,dir: Vector3,side: Vector3,k: float,sec: float) -
 		_rod(point-UP*.18,tail-UP*.14,.38*taper,Color(EMBER,.47*k),Shape.FAINT)
 		if not crowded and i%2:
 			_rod(point,tail,.29*taper,EMBER,Shape.CONE)
+			var fang := point+dir*.69*taper+blade*u*.62
+			_rod(point,fang,.31*taper,PEARL,Shape.CONE)
+			_streak(point,fang,.4*taper,GOLD,k)
 			_orb(tail-dir*.22,.12*k,GOLD)
 		last = point
 
@@ -494,7 +539,7 @@ func _ridge(a: Vector3,b: Vector3,dir: Vector3,side: Vector3,t: float,fade: floa
 		var ground := a.lerp(b,.24+i*.29)
 		var h := k*(4.03 if i == 1 else 1.64+i*.39)
 		var tip := ground+UP*h+dir*.59*k+side*(i-1)*.69*k
-		_rod(ground,tip,.39*h,Color("41a2ff"),Shape.GEM)
+		_rod(ground,tip,.44*h,Color("41a2ff"),Shape.CRYSTAL)
 		_rod(ground+view.z*.19*h,tip,.21*k,PEARL,Shape.CONE)
 		_streak(ground+view.z*.21*h,tip,.91*k,ICE,k)
 		if not crowded:
@@ -521,6 +566,10 @@ func _rift(a: Vector3,b: Vector3,dir: Vector3,t: float,k: float) -> void:
 		_rod(a+axis*radius*.88,a+axis*radius*1.21,.21*k,GOLD,Shape.CONE)
 		var wake := axis.rotated(normal,-.46)
 		_streak(a+axis*radius,a+wake*radius*1.34,.53*k,MAGIC,k)
+		if not crowded and i%2:
+			var shard := a+axis*radius*(1.21+.61*t)-normal*t
+			_rod(shard,shard+wake*.58,.32*k,MAGIC,Shape.GEM)
+			_streak(shard,shard+normal,.29*k,GOLD,k)
 	var p := a.lerp(b,t)
 	_streak(a,p,2.41,MAGIC,k)
 	_rod(a,p,.56,Color(MAGIC,k*.62),Shape.FAINT)

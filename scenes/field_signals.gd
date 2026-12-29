@@ -47,6 +47,7 @@ const WINDOW := 1.5
 const BURST := 3
 const COOLDOWN := 3.0
 var priority := {}
+var tower_orders := {}
 var alive := 0
 var incoming := false
 var camp_target := false
@@ -100,6 +101,7 @@ func sample(g: Node3D) -> void:
 	var raid: Node3D=g.siege
 	var previous:=priority
 	priority={}
+	tower_orders.clear()
 	camp_target=false
 	hero_target=false
 	alive=0
@@ -122,6 +124,8 @@ func sample(g: Node3D) -> void:
 		var site:=Vector2.ZERO if hearth else Vector2(target.x,target.z)
 		var striking:=foe.has("heavy_order") or foe.has("wall_order") or foe.has("ranged_order") \
 			or foe.has("hex_order") or foe.has("throw_order")
+		if striking and not hearth and target.type in g.arcade_horde.ARTILLERY:
+			tower_orders[id] = true
 		var score:=float(foe.get("threat",1))*2.0 + (12.0 if striking else 0.0)
 		score+=24.0 if hearth else 10.0*(1.0-float(target.hp)/maxf(1,target.max_hp))
 		score-=.35*site.distance_to(at)

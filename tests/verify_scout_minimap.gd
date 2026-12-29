@@ -65,14 +65,31 @@ func _run() -> void:
 	mode.hud()
 	check(radar.contacts.size()==27 and radar.chiefs.size()==1 and radar.urgent,"all enemies and chief")
 	check(radar.chiefs[0].is_equal_approx(radar.to_map(boss.at)),"chief pin")
+	var represented: int = radar.pins.size()
+	for pack: Dictionary in radar.groups: represented+=pack.count
+	check(represented==27 and not radar.groups.is_empty(),"far lanes are grouped without losing contacts")
+	if radar.markers: check(radar.markers.visible_instance_count==radar.pins.size(),"old contacts drawn behind groups")
 	await capture("battle")
 	g.siege.enemies[0].hp=0
 	boss.at = Vector2(-7,6)
 	radar.sample([])
 	check(radar.contacts.size()==26 and radar.chiefs[0].is_equal_approx(radar.to_map(boss.at)),"motion and removal")
+	# The hero has left the camp. A mob on top of the hero, a lone scout
+	# at the fire and a boss inside a distant column must each stand out.
+	g.position_xz=Vector2(23,0)
+	var column:=Vector2(-39,12)
+	for i in 28: g.siege.enemies[i].at=column+Vector2(i%4,i%3)*.42
+	g.siege.enemies[1].at=Vector2(24,0)
+	g.siege.enemies[2].at=Vector2(-1,4)
+	radar.sample([])
+	check(radar.pins.size()==2 and radar.nearest.is_equal_approx(radar.to_map(Vector2(24,0))),"hero and fire retain their own pins")
+	check(radar.chiefs.size()==1 and radar.groups.size()==1 and radar.groups[0].count==24,"one group excludes boss, dead and close enemies")
+	check(radar.groups[0].center.distance_to(radar.to_map(column))<2.,"group displaced")
+	check(not radar.groups[0].box.grow(7.).has_point(radar.chiefs[0]),"boss hides its own escort count")
+	await capture("column")
 	g.siege.phase="lose"
 	mode.hud()
-	check(radar.contacts.is_empty() and radar.chiefs.is_empty() and radar.fronts.is_empty() and not radar.urgent,"end of run")
+	check(radar.contacts.is_empty() and radar.chiefs.is_empty() and radar.fronts.is_empty() and not radar.urgent and radar.groups.is_empty() and radar.pins.is_empty() and not radar.nearest.is_finite(),"end of run")
 	fort._leave_live()
 	await process_frame
 	print("SCOUT MINIMAP two to four fronts, bearing, 28 contacts, chief, alert and cleanup ok=",not failed)

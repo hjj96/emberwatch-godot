@@ -29,6 +29,8 @@ var center: Vector3
 var web_end: Vector3
 var web_arc: float
 var silk_heights := {}
+const DANGER = preload("res://scenes/danger_zone.gd")
+var marker: DANGER
 var field: Node3D
 var ink: ImmediateMesh
 var brush: StandardMaterial3D
@@ -40,6 +42,8 @@ func _ready():
 	player=find_children("*","AnimationPlayer",true,false)[0]
 	field=Node3D.new()
 	add_child(field)
+	marker=DANGER.new()
+	field.add_child(marker)
 	var painter=MeshInstance3D.new()
 	ink=ImmediateMesh.new()
 	painter.mesh=ink
@@ -63,7 +67,7 @@ func _ready():
 	field.add_child(orb)
 	orb.hide()
 
-func cast(aim: Vector3, candidates: Array) -> bool:
+func cast(aim: Vector3, candidates: Array, live: Node3D = null) -> bool:
 	if remaining>0.0 or elapsed>=0.0 or not is_inside_tree():return false
 	if player.assigned_animation=="Death":return false
 	targets.clear()
@@ -86,6 +90,8 @@ func cast(aim: Vector3, candidates: Array) -> bool:
 				web_end=field.to_local(aim)+Vector3.UP*(_height(actor)+.09)
 				break
 		web_arc=clampf(1.2+web_origin.distance_to(web_end)*.10,1.25,2.7)
+	marker.position=center+Vector3.UP*.11
+	marker.mark(radius,PI,live)
 	elapsed=0.0
 	previous=-1.0
 	remaining=cooldown
@@ -123,6 +129,7 @@ func cancel():
 	targets.clear()
 	if is_instance_valid(ink):ink.clear_surfaces()
 	if is_instance_valid(orb):orb.hide()
+	if is_instance_valid(marker):marker.hide()
 	if is_instance_valid(player) and player.current_animation=="Skill":player.stop(true)
 
 func _process(delta):
@@ -141,7 +148,9 @@ func _tick(t: float):
 	var hit=WEB_CONTACT if web else HAMMER_TIME
 	var age=t-hit
 	var life=duration if web else duration+.42
-	if t>=hit and previous<hit:landed.emit(field.to_global(center))
+	if t>=hit and previous<hit:
+		marker.hide()
+		landed.emit(field.to_global(center))
 	if age>=0.0 and previous<hit+(.0 if web else .42):
 		for actor in targets:
 			if not _is_tower(actor):continue
@@ -241,10 +250,8 @@ func _draw(t,age,life):
 	ink.surface_begin(Mesh.PRIMITIVE_TRIANGLES,brush)
 	if age<0.:
 		var ratio=t/(t-age)
-		_ring(c,radius,.082,Color(tint,.54+.4*ratio),60,true)
-		_ring(c,radius*(1.-ratio)+.01,.04,Color(tint,.78))
-		for j in 36:
-			_triangle(c,c+_p(j*TAU/36,radius),c+_p((j+1)*TAU/36,radius),Color(tint,.09+.07*ratio))
+		marker.progress(ratio)
+		_ring(c,radius*(1.-ratio)+.01,.044,Color(tint,.42))
 		if web and t>.27 and t<WEB_RELEASE:
 			var tighten:=smoothstep(.27,WEB_RELEASE,t)
 			for i in 3:

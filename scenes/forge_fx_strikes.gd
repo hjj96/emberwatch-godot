@@ -1,6 +1,7 @@
 extends "res://scenes/forge_fx_launch.gd"
 ## Shared accents for the live rigs. No private clocks or
 ## per-particle nodes. Pausing the siege holds a complete frame in place.
+const SPRAY = preload("res://scenes/impact_spray.gd")
 const STANDARD := {"turret":1,"catapult":2,"cannon":3}
 const FLAME := [7,11,15,17,22,25,27,32,35,37,41,47,57]
 const TOXIC := [4,8,12,18,23,28,33,36,40,42,43,48,64]
@@ -41,7 +42,7 @@ func standard_hit(p: Vector3,kind: String,branch: String,radius: float,covered: 
 	var tone := _standard_tone(kind,branch)
 	var id: int = STANDARD[kind]
 	if covered or id == 1:
-		_contact(p,1,tone,.42 if covered else radius,false)
+		_contact(p,id if kind=="catapult" else 1,tone,.42 if covered else radius,false)
 	else:
 		var floor_hit := _ground(p,.14)
 		_contact(p if p.y>floor_hit.y+.6 else floor_hit,id,tone,radius,true)
@@ -57,8 +58,8 @@ func _standard_rounds() -> bool:
 		var d: Vector3 = shot.get("direction",p.direction_to(shot.goal))
 		var k := 1.3 if shot.branch == "power" else 1.0
 		var side := d.cross(UP).normalized()
-		var tail := p-d*minf(4.4,.65+shot.life*shot.speed)
-		_streak(tail,p,.78*k*float(shot.get("projectile_scale",1.0)),shot.tone,.86)
+		var tail := p-d*minf(4.4,.12+shot.life*shot.speed)
+		SPRAY.tracer(self,p,tail,.78*k*float(shot.get("projectile_scale",1.0)),shot.tone)
 		_begin_round(p,shot)
 		_rod(p-d*.61*k,p,.37*k,PEARL,Shape.CONE)
 		if not crowded:
@@ -178,7 +179,7 @@ func _contact(p: Vector3,id: int,tone: Color,radius: float,major: bool,stamp := 
 	if marks: marks.deposit(p,imprint(id),radius,major)
 	var life := 1.04 if id == 50 else .74 if major and id != 57 else .56 if radius>.82 else .34
 	_cue(Layer.DEBRIS,_burst,life,{"p":p,"r":radius,"tone":tone,
-		"major":major,"id":id,"stamp":stamp})
+		"major":major,"id":id,"stamp":stamp,"floor":_ground(p,.11) if id in TOXIC or id in [2,21] else p})
 
 func _burst(c: Dictionary,t: float,sec: float) -> void:
 	var p: Vector3 = c.p
@@ -189,8 +190,22 @@ func _burst(c: Dictionary,t: float,sec: float) -> void:
 	var front := r*(1.0-.88*pow(1.0-t,3))
 	var small := r <= .82
 	var core := p+view.z*.54 if small else p+UP*.44
+	SPRAY.flash(self,core,tone,sec,.79 if small else 1.21)
+	if id in [2,21]:
+		SPRAY.stone(self,p,c.floor,.96 if small else clampf(r*.64,.94,1.88),t)
+	elif id in TOXIC:
+		SPRAY.venom(self,p,c.floor,tone,1.04 if small else clampf(r*.61,1.,1.76),t)
+	elif id in STORM and small:
+		SPRAY.discharge(self,core,tone,1.18,sec)
 	_illuminate(LightSlot.IMPACT,p+UP*.65,tone,(3.2 if c.major else 1.65)*(1.0-t)*(1.0-t),5.2 if c.major else 3.4)
-	_halo(core,(3.1 if small else minf(r,3.8)*1.89)*(1.0-.25*t),tone,.89*(1-t))
+	# Let the shape of a direct hit identify its element. A generic star over
+	# a short lightning fork or acid splash would wash it out before landing.
+	var material_hit := small and (id in STORM or id in TOXIC or id==2)
+	if material_hit:
+		_halo(core,1.94,tone,.64*(1.-t))
+		if id==2: _mist(p+UP*.21,.73+1.18*t,DUST,.86*fade)
+	else:
+		_halo(core,(3.1 if small else minf(r,3.8)*1.89)*(1.0-.25*t),tone,.89*(1-t))
 	if not crowded:
 		match id:
 			23,28,33,40,48:
@@ -217,6 +232,7 @@ func _burst(c: Dictionary,t: float,sec: float) -> void:
 	if id == 50:
 		_firework(core,r,tone,t)
 		return
+	if material_hit: return
 	if small:
 		# Keep the point of contact legible on a dark orc silhouette.
 		var size := (.57+.54*sin(t*PI))*fade
@@ -260,6 +276,7 @@ func _burst(c: Dictionary,t: float,sec: float) -> void:
 		_mist(core,front*1.8,DUST,.85*fade)
 	var n := 4 if crowded else 15 if c.major else 7 if small else 11
 	if id == 57: n = 12 if crowded else 22
+	if id in TOXIC or id in [2,21]: n=2 if crowded else maxi(3,n-5)
 	for i in n:
 		var ray := _dir(TAU*i/n+.19+.14*sin(i*1.57))
 		var dist := front*(1.0 if id == 57 else .45+.24*(i%3))

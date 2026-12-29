@@ -53,7 +53,9 @@ static func apply(root:Node3D,id:String)->void:
 	root.add_child(packed_root)
 	var mat:=ShaderMaterial.new()
 	mat.shader=TIPS
-	mat.set_shader_parameter("brush",BRUSH)
+	mat.set_shader_parameter("coverage",coverage)
+	mat.set_shader_parameter("span",span)
+	mat.set_shader_parameter("hearth_radius",HEARTH_RADIUS)
 	var mesh:=_leaf_fan(mat)
 	var samples:=FileAccess.open("res://assets/meadow/"+id+"-tufts.resbin",FileAccess.READ)
 	if not samples: return

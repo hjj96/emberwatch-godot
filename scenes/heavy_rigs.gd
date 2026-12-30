@@ -152,9 +152,7 @@ func impact(shot: Dictionary,p: Vector3,covered: bool) -> void:
 				arcade_arc=[&"rising", &"side", &"overhead"][posmod(int(foe.march_id)*5+count,3)]
 			if not is_catapult:
 				damage=COMBOS.shatter(g.battle_forge.combat,foe,shot.rig,damage)
-			var prior: int=foe.hp
-			battle._damage(foe,damage,at,true,arcade_arc)
-			if foe.hp<prior: contacts+=1
+			if battle._damage(foe,damage,at,true,arcade_arc)>0: contacts+=1
 			if foe.hp>0:
 				if slow>0:
 					foe.slow_until=battle.elapsed+slow

@@ -130,6 +130,9 @@ func _slots() -> void:
 		for slot in g.experience.choices.size():
 			if g.experience.choices[slot].stat=="base": g.experience.choose(slot)
 			if not g.experience.pending: break
+		if g.experience.pending:
+			var bonus: int = g.experience.choices.find_custom(func(c): return c.stat not in ["base","walls"])
+			_check(bonus>=0 and g.experience.choose(bonus),"complete single-tower draft")
 		if g.battle_forge.hand.has_all(["B","K","P"]): break
 	_check(g.battle_forge.hand.has_all(["B","K","P"]), "missing earned bases")
 	var hand: Dictionary = g.battle_forge.hand.duplicate()

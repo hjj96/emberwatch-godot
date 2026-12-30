@@ -47,7 +47,7 @@ func chain(details: Dictionary, threat: int) -> void:
 	var cancels: int=g.events.filter(func(e): return e.kind=="enemySwingInterrupted" and e.source==foe.id).size()
 	var counters: int=g.events.filter(func(e): return e.kind=="heroHit" and e.source==foe.id).size()
 	print("AXE CHAIN ",details," threat=",threat," hits=",hits," interrupts=",cancels," counters=",counters)
-	check(hits>=7 and foe.hp==1000-44*hits,"axe damage changed "+str(details))
+	check(hits>=7 and foe.hp==1000-(66 if threat==6 else 44)*hits,"axe damage changed "+str(details))
 	if threat==1:
 		var recoils: int=g.events.filter(func(e): return e.kind=="enemyRecoil" and e.id==foe.id).size()
 		check(recoils==hits and cancels>0,"runner did not stagger on every hit")
@@ -117,20 +117,23 @@ func _run() -> void:
 	print("DEFAULT HP ",initial," -> ",normal.hp," hero=",g.hp)
 	# Two 44-point hits now kill the opening drummer before his counter lands.
 	var hits: int=g.events.filter(func(e): return e.kind=="axeHit" and e.target==normal.id).size()
-	check(initial==85 and hits==2 and normal.hp==0,"opening drummer should fall in two hits")
-	# Use the first later drummer tough enough to survive two axe hits.
-	# The exact wave changes with the composition of the four fronts.
-	var later: Array=[]
-	for wave in range(2,g.arcade_horde.PRESSURE.BOSS_WAVE):
-		later=g.arcade_horde.plan(wave).queue.filter(func(row): return row.get("bestiary","")=="01-drummer" and row.hp>88)
-		if not later.is_empty(): break
-	check(not later.is_empty(),"missing veteran drummer")
-	if not later.is_empty():
-		var veteran:=spawn({"bestiary":"01-drummer","hp":later.front().hp})
-		hold(true)
-		for i in 120: g.tick(STEP,Vector2.ZERO)
-		hold(false)
-		check(g.hp<100 and veteran.hp==0,"veteran drummer failed to retaliate before dying")
+	check(initial==82 and hits==2 and normal.hp==0 and g.hp==100,"opening drummer should fall in two hits")
+	# The same drummer never becomes a hidden veteran. Even the toughest
+	# tier II sapper falls in two hits. A tier III reaver has time to fight back.
+	var later: Array=g.arcade_horde.plan(6).queue.filter(func(row): return row.get("bestiary","")=="01-drummer")
+	check(not later.is_empty() and later.all(func(row): return row.hp==initial),"fixed drummer HP")
+	var sapper:=spawn({"bestiary":"03-sapper"})
+	hold(true)
+	for i in 120: g.tick(STEP,Vector2.ZERO)
+	hold(false)
+	hits=g.events.filter(func(e): return e.kind=="axeHit" and e.target==sapper.id).size()
+	check(sapper.max_hp==86 and hits==2 and sapper.hp==0,"tier II siege fighter")
+	var reaver:=spawn({"bestiary":"08-reaver"})
+	hold(true)
+	for i in 210: g.tick(STEP,Vector2.ZERO)
+	hold(false)
+	hits=g.events.filter(func(e): return e.kind=="axeHit" and e.target==reaver.id).size()
+	check(reaver.threat==3 and hits==ceili(reaver.max_hp/44.0) and g.hp<100 and reaver.hp==0,"reaver must retaliate before dying")
 	var foe:=spawn({"type":"champion","warlord":true,"arcade_elite":true})
 	foe.hp=44
 	check(raid._hero_attack(foe),"lethal windup")

@@ -5,16 +5,21 @@ extends RefCounted
 const ROSTER = preload("res://scenes/enemy_roster.gd")
 const EVENTS = preload("res://scenes/wave_events.gd")
 const THREATS = preload("res://scenes/bestiary/threat_roster.gd")
-const PALETTES := ["Moss", "Crest", "Slate", "Ash", "RedAsh", "CreamCrest"]
+const PALETTES := ["Moss", "Slate", "Ash", "RedAsh", "CreamCrest"]
 const STYLES := ["crest", "rush", "hook", "column"]
 const ACTIVE_SECONDS := 45.0
 const BREAK_SECONDS := 30.0
 const MAX_RANKS := 5
 const DISPATCH_WINDOW := 5.5
 const STAGE_SECONDS := ACTIVE_SECONDS + BREAK_SECONDS
+# Wide routes through the inner forest on Frontier (north, west, east, south).
+const LEAD_GATES := [0,9,14,3]
+const APPROACH := [9.8,12.9,15.0]
 # Extra approach speed on the shorter perimeter-to-camp route. Scouts enter
 # the old 18 m opening at about 9 s and still land their first blow at 20 s.
-const OPENING_RUSH := [1.344,1.76,.256]
+# Close the gap to the second scout before the pair reaches the minimum
+# range of a starting catapult. Regular combat speed resumes inside 14 m.
+const OPENING_RUSH := [1.344,1.84,.256]
 const PATROL_RUSH := 1.024
 const FIRST_HEARTH_HIT := 20.0 # From entering the run, including preparation.
 # A wave is a succession of fronts. The live cap is distinct from the
@@ -80,14 +85,13 @@ static func plan(number: int, portals: Array, perimeter := true, endless_from :=
 				lane *= {"column":.77, "hook":1.20, "crest":1.52, "rush":1.77}[style]
 				lane += rng.randf_range(-.23, .23)
 				var pace: float = {"column":.91, "hook":1.02, "crest":1.07, "rush":1.21}[style]
-				var row := _unit(chapter, beat, index, slot, packet, rng)
-				row.merge({"portal":route, "rank":fronts[route], "march":true, "arcade":true,
+				var row := {"portal":route, "rank":fronts[route], "march":true, "arcade":true,
 					"startAt":snappedf(dispatch + float(slot) * (.111 if style == "rush" else .161) + rng.randf_range(0, .046), .001),
 					"raid_pack":packet, "raid_lane":lane, "raid_style":style, "raid_slot":slot,
 					"raid_depth":absf(lane) * .23 + rng.randf_range(-.28, .40),
 					"raid_hook":sign * (3.80 if style == "hook" else 1.31 if style == "column" else .48),
 					"raid_pace":pace + rng.randf_range(-.065, .065),
-					"palette":PALETTES[posmod(palette_shift + slot + (2 if style == "hook" else 0), PALETTES.size())]})
+					"palette":PALETTES[posmod(palette_shift + slot + (2 if style == "hook" else 0), PALETTES.size())]}
 				if rift_mouths:
 					row.gate = route + 4 * mouth
 					if wave==1 and row.rank<OPENING_RUSH.size():
@@ -98,8 +102,6 @@ static func plan(number: int, portals: Array, perimeter := true, endless_from :=
 					elif wave in [2,3] and route==routes[0] and row.rank<2:
 						row.opening_rush=PATROL_RUSH
 						row.gate=route
-				if row.get("thrower", false):
-					row.palette = "Ash" if packet % 2 == 0 else "CreamCrest"
 				queue.append(row)
 				fronts[route] += 1
 			packet += 1
@@ -110,43 +112,36 @@ static func plan(number: int, portals: Array, perimeter := true, endless_from :=
 		clock += (4.6 if chapter < 2 else 3.75) + (.95 if beat % 3 == 2 else -.36) + rng.randf_range(-.47, .77)
 		beat += 1
 	queue.sort_custom(_earlier)
-	var reserved := ROSTER.arcade(queue, wave, endless_step)
-	THREATS.distribute(queue, wave, cap, reserved, endless_step)
-	EVENTS.apply(queue,reserved,result.event)
+	var actors:=ROSTER.lineup(count,wave,cap,endless_step)
+	EVENTS.apply(actors,result.event)
 	var initial := .55 if wave==1 else 0.0
 	var ranks:=mini(MAX_RANKS,3+(wave-1)/4)
 	var spacing := (ACTIVE_SECONDS-initial-DISPATCH_WINDOW-.5)/(ranks-1)
-	# Build pressure gradually. Late ranks need combined fire from several
-	# towers, while the speed ceiling keeps the last approach readable.
-	var strength_step := mini(wave-1,BOSS_WAVE-1)+mini(endless_step,14)
-	# Once all five ranks are active, crowd size and pace supply most of
-	# the pressure. Preserve the original growth step beyond the first round.
-	var health_step := strength_step - .75*maxi(0,mini(wave,BOSS_WAVE)-9)
-	var toughness := 1.0 + health_step*(.066 + .001*health_step)
-	var pace := 1.0 + mini(strength_step,22)*.0145
+	if wave>=3: _form_lines(queue,actors,ranks)
+	if wave>8 and rift_mouths:
+		_shift_packs(result,actors,wave,route_seed)
+	if wave>=5 and rift_mouths: _lead_gates(queue,actors,ranks)
+	var pace := 1.0 + mini(wave-1,22)*.0145
 	# Compress the interleaved packets into a few coordinated advances.
 	# Back ranks get part of their dispatch delay back on the approach.
 	for index in queue.size():
 		var row: Dictionary=queue[index]
+		var actor:=actors[index]
+		row.merge(actor,true)
+		if actor.has("bestiary"): row.erase("palette")
 		var position := float(index)*ranks/queue.size()
 		var rank := floori(position)
 		var offset := (position-rank)*DISPATCH_WINDOW
 		row.startAt = snappedf(started_at+initial+rank*spacing+offset,.001)
 		if rift_mouths and not row.has("opening_rush") and row.threat<6 and not row.get("warlord",false):
-			row.approach_seconds=12.5-offset*.56
-		row.hp = THREATS.scaled_hp(row, toughness)
-		if row.get("armored",false):
-			row.plate=ceili(row.hp*.20)
-			row.hp+=row.plate
-		if row.threat == 6: row.wave_toughness = toughness
+			if wave<3: row.approach_seconds=12.5-offset*.56
+			else: row.approach_seconds=APPROACH[_line(actor)]-offset*.65
 		row.raid_pace *= pace
 		# Change only arrival times after assigning the original roster.
 		if rift_mouths and wave==1 and row.rank==1:
 			row.startAt=.85 if row.portal==routes[0] else 1.05
 	if wave==1:
 		queue.sort_custom(_earlier)
-	elif wave>8 and rift_mouths:
-		_shift_packs(result,wave,route_seed)
 	preload("res://scenes/hero_experience.gd").budget_wave(queue,wave)
 	return result
 
@@ -157,15 +152,16 @@ static func _earlier(a: Dictionary, b: Dictionary) -> bool:
 
 # Change whole packs after the roster roll. Keep opening ranks, bosses, gate
 # offsets and the time / XP budgets. A forecast and a replay use the same seed.
-static func _shift_packs(plan: Dictionary, wave: int, route_seed: int) -> void:
+static func _shift_packs(plan: Dictionary, actors: Array[Dictionary], wave: int, route_seed: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = route_seed ^ (wave*1299709)
 	var packs := {}
 	var fixed := {}
-	for row: Dictionary in plan.queue:
+	for i in actors.size():
+		var row: Dictionary=plan.queue[i]
 		if not packs.has(row.raid_pack): packs[row.raid_pack]=[]
 		packs[row.raid_pack].append(row)
-		if row.rank<5 or row.threat==6 or row.get("warlord",false):
+		if row.rank<5 or actors[i].threat==6 or actors[i].get("warlord",false):
 			fixed[row.raid_pack]=true
 	var sides := [0,1,2,3]
 	# A seed-specific four-way rotation prevents consecutive assaults on
@@ -219,16 +215,47 @@ static func _routes(portals: Array, wave: int) -> Array[int]:
 		routes.append(sorted[posmod(i + wave - 1, sorted.size())])
 	return routes
 
-static func _unit(chapter: int, beat: int, pack: int, slot: int, packet: int, rng: RandomNumberGenerator) -> Dictionary:
-	if slot == 0 and beat > 0:
-		# Concentrate variation in recognizable silhouettes, not armor-sponged
-		# grunts. Don't let a whole flank become casts and expensive projectiles.
-		if chapter >= 2 and pack == 0 and beat % 4 == 2:
-			return ROSTER.CHAMPION.duplicate()
-		if chapter >= 3 and pack == 1 and beat % 4 == 3:
-			return {"type":"runner", "mage":true, "hp":48 + chapter * 3}
-		if chapter >= 1 and packet % 6 == 2:
-			return {"type":"runner", "thrower":true, "hp":44 + chapter * 3}
-	if rng.randf() < .18 + float(chapter) * .014:
-		return {"type":"orc", "hp":THREATS.ORC_HP}
-	return {"type":"runner", "hp":27 + chapter * 2 + rng.randi_range(-4, 5)}
+# A vanguard, a mobile line and a ranged rear guard, on every active road.
+# Keep the fastest heavy species in pursuit even after all light troops retire.
+static func _line(actor: Dictionary) -> int:
+	if THREATS.shoots(actor): return 2
+	if actor.get("haste",false) or actor.threat<4: return 1
+	if actor.threat==4 and actor.has("bestiary") and THREATS.UNITS[actor.bestiary].speed>=1.22: return 1
+	return 0
+
+static func _form_lines(queue: Array[Dictionary], actors: Array[Dictionary], ranks: int) -> void:
+	for rank in ranks:
+		var roads: Dictionary={}
+		var lines: Array=[[],[],[]]
+		var begin:=ceili(float(rank)*queue.size()/ranks)
+		var end:=ceili(float(rank+1)*queue.size()/ranks)
+		for i in range(begin,end):
+			var actor:=actors[i]
+			if queue[i].has("opening_rush") or actor.threat==6 or actor.get("warlord",false): continue
+			roads.get_or_add(queue[i].portal,[]).append(i)
+			lines[_line(actor)].append(actor)
+		# Compare each slot's relative position on its road. Even a shorter
+		# column then gets a share of the vanguard and the rearguard.
+		var positions: Dictionary={}
+		for slots: Array in roads.values():
+			for j in slots.size(): positions[slots[j]]=(j+.5)/slots.size()
+		var order:=positions.keys()
+		order.sort_custom(func(a: int,b: int):
+			return a<b if positions[a]==positions[b] else positions[a]<positions[b])
+		var index:=0
+		for line: Array in lines:
+			for actor: Dictionary in line:
+				actors[order[index]]=actor
+				index+=1
+
+static func _lead_gates(queue: Array[Dictionary], actors: Array[Dictionary], ranks: int) -> void:
+	var roads: Dictionary={}
+	var lead: Dictionary={}
+	for i in queue.size():
+		var row:=queue[i]
+		var key:=Vector2i(i*ranks/queue.size(),row.portal)
+		if not roads.has(key) or actors[i].threat==6 or actors[i].get("warlord",false):
+			roads[key]=true
+			lead[row.raid_pack]=true
+	for row in queue:
+		if lead.has(row.raid_pack): row.gate=LEAD_GATES[row.portal]

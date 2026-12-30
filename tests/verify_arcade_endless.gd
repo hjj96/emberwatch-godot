@@ -194,7 +194,7 @@ func run() -> void:
 	check(not boss.is_empty() and raid.wave==mode.PRESSURE.BOSS_WAVE,"boss missing at 28:45")
 	if not boss.is_empty():
 		var birth:Vector2=g.events.filter(func(e): return e.kind=="spawn" and e.id==boss.id).back().at
-		check(maxf(absf(birth.x),absf(birth.y))>=float(g.data.meta.limit)-8.0 and boss.hp==4320 and mode.warlord.FURY_HEALTH==2160,"perimeter boss and HP")
+		check(maxf(absf(birth.x),absf(birth.y))>=float(g.data.meta.limit)-8.0 and boss.hp==mode.warlord.HP and boss.hp>4320 and mode.warlord.FURY_HEALTH*2==boss.hp,"perimeter boss and HP")
 		check(raid.incoming_damage(boss.id,"host",boss.stats.damage)==17,"boss damage before fury")
 		check(raid.enemies.has(boss) and not mode.scout.visible,"active boss encounter")
 		raid._damage(boss,mode.warlord.FURY_HEALTH-1,Vector2.ZERO,false)

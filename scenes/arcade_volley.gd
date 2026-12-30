@@ -23,7 +23,7 @@ var assigned := {}
 func remaining(foe: Dictionary) -> int:
 	if foe.hp <= 0: return 0
 	var key: int = foe.node.get_instance_id()
-	return int(foe.hp)-int(promised.get(key,0))-int(assigned.get(key,0))
+	return int(foe.hp)+int(foe.get("plate",0))-int(promised.get(key,0))-int(assigned.get(key,0))
 
 func covered(foe: Dictionary) -> bool:
 	return remaining(foe)<=0
@@ -186,20 +186,17 @@ func tick(dt: float) -> void:
 			_release(shot)
 			bolts.remove_at(i)
 			if not blocked and reaches and foe.hp>0:
-				var prior: int=foe.hp
 				var nearby:=graze(foe,shot.projectile_scale)
-				battle._damage(foe,shot.damage,shot.from,true,shot.style,shot.part)
-				var count:=int(foe.hp<prior)
+				var dealt: int=battle._damage(foe,shot.damage,shot.from,true,shot.style,shot.part)
+				var count:=int(dealt>0)
 				for other in nearby:
-					var hp: int=other.hp
-					battle._damage(other,roundi(shot.damage*.5),shot.from,false)
-					if other.hp<hp: count+=1
+					if battle._damage(other,roundi(shot.damage*.5),shot.from,false)>0: count+=1
 					if g.arcade_horde: g.arcade_horde.targets.fired(other,shot.rig)
 				if not shot.extra.is_empty() and g.battle_forge:
 					g.battle_forge.bolt_contact(shot.extra,foe,shot.from,shot.damage)
 				if g.arcade_horde: g.arcade_horde.record.hit(g,shot,foe.at,"hit",count)
 				g.events.append({"kind":"arcadeBoltHit","source":shot.rig,"target":foe.id,"at":foe.at,
-					"damage":prior-int(foe.hp),"style":shot.style,"branch":shot.branch})
+					"damage":dealt,"style":shot.style,"branch":shot.branch})
 			if blocked or reaches:
 				g.battle_forge.combat.fx.standard_hit(next,"turret",shot.branch,.48,blocked)
 			if is_instance_valid(battle.tide_fx) and Vector2(next.x,next.z).distance_squared_to(g.position_xz)<529.0:

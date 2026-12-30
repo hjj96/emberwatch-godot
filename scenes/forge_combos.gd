@@ -104,9 +104,8 @@ static func discharge(c: Node3D, s: Dictionary, struck: Array[Dictionary], origi
 		c.fx.beam(start,end,Color("65efff"),.115,.32)
 		# Secondary damage bypasses forge hit resolution. It neither consumes
 		# an ice shell nor primes further reactions, even in a fully soaked mob.
-		var before: int=other.hp
-		c.battle._damage(other,amount,at,false,&"",0,&"support",false)
-		if other.hp<before and s.get("revision",0)>0: c.g.arcade_horde.record.hit(c.g,s,other.at,"chain",1,other.id)
+		var dealt: int=c.battle._damage(other,amount,at,false,&"",0,&"support",false)
+		if dealt>0 and s.get("revision",0)>0: c.g.arcade_horde.record.hit(c.g,s,other.at,"chain",1,other.id)
 		if other.hp > 0 and c.g.arcade_horde: c.g.arcade_horde.targets.fired(other,s.source)
 		hits += 1
 		if hits == MAX_ARCS: break

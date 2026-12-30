@@ -122,25 +122,25 @@ func _previews(row: Dictionary) -> void:
 	check(advice.note.contains("+60 → +84"),"direct bonus preview when upgrading fire support")
 	check(ADVICE.describe(forge,PATH.tower_card(2)).is_empty(),"incompatible tower is not a recipe")
 	var boost:={"stat":"range","percent":40}
-	row.boosts={"range":90}
+	row.boosts={"range":190}
 	forge.grant_boost(boost)
 	var old: float=g.hero_kit.dash_ready
 	_key(KEY_3)
 	g.build.update_focus()
 	var ring: Node3D=g.build.tower_range
 	var info: Dictionary=forge.armed.get("info",{})
-	check(info.get("gain",0)==10 and info.get("total",0)==100 and row.boosts.range==90,"actual +10 preview before cap")
-	check(ring.visible and ring.previous_reach>0 and is_equal_approx(ring.reach,ring.previous_reach*2.0/1.90),"real before and after reach")
+	check(info.get("gain",0)==10 and info.get("total",0)==200 and row.boosts.range==190,"actual +10 preview before cap")
+	check(ring.visible and ring.previous_reach>0 and is_equal_approx(ring.reach,ring.previous_reach*3.0/2.90),"real before and after reach")
 	_mouse(MOUSE_BUTTON_RIGHT)
 	check(forge.armed.is_empty() and forge.cards.has(boost) and g.hero_kit.dash_ready==old,"cancel is not a dash")
 	_key(KEY_3)
 	_view(AIM,.53,PI*.5)
 	_mouse(MOUSE_BUTTON_LEFT)
-	check(forge.armed.is_empty() and forge.cards.has(boost) and row.boosts.range==90 and not g.melee_held,"a stale confirmation spends nothing and never starts a swing")
+	check(forge.armed.is_empty() and forge.cards.has(boost) and row.boosts.range==190 and not g.melee_held,"a stale confirmation spends nothing and never starts a swing")
 	_view(AIM)
 	_key(KEY_3)
 	_mouse(MOUSE_BUTTON_LEFT)
-	check(row.boosts.range==100 and forge.cards.is_empty() and ADVICE.describe(forge,boost).blocked,"exact cap committed")
+	check(row.boosts.range==200 and forge.cards.is_empty() and ADVICE.describe(forge,boost).blocked,"exact cap committed")
 	var size_boost:={"stat":"size","percent":60}
 	forge.grant_boost(size_boost)
 	_key(KEY_3)
@@ -152,7 +152,7 @@ func _previews(row: Dictionary) -> void:
 	_key(KEY_3)
 	var before: int=row.revision
 	check(forge.armed.get("target","")==row.id and row.forge_id==1 and forge.card_count(14)==1,"aimed fusion preview")
-	check(forge.action_hint().contains("25,2") and forge.action_hint().contains("37"),"preview keeps range boost and shows the new hit")
+	check(forge.action_hint().contains("37,8") and forge.action_hint().contains("37"),"preview keeps range boost and shows the new hit")
 	_key(KEY_3)
 	check(row.forge_id==6 and row.revision!=before and row.combined and xp.path.target==row.id,"explicit fusion starts guidance")
 
@@ -309,6 +309,14 @@ func _final_fusion(row: Dictionary) -> void:
 	for level in [78,79,80]:
 		xp.path.guide(forge,offer,level)
 	check(offer[0].tower==11 and offer[1].tower==19,"level 80 keeps the ingredient hint")
+	# The only tower slot can still offer a recipe. Do not consume an
+	# enhancement or the walls to provide a second weapon.
+	xp.path.watch(row)
+	offer=[PATH.tower_card(2),{"stat":"damage","percent":40},{"stat":"walls","count":20},{"stat":"range","percent":75}]
+	var rest:=offer.slice(1).duplicate(true)
+	for level in [78,79,80]:
+		xp.path.guide(forge,offer,level)
+	check(offer[0].tower==11 and offer.slice(1)==rest,"single slot recipe preserves all other rewards")
 	var names: Dictionary=forge.combat.rules.catalog
 	var route: String=ADVICE.closest_iv(forge,offer)
 	check(route==names[17].name+" + "+names[11].name+" → "+names[32].name+" IV","show final recipe on the draft")
@@ -323,6 +331,7 @@ func _milestone() -> void:
 		var ingredients: Array=RECIPES.PAIRS[id]
 		check(id not in pool and ingredients[0] in pool and ingredients[1] in pool and RECIPES.result(ingredients[0],ingredients[1])==id,"tier IV by recipe only: "+str(id))
 	var outcomes:={}
+	var tower_counts:={}
 	for run_seed in 240:
 		xp._rng.seed=run_seed
 		xp.level=[80,81,82,101,1001][run_seed%5]
@@ -337,5 +346,7 @@ func _milestone() -> void:
 			var tier:=RECIPES.chain(card.tower).size()
 			check(tier<=3,"tier IV granted without fusion")
 			if tier==3: outcomes[card.tower]=true
-		check(xp.choices.size()==4 and distinct.size()>=2,"complete hand and tower slots")
+		check(xp.choices.size()==4 and distinct.size()>=1,"at least one tower per hand")
+		tower_counts[distinct.size()]=true
+	check(tower_counts.has_all([1,2,3,4]),"one through four towers even at high levels")
 	check(outcomes.size()>4,"advanced ingredients still available")

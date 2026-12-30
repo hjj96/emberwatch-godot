@@ -325,7 +325,7 @@ func _drafts(g: Node3D) -> void:
 				boosts[card.stat]=true
 		if (earned-2)%5==0: _check(boosts.has("walls"),"no wall opportunity for five levels")
 		patterns[boosts.size()]=true
-		_check(towers.size()>=2 and boosts.size()<=2 and towers.size()+boosts.size()==4,"wrong composition")
+		_check(towers.size()>=1 and boosts.size()<=3 and towers.size()+boosts.size()==4,"wrong composition")
 		_check(not xp.choose(-1) and not xp.choose(4), "invalid index accepted")
 		var types := 0
 		for slot in [0,3]:
@@ -343,7 +343,7 @@ func _drafts(g: Node3D) -> void:
 				_check(xp.boosts.back()==card and not is_same(xp.boosts.back(),card),"lost or shared bonus")
 		chosen[types]=true
 	g.siege.wave = original_wave
-	_check(patterns.has_all([0,1,2]) and chosen.has_all([0,1,2]) and offered.size()==80, "unreachable rewards")
+	_check(patterns.has_all([0,1,2,3]) and chosen.has_all([0,1,2]) and offered.size()==80, "unreachable rewards")
 	_check(xp.pending==0 and xp.choices.is_empty() and g.battle_forge.cards.size()+packs==1+2*total, "lost rewards in queue")
 	_check(quantities.has_all([5,10,20]) and sizes.has_all([30,60,100]), "unreachable pack or shot tier")
 	var sampled: float=bands[0]+bands[1]+bands[2]
@@ -374,7 +374,41 @@ func _simultaneous(g: Node3D) -> void:
 	xp.tick(1.0)
 	_check(xp.xp==remaining, "duplicate absorption")
 
+# Optional audit of unassisted offers from the second through the 80th
+# level. Recipe guidance can change the weapon, never the number of slots.
+func _distribution() -> void:
+	var track:=preload("res://scenes/hero_experience.gd").new()
+	track.pending=1
+	var counts:=[0,0,0,0,0]
+	var positions:=[0,0,0,0]
+	for run_seed in 1000:
+		track._rng.seed=run_seed
+		for earned in range(2,81):
+			track.level=earned
+			track.choices.clear()
+			track._deal()
+			var slot:=-1
+			var count:=0
+			var distinct:={}
+			for i in track.choices.size():
+				var card: Dictionary=track.choices[i]
+				if card.stat=="base":
+					slot=i
+					count+=1
+					if track.RECIPES.chain(card.tower).size()>3: _check(false,"tier IV in offer")
+					distinct[card.tower]=true
+				else: distinct[card.stat]=true
+			if not _check(count>=1 and distinct.size()==4,"invalid offer %d / %d"%[run_seed,earned]):
+				track.free()
+				return
+			counts[count]+=1
+			if count==1: positions[slot]+=1
+	track.free()
+	_check(counts[0]==0 and not counts.slice(1).has(0) and not positions.has(0),"unreachable hand")
+	print("HANDS 79000 towers=",counts," single_positions=",positions)
+
 func _run() -> void:
+	if "--distribution" in OS.get_cmdline_user_args(): _distribution()
 	_curve()
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)

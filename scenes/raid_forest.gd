@@ -1,8 +1,8 @@
 extends Node3D
 ## Spruce groves and preflighted approaches. The trees use the
 ## same harvest/solid records as the existing frontier forest.
-const SIDES := [Vector2.UP,Vector2.LEFT,Vector2.RIGHT,Vector2.DOWN]
 const CLEARINGS = preload("res://scenes/frontier_clearings.gd")
+const SIDES := CLEARINGS.SIDES
 const OFFSETS := CLEARINGS.GATE_OFFSETS
 var gates: Array[Dictionary]=[]
 const WIND=preload("res://scenes/camp_life.gd")
@@ -369,7 +369,16 @@ func _approach(gate: int) -> Dictionary:
 	var axis:Vector2=SIDES[gate%4]
 	var right:=Vector2(-axis.y,axis.x)
 	var limit:=float(game.data.meta.limit)
-	var lateral:float=OFFSETS[gate/4]*limit
+	var origin:=CLEARINGS.gate_start(gate,limit)
+	var outer:=origin.normalized()
+	# Preflight the entire outer section before admitting a pack.
+	for turn in [0,-1,1]:
+		var edge:=outer*(CLEARINGS.RADIUS+1.0)+outer.orthogonal()*float(turn)
+		if not _link(origin,edge,WIDTH): continue
+		var leave:=origin.move_toward(edge,5.2)
+		return {"start":origin,"neck":leave,"leave":leave,"path":PackedVector2Array([leave,edge])}
+	# A temporary obstruction may require normal pathfinding inside.
+	var lateral:=right.dot(origin)
 	for inset in [CLEARINGS.GATE_INSET,4.2,5.8,7.4]:
 		for shift in [0.0,1.4,-1.4,2.8,-2.8,4.2,-4.2,5.6,-5.6,7.0,-7.0]:
 			var start:=axis*(limit-float(inset))+right*(lateral+float(shift))
@@ -388,6 +397,9 @@ func _prepare_gates() -> void:
 			push_error("No clear perimeter gate %d on %s"%[gate,game.map_id])
 		gates.append(path)
 
+func next_gate(gate: int, steps := 1) -> int:
+	return posmod(gate+SIDES.size()*steps, SIDES.size()*OFFSETS.size())
+
 func departure(entry: Dictionary) -> Dictionary:
 	var index:=int(entry.portal)
 	var gate:=int(entry.get("gate",-1))
@@ -395,7 +407,7 @@ func departure(entry: Dictionary) -> Dictionary:
 		# A blocked mouth may switch to another mouth on the same side.
 		# Reserve the nearby grove pockets for entries without an edge gate.
 		for mouth in OFFSETS.size():
-			var alternative := index+SIDES.size()*posmod(gate/SIDES.size()+mouth,OFFSETS.size())
+			var alternative := next_gate(gate,mouth)
 			var site := gates[alternative]
 			if site.is_empty() or not _link(site.start,site.leave,WIDTH):
 				site=_approach(alternative)

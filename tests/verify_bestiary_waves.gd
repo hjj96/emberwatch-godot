@@ -20,6 +20,10 @@ func progression(mode: Node) -> void:
 	var available_xp:=XP.reward_for(6)
 	var previous_count := 0
 	var previous_share := 0.0
+	var min_hp := [99999,99999,99999,99999,99999,99999]
+	var max_hp := [0,0,0,0,0,0]
+	var previous_mean:=0.0
+	var previous_fives:=0
 	var previous_sides := []
 	var counts := [68,88,108,128,148,164,180,192,208,224,240,256,272,288,304,320,332,348,364,380,392,400,400,399]
 	var initial_bosses := ["B01-gorr","B02-matriarch","B03-lich","B04-crab","B05-elder","B06-eclipse","B07-kraken","B08-minotaur","B09-glacier"]
@@ -34,15 +38,9 @@ func progression(mode: Node) -> void:
 		var sides := []
 		var bosses := []
 		var leaders := 0
-		var step := int(wave) - 1
-		# After the fifth formation arrives in wave nine the roster still
-		# grows. Health advances a quarter of a step per remaining wave.
-		var hp_step := float(step) if step<=8 else 8.0+(step-8)*.25
-		var toughness := 1.0 + hp_step*(.066 + .001*hp_step)
-		var orc_hp := roundi(43 * toughness)
+		var fives:=0
+		var threat_sum:=0
 		var last_at: float = (wave-1)*mode.PRESSURE.STAGE_SECONDS
-		var reference: Dictionary=plan.queue[3 if wave==1 else 2]
-		check(reference.type == "orc" and reference.hp == roundi(roundi(orc_hp * 2.2) * .8), "reference orc HP")
 		for row in plan.queue:
 			check(row.startAt>=last_at and row.startAt<plan.started_at+mode.PRESSURE.ACTIVE_SECONDS,"dispatch outside assault")
 			last_at=row.startAt
@@ -52,6 +50,16 @@ func progression(mode: Node) -> void:
 			if row.threat == 6: bosses.append(row.bestiary)
 			if ROSTER.shoots(row): ranged += 1
 			if row.threat >= 4: heavy += 1
+			if row.threat >= 5: fives += 1
+			threat_sum+=row.threat
+			var tier: int=row.threat-1
+			min_hp[tier]=mini(min_hp[tier],row.hp)
+			max_hp[tier]=maxi(max_hp[tier],row.hp)
+			var allowed:=4 if wave>=21 else 3 if wave>=15 else 2 if wave>=10 else 1
+			check(row.threat>=allowed,"retired threat %d on wave %d"%[row.threat,wave])
+			check(row.hp==ROSTER.health(row) and row.threat==ROSTER.level(row),"fixed HP and threat")
+			if row.type=="orc" and not row.has("bestiary"):
+				check(row.hp==76 and row.threat==2,"reference orc HP")
 			check(row.reward>0 and row.reward<=XP.reward_for(row.threat),"orb value")
 			reward += row.reward
 			total_hp += row.hp
@@ -60,18 +68,21 @@ func progression(mode: Node) -> void:
 				roster[row.bestiary] = true
 				var spec: Dictionary = ROSTER.UNITS[row.bestiary]
 				check(int(spec.get("debut", 1)) <= wave, "premature " + row.bestiary)
-				var previous_hp := orc_hp * (int(spec.hp) / 43) if int(spec.hp) % 43 == 0 else roundi(spec.hp * toughness)
-				var hp := roundi(roundi(previous_hp * (1.8 + .2 * spec.threat)) * .8)
+				var hp: int=spec.hp
 				var plate := ceili(hp*.20) if wave in [8,16] and spec.threat in [4,5] and not ROSTER.shoots(row) else 0
-				check(row.threat == spec.threat and row.get("plate",0)==plate and row.hp == hp+plate, "stats for " + row.bestiary)
+				check(row.threat == spec.threat and row.get("plate",0)==plate and row.hp == hp, "stats for " + row.bestiary)
 		var share: float = float(heavy) / plan.queue.size()
 		if wave == 1:
 			check(heavy == 0, "heavy enemies in scout wave")
 			check(reward == 6864, "first wave XP")
-		elif wave <= 10:
+		elif wave<=21:
 			check(heavy > previous_count and share > previous_share, "heavy ramp %d" % wave)
 		else:
-			check(absf(share-.27)<.01, "heavy share %d" % wave)
+			check(heavy==plan.queue.size(),"only heavy troops on wave %d"%wave)
+		var mean: float=float(threat_sum)/plan.queue.size()
+		check(mean>previous_mean and (wave<5 or fives>previous_fives),"threat ramp %d"%wave)
+		previous_mean=mean
+		previous_fives=fives
 		round_enemies+=plan.queue.size()
 		available_xp+=reward
 		check(plan.cap==mini(200,plan.queue.size()+12),"field cap %d"%wave)
@@ -95,6 +106,8 @@ func progression(mode: Node) -> void:
 		check(plan.queue == mode.plan(wave).queue, "unstable queue %d" % wave)
 		print("Wave %d total=%d new=%d heavy=%d (%.1f%%) hp=%d xp=%d" % [
 				wave, plan.queue.size(), count, heavy, share * 100.0, total_hp, reward])
+	for i in 5:
+		check(max_hp[i]>0 and min_hp[i+1]>=2*max_hp[i],"adjacent tiers overlap at %d"%(i+1))
 	check(round_enemies==6204,"round population")
 	# Check the actual XP table against the scheduled mix, including bosses.
 	# Leave room for kills which have not reached the hearth at 30:00.
@@ -116,14 +129,14 @@ func progression(mode: Node) -> void:
 		var ranged: int = stage.queue.filter(ROSTER.shoots).size()
 		check(ranged == roundi((stage.queue.size() - named.size()) * .30), "endless ranged share %d" % wave)
 		check(named.size() == int(not expected.is_empty()) and (named.is_empty() or named[0].bestiary == expected), "endless boss %d" % wave)
-		if not named.is_empty():
-			var hp_step := 11.75+mini(wave-25,14)
-			check(is_equal_approx(named[0].wave_toughness,1.0+hp_step*(.066+.001*hp_step)), "endless health ramp %d" % wave)
+		for row in stage.queue:
+			check(row.threat>=4 and row.hp==ROSTER.health(row),"endless retirement / fixed HP %d"%wave)
+			if row.has("bestiary"): check(row.hp==ROSTER.UNITS[row.bestiary].hp,"endless species HP")
 	var endless: Dictionary = mode.PRESSURE.plan(41, portals, true, 25)
 	var late := 0
 	for row in endless.queue:
 		if row.threat >= 4: late += 1
-	check(float(late) / endless.queue.size() >= .39, "endless pressure")
+	check(late == endless.queue.size(), "endless pressure")
 
 func settle(raid: Node3D, xp: Node, foe: Dictionary) -> void:
 	var before: int = xp.xp
@@ -134,7 +147,7 @@ func settle(raid: Node3D, xp: Node, foe: Dictionary) -> void:
 	raid._damage(foe, 1, foe.at, false)
 	if foe.has("bestiary"):
 		check(foe.node.player.current_animation == "Hurt", "hurt " + foe.bestiary)
-	raid._damage(foe, foe.hp, foe.at, false)
+	raid._damage(foe, foe.hp+foe.get("plate",0), foe.at, false)
 	raid._damage(foe, 20, foe.at, false)
 	if foe.has("bestiary"):
 		check(foe.node.player.current_animation == "Death", "death " + foe.bestiary)
@@ -233,5 +246,5 @@ func _check_duplicate(raid: Node3D, skin: String) -> void:
 	check(raid.enemies.size() == size_before + 1 and row.bestiary == skin, "lost reinforcement")
 	var extra: Dictionary = raid.enemies.pop_back()
 	check(extra.threat in [4,5] and extra.bestiary != skin, "duplicate living boss " + skin)
-	check(extra.hp == (674 if skin == "B01-gorr" else 268), "reinforcement used boss multiplier")
+	check(extra.hp==ROSTER.UNITS[extra.bestiary].hp and extra.max_hp==extra.hp,"replacement has its own fixed HP")
 	extra.node.free()

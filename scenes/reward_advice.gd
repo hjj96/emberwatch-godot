@@ -38,7 +38,7 @@ static func _candidate(forge: Node, rig: Dictionary, card: Dictionary) -> Dictio
 		out.blocked=not forge.swing_clear(rig,result)
 	else:
 		var current:=int(rig.get("boosts",{}).get(card.stat,0))
-		out.gain=forge.UPGRADES.boost_gain(current,card)
+		out.gain=forge.UPGRADES.boost_gain(rig.get("boosts",{}),card)
 		out.total=current+out.gain
 		out.blocked=out.gain==0
 	return out
@@ -110,7 +110,7 @@ static func describe(forge: Node, card: Dictionary, locked := {}) -> Dictionary:
 			best.usage+=" · "+LANG.t("Дальность цепи не меняется")
 			best.warning=true
 		if best.blocked:
-			best.effect=LANG.t("Предел достигнут")
+			best.effect=LANG.t(forge.UPGRADES.LIMIT_HINT)
 			best.warning=true
 	best.note="  ·  ".join(notes)
 	best.more=maxi(0,available-1)

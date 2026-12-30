@@ -25,6 +25,14 @@ func _run() -> void:
 	check(raid._spawn(row),"deployment")
 	var a: Dictionary=raid.enemies.front()
 	check(a.hp==row.hp*10 and a.units==10 and a.formation.size()==9,"ten separate bodies")
+	# The first shoulder of dispatch zero has no lateral jitter. Check
+	# its intended slot even when a tree temporarily blocks that place.
+	var pitch: float=a.squad.slots[0].x
+	check(pitch>=1.27 and pitch<=1.40,"marching file interval")
+	check(is_equal_approx(a.crowd_radius/a.silhouette_radius,pitch/1.15),"matching leader clearance")
+	var taken: Dictionary[Vector2i,float]={}
+	raid.Infantry.spread(raid,taken)
+	check(taken.has(Vector2i((Vector2(a.at)/(pitch/1.15)).round())),"leader reserves space on the wider grid")
 	var at: Vector2=a.formation[1]
 	raid._damage(a,row.hp-1,at,false)
 	check(a.squad.health[1]==1 and a.units==10 and g.experience.orbs.flights.is_empty(),"wounded flank")

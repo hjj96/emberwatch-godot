@@ -166,7 +166,7 @@ func _opening() -> void:
 		"Watch eclipses Iron Fang on an open road")
 	# Expected hits on a normal target and a runner near the blast centre.
 	# Runner mitigation precedes the global bonus. Archers take full damage.
-	var hits := {1:[49,32], 2:[86,54], 3:[81,81]}
+	var hits := {1:[45,30], 2:[80,50], 3:[75,75]}
 	for id in hits:
 		_equip(id)
 		var opening_hp := {"orc":range(39,50)+[76],"runner":range(23,33)+[43],"archer":[40]}
@@ -206,19 +206,19 @@ func _pool() -> void:
 	for i in shots: siege._shot(rig,foe,false)
 	check(siege.arcade_volley.bolts.size()==shots,"lost in-flight bolts when streaks fill")
 	for i in 24: siege.arcade_volley.tick(STEP)
-	check(foe.hp==10000-shots*49 and siege.arcade_volley.promised.is_empty(),"pool damage and reservations")
+	check(foe.hp==10000-shots*45 and siege.arcade_volley.promised.is_empty(),"pool damage and reservations")
 	_reset()
 
 func _fusion_damage() -> void:
 	# Round once after both multipliers. Keep the card across a real 1+1 fusion.
 	_equip(1)
 	rig.boosts = {"damage":50}
-	check(_fire()==roundi(9*5.4*1.50),"boosted ballista damage")
+	check(_fire()==roundi(9*5.0*1.50),"boosted ballista damage")
 	g.battle_forge.grant_card(1)
 	check(g.battle_forge.fuse(rig.id,1) and rig.forge_id==16,"ballista fusion")
-	check(_fire()==3*roundi(24*5.4*1.50),"boosted burst after fusion")
+	check(_fire()==3*roundi(24*5.0*1.50),"boosted burst after fusion")
 	rig.erase("boosts")
-	check(_fire()==3*roundi(24*5.4),"unboosted burst after fusion")
+	check(_fire()==3*roundi(24*5.0),"unboosted burst after fusion")
 	_reset()
 
 func _sample(count: int) -> float:

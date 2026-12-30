@@ -41,6 +41,7 @@ var danger_spots: Dictionary[Vector3,float] = {}
 # world-space destination, trail path, artillery mount or the next clip.
 var _shot_pivot := Vector3.ZERO
 var _shot_scale := 1.0
+var _blast_gain := 1.0
 
 var night := 0.0
 var shade: ColorRect
@@ -59,6 +60,11 @@ var singularity:=Vector4.ZERO
 func _begin_round(point: Vector3, shot: Dictionary) -> void:
 	_shot_pivot=point
 	_shot_scale=shot.get("projectile_scale",1.0)
+
+# Radius is the rendered footprint in world units. Keep starter impacts
+# unchanged, then taper the additive layers and their local flash together.
+func _begin_blast(radius: float) -> void:
+	_blast_gain = 1.0 - .23*smoothstep(2.25,3.5,radius)
 
 func setup(layer: Node3D, force_draw := false) -> void:
 	combat = layer
@@ -276,6 +282,7 @@ func _process(_delta: float) -> void:
 			if sec >= 0.0:
 				clip.render.call(clip,sec/float(clip.life),sec)
 				_shot_scale=1.0
+				_blast_gain=1.0
 	for spot: Vector3 in danger_spots:
 		var at:=Vector2(spot.x,spot.y)
 		_draw_part(Shape.DANGER_ZONE,_at(at,.11),Vector3(spot.z,1.,spot.z),Color(1.,1.,1.,danger_spots[spot]))
@@ -310,6 +317,10 @@ func _draw_part(shape: Shape,p: Vector3,size: Vector3,paint: Color,axes := Basis
 	if _shot_scale!=1.0:
 		p=_shot_pivot+(p-_shot_pivot)*_shot_scale
 		size*=_shot_scale
+	if _blast_gain < 1.0:
+		match shape:
+			Shape.AURA,Shape.WAVE,Shape.STREAK,Shape.RUNES:
+				paint.a *= _blast_gain
 	buffer.set_instance_color(index,paint)
 	buffer.set_instance_transform(index,Transform3D(axes.scaled_local(size.max(ONE*.001)),p))
 
@@ -375,6 +386,7 @@ func _arc(a: Vector3,b: Vector3,width: float,tone: Color,sec: float) -> void:
 		prev = next
 
 func _illuminate(slot: LightSlot,p: Vector3,tone: Color,power: float,reach: float) -> void:
+	power *= _blast_gain
 	if power < .08: return
 	var score := power
 	if _camera:

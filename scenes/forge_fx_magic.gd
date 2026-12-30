@@ -40,6 +40,7 @@ func _thunder(c: Dictionary,t: float,sec: float) -> void:
 	var paired: bool = c.id == 19 and not a.is_equal_approx(c.shot.muzzle)
 	var coil: Vector3 = c.shot.muzzle if c.id == 19 else a
 	if c.id == 61:
+		_begin_blast(c.shot.radius)
 		a += UP*2.7
 	elif paired:
 		a += UP*1.34
@@ -172,6 +173,7 @@ func _mushroom(c: Dictionary,t: float,sec: float) -> void:
 	var pink := Color("ff488f")
 	var purple := Color("9228e9")
 	var r := float(c.r)
+	_begin_blast(r)
 	_wave(p,r*(1.0-pow(1-t,6)),PEARL,fade)
 	_runes(p+UP*.04,r*.94,MAGIC,fade*.92,sec*.52)
 	_illuminate(LightSlot.SPELL,p+UP*1.9,pink,5.65*fade,7.5)

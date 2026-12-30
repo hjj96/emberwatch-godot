@@ -38,7 +38,7 @@ static func facing(foe: Dictionary, intended: Vector2, step: Vector2, dt: float)
 	var arc:=lerpf(.26,.57,smoothstep(.10,1.65,speed))
 	if foe.body_radius>.48: arc*=.82
 	# Long legs trace a much wider arc for the same change of heading.
-	arc=minf(arc,.38/maxf(foe.crowd_radius,.1))
+	arc=minf(arc,.38/maxf(foe.silhouette_radius,.1))
 	# The two legacy heavy rigs step around a wide diagonal or a pair
 	# of stone boots. Allow the time to transfer support before turning further.
 	if foe.family=="brute": arc=minf(arc,.17)

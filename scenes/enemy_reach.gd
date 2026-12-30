@@ -153,7 +153,7 @@ static func wind_time(foe: Dictionary, gap: float, reach: float) -> float:
 static func side_plant(battle: Node3D, foe: Dictionary, mark: Vector2, aim: Vector2) -> Vector2:
 	var at: Vector2=foe.at
 	var radius: float=foe.melee_reach
-	var rear: float=foe.crowd_radius
+	var rear: float=foe.silhouette_radius
 	if foe.get("bestiary","")=="41-copper":
 		# Leave space for both the winding key and the cocked spring glove.
 		rear=maxf(rear,1.55*MAIN.ACTOR_SCALE*foe.node.scale.y)

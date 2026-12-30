@@ -107,6 +107,9 @@ func _forest_bend() -> void:
 		var unit: Dictionary=row.duplicate()
 		unit.erase("raid_pack")
 		unit.erase("gate")
+		# Place the three leaders directly, outside the squad dispatch
+		# that normally supplies rewards and deploys their ranks.
+		unit.erase("units")
 		var e:=_spawn(unit,start[i])
 		e.raid=row
 		e.raid_link=true

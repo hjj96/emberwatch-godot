@@ -533,7 +533,8 @@ func _spawn(entry: Dictionary) -> bool:
 	stats.radius*=ThreatRoster.FIELD_SCALE
 	foe.body_radius*=ThreatRoster.FIELD_SCALE
 	Reach.bind(foe)
-	foe.crowd_radius=_crowd_radius(foe)
+	foe.silhouette_radius=_silhouette_radius(foe)
+	foe.crowd_radius=foe.silhouette_radius*Infantry.SPACING
 	if entry.has("raid_pack") or entry.get("lab_scatter",false):
 		spawn=CrowdSpawn.place(g,foe,forest)
 		if not spawn.is_finite():
@@ -1030,10 +1031,9 @@ func _hero_attack(foe: Dictionary, forward := Vector2.ZERO) -> bool:
 		"style":foe.hero_swing.get("style",&""),"at":elapsed,"planned":contact})
 	return true
 
-# Personal space is only used between enemies. Keep the smaller navigation
-# capsule for paths, buildings, the hero and melee range. The rigid cast
-# shares meshes between actors, so use its measured torso/limb spans.
-func _crowd_radius(foe: Dictionary) -> float:
+# Keep room for the body and limbs independent of the extra gap between
+# marching enemies. The rigid cast uses measured spans across shared meshes.
+func _silhouette_radius(foe: Dictionary) -> float:
 	var model: Node3D=foe.node
 	var span:=.59
 	if foe.has("bestiary"):
@@ -1984,7 +1984,7 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 			collapse.tween_method(fall.sample,0.0,1.0,fall.landing)
 			collapse.parallel().tween_callback(landed).set_delay(fall.contact*fall.landing)
 			collapse.tween_interval(.12)
-		Departure.finish(collapse,node,1.65 if foe.family=="guardian" else foe.crowd_radius*1.58)
+		Departure.finish(collapse,node,1.65 if foe.family=="guardian" else foe.silhouette_radius*1.58)
 	else:
 		if not axe_recoil.is_empty():
 			foe.erase("actor_attack")

@@ -15,28 +15,38 @@ void vertex() {
 	POSITION=vec4((focus.xy+VERTEX.xy*scale)/max(.01,focus.w),1.,1.);
 }
 
+// Sample the whole pose at a fixed screen distance, regardless of zoom.
+// The second ring supplies a soft falloff without a full-screen blur.
+vec4 ring(vec2 uv, float radius) {
+	vec2 r=vec2(radius,0.);
+	return vec4(texture(silhouette,uv-r).a,texture(silhouette,uv+r).a,
+		texture(silhouette,uv-r.yx).a,texture(silhouette,uv+r.yx).a);
+}
+
 void fragment() {
-	float width=clamp(fwidth(UV.x)*1.65,.004,.05);
+	float width=clamp(fwidth(UV.x)*max(1.,VIEWPORT_SIZE.y/720.),.0025,.025);
 	vec4 mask=texture(silhouette,UV);
-	if (mask.a<.05) discard;
-	vec2 step_x=vec2(width,0.);
-	vec2 step_y=step_x.yx;
-	float interior=min(min(texture(silhouette,UV-step_x).a,texture(silhouette,UV+step_x).a),
-		min(texture(silhouette,UV-step_y).a,texture(silhouette,UV+step_y).a));
-	float line=max(0.,mask.a-interior);
-	if (line<.02) discard;
-	// Sample the closest *visible* opaque surface and compare it to that
-	// exact pixel of the pose. The mask never fills the body's interior.
-	vec3 view=view_position(SCREEN_UV,INV_PROJECTION_MATRIX);
-	float hero=(VIEW_MATRIX*vec4(center,1.)).z+(mask.r/max(mask.a,.05)-.5)*4.;
-	if (view.z<hero+.08) discard;
-	vec3 point=(INV_VIEW_MATRIX*vec4(view,1.)).xyz;
-	float covered=0.;
-	for (int i=0;i<count;i++) {
-		vec3 gap=point-blockers[i].xyz;
-		float radius=blockers[i].w;
-		if (gap.y>.015 && gap.y<heights[i] && dot(gap.xz,gap.xz)<radius*radius) covered=1.;
+	vec4 near_ring=ring(UV,width*1.15);
+	float line=max(0.,max(max(near_ring.x,near_ring.y),max(near_ring.z,near_ring.w))-mask.a);
+	float glow=max(0.,dot(ring(UV,width*2.6),vec4(.25))-mask.a);
+
+	// Strengthen only the portion hidden by a foreground enemy.
+	if (count>0 && mask.a>.05) {
+		float inner=mask.a-min(min(near_ring.x,near_ring.y),min(near_ring.z,near_ring.w));
+		vec3 view=view_position(SCREEN_UV,INV_PROJECTION_MATRIX);
+		float hero=(VIEW_MATRIX*vec4(center,1.)).z+(mask.r/mask.a-.5)*4.;
+		if (inner>.02 && view.z>=hero+.08) {
+			vec3 point=(INV_VIEW_MATRIX*vec4(view,1.)).xyz;
+			for (int i=0;i<count;i++) {
+				vec3 gap=point-blockers[i].xyz;
+				float radius=blockers[i].w;
+				if (gap.y>.015 && gap.y<heights[i] && dot(gap.xz,gap.xz)<radius*radius) line=max(line,inner);
+			}
+		}
 	}
-	ALBEDO=vec3(1.,.965,.765);
-	ALPHA=.95*line*covered;
+	float alpha=min(.96,.90*line+.56*glow);
+	if (alpha<.015) discard;
+	vec3 tint=mix(vec3(.05,.87,1.),vec3(.64,1.,.94),smoothstep(.06,.98,line));
+	ALBEDO=OUTPUT_IS_SRGB ? tint : pow(tint,vec3(2.2));
+	ALPHA=alpha;
 }

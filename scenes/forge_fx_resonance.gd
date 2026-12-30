@@ -270,6 +270,9 @@ func _resonant_area(c: Dictionary,t: float,sec: float) -> void:
 	var ink := Color(tone,fade)
 	var step: int = c.step
 	var flash := 1.-smoothstep(.0,.32,sec)
+	# Only the wide, explosive impacts. Single-target arcs, tethers and
+	# lingering fields also have a targeting radius but no such blast.
+	if c.id in [87,88,89,91,94,95]: _begin_blast(r)
 	if flash>0.:
 		_illuminate(LightSlot.IMPACT,q,tone,flash*(3.1 if c.id>=87 else 1.8),r+1.6)
 		_halo(q,2.4,tone,.62*flash)

@@ -22,9 +22,9 @@ func refresh_language() -> void:
 func profile(kind: String,path := "") -> Dictionary:
 	return config[kind].get(path,config[kind].base)
 
-# Against ten bodies, double the previous cadence and quintuple each
-# damaging impact. Durations and the shared card budget stay independent.
-const TOWER_DAMAGE_SCALE := 1.08 * 5.0
+# Horde damage is relative to the authored profiles, without the old 8% bonus.
+# Durations and the shared card budget stay independent.
+const TOWER_DAMAGE_SCALE := 5.0
 const TOWER_FIRE_RATE := 2.0 * 2.0
 const TOWER_RANGE_SCALE := .70
 # Damage and rate multiply, so they share one x3 budget. Calculate in

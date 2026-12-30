@@ -185,7 +185,9 @@ func _kraken(root: Vector3,end: Vector3,d: Vector3,side: Vector3,warm: float,age
 			ventral = cup
 	if age >= 0:
 		# The crests reach the widened aftershock radius on the second hit.
-		var spread := smoothstep(0,.48,age)*radius*1.7
+		var aftershock := radius*1.7
+		_begin_blast(aftershock)
+		var spread := smoothstep(0,.48,age)*aftershock
 		var n := 11 if crowded else 18
 		for s: int in [-1,1]:
 			var last := root+side*spread*s

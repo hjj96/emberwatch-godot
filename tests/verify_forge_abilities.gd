@@ -4,7 +4,7 @@ extends SceneTree
 const AIM = preload("res://tests/aim_fixture.gd")
 # Measure two complete broadsides and both eclipse hits without overkill.
 const HP := 10000
-const EXPECTED_DAMAGE_SCALE := 5.4
+const EXPECTED_DAMAGE_SCALE := 5.0
 const STEP := .025
 const HOME := Vector2(4,4)
 var fort: Node3D
@@ -99,23 +99,23 @@ func damage_over_time() -> void:
 	# Inspect actual bolt impact, then every HP transition. Both states use
 	# the siege clock. Poison should neither stun nor cancel a queued attack.
 	reset(4)
-	# Ten base damage, 80% bonus and the horde multiplier give a 97-point
-	# impact. The poison budget of 72 must be paid as twelve even ticks.
+	# Ten base damage, 80% bonus and the horde multiplier give a 90-point
+	# impact. The poison budget of 68 is split across twelve ticks.
 	rig.boosts={"damage":80}
 	var foe := enemy(5)
 	fire(foe)
 	advance(.32)
-	check(foe.hp==HP-97 and c.dots.size()==1,"poison bolt")
+	check(foe.hp==HP-90 and c.dots.size()==1,"poison bolt")
 	var history := [foe.hp]
-	for i in 12:
+	for expected in [6,6,6,6,6,5,6,5,6,5,6,5]:
 		var tick_at: float = c.dots[foe.id+"Y"].at if c.dots.has(foe.id+"Y") else raid.elapsed
 		check(absf(tick_at-raid.elapsed)<.19,"short poison interval")
 		while raid.elapsed+STEP<tick_at-.00001: advance(STEP)
 		check(foe.hp==history.back(),"no early poison tick")
 		advance(STEP)
-		check(history.back()-foe.hp==6,"one small poison tick")
+		check(history.back()-foe.hp==expected,"one small poison tick")
 		history.append(foe.hp)
-	check(history.front()-foe.hp==72,"scaled poison budget over twelve ticks")
+	check(history.front()-foe.hp==68,"scaled poison budget over twelve ticks")
 	check(c.dots.is_empty() and foe.forge_poison<=raid.elapsed+.00001,"poison expires")
 	print("POISON HP ",history)
 	reset(7)
@@ -164,8 +164,8 @@ func damage_over_time() -> void:
 	check(foe.hp == HP and nearby.hp == foe.hp and far.hp == HP,"burn only splash victims")
 
 	reset(4)
-	# One hit (54), the first poison tick (3) and exactly one HP left.
-	foe = enemy(5,0,"orc",58)
+	# One hit (50), the first poison tick (3) and exactly one HP left.
+	foe = enemy(5,0,"orc",54)
 	var kills: int = raid.kills
 	var xp: int = g.experience.xp
 	fire(foe)

@@ -174,7 +174,7 @@ func _sample(clip: StringName, moment: float, now := 0.0) -> void:
 		_acting.capture(rig,clip,now)
 		# Restore prop scales and other channels absent from the imported clips.
 		if previous==&"Ranged" or previous==&"Attack": player.seek(0.,true)
-	if previous==&"Move": _gait.release(rig)
+	if previous==&"Move": _gait.release(rig,clip!=&"Move")
 	if previous!=clip: player.play(clip, 0.0)
 	player.seek(moment, true)
 	match clip:
@@ -302,7 +302,7 @@ func _look(foe: Dictionary, forward: Vector2, now: float) -> void:
 	eyes.advance(rig,_mesh,_face,now,delta,aim,focus,now-_hurt_at)
 	_gaze=_face.gaze
 
-func pose(foe: Dictionary, forward: Vector2, distance: float, dt: float, now: float) -> void:
+func pose(foe: Dictionary, forward: Vector2, distance: float, dt: float, now: float, in_view:=true) -> void:
 	if _dead: return
 	if foe.has("actor_attack") and now >= float(foe.actor_attack.end):
 		foe.erase("actor_attack")
@@ -344,17 +344,29 @@ func pose(foe: Dictionary, forward: Vector2, distance: float, dt: float, now: fl
 		# Gliding, burrowing and airborne creatures have no supporting feet.
 		advance=minf(distance*Stride.CYCLE/((4.8 if skill else 1.85)*body_scale),dt*1.8)
 	if dt>0.0: _stride=fposmod(_stride+advance,Stride.CYCLE)
-	if now < _next_sample and player.current_animation == &"Move": return
-	if now >= _next_lod:
+	# An orthographic zoom can put the far side of the screen well past
+	# 25 m. Never skip a visible stride or wait out a stale offscreen timer
+	# when the camera pans onto an actor between distance polls.
+	if in_view or skill:
+		_period = 0.0
+	elif now >= _next_lod:
 		var camera := get_viewport().get_camera_3d()
-		if camera and not skill:
-			var range_sq := camera.global_position.distance_squared_to(global_position)
-			_period = .1 if range_sq > 2304.0 else .05 if range_sq > 625.0 else 0.0
+		var distant:=camera and camera.global_position.distance_squared_to(global_position)>2304.0
+		_period = .1 if distant else .05 if camera else 0.0
 		_next_lod = now + .25 + _stride * .1
+	if _period > 0.0 and now + .000001 < _next_sample and player.current_animation == &"Move": return
 	_next_sample = now + _period
+	var aiming:=forward.length_squared()>.001
 	if dt>0.0:
-		_gait.balance.steer(facing.y,distance/dt,now,forward.length_squared()>.001,_period>=.1)
-	if player.current_animation!=&"Move" or player.current_animation_position!=_stride or (_acting and _acting.blending()):
+		_gait.balance.steer(facing.y,distance/dt,now,aiming,_period>=.1)
+	# Recover a braced stance through the strike transition, even if the
+	# target was destroyed. An unaimed flinch retains its paused pose.
+	var previous:=player.current_animation
+	if dt>0.0 and _gait.footing and previous!=&"Move" and (aiming or previous==&"Attack" or previous==&"Ranged"):
+		_gait.footing.recover(rig)
+	if previous!=&"Move" or player.current_animation_position!=_stride or (_acting and _acting.blending()):
 		_sample(&"Move", _stride, now)
 	elif dt>0.0:
-		_gait.rest_pose(rig,now,forward.length_squared()>.001)
+		_gait.rest_pose(rig,now,aiming)
+	if _gait.footing and dt>0.0:
+		_gait.footing.update(rig,now,dt,distance/body_scale,aiming,_period<=0.)

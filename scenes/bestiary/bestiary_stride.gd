@@ -3,6 +3,7 @@ extends RefCounted
 ## Lengths are in unscaled model metres per cycle. A phase marks the middle
 ## of a planted step, measured at the lowest vertices of each supporting bone.
 const Balance = preload("res://scenes/bestiary/bestiary_balance.gd")
+const Footing = preload("res://scenes/bestiary/bestiary_footing.gd")
 const Carriage = preload("res://scenes/bestiary/bestiary_carriage.gd")
 const Mammoth = preload("res://scenes/bestiary/mammoth_motion.gd")
 const CYCLE := .8
@@ -12,6 +13,7 @@ const QUARTERS := [.375,.125,.875,.625]
 
 var _carriage: Carriage
 var balance: Balance
+var footing: Footing
 var metres := 0.0
 var length := 0.0
 var _bones := PackedInt32Array()
@@ -70,6 +72,7 @@ func _init(id: String, rig: Skeleton3D, scale: float, serial := 0) -> void:
 			# Short, sinusoidal strides need room for a natural cadence.
 			if rig.find_bone("FootL")>=0: _bind(rig,.84,FEET,ALTERNATE)
 	metres=length*scale
+	if metres>0.0: footing=Footing.new(id,rig,_bones,_pads,length,scale)
 
 func _bind(rig: Skeleton3D, stride: float, names: Array, phases: Array) -> void:
 	length=stride
@@ -96,7 +99,8 @@ func _shift(x: float, z: float) -> void:
 # Rotation-only tracks do not overwrite offsets from the foot solver.
 # Reset the cauldron sockets and the knees of the articulated legs so
 # repeated world/local conversions cannot change their length over time.
-func release(rig: Skeleton3D) -> void:
+func release(rig: Skeleton3D, interrupted:=true) -> void:
+	if footing: footing.release(rig,interrupted)
 	balance.release(rig)
 	_carriage.release(rig)
 	if _fixed_sockets or _articulated:
@@ -126,31 +130,10 @@ func apply(rig: Skeleton3D, moment: float, now:=0.0) -> void:
 		var goal:=rest+pad+Vector3(0,point.y,step)
 		if _articulated:
 			if point.y<.30:
-				_aim_leg(rig,b,pose,point,point.lerp(goal,1.0-smoothstep(.05,.30,point.y)))
+				Footing.aim_leg(rig,b,pose,point,point.lerp(goal,1.0-smoothstep(.05,.30,point.y)))
 		else:
 			pose.origin+=goal-point
 			rig.set_bone_global_pose(b,pose)
-
-# Solve the triangle in the authored bend plane. Rotate both links instead
-# of dragging the end bone off its socket. Never stretch past full extension.
-func _aim_leg(rig: Skeleton3D, b: int, knee: Transform3D, toe: Vector3, anchor: Vector3) -> void:
-	var hip:=rig.get_bone_parent(b)
-	var root:=rig.get_bone_global_pose(hip)
-	var thigh:=knee.origin-root.origin
-	var shin:=toe-knee.origin
-	var axis:=root.origin.direction_to(anchor)
-	var bend:=thigh.slide(axis).normalized()
-	var upper:=thigh.length()
-	var lower:=shin.length()
-	if minf(upper,lower)<.002 or bend.is_zero_approx(): return
-	var d:=clampf(root.origin.distance_to(anchor),absf(upper-lower)+.001,upper+lower-.001)
-	var along:=(thigh.length_squared()-shin.length_squared()+d*d)/(2.0*d)
-	var reach:=axis*along+bend*sqrt(maxf(.0,thigh.length_squared()-along*along))
-	root.basis=Basis(Quaternion(thigh.normalized(),reach.normalized()))*root.basis
-	knee.basis=Basis(Quaternion(shin.normalized(),(axis*d-reach).normalized()))*knee.basis
-	knee.origin=root.origin+reach
-	rig.set_bone_global_pose(hip,root)
-	rig.set_bone_global_pose(b,knee)
 
 func rest_pose(rig: Skeleton3D, now: float, hovering:=false) -> void:
 	balance.release(rig)

@@ -94,7 +94,9 @@ func examine(id: String, serial: int) -> void:
 			prev=current
 		var label:="%s %.0f m" % [id,RANGES[i]]
 		check(model.player.current_animation==&"Move" and from.distance_to(foe.at)>.5,label+" approach interrupted")
-		check(changed>=[6,12,35][i] and travel>.02,label+" frozen body, samples=%d travel=%.4f" % [changed,travel])
+		# At 34 m the actor is still in the overhead frame. A distant
+		# sampling cadence there would freeze the legs every other tick.
+		check(changed>=[6,55,55][i] and travel>.02,label+" frozen body, samples=%d travel=%.4f" % [changed,travel])
 		# The coarsest LOD may keep just one rigid piece of the body.
 		if i>0: check(flex>.002,label+" no articulation")
 		min_frames[i]=mini(min_frames[i],changed)
@@ -104,6 +106,18 @@ func examine(id: String, serial: int) -> void:
 		battle.elapsed+=STEP
 		battle._pose(foe,Vector2.ZERO,0.0,STEP)
 	check(shift(last,points(model,full))<.0001,id+" walking in place")
+	# Pan back to a walking enemy before its offscreen timer expires.
+	# Its clock must keep counting distance during the skipped sample.
+	if not model.skill:
+		cam.global_position=model.global_position+Vector3(72.,2.,0.)
+		var now:float=battle.elapsed+.5
+		var distance:=.02
+		for i in 3:
+			now+=STEP
+			model.position.z-=distance
+			model.pose(foe,Vector2.UP,distance,STEP,now,i==2)
+			var current:=is_equal_approx(model.player.current_animation_position,model._stride)
+			check(current==(i!=1),id+" lost phase on camera re-entry at tick "+str(i))
 	battle.enemies.clear()
 	model.free()
 

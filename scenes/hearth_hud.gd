@@ -7,13 +7,15 @@ const LEATHER := Color("#0b1521")
 const COPPER := Color("#93653d")
 const EMBER := Color("#ff8035")
 const RED := Color("#d74225")
-const TOP := Vector2(370, 68)
+const TOP := Vector2(388, 68)
 const LONG_RANGE := ["Костёр · готов","Герой · готов"]
 const NEARBY := ["Костёр · цель","Герой · цель"]
 const CALL := Vector2(216, 58)
 
 var g: Node3D
 var _stamp := []
+var _queue := []
+var _pending := PackedInt32Array()
 var _fire := -1
 var _danger_until := -1.0
 var _charge := 0
@@ -42,7 +44,16 @@ func _dispatch_left() -> int:
 	var raid: Node3D=g.siege
 	var mode: Node=g.arcade_horde
 	if raid.phase!="wave" or not mode.auto_spawn or mode.break_left>0: return 0
-	var waiting: int=raid.opening.queue.size()-raid.spawn_index
+	# The roster is fixed once planned. Count each squad once, not once
+	# per frame, and keep the original cursor even when a gate backs up.
+	var queue: Array=raid.opening.queue
+	if not is_same(queue,_queue) or _pending.size()!=queue.size()+1:
+		_queue=queue
+		_pending.resize(queue.size()+1)
+		_pending[queue.size()]=0
+		for i in range(queue.size()-1,-1,-1):
+			_pending[i]=_pending[i+1]+int(queue[i].get("units",1))
+	var waiting: int=_pending[mini(raid.spawn_index,queue.size())]
 	if raid.wave==PRESSURE.BOSS_WAVE and not mode.warlord.summoned: waiting+=1
 	return maxi(0,waiting)
 
@@ -110,31 +121,32 @@ func _watch(p: Vector2) -> void:
 	UI.plank(self, Rect2(p,TOP), 9)
 	var waiting:=_dispatch_left()
 	if waiting>0:
-		var full: bool=g.arcade_horde.signals.alive>=g.siege.opening.cap
+		# The scheduler reserves slots for squads, including lab actors.
+		var full: bool=g.siege.enemies.size()>=g.siege.opening.cap
 		var dispatch:=LANG.t("Ждут") if full else LANG.t("Выходят")
-		draw_style_box(_socket,Rect2(p+Vector2(11,10),Vector2(53,40)))
-		draw_string(UI.body(),p+Vector2(11,24),dispatch,HORIZONTAL_ALIGNMENT_CENTER,53,12,UI.MUTED)
-		draw_string(UI.heading(),p+Vector2(11,43),"+%d"%waiting,HORIZONTAL_ALIGNMENT_CENTER,53,17,UI.GOLD)
+		draw_style_box(_socket,Rect2(p+Vector2(11,10),Vector2(59,40)))
+		draw_string(UI.body(),p+Vector2(11,24),dispatch,HORIZONTAL_ALIGNMENT_CENTER,59,12,UI.MUTED)
+		draw_string(UI.heading(),p+Vector2(11,43),"+%d"%waiting,HORIZONTAL_ALIGNMENT_CENTER,59,17,UI.GOLD)
 	else:
-		draw_texture_rect(UI.HELM, Rect2(p+Vector2(12,13), Vector2(50,30)), false)
+		draw_texture_rect(UI.HELM, Rect2(p+Vector2(15,13), Vector2(50,30)), false)
 	var wave_text := (LANG.t("Волна %d") % g.siege.wave).to_upper()
 	if g.siege.wave <= PRESSURE.BOSS_WAVE: wave_text += " / %d" % PRESSURE.BOSS_WAVE
 	var wave_size := 21
 	while wave_size>14 and UI.heading().get_string_size(wave_text,HORIZONTAL_ALIGNMENT_LEFT,-1,wave_size).x>114:
 		wave_size-=1
-	draw_string(UI.heading(), p+Vector2(68,27), wave_text, HORIZONTAL_ALIGNMENT_LEFT,116,wave_size,accent)
+	draw_string(UI.heading(), p+Vector2(74,27), wave_text, HORIZONTAL_ALIGNMENT_LEFT,116,wave_size,accent)
 	var px:=14
-	while px>11 and UI.body().get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>191: px-=1
-	draw_string(UI.body(),p+Vector2(68,46),text,HORIZONTAL_ALIGNMENT_LEFT,191,px,accent if alarm else UI.MUTED)
-	draw_line(p+Vector2(263,11),p+Vector2(263,47),UI.LINE,1)
+	while px>11 and UI.body().get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>203: px-=1
+	draw_string(UI.body(),p+Vector2(74,46),text,HORIZONTAL_ALIGNMENT_LEFT,203,px,accent if alarm else UI.MUTED)
+	draw_line(p+Vector2(281,11),p+Vector2(281,47),UI.LINE,1)
 	var count: int=g.arcade_horde.signals.alive
-	draw_string(UI.body(),p+Vector2(185,26),LANG.t("Враги %d")%count,HORIZONTAL_ALIGNMENT_RIGHT,70,14,UI.DANGER if count else UI.MUTED)
+	draw_string(UI.body(),p+Vector2(191,26),LANG.t("Враги %d")%count,HORIZONTAL_ALIGNMENT_RIGHT,82,14,UI.DANGER if count else UI.MUTED)
 	var left := _seconds_left()
 	var seconds := ceili(left)
 	var time := "%02d:%02d" % [floori(seconds/60.0), seconds%60]
 	var until:=LANG.t("До рассвета") if g.siege.wave==PRESSURE.BOSS_WAVE else LANG.t("До волны")
-	draw_string(UI.body(),p+Vector2(265,22),until,HORIZONTAL_ALIGNMENT_CENTER,94,13,UI.MUTED)
-	draw_string(UI.heading(),p+Vector2(265,45),time,HORIZONTAL_ALIGNMENT_CENTER,94,22,UI.TEXT)
+	draw_string(UI.body(),p+Vector2(283,22),until,HORIZONTAL_ALIGNMENT_CENTER,94,13,UI.MUTED)
+	draw_string(UI.heading(),p+Vector2(283,45),time,HORIZONTAL_ALIGNMENT_CENTER,94,22,UI.TEXT)
 	# The timer runs through dispatch and cleanup without resetting.
 	var span := int(_duration() / 5.0)
 	var unit := (TOP.x - 42) / span

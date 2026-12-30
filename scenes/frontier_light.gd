@@ -5,7 +5,8 @@ const PERIOD := 192.0
 const SUN_FIELDS := [&"rotation", &"light_energy", &"light_color", &"shadow_opacity",
 	&"directional_shadow_mode", &"directional_shadow_max_distance", &"shadow_normal_bias",
 	&"shadow_bias", &"shadow_blur"]
-const SKY_FIELDS := [&"ambient_light_energy", &"ambient_light_color", &"background_color"]
+const SKY_FIELDS := [&"ambient_light_energy", &"ambient_light_color", &"background_color",
+	&"fog_depth_begin", &"fog_depth_end"]
 var night := 0.0
 var sunset := 0.0
 var camera: Camera3D
@@ -66,9 +67,18 @@ func sample(g: Node3D) -> void:
 	sun.light_color=Color("#ffdeaa").lerp(Color("#ffac62"),sunset).lerp(Color("#82c5ff"),night)
 	sun.light_energy=lerpf(1.15+.36*sunset,.64,night)
 	sun.shadow_opacity=.79-.12*night
-	# Godot fits an orthographic shadow map to the full camera frustum,
-	# even beyond max_distance. Clip only when the ground fills the view.
-	var close_view:bool=g.overhead and g.pitch>.42 and camera.size<19.0
+	# At a shallow pitch the orthographic eye can retreat past the fog.
+	# Keep the fight clear for 18 m beyond the hero, preserving the fade.
+	var fog_start:float=_fill.fog_depth_begin
+	if g.overhead:
+		var depth:float=(camera.global_position-g.actor.global_position).dot(camera.global_basis.z)
+		fog_start=maxf(fog_start,depth+18.0)
+	if not is_equal_approx(world.fog_depth_begin,fog_start):
+		world.fog_depth_begin=fog_start
+		world.fog_depth_end=fog_start+(_fill.fog_depth_end-_fill.fog_depth_begin)
+	# Godot fits an orthographic shadow map to the full camera frustum.
+	# Keep one pass at regular zoom and clip it to the wider ground view.
+	var close_view:bool=g.overhead and g.pitch>.42 and camera.size*g.MAIN.WORLD_VIEW_SCALE<19.0
 	var far_plane:=_far
 	if close_view:
 		# Allow for the top edge of the view at max zoom and for high decks.

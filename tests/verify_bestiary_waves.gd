@@ -29,6 +29,7 @@ func progression(mode: Node) -> void:
 	var initial_bosses := ["B01-gorr","B02-matriarch","B03-lich","B04-crab","B05-elder","B06-eclipse","B07-kraken","B08-minotaur","B09-glacier"]
 	for wave in range(1, 25):
 		var plan: Dictionary = mode.plan(wave)
+		var population:=0
 		var ranged := 0
 		var heavy := 0
 		var reward := XP.level_cost(1) if wave==1 else 0
@@ -48,10 +49,13 @@ func progression(mode: Node) -> void:
 			check(row.gate % 4 == row.portal, "gate / front mismatch")
 			if row.get("warlord",false): leaders += 1
 			if row.threat == 6: bosses.append(row.bestiary)
+			var single: bool=row.threat==6 or row.get("warlord",false)
+			check(row.units==(1 if single else 10),"formation size %d"%wave)
+			population+=row.units
 			if ROSTER.shoots(row): ranged += 1
-			if row.threat >= 4: heavy += 1
-			if row.threat >= 5: fives += 1
-			threat_sum+=row.threat
+			if row.threat >= 4: heavy += row.units
+			if row.threat >= 5: fives += row.units
+			threat_sum+=row.threat*row.units
 			var tier: int=row.threat-1
 			min_hp[tier]=mini(min_hp[tier],row.hp)
 			max_hp[tier]=maxi(max_hp[tier],row.hp)
@@ -60,37 +64,39 @@ func progression(mode: Node) -> void:
 			check(row.hp==ROSTER.health(row) and row.threat==ROSTER.level(row),"fixed HP and threat")
 			if row.type=="orc" and not row.has("bestiary"):
 				check(row.hp==76 and row.threat==2,"reference orc HP")
-			check(row.reward>0 and row.reward<=XP.reward_for(row.threat),"orb value")
+			check(row.reward>=row.units and row.reward<=XP.reward_for(row.threat),"orb budget per formation")
 			reward += row.reward
-			total_hp += row.hp
+			total_hp += row.hp*row.units
 			if row.has("bestiary"):
-				count += 1
+				count += row.units
 				roster[row.bestiary] = true
 				var spec: Dictionary = ROSTER.UNITS[row.bestiary]
 				check(int(spec.get("debut", 1)) <= wave, "premature " + row.bestiary)
 				var hp: int=spec.hp
 				var plate := ceili(hp*.20) if wave in [8,16] and spec.threat in [4,5] and not ROSTER.shoots(row) else 0
 				check(row.threat == spec.threat and row.get("plate",0)==plate and row.hp == hp, "stats for " + row.bestiary)
-		var share: float = float(heavy) / plan.queue.size()
+		var share: float = float(heavy) / population
 		if wave == 1:
 			check(heavy == 0, "heavy enemies in scout wave")
 			check(reward == 6864, "first wave XP")
 		elif wave<=21:
 			check(heavy > previous_count and share > previous_share, "heavy ramp %d" % wave)
 		else:
-			check(heavy==plan.queue.size(),"only heavy troops on wave %d"%wave)
-		var mean: float=float(threat_sum)/plan.queue.size()
+			check(heavy==population,"only heavy troops on wave %d"%wave)
+		var mean: float=float(threat_sum)/population
 		check(mean>previous_mean and (wave<5 or fives>previous_fives),"threat ramp %d"%wave)
 		previous_mean=mean
 		previous_fives=fives
-		round_enemies+=plan.queue.size()
+		round_enemies+=population
 		available_xp+=reward
+		check(reward==XP.WAVE_XP[wave-1],"full clear XP %d"%wave)
 		check(plan.cap==mini(200,plan.queue.size()+12),"field cap %d"%wave)
 		if wave>=22:
-			check(plan.cap==200 and plan.queue.size()+int(wave==24)==400,"final waves")
+			check(plan.cap==200 and population+int(wave==24)==(4000 if wave==22 else 3991),"final waves")
 		previous_count = heavy
 		previous_share = share
-		check(plan.queue.size() == counts[wave-1], "population %d" % wave)
+		check(plan.queue.size() == counts[wave-1], "formation count %d" % wave)
+		check(population==plan.population and population==counts[wave-1]*10-9*(bosses.size()+leaders),"population %d"%wave)
 		check(sides.size() == (2 if wave < 3 else 3 if wave < 5 else 4) and sides == plan.routes, "active fronts %d" % wave)
 		for side in previous_sides: check(side in sides, "closed an active front")
 		previous_sides = sides
@@ -102,13 +108,13 @@ func progression(mode: Node) -> void:
 			for id in ROSTER.UNITS:
 				if not id.begins_with("B") and int(id.left(2)) <= 15 and ROSTER.UNITS[id].debut == wave:
 					check(roster.has(id), "missing initial encounter " + id)
-		print("Ranged ", ranged, "/", regular, " species=", roster.size())
+		print("Ranged formations ", ranged, "/", regular, " species=", roster.size())
 		check(plan.queue == mode.plan(wave).queue, "unstable queue %d" % wave)
 		print("Wave %d total=%d new=%d heavy=%d (%.1f%%) hp=%d xp=%d" % [
-				wave, plan.queue.size(), count, heavy, share * 100.0, total_hp, reward])
+				wave, population, count, heavy, share * 100.0, total_hp, reward])
 	for i in 5:
 		check(max_hp[i]>0 and min_hp[i+1]>=2*max_hp[i],"adjacent tiers overlap at %d"%(i+1))
-	check(round_enemies==6204,"round population")
+	check(round_enemies==61932,"round population including twelve single leaders")
 	# Check the actual XP table against the scheduled mix, including bosses.
 	# Leave room for kills which have not reached the hearth at 30:00.
 	check(available_xp==877703, "total xp including the Warlord")
@@ -127,6 +133,8 @@ func progression(mode: Node) -> void:
 		var named: Array = stage.queue.filter(func(row): return row.threat == 6)
 		var expected: String = rotation[floori((wave-26)/2.0) % rotation.size()] if wave % 2 == 0 else ""
 		var ranged: int = stage.queue.filter(ROSTER.shoots).size()
+		# A named boss and a reinforcement leader alternate after wave 25.
+		check(stage.population==(4000 if wave==25 else 3991),"endless population %d"%wave)
 		check(ranged == roundi((stage.queue.size() - named.size()) * .30), "endless ranged share %d" % wave)
 		check(named.size() == int(not expected.is_empty()) and (named.is_empty() or named[0].bestiary == expected), "endless boss %d" % wave)
 		for row in stage.queue:
@@ -142,8 +150,10 @@ func settle(raid: Node3D, xp: Node, foe: Dictionary) -> void:
 	var before: int = xp.xp
 	var cost: int = xp.required()
 	var level: int = xp.level
-	var reward: int=raid.opening.queue[foe.march_id].reward
-	if raid.g.arcade_horde.total_kills<2: reward+=176
+	var row: Dictionary=raid.opening.queue[foe.march_id]
+	var reward: int=row.reward
+	if raid.g.arcade_horde.cleared_groups<2: reward+=176
+	check(foe.get("units",1)==row.units and foe.max_hp==row.hp*row.units,"live formation "+str(foe.id))
 	raid._damage(foe, 1, foe.at, false)
 	if foe.has("bestiary"):
 		check(foe.node.player.current_animation == "Hurt", "hurt " + foe.bestiary)
@@ -151,7 +161,7 @@ func settle(raid: Node3D, xp: Node, foe: Dictionary) -> void:
 	raid._damage(foe, 20, foe.at, false)
 	if foe.has("bestiary"):
 		check(foe.node.player.current_animation == "Death", "death " + foe.bestiary)
-	check(xp.xp == before and xp.level == level and xp.orbs.flights.size()==1, "one pending orb per death")
+	check(xp.xp == before and xp.level == level and xp.orbs.flights.size()==row.units, "one pending orb per death")
 	xp.tick(1.0)
 	check(xp.xp == (before + reward) % cost and xp.level == level + int(before + reward >= cost),
 			"kill reward " + str(foe.id))
@@ -197,7 +207,10 @@ func run() -> void:
 	var bosses := {}
 	var kills := 0
 	var scheduled := 0
-	for wave in range(1,10): scheduled += g.arcade_horde.plan(wave).queue.size()
+	var scheduled_xp:=0
+	for wave in range(1,10):
+		scheduled += g.arcade_horde.plan(wave).population
+		scheduled_xp += XP.WAVE_XP[wave-1]
 	check(raid.begin(), "start live schedule")
 	# Resolve encounters at the actual gates. Drive the siege directly so the
 	# pending drafts do not pause the replay. Stop inside the ninth break,
@@ -214,7 +227,7 @@ func run() -> void:
 					var row: Dictionary = raid.opening.queue[foe.march_id]
 					check(foe.node is ACTOR and foe.node.is_visible_in_tree(), "missing " + skin)
 					check(foe.node.player.current_animation == "Move", "movement " + skin)
-					check(foe.threat == spec.threat and foe.max_hp == row.hp and foe.stats.damage == spec.damage, "spawn stats " + skin)
+					check(foe.threat == spec.threat and foe.max_hp == row.hp*row.units and foe.stats.damage == spec.damage, "spawn stats " + skin)
 					check(not foe.carries_bow and not foe.thrower, "legacy weapon " + skin)
 					first[skin] = {"id":foe.id, "at":foe.at, "start":raid.elapsed}
 					if skin.begins_with("B"):
@@ -228,13 +241,16 @@ func run() -> void:
 					g.position_xz = Vector2.ZERO
 					seen[skin] = true
 			settle(raid, g.experience, foe)
-			kills += 1
+			kills += foe.get("initial_units",1)
 	check(seen.size() == 62, "missing " + str(ROSTER.UNITS.keys().filter(func(s): return not s.begins_with("B") and not seen.has(s))))
 	check(bosses == {"B01-gorr":7, "B02-matriarch":9}, "wrong arrival " + str(bosses))
 	check(g.arcade_horde.warlord.boss.is_empty(), "premature Warlord")
-	check(kills == scheduled, "missing kills %d / %d" % [kills,scheduled])
+	check(kills == scheduled and g.arcade_horde.total_kills==kills, "missing kills %d / %d" % [kills,scheduled])
+	var credited: int=g.experience.xp
+	for level in range(1,g.experience.level): credited+=XP.level_cost(level)
+	check(credited==scheduled_xp and g.experience.opening_kills==2,"XP budget after nine full waves")
 	print("BESTIARY Frontier spawned=", seen.size(), " bosses=", bosses, " kills=", kills,
-			" level=", g.experience.level, " errors=", errors.size(), " ok=", errors.is_empty())
+			" xp=",credited," level=", g.experience.level, " errors=", errors.size(), " ok=", errors.is_empty())
 	fort._leave_live()
 	await process_frame
 	quit(0 if errors.is_empty() else 1)

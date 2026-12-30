@@ -1013,7 +1013,8 @@ func _update_camera(dt: float,snap: bool) -> void:
 		var height := _overhead_height(dt)
 		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 		_steady_height = height if snap else lerpf(_steady_height,height,1.0-exp(-14.0*dt))
-		cam.size = _steady_height
+		# Scale the final framing, including wheel, combat and co-op zoom.
+		cam.size = _steady_height / MAIN.WORLD_VIEW_SCALE
 		# Retreat along the projection axis on shallow inclines. Otherwise
 		# the lower edge of the near plane can slice through the terrain.
 		var depth := maxf(9.0,cam.size*.5/tan(pitch))

@@ -57,27 +57,32 @@ func capture(label: String) -> void:
 	check(root.get_texture().get_image().save_png(dir.path_join(label+".png"))==OK,"save "+label)
 	g._set_play_focus(true)
 
+func fighters(rows: Array) -> int:
+	var n:=0
+	for row: Dictionary in rows: n+=row.units
+	return n
+
 func rosters() -> void:
 	var kinds:={3:"bats",5:"rush",6:"siege",8:"armor",12:"rush",14:"siege",16:"armor",18:"wings",20:"rush",22:"siege"}
 	for wave in range(1,25):
 		var plan: Dictionary=mode.plan(wave)
 		var data:=SCOUT.summarize(plan,wave)
 		check(plan.event==kinds.get(wave,""),"event "+str(wave))
-		check(data.total==plan.queue.size()+int(wave==24),"total %d"%wave)
+		check(data.total==plan.population+int(wave==24),"total %d"%wave)
 		check(not data.chief.is_empty()==(wave in [7,8,9,10,11,13,15,17,19,21,23,24]),"boss %d"%wave)
 		var boss: Array=plan.queue.filter(func(r): return r.threat==6)
 		var road: int=0 if wave==24 else -1 if boss.is_empty() else boss[0].portal
 		check(data.boss_front==road,"announced boss approach %d"%wave)
 		for side in 4:
-			var count: int=plan.queue.filter(func(r): return r.portal==side).size()
+			var count:=fighters(plan.queue.filter(func(r): return r.portal==side))
 			check(data.fronts[side]==count+int(wave==24 and side==0),"front %d of %d"%[side,wave])
-		check(data.bats==plan.queue.filter(func(r): return r.type=="flyer").size(),"bats")
-		if wave==3: check(data.bats>=10,"small swarm")
-		if wave in kinds and wave!=3: check(data.special>=10,"specialists %d"%wave)
+		check(data.bats==fighters(plan.queue.filter(func(r): return r.type=="flyer")),"bats")
+		if wave==3: check(data.bats>=100,"small swarm")
+		if wave in kinds and wave!=3: check(data.special>=100,"specialists %d"%wave)
 		if wave in [6,14,22]:
-			var engines: int=plan.queue.filter(func(r): return PRESSURE.THREATS.UNITS.get(r.get("bestiary",""),{}).has("siege")).size()
+			var engines:=fighters(plan.queue.filter(func(r): return PRESSURE.THREATS.UNITS.get(r.get("bestiary",""),{}).has("siege")))
 			check(data.special==engines,"siege forecast")
-		if wave==18: check(data.bats==0 and data.special>20,"winged assault without retired bats")
+		if wave==18: check(data.bats==0 and data.special>200,"winged assault without retired bats")
 		if wave in kinds: print("Wave ",wave," ",data.heading," ",data.tags," fronts=",data.fronts)
 	for step in 20:
 		var plan:=PRESSURE.plan(25+step,g.data.meta.portals,true,25)
@@ -100,11 +105,11 @@ func spawned_modifiers() -> void:
 	raid._spawn(armor)
 	raid.spawn_index+=1
 	var guard: Dictionary=raid.enemies.back()
-	check(guard.plate==armor.plate and armor.plate==ceili(guard.hp*.2) and guard.max_hp==guard.hp and guard.hp==armor.hp,"plate")
-	raid._damage(guard,armor.plate-1,Vector2.ZERO,false)
+	check(guard.plate==armor.plate*armor.units and armor.plate==ceili(armor.hp*.2) and guard.max_hp==guard.hp and guard.hp==armor.hp*armor.units,"plate")
+	raid._damage(guard,guard.plate-1,Vector2.ZERO,false)
 	check(guard.plate==1 and guard.hp==guard.max_hp and raid.arcade_volley.remaining(guard)==guard.hp+1,"plate last point")
 	raid._damage(guard,4,Vector2.ZERO,false)
-	check(not guard.has("plate") and not guard.has("plate_badge") and guard.hp==armor.hp-3,"pierce")
+	check(not guard.has("plate") and not guard.has("plate_badge") and guard.hp==guard.max_hp-3,"pierce")
 
 func controls() -> void:
 	key(KEY_ENTER)
@@ -164,10 +169,12 @@ func finale() -> void:
 	check(mode.skipped_breaks==0 and mode.forecast.is_empty(),"reset")
 	advance_to_rest()
 	await capture("wave-chief")
-	check(mode.forecast.total==400 and mode.forecast.chief.contains("Вождь"),"north reinforcement")
+	check(mode.forecast.total==fighters(mode.next_plan.queue)+1 and mode.forecast.chief.contains("Вождь"),"north reinforcement")
 	key(KEY_ENTER)
 	g.tick(STEP,Vector2.ZERO)
 	check(raid.wave==24 and mode.warlord.boss.hp>0 and raid.spawn_index>0,"early boss with escort")
+	var watch: Control=g.field_hud.get_node("HearthHUD")
+	check(watch._dispatch_left()==fighters(raid.opening.queue.slice(raid.spawn_index)),"dispatch excludes summoned boss")
 	raid.elapsed+=PRESSURE.ACTIVE_SECONDS
 	g.tick(STEP,Vector2.ZERO)
 	check(mode.break_left==0 and not mode.start_early() and mode.forecast.is_empty(),"no early finale")

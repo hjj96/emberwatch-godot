@@ -63,12 +63,12 @@ func reset() -> void:
 	charge=0.0
 	_required=FIRST
 	_earned=0
-	_observed=g.arcade_horde.total_kills
+	_observed=g.arcade_horde.cleared_groups
 	_struck.clear()
 
 func _count_defeats() -> void:
 	# award() already excludes lab units and the counter survives a wave change.
-	var total: int=g.arcade_horde.total_kills
+	var total: int=g.arcade_horde.cleared_groups
 	if total<_observed:
 		reset()
 	elif total>_observed:
@@ -114,7 +114,7 @@ func tick(dt: float) -> void:
 	if old_age<TRAVEL:
 		_sweep(front)
 		# Kills earn the usual experience, but cannot power another blast.
-		_observed=g.arcade_horde.total_kills
+		_observed=g.arcade_horde.cleared_groups
 	if age>=TRAVEL+AFTERGLOW:
 		age=-1.0
 		_struck.clear()
@@ -133,7 +133,7 @@ func _sweep(radius: float) -> void:
 		var boss: bool=foe.threat==6 or foe.get("warlord",false) or foe.get("arcade_elite",false)
 		var damage:=_power-roundi(20.0*smoothstep(3.0,RADIUS,distance))
 		if boss: damage=mini(damage,maxi(1,floori(foe.max_hp*.05)))
-		g.siege._damage(foe,damage,origin,not boss)
+		g.siege._damage(foe,damage*foe.get("initial_units",1),origin,not boss)
 
 func _show_front() -> void:
 	if not _seal: return

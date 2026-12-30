@@ -22,8 +22,9 @@ const APPROACH := [9.8,12.9,15.0]
 const OPENING_RUSH := [1.344,1.84,.256]
 const PATROL_RUSH := 1.024
 const FIRST_HEARTH_HIT := 20.0 # From entering the run, including preparation.
-# A wave is a succession of fronts. The live cap is distinct from the
-# dispatch count. In wave 24 the Warlord takes the 400th place.
+# Timings, lanes and AI slots are per formation. Population and kills
+# count individual fighters. Named bosses and warlords always enter alone.
+const FORMATION_SIZE := 10
 const OPENING := [
 	68, 88, 108, 128, 148, 164, 180, 192,
 	208, 224, 240, 256, 272, 288, 304, 320,
@@ -52,7 +53,7 @@ static func plan(number: int, portals: Array, perimeter := true, endless_from :=
 	var active_routes: Array[int] = []
 	var started_at := (wave-1)*STAGE_SECONDS
 	var result := {"queue":queue, "packets":packets, "routes":active_routes, "fronts":fronts, "started_at":started_at,
-		"cap":cap, "maxBurst":4, "endless":endless, "event":EVENTS.kind(wave,endless,endless_step)}
+		"population":0, "cap":cap, "maxBurst":4, "endless":endless, "event":EVENTS.kind(wave,endless,endless_step)}
 	if routes.is_empty():
 		return result
 	var rng := RandomNumberGenerator.new()
@@ -128,6 +129,8 @@ static func plan(number: int, portals: Array, perimeter := true, endless_from :=
 		var row: Dictionary=queue[index]
 		var actor:=actors[index]
 		row.merge(actor,true)
+		row.units=1 if row.threat==6 or row.get("warlord",false) else FORMATION_SIZE
+		result.population+=row.units
 		if actor.has("bestiary"): row.erase("palette")
 		var position := float(index)*ranks/queue.size()
 		var rank := floori(position)

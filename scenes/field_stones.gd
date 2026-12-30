@@ -166,7 +166,7 @@ func _impact(shot: Dictionary, point: Vector3, covered: bool) -> void:
 			var fraction:=at.distance_to(target)/float(cfg.radius)
 			if fraction>1.0 or not g.siege.projectile_clear(point,_xyz(target,.62),""): continue
 			var hit:=roundi(lerpf(float(cfg.center),float(cfg.splash),fraction))
-			g.siege._damage(foe,hit,at,false)
+			g.siege.tower_hit(foe,hit,at,false)
 			if foe.hp>0:
 				foe.stun=maxf(float(foe.stun),.26+.2*(1-fraction))
 				foe.push=(at.direction_to(target) if at.distance_squared_to(target)>.045*.045 else shot.direction)*(7.0-3.1*fraction)

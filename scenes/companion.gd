@@ -267,7 +267,7 @@ func _local_hit() -> void:
 		chosen=foe
 	if chosen.is_empty(): return
 	var before: int=chosen.hp
-	g.siege._damage(chosen,23,at,true,&"",0,DamageType.STRIKE)
+	g.siege._damage(chosen,23*chosen.get("initial_units",1),at,true,&"",0,DamageType.STRIKE)
 	g.events.append({"kind":"localVikingHit","target":chosen.id,"amount":before-int(chosen.hp),"at":chosen.at})
 
 func _local_tick(dt: float) -> void:

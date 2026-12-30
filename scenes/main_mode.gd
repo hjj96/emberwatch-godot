@@ -4,6 +4,8 @@ const ID := "arcade_horde"
 const MAP_ID := "frontier"
 const MAP_LIMIT := 52 # Distance from the camp to each edge, in metres.
 const HERO_RADIUS := MAP_LIMIT * .5
+# Linear size of the 3D world on screen in both gameplay views.
+const WORLD_VIEW_SCALE := .70
 # Character rigs and gear are authored together. Leave terrain, lifts, dash
 # distance, weapon damage and reach in their original world units.
 const ACTOR_SCALE := .8

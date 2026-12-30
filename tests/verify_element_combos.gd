@@ -2,6 +2,11 @@ extends "res://tests/verify_forge_abilities.gd"
 ## Real Frontier actors, trajectories, damage, regular artillery, XP and loot.
 ## Use the same deterministic, manual siege clock as the forge ability suite.
 
+# A native arc rounds its base damage first. Conduction applies 35% to
+# the unrounded direct hit and cannot itself trigger a second reaction.
+const ARC_DAMAGE := roundi(roundi(34*.55)*EXPECTED_DAMAGE_SCALE)
+const CONDUCTION_DAMAGE := roundi(34*EXPECTED_DAMAGE_SCALE*.35)
+
 func reactions(kind: StringName) -> int:
 	var total := 0
 	for event in g.events:
@@ -119,7 +124,7 @@ func ice() -> void:
 	advance(.25)
 	check(foe.get("combo_frost_source","") == rig.id and foe.forge_ice > raid.elapsed,"cold mark follows ice")
 	rig = tower(point(0,3),3)
-	var base := 16
+	var base := roundi(15*EXPECTED_DAMAGE_SCALE)
 	var before: int = foe.hp
 	cannon(foe)
 	check(before-foe.hp == roundi(base*1.3) and reactions(&"shatter") == 1,"ordinary cannon shatters")
@@ -146,10 +151,11 @@ func ice() -> void:
 	rig = tower(point(0,3),12)
 	fire(foe)
 	advance(.27)
-	check(before-foe.hp == roundi(48*1.3) and reactions(&"shatter") == 1,"forged shot shatters")
+	var venom := roundi(44*EXPECTED_DAMAGE_SCALE)
+	check(before-foe.hp == roundi(venom*1.3) and reactions(&"shatter") == 1,"forged shot shatters")
 	before = foe.hp
 	advance(2.4)
-	check(before-foe.hp == 4*roundi(48*.19) and reactions(&"shatter") == 1,"poison ticks do not inherit shatter")
+	check(before-foe.hp == 4*roundi(venom*.19) and reactions(&"shatter") == 1,"poison ticks do not inherit shatter")
 
 	reset(53)
 	foe = enemy(5)
@@ -187,11 +193,11 @@ func steam() -> void:
 	advance(1.3)
 	fire(foe)
 	advance(.3)
-	check(extra.hp == HP-13 and reactions(&"conduction") == 1,"steam conducts after cooldown")
+	check(extra.hp == HP-CONDUCTION_DAMAGE and reactions(&"conduction") == 1,"steam conducts after cooldown")
 	advance(2.4)
 	fire(foe)
 	advance(.3)
-	check(extra.hp == HP-13 and reactions(&"conduction") == 1,"water expires on the siege clock")
+	check(extra.hp == HP-CONDUCTION_DAMAGE and reactions(&"conduction") == 1,"water expires on the siege clock")
 
 func lightning() -> void:
 	reset(24)
@@ -208,14 +214,14 @@ func lightning() -> void:
 	rig = tower(point(0,3),6)
 	fire(foe)
 	advance(.3)
-	check(before-foe.hp == 37 and first.hp == HP-21,"original hit and native arc each resolve once")
-	check(a.hp == HP-13 and b.hp == HP-13 and spare.hp == HP and far.hp == HP,"nearest two new targets only")
+	check(before-foe.hp == roundi(34*EXPECTED_DAMAGE_SCALE) and first.hp == HP-ARC_DAMAGE,"original hit and native arc each resolve once")
+	check(a.hp == HP-CONDUCTION_DAMAGE and b.hp == HP-CONDUCTION_DAMAGE and spare.hp == HP and far.hp == HP,"nearest two new targets only")
 	check(reactions(&"conduction") == 1,"one discharge per strike")
 	c.fx._process(0.0)
 	check(c.fx.count[c.fx.Shape.WAVE] > 0,"visible discharge")
 	fire(foe)
 	advance(.3)
-	check(a.hp == HP-13 and reactions(&"conduction") == 1,"repeat strike observes recovery")
+	check(a.hp == HP-CONDUCTION_DAMAGE and reactions(&"conduction") == 1,"repeat strike observes recovery")
 
 	reset(24)
 	foe = enemy(5)
@@ -252,7 +258,7 @@ func stream() -> void:
 	g.build._finish_ground({"type":"wall","x":at.x,"z":at.y,"yaw":axis.angle()+PI/2},false)
 	fire(foe)
 	advance(.35)
-	check(native.hp == HP-21 and exposed.hp == HP-13 and blocked.hp == HP,"water conducts around cover only")
+	check(native.hp == HP-ARC_DAMAGE and exposed.hp == HP-CONDUCTION_DAMAGE and blocked.hp == HP,"water conducts around cover only")
 	g.data.wet[pos] = old_depth
 
 func rewards() -> void:

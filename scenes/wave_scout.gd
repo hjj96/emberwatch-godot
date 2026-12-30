@@ -15,25 +15,29 @@ var incoming := false
 
 static func summarize(plan: Dictionary, wave: int) -> Dictionary:
 	var fronts: Array=plan.fronts.duplicate()
+	fronts.fill(0)
 	var chief: String=""
 	var boss_front:=-1
 	var bats:=0
 	var heavy:=0
 	var shooters:=0
 	var special:=0
-	var total: int=plan.queue.size()
+	var total:=0
 	for row: Dictionary in plan.queue:
-		if row.type=="flyer": bats+=1
+		var units: int=row.get("units",1)
+		total+=units
+		fronts[row.portal]+=units
+		if row.type=="flyer": bats+=units
 		if row.get("warlord",false): chief=LANG.t("Вождь подкрепления")
 		elif row.threat==6:
 			chief=LANG.t(BOSS.get(row.bestiary,"Босс"))
 			boss_front=row.portal
-		elif row.threat>=4: heavy+=1
-		if PRESSURE.THREATS.shoots(row): shooters+=1
+		elif row.threat>=4: heavy+=units
+		if PRESSURE.THREATS.shoots(row): shooters+=units
 		var skin: String=row.get("bestiary","")
 		var siege: bool=plan.event=="siege" and PRESSURE.THREATS.UNITS.get(skin,{}).has("siege")
 		if row.has("plate") or row.get("haste",false) or siege or (plan.event=="wings" and skin in PRESSURE.EVENTS.WINGS):
-			special+=1
+			special+=units
 	if wave==PRESSURE.BOSS_WAVE and not fronts.is_empty():
 		# The Warlord is dispatched separately from his escort.
 		fronts[0]+=1
@@ -61,8 +65,8 @@ func _ready() -> void:
 	name="WaveScout"
 	mouse_filter=MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(PRESET_CENTER_TOP)
-	offset_left=-190
-	offset_right=190
+	offset_left=-208
+	offset_right=208
 	offset_top=14
 	offset_bottom=14
 	hide()
@@ -88,13 +92,16 @@ static func fronts_on_map(map: Control, data: Dictionary) -> void:
 		if amount<=0: continue
 		var axis: Vector2=SIDES[i]
 		var side:=axis.orthogonal()
-		var p: Vector2=map.MID+axis*68
-		var arrow:=PackedVector2Array([p-axis*10-side*8,p-axis*17,p-axis*10+side*8])
+		var width:=maxi(24,8*str(amount).length()+10)
+		var half:=Vector2(width*.5,12)
+		var depth:=half.dot(axis.abs())
+		var p: Vector2=map.MID+axis*(80-depth)
+		var edge:=p-axis*(depth-2)
+		var arrow:=PackedVector2Array([edge-side*8,edge-axis*7,edge+side*8])
 		map.draw_polyline(arrow,UI.INK,6.0,true)
 		map.draw_polyline(arrow,color,3.0,true)
-		map.draw_circle(p,12,UI.INK,true,-1,true)
-		map.draw_circle(p,11,color,false,1.8,true)
-		map.draw_string(UI.body(),p+Vector2(-12,5),str(amount),HORIZONTAL_ALIGNMENT_CENTER,24,14,color)
+		map.draw_style_box(UI.box(UI.INK,color,12,0,0,2),Rect2(p-half,half*2))
+		map.draw_string(UI.body(),p+Vector2(-half.x,5),str(amount),HORIZONTAL_ALIGNMENT_CENTER,width,14,color)
 
 func _icon(at: Vector2, symbol: String, tint: Color) -> void:
 	var shape:=PackedVector2Array()
@@ -151,13 +158,13 @@ func _draw() -> void:
 	var clock:=LANG.t("До следующей волны  %02d:%02d")%[floori(seconds_left/60.0),seconds_left%60]
 	draw_string(UI.body(),Vector2(12,y-6),clock,HORIZONTAL_ALIGNMENT_CENTER,size.x-24,15,UI.TEXT)
 	var safe:=alive==0 and not incoming
-	draw_string(UI.body(),Vector2(12,y+16),status(),HORIZONTAL_ALIGNMENT_CENTER,164 if can_skip else size.x-24,15,UI.MINT if safe else UI.DANGER)
+	draw_string(UI.body(),Vector2(12,y+16),status(),HORIZONTAL_ALIGNMENT_CENTER,190 if can_skip else size.x-24,15,UI.MINT if safe else UI.DANGER)
 	if not can_skip: return
 	var label:=LANG.t("Начать сейчас")
 	var trim:=UI.GOLD if safe else UI.LINE
-	draw_style_box(UI.box(UI.RAISED,trim,4),Rect2(179,y,50,21))
-	draw_string(UI.body(),Vector2(179,y+16),"Enter",HORIZONTAL_ALIGNMENT_CENTER,50,14,UI.TEXT)
-	draw_string(UI.body(),Vector2(236,y+16),label,HORIZONTAL_ALIGNMENT_LEFT,134,14,UI.MINT if safe else UI.MUTED)
+	draw_style_box(UI.box(UI.RAISED,trim,4),Rect2(205,y,50,21))
+	draw_string(UI.body(),Vector2(205,y+16),"Enter",HORIZONTAL_ALIGNMENT_CENTER,50,14,UI.TEXT)
+	draw_string(UI.body(),Vector2(262,y+16),label,HORIZONTAL_ALIGNMENT_LEFT,142,14,UI.MINT if safe else UI.MUTED)
 
 func status() -> String:
 	if alive>0: return LANG.t("Врагов на поле · %d")%alive

@@ -87,7 +87,9 @@ func _grant(battle: Node3D, target: Dictionary, power: Array) -> void:
 
 static func maintain(foe: Dictionary, now: float) -> void:
 	if foe.has("sap_tick") and now >= foe.sap_tick:
-		foe.hp = mini(foe.max_hp, foe.hp + ceili(foe.max_hp * .05))
+		var gain:=mini(int(foe.max_hp-foe.hp),ceili(foe.max_hp*.05))
+		foe.hp+=gain
+		if foe.has("squad"): foe.squad.heal(foe,gain)
 		foe.sap_left -= 1
 		foe.sap_tick += 1.0
 		if foe.sap_left == 0: foe.erase("sap_tick")
@@ -112,3 +114,4 @@ static func revive(foe: Dictionary, now: float) -> void:
 		foe.erase("rebirth_until")
 		foe.revived = true
 		foe.hp = ceili(foe.max_hp * .30)
+		if foe.has("squad"): foe.hp=mini(foe.hp,foe.squad.member_hp*foe.units)

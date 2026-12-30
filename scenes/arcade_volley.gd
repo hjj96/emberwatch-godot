@@ -23,7 +23,8 @@ var assigned := {}
 func remaining(foe: Dictionary) -> int:
 	if foe.hp <= 0: return 0
 	var key: int = foe.node.get_instance_id()
-	return int(foe.hp)+int(foe.get("plate",0))-int(promised.get(key,0))-int(assigned.get(key,0))
+	var damage:=int(promised.get(key,0))+int(assigned.get(key,0))
+	return int(foe.hp)+int(foe.get("plate",0))-battle.tower_impact(foe,damage)
 
 func covered(foe: Dictionary) -> bool:
 	return remaining(foe)<=0
@@ -187,10 +188,10 @@ func tick(dt: float) -> void:
 			bolts.remove_at(i)
 			if not blocked and reaches and foe.hp>0:
 				var nearby:=graze(foe,shot.projectile_scale)
-				var dealt: int=battle._damage(foe,shot.damage,shot.from,true,shot.style,shot.part)
+				var dealt: int=battle.tower_hit(foe,shot.damage,shot.from,true,shot.style,shot.part)
 				var count:=int(dealt>0)
 				for other in nearby:
-					if battle._damage(other,roundi(shot.damage*.5),shot.from,false)>0: count+=1
+					if battle.tower_hit(other,roundi(shot.damage*.5),shot.from,false)>0: count+=1
 					if g.arcade_horde: g.arcade_horde.targets.fired(other,shot.rig)
 				if not shot.extra.is_empty() and g.battle_forge:
 					g.battle_forge.bolt_contact(shot.extra,foe,shot.from,shot.damage)

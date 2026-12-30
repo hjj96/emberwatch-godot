@@ -3328,8 +3328,8 @@ msgstr "Each piece of wall uses one section."
 msgid "Отменить   ·   Esc"
 msgstr "Cancel   ·   Esc"
 
-msgid "Отряд можно вызвать и без волн. На поле помещается до 200 врагов."
-msgstr "You can summon a squad even with waves off. The field holds up to 200 enemies."
+msgid "Отряд можно вызвать и без волн."
+msgstr "You can summon a squad even with waves off."
 
 msgid "Побеждено"
 msgstr "Defeated"

@@ -44,7 +44,7 @@ func setup(game: Node3D, ui: bool) -> void:
 		game.canvas.add_child(overlay)
 		overlay.setup(game, self)
 
-# Two small kills unlock the first choice. Repay the 1,448 XP advance
+# Two cleared groups unlock the first choice. Repay the 1,448 XP advance
 # over eight levels. The original total and slope resume at level 10.
 static func level_cost(current: int) -> int:
 	if current==1: return 352
@@ -61,7 +61,7 @@ static func reward_for(threat: int) -> int:
 	return XP_BY_THREAT[clampi(threat, 1, XP_BY_THREAT.size()) - 1]
 
 # Keep the original full-clear XP of each wave as its population changes.
-# Reserve one level for the first two actual kills. Which road the player
+# Reserve one level for the first two cleared groups. Which road the player
 # defends must not delay the first draft. Named bosses keep full value.
 const WAVE_XP := [
 	6864, 9921, 13547, 16448, 19442, 21947, 24715, 26232,

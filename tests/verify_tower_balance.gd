@@ -6,7 +6,7 @@ const RECIPES = preload("res://scenes/fusion_recipes.gd")
 const SHOT_BOOSTS := [30,60,90,100] # 90 is the cumulative 30 + 60.
 const STEP := .025
 const DURATION := 40.0
-const HEALTH := 100000
+const HEALTH := 1000000
 
 func _run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
@@ -78,7 +78,8 @@ func _run() -> void:
 		if not RECIPES.PAIRS.has(id): continue
 		var source: int = RECIPES.PAIRS[id][0]
 		var other: int = RECIPES.PAIRS[id][1]
-		check(reports[id][1] >= 1.2*(reports[source][1]+reports[other][1]),"group DPS vs both ingredients %d + %d -> %d" % [source,other,id])
+		var group_min: float=1.2*(reports[source][1]+reports[other][1])
+		check(reports[id][1]>=group_min,"group DPS %d + %d -> %d: %.1f, required %.2f" % [source,other,id,reports[id][1],group_min])
 		if sizes:
 			check(reports[id][2] >= 1.1*(reports[source][2]+reports[other][2]),"wide DPS vs pair %d"%id)
 			# The installed weapon keeps its size card. A second foundation
@@ -91,7 +92,8 @@ func _run() -> void:
 						"size +%d%% (%d targets) vs keeping both towers %d + %d -> %d"%[SHOT_BOOSTS[step-1],4*(formation+1),source,other,id])
 		# The serpent needs two targets. The drakkar fires into a rear rank.
 		if id not in [43,62]:
-			check(reports[id][0] > 0.0 and reports[id][0] >= 1.15*(reports[source][0]+reports[other][0]),"solo DPS vs both ingredients %d + %d -> %d" % [source,other,id])
+			var solo_min: float=1.15*(reports[source][0]+reports[other][0])
+			check(reports[id][0]>0.0 and reports[id][0]>=solo_min,"solo DPS %d + %d -> %d: %.1f, required %.2f" % [source,other,id,reports[id][0],solo_min])
 	if not reports.is_empty(): _tiers(reports)
 	_reset()
 	fort._leave_live()
@@ -141,7 +143,7 @@ func _cadence(id: int) -> void:
 		if id==1: actual=siege._bolt_cycle(rig,base)
 		elif id<=3: actual=siege.heavy._cycle(rig)
 		else: actual=combat._cooldown(rig,id)
-		check(is_equal_approx(actual,original/(2.*(1.+mini(boost,200)*.01))),"fire rate x2 with %d%% boost"%boost)
+		check(is_equal_approx(actual,original/(4.*(1.+mini(boost,200)*.01))),"fire rate x4 vs authored with %d%% boost"%boost)
 	rig.boosts=saved
 
 func _power(id: int, branch: String) -> int:
@@ -164,13 +166,14 @@ func _opening() -> void:
 		"Watch eclipses Iron Fang on an open road")
 	# Expected hits on a normal target and a runner near the blast centre.
 	# Runner mitigation precedes the global bonus. Archers take full damage.
-	var hits := {1:[10,6], 2:[17,11], 3:[16,16]}
+	var hits := {1:[49,32], 2:[86,54], 3:[81,81]}
 	for id in hits:
 		_equip(id)
 		var opening_hp := {"orc":range(39,50)+[76],"runner":range(23,33)+[43],"archer":[40]}
 		for family in opening_hp:
 			var damage: int = hits[id][1 if family=="runner" else 0]
-			for hp in opening_hp[family]:
+			for hp: int in opening_hp[family]:
+				hp*=10 # full formation at the centre of the blast
 				var count := ceili(float(hp)/damage)
 				_reset()
 				var aim := AT+Vector2(6,0)
@@ -203,19 +206,19 @@ func _pool() -> void:
 	for i in shots: siege._shot(rig,foe,false)
 	check(siege.arcade_volley.bolts.size()==shots,"lost in-flight bolts when streaks fill")
 	for i in 24: siege.arcade_volley.tick(STEP)
-	check(foe.hp==10000-shots*10 and siege.arcade_volley.promised.is_empty(),"pool damage and reservations")
+	check(foe.hp==10000-shots*49 and siege.arcade_volley.promised.is_empty(),"pool damage and reservations")
 	_reset()
 
 func _fusion_damage() -> void:
 	# Round once after both multipliers. Keep the card across a real 1+1 fusion.
 	_equip(1)
 	rig.boosts = {"damage":50}
-	check(_fire()==roundi(9*1.08*1.50),"boosted ballista damage")
+	check(_fire()==roundi(9*5.4*1.50),"boosted ballista damage")
 	g.battle_forge.grant_card(1)
 	check(g.battle_forge.fuse(rig.id,1) and rig.forge_id==16,"ballista fusion")
-	check(_fire()==3*roundi(24*1.08*1.50),"boosted burst after fusion")
+	check(_fire()==3*roundi(24*5.4*1.50),"boosted burst after fusion")
 	rig.erase("boosts")
-	check(_fire()==3*roundi(24*1.08),"unboosted burst after fusion")
+	check(_fire()==3*roundi(24*5.4),"unboosted burst after fusion")
 	_reset()
 
 func _sample(count: int) -> float:
@@ -235,8 +238,7 @@ func _sample(count: int) -> float:
 			Vector2(8.2,-.7),Vector2(8.2,.7),
 		]
 	for i in count:
-		_spawn(AT+points[i])
-		siege.enemies[i].hp = HEALTH
+		_spawn(AT+points[i],HEALTH)
 	check(AIM.face(rig,siege.enemies[0]),"failed to align the test rig")
 	for i in roundi(DURATION/STEP):
 		siege.elapsed += STEP
@@ -253,5 +255,7 @@ func _sample(count: int) -> float:
 	if not status.is_empty():
 		check(siege.enemies.any(func(foe): return foe.has(status)),"%s missed group of %d" % [status,count])
 	var dealt := 0
-	for foe in siege.enemies: dealt += HEALTH-int(foe.hp)
+	for foe in siege.enemies:
+		check(foe.hp>0,"DPS measurement capped by target health (%d targets)"%count)
+		dealt += HEALTH-int(foe.hp)
 	return snappedf(dealt/DURATION,.1)

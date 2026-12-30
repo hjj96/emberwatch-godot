@@ -302,7 +302,7 @@ func _wall(s:Dictionary) -> Vector2:
 func impact(s:Dictionary) -> void:
 	if s.mode=="chord":
 		if s.target.hp>0:
-			var dealt: int=c.battle._damage(s.target,s.echo_damage,s.origin,false)
+			var dealt: int=c.battle.tower_hit(s.target,s.echo_damage,s.origin,false)
 			if dealt>0 and s.get("revision",0)>0: c.g.arcade_horde.record.hit(c.g,s,s.target.at,"hit",1,s.target.id)
 			c.fx.burst(s.target.at,.6,s.tone,false,s)
 		return

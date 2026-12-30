@@ -22,6 +22,8 @@ var move := Vector2.ZERO
 var peak := 0
 var near_fort := {}
 var near_fire := {}
+var reached_fort := 0
+var reached_fire := 0
 var peak_near_fort := 0
 var low := 100000
 var opened := 0
@@ -39,6 +41,7 @@ var arrivals := 0
 var queued := 0
 var damage := 0
 var peak_round := 0
+var peak_formations := 0
 var fired_on := 0.0
 var lowest_defences := 999
 var late_samples := 0
@@ -112,6 +115,7 @@ func _run() -> void:
 				_decide()
 				next_action=g.now+.2
 		var fire: int = g.siege.fire
+		var opening: Dictionary = g.siege.opening
 		var count: int = g.siege.spawn_index
 		g.tick(step,move,true)
 		if frames % maxi(1,roundi(hz*.1))==0: _sample_approach()
@@ -129,15 +133,16 @@ func _run() -> void:
 		low=mini(low,g.siege.fire)
 		lowest_hp=mini(lowest_hp,g.hp)
 		if g.siege.wave!=previous_wave:
-			_report(count)
+			_report(opening,count)
 			previous_wave=g.siege.wave
 			peak=0
-		peak=maxi(peak,g.siege.enemies.size())
+		peak=maxi(peak,_survivors())
+		peak_formations=maxi(peak_formations,g.siege.enemies.size())
 		peak_round=maxi(peak_round,peak)
 		if frames%120==0: await process_frame
-	_report(g.siege.spawn_index)
+	_report(g.siege.opening,g.siege.spawn_index)
 	var chief: bool=g.arcade_horde.warlord.summoned and g.arcade_horde.warlord.boss.is_empty()
-	var alive: int=g.siege.enemies.size()
+	var alive:=_survivors()
 	var actual: int=g.arcade_horde.total_kills+alive
 	print("CHOICES first_draft=",snappedf(first_draft,.01)," draft_80=",snappedf(final_draft,.01),
 		" first_iv=",snappedf(first_iv,.01)," tower=",iv_type," first_iv_launch=",snappedf(iv_shot,.01))
@@ -145,7 +150,7 @@ func _run() -> void:
 		" alive=",alive," boss_defeated=",chief," hero_xp=",total_earned," first_hit=",snappedf(fired_on,.1),
 		" min_late_towers=",lowest_defences if late_samples else 0)
 	if g.siege.phase=="victory":
-		if absf(g.siege.assault_time()-g.arcade_horde.PRESSURE.ROUND_SECONDS)>step+.000001 or peak_round>g.arcade_horde.PRESSURE.MAX_ENEMIES or actual!=arrivals:
+		if absf(g.siege.assault_time()-g.arcade_horde.PRESSURE.ROUND_SECONDS)>step+.000001 or peak_formations>g.arcade_horde.PRESSURE.MAX_ENEMIES or actual!=arrivals:
 			push_error("Clock, roster or population mismatch in a complete run")
 			quit(1)
 			return
@@ -157,24 +162,37 @@ func _run() -> void:
 	await process_frame
 	quit(0 if finished else 1)
 
-# Sample living enemies at 10 Hz. Count an individual only once per radius,
-# including enemies that are knocked back and subsequently return.
+func _survivors() -> int:
+	var n:=0
+	for foe: Dictionary in g.siege.enemies:
+		if foe.hp>0: n+=int(foe.get("units",1))
+	return n
+
+# At each radius count the fighters still alive when their formation
+# first crosses it. Knockback and subsequent return never add a second visit.
 func _sample_approach() -> void:
 	var nearby := 0
 	for foe: Dictionary in g.siege.enemies:
 		if foe.hp<=0: continue
 		var distance_sq: float=foe.at.length_squared()
 		if distance_sq>144.0: continue
-		near_fort[foe.id]=true
-		nearby+=1
-		if distance_sq<=36.0: near_fire[foe.id]=true
+		var units: int=foe.get("units",1)
+		if not near_fort.has(foe.id):
+			near_fort[foe.id]=true
+			reached_fort+=units
+		nearby+=units
+		if distance_sq<=36.0 and not near_fire.has(foe.id):
+			near_fire[foe.id]=true
+			reached_fire+=units
 	peak_near_fort=maxi(peak_near_fort,nearby)
 
-func _report(count: int) -> void:
+func _report(opening: Dictionary, cursor_index: int) -> void:
 	var raid: Node = g.siege
 	var chief := int(previous_wave == g.arcade_horde.PRESSURE.BOSS_WAVE and g.arcade_horde.warlord.summoned)
+	var count:=0
+	for i in cursor_index: count+=int(opening.queue[i].get("units",1))
 	arrivals += count+chief
-	queued += g.arcade_horde.PRESSURE.OPENING[previous_wave-1]+int(previous_wave==g.arcade_horde.PRESSURE.BOSS_WAVE)
+	queued += opening.population+int(previous_wave==g.arcade_horde.PRESSURE.BOSS_WAVE)
 	var living := 0
 	var durability := 0
 	var intact := 0
@@ -190,7 +208,7 @@ func _report(count: int) -> void:
 	total_earned=g.experience.xp
 	for level in range(1,g.experience.level):
 		total_earned+=g.experience.level_cost(level)
-	print("APPROACH ",previous_wave," total=",arrivals," r12=",near_fort.size()," r6=",near_fire.size()," peak12=",peak_near_fort)
+	print("APPROACH ",previous_wave," total=",arrivals," r12=",reached_fort," r6=",reached_fire," peak12=",peak_near_fort)
 	print("WAVE ",previous_wave," t=",snappedf(raid.assault_time(),.1)," fire=",raid.fire," min=",low,
 		" peak=",peak," arrived=",count+chief," kills=",g.arcade_horde.total_kills," lvl=",g.experience.level,
 		" hp=",g.hp," down=",knockouts," rigs=",living," lost=",lost," intact=",intact,"/",durability,

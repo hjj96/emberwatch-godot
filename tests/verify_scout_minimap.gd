@@ -86,6 +86,20 @@ func _run() -> void:
 	check(radar.chiefs.size()==1 and radar.groups.size()==1 and radar.groups[0].count==24,"one group excludes boss, dead and close enemies")
 	check(radar.groups[0].center.distance_to(radar.to_map(column))<2.,"group displaced")
 	check(not radar.groups[0].box.grow(7.).has_point(radar.chiefs[0]),"boss hides its own escort count")
+	# A damaged squad retains one pin but contributes only surviving fighters.
+	for i in range(3,27): g.siege.enemies[i].units=10
+	g.siege.enemies[3].units=7
+	g.siege.enemies[0].units=10 # This squad is dead.
+	g.siege.enemies[1].lab=true
+	radar.sample([])
+	check(radar.groups.size()==1 and radar.groups[0].count==237,"survivors in the distant column")
+	mode.signals.sample(g)
+	check(mode.signals.alive==239,"field count includes chief but excludes lab actor")
+	g.engineering.refresh()
+	check(g.engineering.headline.text.contains("240"),"engineer includes lab actor")
+	mode.signals.record(1,g.now,10)
+	mode.signals.record(1,g.now,11)
+	check(mode.signals.pulse.get("count",0)==21,"two defeated squads in one pulse")
 	await capture("column")
 	g.siege.phase="lose"
 	mode.hud()

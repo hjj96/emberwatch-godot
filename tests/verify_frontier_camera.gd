@@ -1,5 +1,6 @@
 extends SceneTree
 ## Exercise the same movement, camera and placement paths as a live run.
+const EXPECTED_SCALE := .70
 var errors := 0
 
 func _initialize() -> void:
@@ -32,6 +33,25 @@ func _zoom_after(g: Node3D, frames: int) -> float:
 	for i in frames: g._update_camera(.025,false)
 	return g.cam.size
 
+func _check_projection(g: Node3D) -> void:
+	var camera: Camera3D = g.cam
+	var center: Vector2 = g.aim_pixel()
+	var reticle: Vector2 = g.build.aim_point()
+	var ortho := camera.projection == Camera3D.PROJECTION_ORTHOGONAL
+	var size := camera.size
+	var fov := camera.fov
+	# Compare actual screen-space positions at two depths with the original lens.
+	for depth in [6., 12.]:
+		var point := camera.to_global(Vector3(1.7, 1.1, -depth))
+		var pixel := camera.unproject_position(point)
+		if ortho: camera.size = 13.5
+		else: camera.fov = 55.
+		var original := camera.unproject_position(point)
+		_check(pixel.distance_to(center.lerp(original, EXPECTED_SCALE)) < .01, "world scale at depth "+str(depth))
+		_check(reticle.distance_to(g.build.aim_point()) < .01, "projection moved the placement ray")
+		camera.size = size
+		camera.fov = fov
+
 func _check_encounter(g: Node3D, initial: float) -> void:
 	# Only advance the camera. The encounter must not feed back into combat.
 	var enemies: Array = g.siege.enemies
@@ -61,7 +81,7 @@ func _check_volley(g: Node3D, initial: float) -> void:
 	var goal := Vector3(aim.x,g.ground(aim)+.8,aim.y)
 	var frame := root.get_visible_rect()
 	var ray: Vector2 = g.build.aim_point()
-	_check(not frame.has_point(g.cam.unproject_position(goal)),"fixture should start offscreen")
+	_check(frame.has_point(g.cam.unproject_position(goal)),"15 m target should already fit in the wider view")
 	var bolts: Array = g.siege.arcade_volley.bolts
 	bolts.append({"from":tower,"goal":goal})
 	var first := _zoom_after(g,3)
@@ -81,7 +101,7 @@ func _check_volley(g: Node3D, initial: float) -> void:
 	# when an artillery shot calls for the widest view.
 	var original_distance: float = g.distance
 	g.distance = 4.5
-	_check(absf(_zoom_after(g,40)-6.37)<.01,"manual close-up lost to automatic framing")
+	_check(absf(_zoom_after(g,40)-6.37/EXPECTED_SCALE)<.01,"manual close-up lost to automatic framing")
 	_check(ray.distance_to(g.build.aim_point())<.01,"manual close-up shifted aim")
 	g.distance = original_distance
 	heavy.clear()
@@ -170,7 +190,8 @@ func _run() -> void:
 	var cam: Camera3D = g.cam
 	var initial := cam.size
 	var center: Vector2 = g.aim_pixel()
-	_check(cam.projection==Camera3D.PROJECTION_ORTHOGONAL and is_equal_approx(initial,13.5),"default scale")
+	_check(cam.projection==Camera3D.PROJECTION_ORTHOGONAL and is_equal_approx(initial,13.5/EXPECTED_SCALE),"default scale")
+	_check_projection(g)
 	_check(is_equal_approx(rad_to_deg(g.pitch),32.0),"default tilt")
 	_check_encounter(g,initial)
 	_check_volley(g,initial)
@@ -219,6 +240,7 @@ func _run() -> void:
 	_key(KEY_F2)
 	_key(KEY_V)
 	_check(cam.projection==Camera3D.PROJECTION_PERSPECTIVE and g.build.selected==selected,"switch lost the construction preview")
+	_check_projection(g)
 	g.pitch = .45
 	_key(KEY_V)
 	_check(cam.projection==Camera3D.PROJECTION_ORTHOGONAL and aim.distance_to(g.build.aim_point())<.01,"return to overhead aim")

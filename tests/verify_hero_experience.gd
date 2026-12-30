@@ -43,21 +43,29 @@ func _dispatch(s: Node3D) -> bool:
 func _fatal(s: Node3D, foe: Dictionary) -> bool:
 	var xp: Node = s.g.experience
 	if not _check(foe.has("threat") and foe.threat in range(1,7), "missing threat tier"): return false
-	var gain: int=s.opening.queue[foe.march_id].reward
-	if not _check(foe.reward==gain and gain>0,"scheduled orb reward"): return false
-	if s.g.arcade_horde.total_kills<2: gain+=176
+	var row: Dictionary=s.opening.queue[foe.march_id]
+	var gain: int=row.reward
+	if not _check(foe.reward==gain and gain>=row.units,"scheduled orb reward"): return false
+	if s.g.arcade_horde.cleared_groups<2: gain+=176
 	var before: int = xp.level
 	var pending: int = xp.pending
 	var cost: int = xp.required()
 	var sum: int = xp.xp + gain
 	var previous: int = xp.overlay._last_gain if xp.overlay._flash > .65 else 0
 	s._damage(foe, foe.hp, foe.at, false)
-	if not _check(xp.orbs.flights.size()==1 and xp.xp==sum-gain and xp.level==before,"early XP"): return false
-	var flight = xp.orbs.flights.front()
-	if not _check(flight.origin.is_equal_approx(s.arcade_volley.aim_point(foe)) and flight.amount==gain, "orb origin or value"): return false
-	xp.tick(flight.life-.001)
+	if not _check(xp.orbs.flights.size()==row.units and xp.xp==sum-gain and xp.level==before,"early XP or missing fighters"): return false
+	var first_arrival:=INF
+	var total:=0
+	for flight in xp.orbs.flights:
+		if not _check(flight.amount>0,"empty orb"): return false
+		total+=flight.amount
+		first_arrival=minf(first_arrival,flight.life)
+	if not _check(xp.orbs.flights.back().origin.is_equal_approx(s.arcade_volley.aim_point(foe)) and total==gain, "orb origin or value"): return false
+	xp.tick(first_arrival-.001)
 	if not _check(xp.xp==sum-gain and xp.level==before and xp.pending==pending, "awarded in flight"): return false
 	xp.tick(.002)
+	if not _check(xp.xp!=sum-gain or xp.level!=before,"first absorption gave no XP"): return false
+	xp.tick(1.0)
 	if not _check(xp.orbs.flights.is_empty() and s.g.camp_life._absorption>0, "missing absorption"): return false
 	if not _check(xp.overlay._last_gain == previous + gain, "wrong XP feedback on multi-kill"): return false
 	if not _check(xp.level == before + int(sum >= cost), "wrong level for threat %d" % foe.threat): return false
@@ -69,7 +77,7 @@ func _fatal(s: Node3D, foe: Dictionary) -> bool:
 func _advance(s: Node3D) -> bool:
 	var xp: Node = s.g.experience
 	var wave: int = s.wave
-	var count: int = s.opening.queue.size()
+	var count: int = s.opening.population
 	var kills: int = s.kills
 	var progress := Vector3i(xp.level, xp.xp, xp.pending)
 	s.tick(.05)
@@ -164,11 +172,15 @@ func _combat(fort: Node3D) -> void:
 		g.set_process_unhandled_input(true)
 		g._set_play_focus(true)
 	var first: Dictionary = s.enemies[0]
+	_check(s.opening.population==680 and first.units==10 and first.max_hp==10*s.opening.queue[0].hp,"first wave and squad count")
 	s._damage(first,1,first.at,false)
-	_check(xp.xp==0,"nonlethal hit gave XP")
+	_check(xp.xp==0 and xp.orbs.flights.is_empty(),"nonlethal hit gave XP")
+	s._damage(first,s.opening.queue[0].hp-1,first.at,false)
+	_check(first.units==9 and s.kills==1 and g.arcade_horde.total_kills==1 and xp.opening_kills==0 and
+		xp.orbs.flights.size()==1 and xp.orbs.flights[0].amount==first.reward/10,"first casualty or premature squad bonus")
 	if not _fatal(s, first): return
 	s._damage(first,100,first.at,false)
-	_check(xp.xp==first.reward+176 and xp.level==1 and s.kills==1 and not paused and xp.orbs.flights.is_empty(),"duplicate kill or early pause")
+	_check(xp.xp==first.reward+176 and xp.level==1 and s.kills==10 and xp.opening_kills==1 and not paused and xp.orbs.flights.is_empty(),"duplicate kill or early pause")
 	await _capture("experience-gain.png")
 	g._set_play_focus(true)
 	for i in 3:

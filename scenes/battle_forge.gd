@@ -368,7 +368,7 @@ func bolt_contact(extra: String, victim: Dictionary, from: Vector2, damage: int)
 		var body: Vector3 = game.siege.arcade_volley.aim_point(other,.75)
 		if victim.family=="flyer" or other.family=="flyer": gap=impact.distance_to(body)
 		if gap>radius or not game.siege.tower_clear(impact,body,""): continue
-		game.siege._damage(other,roundi(damage*(.65-.35*gap/radius)),center,false)
+		game.siege.tower_hit(other,roundi(damage*(.65-.35*gap/radius)),center,false)
 
 func deployment_reason(row: Dictionary, kit: Dictionary = pending) -> String:
 	if game.hp <= 0 or game.siege.phase not in ["prep","wave"]: return LANG.t("Забег окончен")

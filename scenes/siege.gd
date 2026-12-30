@@ -534,7 +534,7 @@ func _spawn(entry: Dictionary) -> bool:
 	foe.body_radius*=ThreatRoster.FIELD_SCALE
 	Reach.bind(foe)
 	foe.silhouette_radius=_silhouette_radius(foe)
-	foe.crowd_radius=foe.silhouette_radius*Infantry.SPACING
+	foe.crowd_radius=foe.silhouette_radius*Infantry.MARCH_SPACING
 	if entry.has("raid_pack") or entry.get("lab_scatter",false):
 		spawn=CrowdSpawn.place(g,foe,forest)
 		if not spawn.is_finite():
@@ -728,7 +728,7 @@ func _start_bat_hunt(foe: Dictionary) -> bool:
 	var mark: Vector2=g.position_xz
 	var distance:=from.distance_to(mark)
 	if distance<1.6 or distance>5.0 or float(foe.lift)<1.9: return false
-	if not projectile_clear(_world(from,float(foe.lift)),_world(mark,.63),""): return false
+	if not projectile_clear(_world(from,float(foe.lift)),_world(mark,g.MAIN.HERO_TORSO),""): return false
 	for other in enemies:
 		if other.hp>0 and other.has("bat_hunt") and not other.bat_hunt.done: return false
 	var aim:=from.direction_to(mark)
@@ -782,7 +782,7 @@ func _bat_hunt_pose(foe: Dictionary, dt: float) -> void:
 		var origin: Vector2=order.from
 		var mark: Vector2=order.mark
 		var want:=origin.lerp(mark-aim*float(foe.melee_reach),ease)
-		var height:=lerpf(float(order.height)+.27,1.08,ease)
+		var height:=lerpf(float(order.height)+.27,1.35*g.MAIN.ACTOR_SCALE,ease)
 		if not projectile_clear(_world(from,float(foe.lift)),_world(want,height),""):
 			_finish_bat_hunt(foe,order,true)
 		else:

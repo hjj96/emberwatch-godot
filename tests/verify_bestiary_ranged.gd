@@ -59,7 +59,7 @@ func species(id: String) -> void:
 			check(shot.launch == foe.cast_release and shot.launch >= shot.contact, "release timing " + id)
 		check(not battle.ranged.update(foe), "cooldown " + id)
 		advance(foe, 1.0)
-		check(shot.has("stopped_at") and absf(shot.last.distance_to(battle._world(target,.96*.8))-.48*.8)<.001,
+		check(shot.has("stopped_at") and absf(shot.last.distance_to(battle._world(target,MODE.HERO_TORSO))-.48*MODE.ACTOR_SCALE)<.001,
 			"projectile passed through the hero "+id)
 		var raw := roundi(foe.stats.damage * RANGED.PROFILES[id][3])
 		var total := floori(raw * (115 + 5 * foe.threat) / 100.0)

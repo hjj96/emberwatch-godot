@@ -26,9 +26,9 @@ func run() -> void:
 	var source_heroes: Node3D=load("res://assets/frontier-live-heroes.glb").instantiate()
 	var host: Node3D=source_heroes.find_child("Hero_host",true,false)
 	var guest: Node3D=source_heroes.find_child("Hero_guest",true,false)
-	check(g.actor.scale.is_equal_approx(host.scale*.8),"host model scale")
+	check(g.actor.scale.is_equal_approx(host.scale*.64),"host model scale")
 	g.crew.set_local(true)
-	check(g.crew.model.scale.is_equal_approx(guest.scale*.8),"guest model scale")
+	check(g.crew.model.scale.is_equal_approx(guest.scale*.64),"guest model scale")
 	g.crew.set_local(false)
 	source_heroes.free()
 	var center: Vector2=g.camp_center

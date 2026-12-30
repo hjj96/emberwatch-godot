@@ -102,7 +102,8 @@ func ordered_contact(land: Vector2) -> void:
 		check(g.hero_motion.received.size()==calls+1 and bool(g.hero_motion.received[-1].heavy)==(style==&"overhead") and g.hero_motion.received[-1].style==style,"body callback lost or additional calls")
 		check(g.position_xz==old_pose and is_equal_approx(g.air,air),"feedback moved physical avatar")
 		check(payload.get("style")==style and payload.get("source")==foe.id and payload.get("away",Vector2.UP).dot(Vector2.DOWN)>.999,"contact bearing or role wrong")
-		check(land.y-world.z>=.49 and land.y-world.z<=.59 and absf(world.x-land.x)<.001 and bool(payload.get("planted",false))==(air==0.0),"contact is not at near armor surface/grounded state")
+		var offset: float=(land.y-world.z)/g.MAIN.ACTOR_SCALE
+		check(offset>=.62 and offset<=.73 and absf(world.x-land.x)<.001 and bool(payload.get("planted",false))==(air==0.0),"contact is not at near armor surface/grounded state")
 		check(g.melee_fx.incoming.back()==payload and g.melee_fx.hits.is_empty(),"wrong effect pool")
 		var flags: Array=g.siege_audio._cue(payload,false)
 		check(flags[1]==Vector2(world.x,world.z) and flags[5]==world.y,"3D sound not at armor/contact")

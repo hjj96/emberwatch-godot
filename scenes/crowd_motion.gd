@@ -5,14 +5,16 @@ const CELL := 2.4
 const NO_PEERS := []
 var cells: Dictionary={}
 var cell_size:=CELL
+var _widest:=0.0
 var normals:=PackedVector2Array()
 var ceilings:=PackedFloat64Array()
 
 func begin(enemies: Array) -> void:
 	cells.clear()
-	cell_size=CELL
+	_widest=0.0
 	for e: Dictionary in enemies:
-		cell_size=maxf(cell_size,2.0*float(e.crowd_radius)+.42)
+		_widest=maxf(_widest,float(e.crowd_radius))
+	cell_size=maxf(CELL,2.0*_widest+.42)
 	for e: Dictionary in enemies:
 		if e.hp<=0 or e.has("gust"): continue
 		var pos: Vector2=e.at
@@ -20,6 +22,29 @@ func begin(enemies: Array) -> void:
 		if not cells.has(key): cells[key]=[]
 		cells[key].append(e)
 		e.walk_origin=pos
+
+# The contact solver can alternate between a tiny sideways slide and zero.
+# Face the intended route at a standstill and the actual step at walking
+# speed. Limit only marching turns, before both rigs' existing yaw easing.
+static func facing(foe: Dictionary, intended: Vector2, step: Vector2, dt: float) -> Vector2:
+	var speed:=step.length()/maxf(dt,.001)
+	var travel:=intended
+	if speed>=.65:
+		travel=step.normalized()
+	elif speed>.10:
+		travel=intended.slerp(step.normalized(),smoothstep(.10,.65,speed))
+	var along:=Vector2.UP.rotated(-float(foe.node.rotation.y))
+	if foe.family=="guardian": along=-along
+	var arc:=lerpf(.26,.57,smoothstep(.10,1.65,speed))
+	if foe.body_radius>.48: arc*=.82
+	# Long legs trace a much wider arc for the same change of heading.
+	arc=minf(arc,.38/maxf(foe.crowd_radius,.1))
+	# The two legacy heavy rigs step around a wide diagonal or a pair
+	# of stone boots. Allow the time to transfer support before turning further.
+	if foe.family=="brute": arc=minf(arc,.17)
+	elif foe.family=="guardian": arc=minf(arc,.21)
+	var angle:=along.angle_to(travel)
+	return travel if absf(angle)<=arc else along.rotated(signf(angle)*arc)
 
 func plan(foe: Dictionary, from: Vector2, wish: Vector2, dt: float) -> Vector2:
 	var speed:=wish.length()
@@ -29,9 +54,10 @@ func plan(foe: Dictionary, from: Vector2, wish: Vector2, dt: float) -> Vector2:
 	var lift: float=foe.lift
 	var body: float=foe.body_radius
 	var origin2:=from.length_squared()
-	# begin() sizes the grid for two of the widest bodies plus the .42 m contact margin.
-	# Reject distant pairs before looking up their individual radii.
-	var reach2:=cell_size*cell_size
+	# Filter before reading neighbours' dictionaries. The grid fits two
+	# of the widest bodies, but a small mover cannot reach that far.
+	var reach:=radius+_widest+.42
+	var reach2:=reach*reach
 	var axis:=wish/speed
 	if foe.point<foe.route.size() and not foe.has("bypass_heading"):
 		var heading:=from.direction_to(foe.route[foe.point])

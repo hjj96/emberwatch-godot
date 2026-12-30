@@ -128,7 +128,11 @@ func sample(foe: Dictionary, dist: float, dt: float, now: float, range2: float) 
 	# A boot moving ahead drives the opposite shoulder. The equipment has
 	# more inertia. None of these oscillations advance on a blocked step.
 	var heavy:=role=="champion"
-	var speed:=dist/maxf(.001,dt)
+	# Brace can reseat the collision body during a committed strike.
+	# Let the boots follow that adjustment without starting another
+	# walking swing in the weapon shoulder over the authored wind-up.
+	var bracing:=foe.has("wall_order") or foe.has("hero_swing")
+	var speed:=0. if bracing else dist/maxf(.001,dt)
 	pace=lerpf(pace,smoothstep(.12,.86,speed),1.0-exp(-dt*13.0))
 	var reach:=clampf((left.position.z-right.position.z)/(.77 if heavy else .66),-1.0,1.0)
 	stride=lerpf(stride,reach*pace,1.0-exp(-dt*24.0))

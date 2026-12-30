@@ -29,6 +29,23 @@ func turns(foe:Dictionary)->void:
 	foe.erase("hero_swing")
 	foe.route=PackedVector2Array()
 
+# A reach correction can move the root as quickly as normal travel.
+# While a strike is locked the extra marching sway must still settle.
+func brace(foe:Dictionary)->void:
+	var stance=foe.orc_stance
+	for key in ["wall_order","hero_swing"]:
+		foe[key]={"aim":Vector2.UP}
+		for i in 16:
+			stance.restore()
+			stance.sample(foe,.025,STEP,5.+i*STEP,1.)
+		check(stance.pace<.04,key+" started a second shoulder swing")
+		foe.erase(key)
+		for i in 16:
+			stance.restore()
+			stance.sample(foe,.025,STEP,5.3+i*STEP,1.)
+		check(stance.pace>.94,key+" held back the next step")
+	stance.restore()
+
 func run() -> void:
 	var fort: Node3D=load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
@@ -57,6 +74,7 @@ func run() -> void:
 		for other in poses:
 			check(mean.distance_to(poses[other])>.09,"%s and %s share a marching pose"%[role,other])
 		poses[role]=mean
+		if role=="champion": brace(foe)
 		if role!="archer": continue
 		foe.bow_order={"start":2.0,"contact":2.71}
 		var locked:=Quaternion.IDENTITY

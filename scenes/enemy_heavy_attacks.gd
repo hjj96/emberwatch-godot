@@ -141,6 +141,9 @@ func reset() -> void:
 # transforms for the windup, lunge and recoil.
 class SpiderSteps:
 	const LENGTH := .24
+	const REST_DELAY := .09
+	const TURN_LIMIT := .235
+	const SWEEP_LIMIT := .41
 	var feet: Array[Array]=[[],[]]
 	var holding := 0
 	var phase := .5
@@ -148,6 +151,10 @@ class SpiderSteps:
 	var takeoff := Transform3D.IDENTITY
 	var landing := Transform3D.IDENTITY
 	var weight := 0.0
+	var last_root := Transform3D.IDENTITY
+	var lead := Vector3.ZERO
+	var twist := 0.0
+	var still := 0.0
 
 	func _init(foe: Dictionary) -> void:
 		for i in 8: feet[(i+i/4)%2].append(foe.parts["Leg%d"%i])
@@ -155,43 +162,76 @@ class SpiderSteps:
 		planted=foe.node.transform
 		takeoff=planted
 		landing=planted
+		last_root=planted
 
 	func apply(foe: Dictionary, travel: float, dt: float) -> void:
 		var root: Transform3D=foe.node.transform
-		var move:=minf(travel,dt*2.0)
-		weight=lerpf(weight,smoothstep(.015,.10,move/maxf(.001,dt)),1.0-exp(-24*dt))
-		if weight<.001:
+		if dt<=0.: return
+		var inv:=root.affine_inverse()
+		var delta:=inv*last_root
+		last_root=root
+		var turn:=-delta.basis.get_euler().y
+		# Count the outside claws' arc as travel, even in a pivot.
+		var move:=travel+absf(turn)*.93
+		var walking:=move>dt*.018
+		var gain:=1.-exp(-dt*20.)
+		still=0. if walking else still+dt
+		weight=lerpf(weight,1. if walking or (still<REST_DELAY and weight>0.) else 0.,gain)
+		if walking:
+			var budget:=LENGTH/maxf(move,.48*dt)
+			lead=lead.lerp((-delta.origin*budget).limit_length(.30),gain)
+			twist=lerpf(twist,clampf(turn*budget,-TURN_LIMIT,TURN_LIMIT),gain)
+		elif weight<.001:
 			phase=.5
 			planted=root
 			takeoff=root
 			landing=root
 			weight=0.0
-		phase+=move/LENGTH
+			lead=Vector3.ZERO
+			twist=0.
+		elif still>=REST_DELAY:
+			# Decay the anchors themselves so a restart cannot restore an old offset.
+			planted=planted.interpolate_with(root,gain)
+			takeoff=takeoff.interpolate_with(root,gain)
+			lead*=1.-gain
+			twist*=1.-gain
+		phase+=minf(move,dt*2.35)/LENGTH
 		if phase>=1.0:
 			phase=fposmod(phase,1.0)
 			holding=1-holding
 			takeoff=planted
 			planted=landing
-		var inv:=root.affine_inverse()
-		for side in 2:
-			var stance:=side==holding
+		var support_yaw:=0.
+		var support_offset:=Vector3.ZERO
+		for group in 2:
+			var stance:=group==0
+			var side:=holding if stance else 1-holding
 			var frame: Transform3D=inv*(planted if stance else takeoff)
 			# Limit reach on sharp turns, where a spider should pivot.
-			var yaw:=clampf(frame.basis.get_euler().y,-.20,.20)
-			var offset:=frame.origin.limit_length(.195)
+			var yaw:=clampf(frame.basis.get_euler().y,-TURN_LIMIT,TURN_LIMIT)
+			var offset:=frame.origin.limit_length(.24)
 			var lift:=0.0
-			if not stance:
-				var step:=clampf((phase-.105)/.865,0.0,1.0)
-				var ease:=smoothstep(0.0,1.0,step)
-				yaw*=1.0-ease
-				offset=offset.lerp(Vector3.FORWARD*((1.5-phase)*LENGTH),ease)
-				lift=sin(step*PI)*weight
-			var pivot:=Basis(Vector3.UP,yaw*weight)
-			if not stance: landing=root*Transform3D(pivot,offset*weight)
+			if stance:
+				support_yaw=yaw
+				support_offset=offset
+			else:
+				var step:=clampf((phase-.12)/.80,0.0,1.0)
+				var ease:=smoothstep(0.0,1.0,step)+1.75*step*step*(1.-step)*(1.-step)*(1.-2.*step)
+				yaw=lerpf(yaw,twist*(1.5-phase),ease)
+				offset=offset.lerp(lead*(1.5-phase),ease)
+				# Keep the rear and front claws in order even when their
+				# two diagonals rotate around the body in opposite directions.
+				var sweep:=absf(offset.z-support_offset.z)+1.25*absf(yaw-support_yaw)
+				if sweep>SWEEP_LIMIT:
+					yaw=lerpf(support_yaw,yaw,SWEEP_LIMIT/sweep)
+					offset=support_offset.lerp(offset,SWEEP_LIMIT/sweep)
+				lift=sin(ease*PI)*weight
+			var pivot:=Basis(Vector3.UP,yaw)
+			if not stance: landing=root*Transform3D(pivot,offset)
 			for row: Array in feet[side]:
 				var leg: Node3D=row[0]
 				var base: Vector3=row[1]
-				var at:=pivot*base+offset*weight
+				var at:=pivot*base+offset
 				var facing:=pivot
 				if not stance:
 					# Front claws reach first, back legs drag then flick. No

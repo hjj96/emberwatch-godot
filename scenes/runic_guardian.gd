@@ -7,6 +7,8 @@ const CROSS_REACH := 2.45
 const SLAM_REACH := 2.75
 const CROSS_DOT := .56
 const SPEED := 1.19
+const BOOT_Z := .11 # Neutral ankle position along the imported +Z walk.
+const STOP_DELAY := .13
 const HP := 116
 var player: AnimationPlayer
 var actor: Node3D
@@ -21,8 +23,15 @@ var cue_paint: ShaderMaterial
 var boots: Array[Node3D]
 var planted := [Vector2.INF,Vector2.INF]
 var corrections := [Vector2.ZERO,Vector2.ZERO]
-var release := [Vector2.ZERO,Vector2.ZERO]
+var release := [Vector3.ZERO,Vector3.ZERO]
 var release_time := 0.0
+var last_step := [Vector2.INF,Vector2.INF]
+var last_heading := NAN
+var held := 0.0
+var stride := Vector2.ZERO
+var pivot := 0.0
+var last_at := Vector3.ZERO
+var lift := 1.0
 
 func _ready() -> void:
 	actor=MODEL.instantiate()
@@ -43,20 +52,43 @@ func _ready() -> void:
 func _play(next:StringName, blend:=.10) -> void:
 	if next==state and player.current_animation==next and player.is_playing(): return
 	release_time=blend if state==&"Walk" else 0.0
+	last_step.fill(Vector2.INF)
 	planted.fill(Vector2.INF)
 	corrections.fill(Vector2.ZERO)
 	state=next
 	player.speed_scale=1.0
 	player.play(next,blend)
 
-# The imported +Z walk covers 1.19 m per second. Advance only by the actual
-# ground distance. Restore the normal player clock in _play for all attacks.
+# A blocked frame must not restart the imported walk. Budget a step
+# for a turn around the boots as well as for linear travel.
 func _walk(distance: float, dt: float) -> void:
-	var moving:=distance>dt*.015
-	_play(&"Walk" if moving else &"Idle",.13)
-	if not moving: return
+	if dt<=0.: return
+	var first:=not is_finite(last_heading)
+	var turn:=angle_difference(last_heading,rotation.y) if not first and state in [&"Idle",&"Walk"] else 0.
+	last_heading=rotation.y
+	var start:=last_at
+	last_at=global_position
+	var move:=distance+absf(turn)*.47
+	if move<dt*.028:
+		held+=dt
+		if state==&"Walk" and held<STOP_DELAY: return
+		_play(&"Idle",.13)
+		return
+	held=0.
+	# Match the clip's stride to the scaled model. Shorten slow steps
+	# instead of holding a boot in midair for the whole stop.
+	var scale_z:=global_basis.get_scale().z
+	var step:=clampf(move,.46*dt,SPEED*2.15*dt)
+	var delta:Vector3=global_basis.orthonormalized().inverse()*(global_position-start)
+	var budget:=(Vector2.DOWN*distance if first else Vector2(delta.x,delta.z).limit_length(distance))/step
+	var swing:=clampf(turn*scale_z/step,-2.05,2.05)
+	var gain:=1.-exp(-dt*12.) if state==&"Walk" else 1.
+	stride=stride.lerp(budget,gain)
+	pivot=lerpf(pivot,swing,gain)
+	lift=lerpf(lift,clampf(move/step,.48,1.),gain)
+	_play(&"Walk",.13)
 	player.speed_scale=1.0
-	player.advance(minf(distance/SPEED,dt*2.0))
+	player.advance(step/(SPEED*scale_z))
 	player.speed_scale=0.0
 
 # The right boot supports the first half of Walk, the left the second.
@@ -67,23 +99,41 @@ func _support() -> void:
 			var fade:=1.0-smoothstep(0.0,release_time,player.current_animation_position)
 			if fade<=0.0: release_time=0.0
 			for i in 2:
-				boots[i].global_position+=Vector3(release[i].x,0,release[i].y)*fade
+				boots[i].global_position+=release[i]*fade
 		return
 	var phase:=player.current_animation_position/player.current_animation_length
-	for i in 2:
+	var loaded:=1 if phase<.5 else 0
+	# Solve the loaded boot first, then leave room for its neighbour.
+	var contact:=0.
+	for pass_index in 2:
+		var i:=loaded if pass_index==0 else 1-loaded
 		var foot:=boots[i]
 		var raw:=foot.global_position
-		var at:=Vector2(raw.x,raw.z)
+		var local:=to_local(raw)
+		var along:=(stride+Vector2(BOOT_Z,-local.x)*pivot).limit_length(1.13)
+		local.x+=clampf(along.x,-.43,.43)*(local.z-BOOT_Z)
+		local.z=BOOT_Z+along.y*(local.z-BOOT_Z)
+		local.y*=lift
+		var target:=to_global(local)
+		var at:=Vector2(target.x,target.z)
 		var t:=fposmod(phase*2+1-i,2.0)
-		if t<1.0:
-			if not planted[i].is_finite(): planted[i]=at
-			corrections[i]=(planted[i]-at).limit_length(.31)
-			at+=corrections[i]
+		if i==loaded:
+			if not planted[i].is_finite(): planted[i]=last_step[i] if last_step[i].is_finite() else at
+			at+=(planted[i]-at).limit_length(.39)
 		else:
 			planted[i]=Vector2.INF
 			at+=corrections[i]*(1.0-smoothstep(1.0,1.7,t))
-		release[i]=at-Vector2(raw.x,raw.z)
-		foot.global_position=Vector3(at.x,raw.y,at.y)
+		var shoe:=to_local(Vector3(at.x,target.y,at.y))
+		var side:=signf(local.x)
+		var limit:=.10 if i==loaded else maxf(.10,.64-contact)
+		shoe.x=side*clampf(shoe.x*side,limit,.74)
+		var end:=to_global(shoe)
+		if i==loaded:
+			contact=shoe.x*side
+			corrections[i]=Vector2(end.x-target.x,end.z-target.z)
+		last_step[i]=Vector2(end.x,end.z)
+		release[i]=end-raw
+		foot.global_position=end
 
 func react(now:float, dead:bool, heavy:bool) -> void:
 	if is_instance_valid(tell) and (dead or heavy or state not in [&"CrossStrike",&"GroundSlam"]): tell.hide()

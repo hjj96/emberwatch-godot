@@ -32,10 +32,10 @@ class EmberGait : public RefCounted {
 	const Variant key_stride = "stride";
 	Array stamps, soles;
 	struct Gait {
-		Vector2 root, velocity, dir;
+		Vector2 root, velocity;
 		double support = 0, yaw_amount = 0;
-		double clock = -1, yaw[2] = {}, from_yaw = 0;
-		Vector3 stamp[2], from, target;
+		double clock = -1, yaw[2] = {}, toe_yaw = 0;
+		Vector3 stamp[2], from, target, toe;
 		double sole[2] = {}, u = 0, span = .8, height = .16, roll = 0;
 		int swing = -1, next = 0;
 		bool starting = true, settling = false;
@@ -78,12 +78,11 @@ class EmberGait : public RefCounted {
 	Vector3 neutral(int i) const {
 		return joints[i]->get_parent_node_3d()->to_global(rest[i].pos);
 	}
-	void plant(Vector2 at, Vector3 rot, Vector2 heading, double clock) {
+	void plant(Vector2 at, Vector3 rot, double clock) {
 		step = Gait{};
 		step.root = at;
 		step.clock = clock;
 		step.next = number % 2;
-		step.dir = heading;
 		for (int i = 0; i < 2; ++i) {
 			step.sole[i] = double(rest[i].pos.y) * joints[i]->get_parent_node_3d()->get_global_basis().get_scale().y;
 			step.stamp[i] = floor_at(neutral(i), i);
@@ -93,11 +92,28 @@ class EmberGait : public RefCounted {
 		}
 	}
 
+	// Same planted-foot choice and swing limits as orc_tide_locomotion.gd.
+	int trailing(Vector2 dir, double span, double yaw) const {
+		int chosen = step.next;
+		double score = 0;
+		for (int i = 0; i < 2; ++i) {
+			Vector2 offset = xz(neutral(i) - step.stamp[i]);
+			double strain = std::max(double(offset.dot(dir)), offset.length() * .72);
+			strain = std::max(strain, span * .30 * std::abs(angle(yaw, step.yaw[i])));
+			if (i == step.next) strain += span * .12;
+			if (strain > score) {
+				score = strain;
+				chosen = i;
+			}
+		}
+		return chosen;
+	}
+
 	Ground feet(Vector2 at, Vector3 rot, double dt, double clock, bool hit) {
 		Ground g;
 		const Vector2 heading(-std::sin(double(rot.y)), -std::cos(double(rot.y)));
 		if (step.clock < 0 || step.root.distance_squared_to(at) > 2.25 || clock - step.clock > .09)
-			plant(at, rot, heading, clock);
+			plant(at, rot, clock);
 		const Vector2 moved = at - step.root;
 		const Vector2 velocity = moved / float(std::max(dt, .001));
 		step.velocity = step.velocity.lerp(velocity, gain(hit ? 24 : 15, dt));
@@ -105,61 +121,82 @@ class EmberGait : public RefCounted {
 		step.clock = clock;
 		const double speed = velocity.length();
 		const double weight = std::clamp(step.velocity.length() / 3.15, 0., 1.);
-		const double span = hit ? .48 : blend(.69, .86, weight) * blend(1.055, .94, .52) * (chief ? 1.22 : .91);
+		const double reach_scale = blend(.67, .92, Math::smoothstep(.15, 2.25, double(step.velocity.length())));
+		const double span = hit ? .48 : blend(.69, .86, weight) * blend(1.055, .94, .52) * (chief ? 1.22 : .91) * reach_scale;
 		if (step.swing >= 0) {
 			int i = step.swing;
-			const bool settle = speed < .25 || hit || velocity.dot(step.dir) < -.15;
-			double delta = std::max(0., double(moved.dot(step.dir)));
+			const bool settle = speed < .25 || hit || step.settling;
+			const Vector3 base = neutral(i);
+			const Vector3 hip = neutral(1-i), held = step.stamp[1-i];
+			const Vector2 across = xz(base - hip);
+			const double width2 = std::max(.001, double(across.length_squared()));
+			const double twist = std::abs(angle(step.yaw[1-i], rot.y));
+			double advance = dt / .16;
 			if (!settle) {
-				Vector3 target = neutral(i) + flat(velocity.normalized()) * float(step.span) * float(.47 + (1 - step.u));
-				step.target = floor_at(step.target.lerp(target, gain(15, dt)), i);
-				delta = moved.length();
-				if (step.settling) {
-					step.from = joints[i]->get_global_position();
-					step.u = 0;
-					step.settling = false;
-				}
-				double reach = xz(neutral(1-i) - step.stamp[1-i]).length();
-				if (reach > span * .57) delta *= 1 + 2.45 * std::clamp((reach / span - .57) * 3.2, 0., 1.);
+				Vector3 target = base + flat(velocity.normalized()) * float(step.span) * float(1.47 - step.u);
+				step.target = step.target.lerp(target, gain(15, dt));
+				double reach = xz(hip - held).length();
+				double strain = std::max(reach / span, twist * .55);
+				double hurry = Math::smoothstep(.08, .51, strain - .42 * step.u);
+				double rate = std::max(speed / step.span, 2.85) * (1. + 1.45 * hurry);
+				advance = dt * std::min(rate, std::max(6.4, 2.1 * speed));
 			} else if (!step.settling) {
-				step.from = joints[i]->get_global_position();
-				step.target = floor_at(neutral(i) + flat(step.velocity.limit_length(1.8)) * .12f, i);
-				step.from_yaw = step.yaw[i];
+				step.from = step.toe;
+				step.target = base + flat(step.velocity.limit_length(1.8)) * .12f;
 				step.u = 0;
 				step.height = .025;
 				step.settling = true;
 			}
-			double t = std::min(1., step.u + (step.settling ? dt / .16 : std::max(delta, dt * .63) / step.span));
+			if (settle) step.target = step.target.lerp(base, gain(12, dt));
+			const double stretch = std::abs(xz(held - hip).dot(across)) / width2;
+			const double urgency = Math::smoothstep(.13, .41, std::max(stretch, twist * .38));
+			advance = std::max(advance, dt * 8.3 * urgency);
+			double t = std::min(1., step.u + advance);
 			step.u = t;
+			// Carry the current toe heading across a change of target.
+			const double correction = angle(step.toe_yaw, rot.y);
+			const double steer = std::min(1., dt * 12. / std::max(.05, 1. - t));
+			step.toe_yaw += std::clamp(correction * steer, -12. * dt, 12. * dt);
+			double limit = span * (.39 + .74 * (1. - t));
+			Vector2 offset = xz(step.target - base);
+			if (offset.length_squared() > limit * limit)
+				step.target = base + flat(offset.limit_length(limit));
+			step.target = floor_at(step.target, i);
+			const double ease = t*t*(3 - 2*t) + 1.55*t*t*(1-t)*(1-t)*(1-2*t);
+			Vector3 p = step.from.lerp(step.target, ease);
+			p.y += std::sin(t * Math_PI) * step.height;
+			// Adjust only the airborne boot, preserving the support contact.
+			const double width = xz(p - held).dot(across) / width2;
+			if (width < .68) {
+				p += flat(across) * float(.68 - width);
+				if (t >= 1) step.target = floor_at(p, i);
+			}
 			if (t >= 1) {
 				g.fresh = !step.settling || hit;
 				g.contact = step.target;
 				step.stamp[i] = step.target;
 				stamps[i] = step.target;
-				step.yaw[i] = rot.y;
+				step.yaw[i] = angle(0., step.toe_yaw);
 				step.next = 1 - i;
 				step.swing = -1;
 			} else {
-				double ease = t*t*(3 - 2*t);
-				Vector3 p = step.from.lerp(step.target, ease);
-				p.y += std::sin(t * Math_PI) * step.height;
+				step.toe = p;
 				joints[i]->set_global_position(p);
-				double twist = angle(rot.y, Math::lerp_angle(step.from_yaw, double(rot.y), ease));
-				joints[i]->set_rotation(rest[i].rot + Vector3(-rot.x - (settle ? 0 : .14 * std::sin(t * Math_TAU)), twist, -rot.z));
+				double boot_turn = angle(rot.y, step.toe_yaw);
+				joints[i]->set_rotation(rest[i].rot + Vector3(-rot.x - (settle ? 0 : .14 * std::sin(t * Math_TAU)), boot_turn, -rot.z));
 			}
 		}
 		if (step.swing < 0) {
-			int i = step.next;
+			Vector2 dir = speed > .25 ? velocity.normalized() : heading;
+			int i = trailing(dir, span, rot.y);
 			Vector3 base = neutral(i);
 			Vector2 error = xz(base - step.stamp[i]);
-			Vector2 dir = speed > .25 ? velocity.normalized() : heading;
 			bool go = speed > .25 && (error.dot(dir) > span * .31 || step.starting);
-			if (go || error.length() > span * (speed < .25 ? .50 : .65)) {
+			if (go || error.length() > span * .48 || std::abs(angle(rot.y, step.yaw[i])) > .48) {
 				step.target = floor_at(base + flat(dir) * float(span) * (speed > .25 ? 1.1f : 0.f), i);
-				step.swing = i;
-				step.from = step.stamp[i];
-				step.from_yaw = step.yaw[i];
-				step.dir = dir;
+				step.next = step.swing = i;
+				step.toe = step.from = step.stamp[i];
+				step.toe_yaw = step.yaw[i];
 				step.u = 0;
 				step.span = span;
 				step.height = hit ? .09 : (speed > .25 ? blend(.075, .17, weight) : .067) * (chief ? .73 : runner ? 1.13 : .93);

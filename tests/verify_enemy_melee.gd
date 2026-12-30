@@ -127,13 +127,21 @@ func test_recoil(at: Vector2) -> void:
 		var height:=0.0
 		var last_height:=0.0
 		var landed_at:=at
+		# A route behind the victim makes the crowd solver bend the very
+		# last part of the recoil. That sideways travel must not steer the head.
+		foe.route=PackedVector2Array([at+Vector2(2,6)])
+		foe.point=0
+		siege.planning_steps=true
 		for j in 35:
+			siege.motion.begin([foe])
 			tick(foe,1)
 			height=maxf(height,foe.node.position.y-g.ground(foe.at))
 			if not foe.has("axe_recoil"):
 				last_height=foe.node.position.y-g.ground(foe.at)
 				landed_at=foe.at
+				check(landed_at.x>at.x and absf(foe.node.rotation.y)<.02,String(style)+" facing changed to the recoil direction on landing")
 				break
+		siege.planning_steps=false
 		var distance:=landed_at.distance_to(at)
 		lifted[style]=[height,distance]
 		check(distance>.45 and distance<1.40 and landed_at.y>at.y and absf(last_height)<.001 and count_event("enemyRecoilLand",foe.id)==1,String(style)+" bad travel, landing or direction")

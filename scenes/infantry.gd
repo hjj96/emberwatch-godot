@@ -6,6 +6,9 @@ extends RefCounted
 # Widen both the marching files and their reservation grid. Otherwise
 # squads converging at a gate would simply fill the new gaps.
 const SPACING := 1.14
+# Keep the space allocated to each marcher when the mesh gets smaller.
+# Combat and navigation use the actual body, independent of this formation.
+const MARCH_SPACING := SPACING * maxf(1., .80 / preload("res://scenes/main_mode.gd").ACTOR_SCALE)
 const PITCH_MIN := 1.15 * SPACING
 const THINK := .14
 var health := PackedInt32Array()
@@ -27,7 +30,7 @@ func deploy(raid: Node3D, foe: Dictionary, count: int) -> void:
 	heading=foe.march_axis
 	next_order=raid.elapsed+THINK*fposmod(float(foe.march_id)*.618034,1.)
 	last=foe.at
-	var pitch:=maxf(PITCH_MIN,foe.body_radius*2.18*SPACING)
+	var pitch:=maxf(PITCH_MIN,foe.body_radius*2.18*MARCH_SPACING)
 	var column:=heading.orthogonal()
 	var positions:=PackedVector2Array()
 	for i in count-1:

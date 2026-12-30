@@ -140,10 +140,11 @@ func reset() -> void:
 # frame. The other group steps forward in the air. Keep the original root
 # transforms for the windup, lunge and recoil.
 class SpiderSteps:
-	const LENGTH := .24
+	# Stride length is in world units, while the leg limits are local.
+	const LENGTH := .30 * Reach.MAIN.ACTOR_SCALE
 	const REST_DELAY := .09
 	const TURN_LIMIT := .235
-	const SWEEP_LIMIT := .41
+	const SWEEP_LIMIT := .38
 	var feet: Array[Array]=[[],[]]
 	var holding := 0
 	var phase := .5

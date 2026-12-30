@@ -8,7 +8,7 @@ const HERO_RADIUS := MAP_LIMIT * .5
 const WORLD_VIEW_SCALE := .70
 # Character rigs and gear are authored together. Leave terrain, lifts, dash
 # distance, weapon damage and reach in their original world units.
-const ACTOR_SCALE := .8
+const ACTOR_SCALE := .64
 const HERO_FOOTPRINT := .32 * ACTOR_SCALE
 const HERO_BODY := .46 * ACTOR_SCALE
 const HERO_TORSO := .96 * ACTOR_SCALE

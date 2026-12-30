@@ -633,8 +633,8 @@ func _enemy_contact(from: Vector2, style: StringName, damage: int, source: Strin
 	var away:=from.direction_to(position_xz)
 	if away.is_zero_approx(): away=Vector2.DOWN.rotated(-visual_yaw)
 	var high:=(1.26 if style==&"overhead" else .85 if style==&"rising" else 1.04)*MAIN.ACTOR_SCALE
-	# The previous contact point was inside the torso mesh from most views.
-	var rim:=.50 if style==&"overhead" else .55 if style==&"rising" else .58
+	# Keep the flash and sound on the near edge of the scaled armour.
+	var rim:=(.625 if style==&"overhead" else .6875 if style==&"rising" else .725)*MAIN.ACTOR_SCALE
 	var edge:=position_xz-away*rim
 	var at:=Vector3(edge.x,ground(position_xz)+air+high,edge.y)
 	var planted:=floor_id!="" or (air<.04 and absf(lift_velocity)<.10)

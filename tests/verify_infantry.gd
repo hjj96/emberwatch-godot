@@ -29,7 +29,8 @@ func _run() -> void:
 	# its intended slot even when a tree temporarily blocks that place.
 	var pitch: float=a.squad.slots[0].x
 	check(pitch>=1.27 and pitch<=1.40,"marching file interval")
-	check(is_equal_approx(a.crowd_radius/a.silhouette_radius,pitch/1.15),"matching leader clearance")
+	# The body shrank by 20%, but the lead fighter keeps its old spacing.
+	check(is_equal_approx(a.crowd_radius*.80/a.silhouette_radius,pitch/1.15),"matching leader clearance")
 	var taken: Dictionary[Vector2i,float]={}
 	raid.Infantry.spread(raid,taken)
 	check(taken.has(Vector2i((Vector2(a.at)/(pitch/1.15)).round())),"leader reserves space on the wider grid")

@@ -2,6 +2,8 @@ extends SceneTree
 ## Runtime size, ground contact, shot and damage anchors on Frontier.
 const DAMAGE = preload("res://scenes/damage_type.gd")
 const ROSTER = preload("res://scenes/bestiary/threat_roster.gd")
+const FIELD_SCALE := .64
+const BOSS_SCALE := .5 * FIELD_SCALE
 const CENTER := Vector2(2.4,6.0)
 var errors := 0
 var g: Node3D
@@ -89,13 +91,13 @@ func cast(foe: Dictionary) -> void:
 		skill._tick(.79)
 		check(not skill.orb.visible,"early web")
 		skill._tick(.8)
-		check(skill.orb.position.is_equal_approx(skill.FANGS*.4),"web starts at scaled fangs")
+		check(skill.orb.position.is_equal_approx(skill.FANGS*BOSS_SCALE),"web starts at scaled fangs")
 		skill._tick(1.3499)
 		var at: Vector3=skill.orb.global_position
 		check(at.distance_to(tower.position+Vector3.UP*1.44)<.01,"web misses turret top")
 		check(skill.affected.is_empty(),"early web contact")
 	else:
-		check(skill.center.is_equal_approx(skill.CONTACT*.4),"shockwave starts at scaled hammer")
+		check(skill.center.is_equal_approx(skill.CONTACT*BOSS_SCALE),"shockwave starts at scaled hammer")
 	skill._tick(1.36)
 	check(not skill.orb.visible,"shot survived impact")
 	check(skill.affected.has(tower) and is_equal_approx(skill.radius,3.4 if skill.web else 5.3),"skill range "+foe.bestiary)
@@ -110,7 +112,7 @@ func check_catalogue() -> void:
 		var mesh: MeshInstance3D = actor.find_children("*","MeshInstance3D",true,false)[0]
 		var bounds: AABB = mesh.global_transform * mesh.mesh.get_aabb()
 		var floor_y: float = g.ground(foe.at)
-		var height: float = mesh.mesh.get_aabb().size.y * ROSTER.UNITS[id].scale*.8
+		var height: float = mesh.mesh.get_aabb().size.y * ROSTER.UNITS[id].scale*FIELD_SCALE
 		heights[id] = height
 		check(is_equal_approx(bounds.size.y,height) and bounds.position.y >= floor_y-.01, "scale/floor " + id)
 		var top:=bounds.end.y-floor_y
@@ -124,7 +126,7 @@ func check_catalogue() -> void:
 			for slot in mesh.skin.get_bind_count():
 				if mesh.skin.get_bind_name(slot)!=&"Avalanche": continue
 				top+=(standing.y+mesh.skin.get_bind_pose(slot).origin.y)*actor.body_scale
-			check(top>height+.60*.8,"glacier crown below crystals")
+			check(top>height+.60*FIELD_SCALE,"glacier crown below crystals")
 		check(is_equal_approx(top,DAMAGE.crown(foe)), "crown " + id)
 		var aim: Vector3 = siege.arcade_volley.aim_point(foe)
 		check(aim.y > bounds.position.y and aim.y < bounds.end.y, "aim " + id)
@@ -158,10 +160,10 @@ func run() -> void:
 	await process_frame
 	await comparison(fort)
 	setup(fort,9.5,2.1)
-	var gorr := species("B01-gorr",-5,.4)
-	var mantis := species("08-reaver",0,1.3*.8)
-	var mother := species("B02-matriarch",5,.4)
-	check(is_equal_approx(mantis.stats.radius,1.3*.8*ROSTER.UNITS["08-reaver"].radius),"mantis collision")
+	var gorr := species("B01-gorr",-5,BOSS_SCALE)
+	var mantis := species("08-reaver",0,1.3*FIELD_SCALE)
+	var mother := species("B02-matriarch",5,BOSS_SCALE)
+	check(is_equal_approx(mantis.stats.radius,1.3*FIELD_SCALE*ROSTER.UNITS["08-reaver"].radius),"mantis collision")
 	await capture("bestiary")
 	for foe in [gorr,mantis,mother]: impact(foe)
 	g.hit_flash.advance(g.now+.2)
@@ -175,8 +177,8 @@ func run() -> void:
 	var chief := spawn(-3.6,{"warlord":true})
 	var boss := spawn(0,{"warlord":true,"arcade_elite":true})
 	var normal := spawn(3.6,{})
-	check(is_equal_approx(chief.node.scale.y,1.18*.8) and is_equal_approx(normal.node.scale.y,.8),"ordinary champions changed")
-	check(is_equal_approx(boss.node.scale.y,1.38*.5*.8) and is_equal_approx(boss.stats.radius,normal.stats.radius*.5) and
+	check(is_equal_approx(chief.node.scale.y,1.18*FIELD_SCALE) and is_equal_approx(normal.node.scale.y,FIELD_SCALE),"ordinary champions changed")
+	check(is_equal_approx(boss.node.scale.y,1.38*BOSS_SCALE) and is_equal_approx(boss.stats.radius,normal.stats.radius*.5) and
 		boss.body_radius<chief.body_radius,"Warlord model and collision")
 	await capture("warlord")
 	impact(boss)

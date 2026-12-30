@@ -137,12 +137,12 @@ func _blocked_turn() -> void:
 	for i in 36:
 		var old:=model.rotation.y
 		raid.elapsed+=DT
-		raid._pose(foe,Vector2.RIGHT,0.,DT,false,true)
+		raid._pose(foe,Vector2.RIGHT,0.,DT,raid.StepMode.MARCH)
 		peak=maxf(peak,absf(angle_difference(old,model.rotation.y)))
 	_check(peak<.10 and absf(angle_difference(model.rotation.y,-PI*.5))<.04,"abrupt or stalled turn while blocked")
 	var old:=model.rotation.y
 	raid.elapsed+=DT
-	raid._pose(foe,Vector2.DOWN,0.,DT,true)
+	raid._pose(foe,Vector2.DOWN,0.,DT,raid.StepMode.BRACE)
 	_check(absf(angle_difference(old,model.rotation.y))>.20,"marching limit held back attack aim")
 	_check(foe.at==origin,"facing displaced the collision body")
 	raid.planning_steps=false
@@ -168,7 +168,7 @@ func _heavy_turn(kind:String, hz:int) -> void:
 		raid.elapsed+=dt
 		raid.motion.begin([foe])
 		foe.at+=facing*speed*dt
-		raid._pose(foe,facing,speed*dt,dt,false,true)
+		raid._pose(foe,facing,speed*dt,dt,raid.StepMode.MARCH)
 		if kind=="guardian":
 			model.player.advance(dt)
 			if model.state!=&"Walk": resets+=1

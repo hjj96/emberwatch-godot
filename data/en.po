@@ -1552,8 +1552,8 @@ msgstr "Power"
 msgid "Контроль"
 msgstr "Control"
 
-msgid "+7 к базовому урону"
-msgstr "+7 base damage"
+msgid "+%d к базовому урону"
+msgstr "+%d base damage"
 
 msgid "+0,35 с замедления льдом"
 msgstr "+0.35 s to Ice slow duration"
@@ -1729,8 +1729,8 @@ msgstr "Single shot"
 msgid "Баллиста бьёт по ближайшему орку на линии огня. Увеличенный болт наносит половину урона соседним целям."
 msgstr "The ballista targets the nearest orc in its line of fire. Larger bolts also deal half damage to nearby enemies."
 
-msgid "Расчисти линию огня от деревьев и валунов."
-msgstr "Clear trees and boulders from its line of fire."
+msgid "Оставь линию огня открытой. Вторая карта баллисты даст Скорострел."
+msgstr "Keep the line of fire clear. Fuse a second Ballista card to get the Repeater."
 
 msgid "Удар по группе"
 msgstr "Group attack"
@@ -1744,8 +1744,8 @@ msgstr "Hits groups at least 4.7 m away. Use your axe on lone orcs."
 msgid "Прямой огонь"
 msgstr "Direct fire"
 
-msgid "Ядро бьёт по первому врагу и взрывается. Все в радиусе 2,65 метра получают равный урон, если их не прикрывает преграда."
-msgstr "The cannonball explodes on the first enemy it hits. Everyone within 2.65 m takes equal damage unless protected by cover."
+msgid "Ядро взрывается при первом попадании. Все враги в радиусе %s м получают равный урон, если их не прикрывает преграда."
+msgstr "The cannonball explodes on the first enemy hit. Every enemy within %s m takes the same damage unless protected by cover."
 
 msgid "Заманивай орков в одну точку под взрыв ядра."
 msgstr "Lure orcs together so the blast catches the whole group."
@@ -1786,8 +1786,8 @@ msgstr "Lightning Ballista"
 msgid "Боковая дуга"
 msgstr "Side arc"
 
-msgid "Болт поражает одного врага. От него к ближайшему соседу перескакивает короткая молния."
-msgstr "The bolt strikes one enemy, then a short arc of lightning jumps to the nearest foe."
+msgid "От цели к ближайшему врагу перескакивает молния. Увеличенный болт задевает и других соседей, не сокращая цепь."
+msgstr "Lightning jumps from the target to the nearest enemy. Larger bolts graze bystanders without shortening the chain."
 
 msgid "Дальше второго врага искра не пойдёт. Вторая молния превратит лук в катушку, а выстрел уступит место разряду."
 msgstr "The spark stops at the second enemy. Add another Lightning card to turn the bow into a coil that fires electric arcs."
@@ -1801,8 +1801,8 @@ msgstr "Fire Ballista"
 msgid "Тлеющий наконечник"
 msgstr "Smoldering tip"
 
-msgid "Болт обугливает цель на 2,18 с. На это время урон от башен и героя растёт на 50%. Само горение здоровья не отнимает."
-msgstr "The bolt chars its target for 2.18 s, increasing damage from towers and the hero by 50%. The burn itself deals no damage."
+msgid "Болт обугливает цель и врагов рядом. На 2,18 с они получают на %d%% больше урона от башен и героя. Сам огонь урона не наносит."
+msgstr "The bolt chars its target and nearby enemies. For 2.18 s they take %d%% more damage from towers and the hero. The fire itself deals no damage."
 
 msgid "Ставь перед другими башнями, чтобы они успели ударить по обугленной цели."
 msgstr "Place it ahead of other towers so they can hit the target while it's charred."
@@ -1861,8 +1861,8 @@ msgstr "Fire Catapult"
 msgid "Угли с неба"
 msgstr "Blazing rocks"
 
-msgid "Раскалённый камень обугливает всех задетых врагов. На 2,18 с они получают на 50% больше урона от башен и героя."
-msgstr "A red-hot rock chars everyone it hits. For 2.18 s, they take 50% more damage from towers and the hero."
+msgid "Раскалённый камень обугливает всех задетых врагов. На 2,18 с они получают на %d%% больше урона от башен и героя."
+msgstr "A red-hot rock chars everyone it hits. For 2.18 s, they take %d%% more damage from towers and the hero."
 
 msgid "Второй огонь оставит воронку на земле для следующей группы."
 msgstr "A second Fire card leaves a crater for the next group."
@@ -1921,8 +1921,8 @@ msgstr "Fire Cannon"
 msgid "Зажигательное ядро"
 msgstr "Incendiary shot"
 
-msgid "Ядро обугливает врагов в радиусе попадания. На 2,18 с они получают на 50% больше урона от башен и героя."
-msgstr "The cannonball chars enemies in the blast radius. For 2.18 s, they take 50% more damage from towers and the hero."
+msgid "Ядро обугливает врагов в радиусе попадания. На 2,18 с они получают на %d%% больше урона от башен и героя."
+msgstr "The cannonball chars enemies in the blast radius. For 2.18 s, they take %d%% more damage from towers and the hero."
 
 msgid "Ещё один огонь превратит отдельные выстрелы в полосу горящей смолы."
 msgstr "Another Fire card turns individual shots into a strip of burning tar."
@@ -2365,8 +2365,8 @@ msgstr "Midgard Serpent"
 msgid "Змеиная петля"
 msgstr "Serpent's coil"
 
-msgid "Один огромный змей связывает двух орков. Чем сильнее они расходятся, тем туже петля. Когда светлое брюхо вытянется в струну, змей укусит обоих."
-msgstr "A giant serpent binds two orcs. The farther they move apart, the tighter the coil gets. When its pale belly stretches taut, the serpent bites both."
+msgid "Змей связывает двух орков и кусает обоих, когда петля натягивается. Увеличенный змей при захвате задевает соседей у обоих концов петли."
+msgstr "The serpent binds two orcs and bites both when the coil tightens. A larger serpent grazes nearby enemies at either end when it first strikes."
 
 msgid "Лови бегуна рядом с медленным громилой. Двое, идущие в ногу, ещё долго не натянут петлю."
 msgstr "Catch a runner beside a slow brute. Two orcs marching in step take a long time to pull the coil tight."
@@ -2485,8 +2485,8 @@ msgstr "Ice Ballista"
 msgid "Ледяной болт"
 msgstr "Frost bolt"
 
-msgid "Болт покрывает цель инеем и вдвое замедляет её без урона и оглушения. Баллиста ищет следующего врага без замедления."
-msgstr "A bolt coats its target in frost and halves its speed without damage or stun. The Ballista then seeks an enemy still moving at full speed."
+msgid "Иней снижает скорость врага на %d%% без урона и оглушения. Баллиста ищет следующую цель без замедления."
+msgstr "Frost slows the target by %d%% without damaging or stunning it. The Ballista then seeks an enemy still moving at full speed."
 
 msgid "Ставь на длинном простреле, чтобы другие башни успели дать ещё один залп."
 msgstr "Give it a long line of fire so nearby towers have time for another volley."
@@ -2515,8 +2515,8 @@ msgstr "Ice Cannon"
 msgid "Ледяное ядро"
 msgstr "Ice shot"
 
-msgid "Ядро замедляет основную цель на 2,6 с, а соседей на 1,85 с. Ледяная корка не наносит урона и не усиливает следующий удар."
-msgstr "Slows the main target for 2.6 s and nearby enemies for 1.85 s. The icy shell deals no damage and leaves the next hit unchanged."
+msgid "Ядро замедляет основную цель на 2,6 с, а соседей на 1,85 с. Сам лёд урона не наносит."
+msgstr "Slows the main target for 2.6 s and nearby enemies for 1.85 s. The ice itself deals no damage."
 
 msgid "Целься в голову колонны, чтобы задние ряды догнали замедлившегося вожака."
 msgstr "Aim at the head of the column so the back ranks catch up with the slowed leader."
@@ -4101,3 +4101,27 @@ msgstr "Rune unlocked"
 
 msgid "Усиление"
 msgstr "Boost"
+
+msgid "Ядро другой башни раскалывает лёд и наносит на %d%% больше урона."
+msgstr "A cannonball from another tower shatters the ice for %d%% extra damage."
+
+msgid "Раз в секунду прямой удар по цели наносит не менее %d ед. дополнительного урона."
+msgstr "Once per second, a direct hit against that target deals at least %d extra damage."
+
+msgid "Минимальная прибавка при расколе — %d."
+msgstr "Shatter adds at least %d damage."
+
+msgid "Раз в секунду от +%d к прямому удару"
+msgstr "At least +%d to a direct hit once per second"
+
+msgid "Без урона · Уязвимость +%d%%"
+msgstr "No damage · Vulnerability +%d%%"
+
+msgid "Без урона · Замедление %d%%"
+msgstr "No damage · Slow %d%%"
+
+msgid "Минимум к удару союзника +%d → +%d"
+msgstr "Minimum bonus to allied hits +%d → +%d"
+
+msgid "Раскол +%d%%, минимум +%d"
+msgstr "Shatter +%d%%, minimum +%d"

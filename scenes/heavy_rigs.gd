@@ -3,9 +3,10 @@ extends Node3D
 ## not when the machine starts rotating. Flight and cover share one path.
 const ForgeMotion = preload("res://scenes/forge_motion.gd")
 const COMBOS = preload("res://scenes/forge_combos.gd")
+const STARTERS = preload("res://scenes/forge_balance.gd").STARTERS
 const CONFIG := {
-	"catapult":{"min":4.7,"range":16.5,"radius":2.55,"cycle":3.85,"flight":.72,"arc":2.86},
-	"cannon":{"min":.85,"range":15.5,"radius":2.65,"cycle":3.25,"flight":.34,"arc":0.0}}
+	"catapult":{"min":4.7,"range":STARTERS.catapult.base.max,"radius":STARTERS.catapult.base.radius,"cycle":3.85,"flight":.72,"arc":2.86},
+	"cannon":{"min":.85,"range":STARTERS.cannon.base.range,"radius":STARTERS.cannon.base.radius,"cycle":3.25,"flight":.34,"arc":0.0}}
 var battle: Node3D
 var g: Node3D
 var in_flight: Array=[]

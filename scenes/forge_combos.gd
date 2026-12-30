@@ -1,6 +1,7 @@
 extends RefCounted
 ## Reactions use the siege clock and the placed rig's identity. A rig keeps its
 ## identity across fusions, so it cannot consume its own marks after an upgrade.
+const BALANCE = preload("res://scenes/forge_balance.gd")
 const FROST_SECONDS := 1.85
 const WET_SECONDS := 4.0
 const RECOVERY := 1.5
@@ -21,13 +22,17 @@ static func _consume(c: Node3D, foe: Dictionary, source: String, kind: StringNam
 	foe.erase("frost_revision")
 	foe.erase("combo_frost_until")
 	foe.erase("combo_frost_source")
+	foe.erase("combo_shatter")
+	foe.erase("shatter_minimum")
 	_react(c,foe,source,kind)
 
 static func shatter(c: Node3D, foe: Dictionary, source: String, damage: int) -> int:
-	if not _frozen(foe,source,c.battle.elapsed): return damage
+	if damage<=0 or not _frozen(foe,source,c.battle.elapsed): return damage
+	var bonus:=int(foe.get("combo_shatter",50))
+	var minimum: int=foe.get("shatter_minimum",0)
 	_consume(c,foe,source,&"shatter")
 	# Resolve with the original hit. The shield, XP and kill path run only once.
-	return roundi(damage*1.5)
+	return damage+maxi(roundi(damage*bonus*.01),minimum)
 
 static func _soak(foe: Dictionary, source: String, now: float, ice_source := "") -> void:
 	foe.combo_wet_until = now+WET_SECONDS
@@ -45,6 +50,15 @@ static func impact(c: Node3D, s: Dictionary, foe: Dictionary, rune: String, dama
 		_soak(foe,source,now,foe.combo_frost_source)
 		_consume(c,foe,source,&"steam")
 	if rune == "I" or s.id == 54:
+		# A weaker mark may not steal another tower’s pending shatter.
+		var bonus: int=BALANCE.SHATTER.get(s.id,50)
+		var minimum: int=s.get("support_minimum",BALANCE.SHATTER_MIN.get(bonus,0))
+		if now<foe.get("combo_frost_until",0.0):
+			var previous: int=foe.get("combo_shatter",0)
+			if previous>bonus or (previous==bonus and foe.get("shatter_minimum",0)>minimum):
+				return damage
+		foe.combo_shatter=bonus
+		foe.shatter_minimum=minimum
 		foe.combo_frost_until = now+FROST_SECONDS
 		foe.combo_frost_source = source
 		foe.frost_revision=s.get("revision",0)

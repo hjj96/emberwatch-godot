@@ -9,7 +9,8 @@ func warning(from: Vector2,to: Vector2,tone: Color,age: float,id: int,s: Diction
 	if not visible_fx or from.is_equal_approx(to) or age <= 0.0: return
 	var a := _at(from,.11)
 	var b := _at(to,.11)
-	var extra := 1.02 if id == 65 else .74
+	var eclipse_scale: float = s.get("eclipse_scale",1.0)
+	var extra := 1.02*eclipse_scale if id == 65 else .74
 	var fault := PackedVector3Array()
 	if id == 63:
 		# Sample the path once. The second part of the fissure can cross
@@ -24,7 +25,7 @@ func warning(from: Vector2,to: Vector2,tone: Color,age: float,id: int,s: Diction
 			var offset := side*(sin(i*3.47)*.46+cos(i*1.72)*.23) if i < n else Vector2.ZERO
 			var u := split*i/detail if i<=detail else lerpf(split,1.0,float(i-detail)/(n-detail))
 			fault.append(_at(from.lerp(to,u)+offset,.11))
-	_cue(Layer.FLIGHT,_legend,age+extra,{"a":a,"b":b,"delay":age,"id":id,"tone":tone,
+	_cue(Layer.FLIGHT,_legend,age+extra,{"a":a,"b":b,"delay":age,"id":id,"tone":tone,"eclipse_scale":eclipse_scale,
 		"muzzle":s.get("muzzle",a+UP*1.72),"wave_end":_at(s.get("aim",to),.68),"fault":fault,
 		"radius":float(s.get("radius",2.0))})
 
@@ -71,9 +72,11 @@ func _legend(c: Dictionary,_t: float,sec: float) -> void:
 		64:
 			_kraken(a.lerp(b,.13),b,dir,side,warm,age,c.radius)
 		65:
+			age /= float(c.eclipse_scale)
 			var k := smoothstep(.08,.91,warm)*(1.0-smoothstep(.57,1.02,age))
-			night = maxf(night,k)
-			_eclipsed_sun(muzzle+UP*2.17+dir*1.92,muzzle,warm,sec,k)
+			# Quicker casts dim the whole screen less. Keep the local beam bright.
+			night = maxf(night,k*float(c.eclipse_scale))
+			_eclipsed_sun(muzzle+UP*2.17+dir*1.92,muzzle,warm,sec/float(c.eclipse_scale),k)
 			if age >= 0:
 				_solar_ray(muzzle,b+UP*.53,dir,side,age)
 

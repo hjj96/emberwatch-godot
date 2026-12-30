@@ -110,7 +110,7 @@ func _check_kill() -> void:
 	var enemy: Dictionary = siege.enemies[0]
 	# Snapshot the attack before changing the tower during projectile flight.
 	rig.branch = "power"
-	enemy.hp = 36
+	enemy.hp = 19
 	rig.boosts = {"damage":50}
 	check(AIM.wait_for_shot(siege,rig,.016),"kill shot not launched")
 	rig.erase("boosts")
@@ -207,13 +207,13 @@ func _fire(lethal := false) -> int:
 
 func _check_reach() -> void:
 	_reset()
-	_spawn(AT+Vector2(19,0))
-	_spawn(AT+Vector2(19,.5))
+	_spawn(AT+Vector2(18,0))
+	_spawn(AT+Vector2(18,.5))
 	var visible := false
 	for i in 24:
 		var ray := Vector2.RIGHT.rotated(TAU*i/24.0)
-		siege.enemies[0].at = AT+ray*19
-		siege.enemies[1].at = AT+ray*19+ray.orthogonal()*.5
+		siege.enemies[0].at = AT+ray*18
+		siege.enemies[1].at = AT+ray*18+ray.orthogonal()*.5
 		if _targeted():
 			visible = true
 			break

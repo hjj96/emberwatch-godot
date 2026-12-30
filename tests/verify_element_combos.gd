@@ -18,6 +18,90 @@ func cannon(target: Dictionary) -> void:
 		raid.heavy.tick(STEP)
 		c.tick()
 
+func overlap() -> void:
+	reset(57)
+	var foe:=enemy(5)
+	# A fresh coal cannot overwrite a stronger, almost expired eruption.
+	var strike:={"source":"volcano","origin":HOME,"id":57,"mode":"area","extra":""}
+	c._hurt(strike,foe,0,"F",true)
+	advance(1.5)
+	strike.merge({"source":"coal","id":11},true)
+	c._hurt(strike,foe,0,"F",true)
+	raid._damage(foe,200,HOME,false)
+	check(HP-foe.hp==700,"later weak burn displaced or stacked with the volcano")
+	advance(.8)
+	raid._damage(foe,20,HOME,false)
+	check(HP-foe.hp==725,"weaker mark must survive without extending the eruption")
+	advance(1.6)
+	raid._damage(foe,20,HOME,false)
+	check(HP-foe.hp==745,"both vulnerabilities expired")
+
+	reset(7)
+	foe=enemy(5)
+	strike.merge({"source":"flame","id":7},true)
+	c._hurt(strike,foe,0,"F",true)
+	raid._damage(foe,10,HOME,false,&"",0,&"support",false,true)
+	check(HP-foe.hp==17,"poison gets the percentage and preserves the direct hit")
+	raid._damage(foe,10,HOME,false)
+	check(HP-foe.hp==77,"first direct hit uses the minimum, not both bonuses")
+	advance(.7)
+	c._hurt(strike,foe,0,"F",true)
+	raid._damage(foe,10,HOME,false)
+	check(HP-foe.hp==94,"reapplying fire must not reset the minimum")
+	advance(.4)
+	raid._damage(foe,10,HOME,false)
+	check(HP-foe.hp==154,"minimum recovers after a second")
+
+	reset(55)
+	foe=enemy(5)
+	strike.merge({"source":"ridge","id":55},true)
+	c._hurt(strike,foe,0,"I",true)
+	advance(1.0)
+	strike.merge({"source":"frost","id":51},true)
+	c._hurt(strike,foe,0,"I",true)
+	check(is_equal_approx(raid._ice_speed(foe),.35),"weaker ice must not reset the slow")
+	check(c.COMBOS.shatter(c,foe,"ridge",10)==10,"no consumption by the same source")
+	check(c.COMBOS.shatter(c,foe,"cannon",10)==150,"strongest pending shatter")
+	check(c.COMBOS.shatter(c,foe,"other",10)==10,"one shatter per mark")
+	advance(1.)
+	check(is_equal_approx(raid._ice_speed(foe),.7),"layered frost expired out of order")
+	advance(1.)
+	check(raid._ice_speed(foe)==1.0 and foe.hp==HP,"frost expired without dealing damage")
+
+func invested_support() -> void:
+	# The mark snapshots cards at launch. Hits are still credited to the
+	# partner. An uninvested copy cannot refresh a larger minimum.
+	reset(7)
+	var foe:=enemy(5)
+	rig.boosts={"damage":20,"rate":40}
+	fire(foe)
+	rig.erase("boosts")
+	advance(.6)
+	check(foe.hp==HP,"invested fire tower cannot deal direct damage")
+	raid._damage(foe,10,HOME,false)
+	check(HP-foe.hp==94,"fire guarantees 50 x 1.2 x 1.4")
+	advance(1.55)
+	var plain:={"source":"base","origin":HOME,"id":7,"mode":"area","extra":""}
+	c._hurt(plain,foe,0,"F",true)
+	raid._damage(foe,10,HOME,false)
+	check(HP-foe.hp==188,"weaker copy displaced invested fire")
+	advance(1.2)
+	raid._damage(foe,10,HOME,false)
+	check(HP-foe.hp==248,"weaker copy extended invested fire")
+
+	reset(53)
+	foe=enemy(5)
+	rig.boosts={"damage":40,"rate":80}
+	fire(foe)
+	advance(.8)
+	plain.id=53
+	c._hurt(plain,foe,0,"I",true)
+	check(foe.hp==HP,"a boosted freeze cannot cause direct damage")
+	check(c.COMBOS.shatter(c,foe,"cannon",16)==136,"shatter minimum caps at double")
+	check(c.COMBOS.shatter(c,foe,"other",16)==16 and not foe.has("shatter_minimum"),"guarantee was not consumed")
+	check(c.BALANCE.support_minimum(51,rig.boosts)==0,"basic frost has no guaranteed bonus")
+	check(c.BALANCE.support_minimum(57,{"damage":500,"rate":300})==500,"volcano minimum at cap")
+
 func ice() -> void:
 	for id in [52,54,55,56,62,64]:
 		reset(id)
@@ -35,10 +119,10 @@ func ice() -> void:
 	advance(.25)
 	check(foe.get("combo_frost_source","") == rig.id and foe.forge_ice > raid.elapsed,"cold mark follows ice")
 	rig = tower(point(0,3),3)
-	var base := 30
+	var base := 16
 	var before: int = foe.hp
 	cannon(foe)
-	check(before-foe.hp == roundi(base*1.5) and reactions(&"shatter") == 1,"ordinary cannon shatters")
+	check(before-foe.hp == roundi(base*1.3) and reactions(&"shatter") == 1,"ordinary cannon shatters")
 	c.fx._process(0.0)
 	check(c.fx.count[c.fx.Shape.GEM] > 0,"visible shards")
 	advance(3.0)
@@ -62,10 +146,10 @@ func ice() -> void:
 	rig = tower(point(0,3),12)
 	fire(foe)
 	advance(.27)
-	check(before-foe.hp == roundi(40*1.5) and reactions(&"shatter") == 1,"forged shot shatters")
+	check(before-foe.hp == roundi(48*1.3) and reactions(&"shatter") == 1,"forged shot shatters")
 	before = foe.hp
 	advance(2.4)
-	check(before-foe.hp == 4*roundi(40*.19) and reactions(&"shatter") == 1,"poison ticks do not inherit shatter")
+	check(before-foe.hp == 4*roundi(48*.19) and reactions(&"shatter") == 1,"poison ticks do not inherit shatter")
 
 	reset(53)
 	foe = enemy(5)
@@ -80,7 +164,7 @@ func ice() -> void:
 	before = foe.hp
 	rig = tower(point(0,3),3)
 	cannon(foe)
-	check(foe.ice_hp == 0 and before-foe.hp == roundi(base*1.5)-25,"enemy ice armor is independent")
+	check(foe.ice_hp == 0 and before-foe.hp == base+60-25,"enemy ice armor is independent")
 
 func steam() -> void:
 	reset(51)
@@ -218,6 +302,8 @@ func run() -> void:
 	raid.begin()
 	if not c.fx.visible_fx: c.fx.setup(c,true)
 	axis = Vector2(1,1).normalized()
+	overlap()
+	invested_support()
 	ice()
 	await process_frame
 	steam()

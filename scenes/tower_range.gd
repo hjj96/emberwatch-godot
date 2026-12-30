@@ -136,12 +136,10 @@ func _sample_size(b: Node3D, row: Dictionary, id: int, before: float, after: flo
 	var combat: Node3D=b.game.battle_forge.combat
 	var radius:=0.0
 	var spares:=String(row.get("forge_spares","")).count("K")
-	# Rapid-fire, swarms and Odin use graze on their individual hits.
-	# The lightning ballista's secondary arc has a fixed search distance.
-	if id==6: return
+	# Show contacts at impact. The lightning arc's search distance stays fixed.
 	if id in [2,3]:
 		radius=b.upgrades.profile(row.type,row.get("branch","")).radius+spares*.32
-	elif id>3 and id not in [16,23,26,33,39,40,58]:
+	elif id>3 and id not in [6,16,23,26,33,39,40,58]:
 		radius=combat.ATTACKS[id][4]
 		if spares>0: radius+=spares*.32+(.88 if radius==0.0 else 0.0)
 		if id==57:
@@ -155,7 +153,7 @@ func _sample_size(b: Node3D, row: Dictionary, id: int, before: float, after: flo
 		footprints=Vector2(radius*before,radius*after)
 	else:
 		var volley: Node3D=b.game.siege.arcade_volley
-		footprints=Vector2(volley.graze_radius(before),volley.graze_radius(after))
+		footprints=Vector2(volley.graze_radius(before,id),volley.graze_radius(after,id))
 
 func _port(model: Node3D,id: int) -> Vector3:
 	if not _ports.has(id):

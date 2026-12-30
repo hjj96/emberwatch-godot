@@ -214,6 +214,7 @@ func action_hint() -> String:
 	if armed.target!=game.build.focused_id: return LANG.t("Верни прицел на башню · ПКМ отмена")
 	var action:=LANG.t("Слить")
 	var detail: String=armed.info.effect
+	if armed.info.has("stats"): detail+=" · "+armed.info.stats
 	if armed.card is Dictionary:
 		action=LANG.t(preload("res://scenes/building_focus.gd").STATS[armed.card.stat])
 		var ring: Node3D=game.build.tower_range

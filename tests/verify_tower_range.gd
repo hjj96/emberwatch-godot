@@ -25,7 +25,7 @@ func _clear_scenery(kind: String) -> void:
 	for prop: Dictionary in g.resources.values():
 		if prop.type!=kind or prop.hp<=0 or not prop.has("hit_height"): continue
 		var at:=Vector2(prop.x,prop.z)
-		if at.distance_to(HOME)>17. or _cover_at(at)>=0.: continue
+		if at.distance_to(HOME)>g.build.tower_range.reach or _cover_at(at)>=0.: continue
 		for i in int(prop.hp): g.scenery.hit(prop,"hero")
 		g._update_hud()
 		check(_cover_at(at)==0.,"destroyed "+kind+" still masks the shot")
@@ -59,7 +59,7 @@ func _field() -> void:
 	if key.is_empty(): return
 	rig=b.records[key]
 	_view(2)
-	check(b.focused_id==key and ring.visible and ring.center==HOME and is_equal_approx(ring.reach,12.6),"center focus")
+	check(b.focused_id==key and ring.visible and ring.center==HOME and is_equal_approx(ring.reach,10.5),"center focus")
 	check(_cover_at(Vector2.ZERO)==0.,"campfire masks the firing range")
 	_view(2,PI*.5)
 	check(not ring.visible,"looking away")
@@ -86,16 +86,16 @@ func _field() -> void:
 		check(raid.dismantle(wall),"remove cover")
 		g._update_hud()
 		check(_cover_at(at)==0.,"dismantling clears the line of fire")
-	_clear_scenery("tree")
 	check(not g.resources.values().any(func(prop): return prop.type=="rock"),"removed rock masks range")
 	var card:={"stat":"range","percent":50}
 	f.grant_boost(card)
 	check(f.apply_boost(key,card),"apply range modifier")
 	g._update_hud()
-	check(ring.visible and is_equal_approx(ring.reach,18.9),"in-place upgrade")
+	check(ring.visible and is_equal_approx(ring.reach,15.75),"in-place upgrade")
+	_clear_scenery("tree")
 	rig.eclipse_until=raid.elapsed+1.
 	g._update_hud()
-	check(is_equal_approx(ring.reach,14.175),"temporary eclipse")
+	check(is_equal_approx(ring.reach,11.8125),"temporary eclipse")
 	rig.erase("eclipse_until")
 	f.grant_card(1)
 	check(f.fuse(key,1),"fusion")
@@ -109,16 +109,15 @@ func _all() -> void:
 		ring.present(g.build,rig,rig.node)
 		check(ring.visible and ring.reach>ring.minimum and ring.indirect==(id in c.INDIRECT),"live targeting profile")
 		if id>3: check(is_equal_approx(ring.reach,c.reach(rig,id)),"forge distance")
-		var authored: float = c.ATTACKS[id][3] if id>3 else [0.,18.,16.5,15.5][id]
+		var authored: float = c.ATTACKS[id][3] if id>3 else [0.,15.,14.,13.5][id]
 		check(is_equal_approx(ring.reach,authored*.70),"70%% range for tower %d"%id)
 		var muzzle: Vector3=ring.MOTION.muzzle(rig,Vector2.UP)
 		check((ring.global_position+ring.muzzle).distance_to(muzzle)<.001,"muzzle matches combat")
 		var forge: Node=g.battle_forge
 		forge.armed={"target":rig.id,"card":{"stat":"size","percent":60},"info":{"total":60}}
 		ring.present(g.build,rig,rig.node)
-		if id==6: check(ring.footprints==Vector2.ZERO,"do not advertise a longer lightning arc")
-		elif id in [1,16,23,26,33,39,40,58]:
-			check(ring.footprints.x==0 and is_equal_approx(ring.footprints.y,raid.arcade_volley.graze_radius(1.6)),"single-projectile graze %d"%id)
+		if id in [1,6,16,23,26,33,39,40,58]:
+			check(ring.footprints.x==0 and is_equal_approx(ring.footprints.y,raid.arcade_volley.graze_radius(1.6,id)),"single-projectile graze %d"%id)
 		else: check(ring.footprints.y>ring.footprints.x,"growing attack footprint %d"%id)
 		if id in [18,19,31,54,68]: check(ring.sample_shape==ring.Sample.STRIP,"line preview %d"%id)
 		if id==57: check(ring.sample_shape==ring.Sample.PULSE,"volcanic pulse")
@@ -131,9 +130,9 @@ func _across_camp() -> void:
 	for id in [1,2,3,4,26,31]:
 		reset(id)
 		rig.last_shot = -100.
-		# The cannon's new limit is 10.85 m. Both targets are beyond the fire.
-		var target := enemy(10.)
-		enemy(10.,.5) # Catapults need a group.
+		# The cannon reaches 9.45 m. Both targets are beyond the fire.
+		var target := enemy(9.)
+		enemy(9.,.5) # Catapults need a group.
 		check(AIM.wait_for_shot(raid,rig),"no shot across campfire")
 		for i in 40:
 			raid.elapsed += STEP

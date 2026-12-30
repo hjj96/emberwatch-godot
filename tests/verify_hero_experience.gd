@@ -280,11 +280,12 @@ func _drafts(g: Node3D) -> void:
 	var original_wave: int = g.siege.wave
 	g.siege.wave = 99
 	xp._rng.seed = 430
-	var total := 400
+	var total := 1200
 	for i in total:
 		xp.xp = xp.required()-xp.XP_PER_KILL
 		xp.award_kill()
 	var offered := {}
+	var bands := [0,0,0]
 	var patterns := {}
 	var chosen := {}
 	var packs := 0
@@ -308,6 +309,7 @@ func _drafts(g: Node3D) -> void:
 				var id: int = card.tower
 				_check(not towers.has(id) and xp.RECIPES.chain(id).size()<=mini(3,tier) and card.kind==xp.RECIPES.family(id), "duplicate or locked tower")
 				offered[id]=true
+				if earned>=50: bands[xp.RECIPES.chain(id).size()-1]+=1
 				towers[id]=true
 			elif card.stat=="walls":
 				_check(not boosts.has(card.stat) and card.count==[5,10,20,20][tier-1],"pack at wrong level")
@@ -344,7 +346,10 @@ func _drafts(g: Node3D) -> void:
 	_check(patterns.has_all([0,1,2]) and chosen.has_all([0,1,2]) and offered.size()==80, "unreachable rewards")
 	_check(xp.pending==0 and xp.choices.is_empty() and g.battle_forge.cards.size()+packs==1+2*total, "lost rewards in queue")
 	_check(quantities.has_all([5,10,20]) and sizes.has_all([30,60,100]), "unreachable pack or shot tier")
-	print("DRAFTS levels=",total," towers=",offered.size()," boosts=",patterns.keys())
+	var sampled: float=bands[0]+bands[1]+bands[2]
+	for i in bands.size():
+		_check(absf(bands[i]/sampled-[.70,.20,.10][i])<.03,"late ingredient distribution "+str(bands))
+	print("DRAFTS levels=",total," towers=",offered.size()," boosts=",patterns.keys()," late=",bands)
 
 func _simultaneous(g: Node3D) -> void:
 	var xp: Node = g.experience

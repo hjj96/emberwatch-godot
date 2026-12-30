@@ -130,18 +130,39 @@ static func valid_boost(card: Dictionary) -> bool:
 	var limits: Array = BOOST_RANGES[card.stat]
 	return card.percent >= limits.front().x and card.percent <= limits.back().y
 
-static func tower_pool(earned_level: int) -> Array:
+static func _tower_bands(earned_level: int) -> Array:
 	var tier := tower_tier(earned_level)
-	var pool := RECIPES.BASES.duplicate()
+	var bands := [RECIPES.BASES.duplicate(),[],[]]
 	if tier > 1:
 		for id in RECIPES.PAIRS:
-			if RECIPES.chain(id).size() <= tier: pool.append(id)
-	return pool
+			var rank:=RECIPES.chain(id).size()
+			if rank <= tier: bands[rank-1].append(id)
+	return bands
+
+static func tower_pool(earned_level: int) -> Array:
+	var bands:=_tower_bands(earned_level)
+	return bands[0]+bands[1]+bands[2]
+
+# Every second ingredient is a basic. Rolling uniformly over 80 designs
+# left only 10/80 slots usable for a fusion at level 50. Roll tier first,
+# then an unused weapon in it. No extra RNG draw during the opening.
+func _draw_tower(bands: Array) -> int:
+	var rank:=0
+	if not bands[1].is_empty():
+		var roll:=_rng.randi_range(1,100)
+		if bands[2].is_empty():
+			if roll>75: rank=1
+		elif roll>90:
+			rank=2
+		elif roll>70:
+			rank=1
+	var pool: Array=bands[rank]
+	return pool.pop_at(_rng.randi_range(0,pool.size()-1))
 
 func _deal() -> void:
 	# Consecutive level rewards retain the level at which each one was earned.
 	var earned_level := level - pending + 1
-	var towers := tower_pool(earned_level)
+	var towers := _tower_bands(earned_level)
 	var stats := BOOST_RANGES.keys()
 	stats.append("size")
 	# At least one chance to build every five levels, starting at level 2.
@@ -164,8 +185,7 @@ func _deal() -> void:
 				var percent := 5 * _rng.randi_range(bounds.x / 5, bounds.y / 5)
 				choices.append({"stat":stat, "percent":percent})
 		else:
-			var id: int = towers.pop_at(_rng.randi_range(0, towers.size()-1))
-			choices.append(PATH.tower_card(id))
+			choices.append(PATH.tower_card(_draw_tower(towers)))
 	if _forge: path.guide(_forge,choices,earned_level)
 
 func choose(index: int) -> bool:

@@ -2,6 +2,7 @@ extends RefCounted
 ## Rules shared by the workbench, placement hints and the book.
 ## "." is unused by a recipe. A spare card never blocks a shorter recipe.
 const LANG = preload("res://scenes/language.gd")
+const BALANCE = preload("res://scenes/forge_balance.gd")
 const WILDCARD := "BKP"
 const WEAPONS := WILDCARD + "DC"
 const CENTER_IDS := {"B":1, "K":2, "P":3, "D":66, "C":67}
@@ -24,6 +25,17 @@ func _init() -> void:
 	for row in rows:
 		var id := int(row.id)
 		row.id = id
+		if id==3: row.effect=row.effect%LANG.decimal(str(BALANCE.STARTERS.cannon.base.radius))
+		if id in [7,11,15]: row.effect=row.effect%BALANCE.FIRE[id]
+		if id in BALANCE.FIRE and BALANCE.FIRE_MIN.has(BALANCE.FIRE[id]):
+			var minimum: int=BALANCE.FIRE_MIN[BALANCE.FIRE[id]]
+			row.effect+=" "+LANG.t("Раз в секунду прямой удар по цели наносит не менее %d ед. дополнительного урона.")%minimum
+		if id==51: row.effect=row.effect%BALANCE.ICE[id]
+		if id in BALANCE.SHATTER:
+			var bonus: int=BALANCE.SHATTER[id]
+			row.effect+=" "+LANG.t("Ядро другой башни раскалывает лёд и наносит на %d%% больше урона.")%bonus
+			if BALANCE.SHATTER_MIN.has(bonus):
+				row.effect+=" "+LANG.t("Минимальная прибавка при расколе — %d.")%BALANCE.SHATTER_MIN[bonus]
 		catalog[id] = row
 		_register(row, false)
 		if row.has("alternate"):

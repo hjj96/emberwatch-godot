@@ -31,7 +31,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_catalog = game.battle_forge.combat.rules.catalog if game else RULES.new().catalog
-	_balance = game.build.upgrades.config if game else JSON.parse_string(FileAccess.get_file_as_string("res://data/artillery-v430.json")).balance
+	_balance = game.build.upgrades.config if game else UPGRADES.BALANCE.artillery()
 	if not game: LANG.localize_rows(_balance)
 	for id in _catalog:
 		_icons[id] = load("res://assets/forge/%d.webp" % id)
@@ -214,9 +214,10 @@ func select_tower(id: int) -> void:
 	var data: Dictionary = _catalog[id]
 	var art := _panel(_page,Rect2(20,18,176,168),UI.INK,UI.LINE)
 	_icon(art,Rect2(4,0,168,168),id)
-	var role := "№ %02d    ·    %s" % [id,data.role]
+	var tier:=LANG.t("УР. %d")%RECIPES.chain(id).size()
+	var role := "№ %02d  ·  %s  ·  %s" % [id,tier,data.role]
 	if COMBAT.RESONANCE.LIMIT.has(id):
-		role += "    ·    " + LANG.t("до %d целей за атаку") % COMBAT.RESONANCE.LIMIT[id]
+		role += "  ·  " + LANG.t("до %d целей за атаку") % COMBAT.RESONANCE.LIMIT[id]
 	_label(_page,Rect2(216,14,548,28),role,17,UI.MINT)
 	_label(_page,Rect2(216,40,548,44),data.name.to_upper(),31,UI.GOLD,false,true)
 	_label(_page,Rect2(216,83,546,104),data.effect,17,UI.TEXT)
@@ -253,6 +254,8 @@ func _draw_stats(id: int) -> void:
 	else:
 		var attack: Array = COMBAT.ATTACKS[id]
 		damage = str(UPGRADES.base_damage(attack[1]))
+		if id in COMBAT.MOTION.BURSTS:
+			damage="%d × %s"%[COMBAT.MOTION.BURSTS[id],damage]
 		interval = UPGRADES.base_interval(attack[2])
 		reach = attack[3]
 	reach = UPGRADES.base_range(reach)
@@ -262,10 +265,10 @@ func _draw_stats(id: int) -> void:
 	if id in COMBAT.ICE_TOWERS:
 		titles[0] = LANG.t("Замедление")
 		var duration := COMBAT.SHELL_SECONDS if id == 53 else COMBAT.ICE_SECONDS
-		damage = "50% · " + _number(duration) + LANG.t(" с")
+		damage = "%d%% · "%COMBAT.ICE_TOWERS[id] + _number(duration) + LANG.t(" с")
 	elif id in COMBAT.FIRE_TOWERS:
 		titles[0] = LANG.t("Уязвимость")
-		damage = "+50% · " + _number(COMBAT.BURN_SECONDS) + LANG.t(" с")
+		damage = "+%d%% · "%COMBAT.FIRE_TOWERS[id] + _number(COMBAT.BURN_SECONDS) + LANG.t(" с")
 	var stats := [damage,_number(interval)+LANG.t(" с"),_number(reach)+LANG.t(" м"),LANG.t("Земля и воздух")]
 	for i in stats.size():
 		if i > 0: _rule(strip,Rect2(i*185,13,1,42),UI.LINE)

@@ -583,7 +583,7 @@ func _refresh() -> void:
 func _range_text(id: int) -> String:
 	var targets := LANG.t("Земля и воздух")
 	var reach: float
-	if id == 1: reach = _bolt_profile.get("range", 18.0)
+	if id == 1: reach = _bolt_profile.get("range", UPGRADES.BALANCE.STARTERS.turret.base.range)
 	elif id <= 3: reach = HEAVY.CONFIG["catapult" if id==2 else "cannon"].range
 	else: reach = COMBAT.ATTACKS[id][3]
 	var scale_range: float = battle_bonuses.get(board[4], {}).get("range", 1.0)

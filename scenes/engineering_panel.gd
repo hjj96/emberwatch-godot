@@ -154,7 +154,7 @@ func setup(live:Node3D)->void:
 	choose(pages[0],"foe","Тип противника",Lab.FOES);choose(pages[0],"point","Место появления",Lab.POINTS)
 	nfoes=number(pages[0],"Число бойцов  ·  от 1 до 100",10,100)
 	var actions:=row(pages[0]);actions.add_child(button("Выпустить отряд",spawn,true));actions.add_child(button("Убрать тестовый отряд",clear))
-	label(pages[0],"Отряд можно вызвать и без волн. На поле помещается до 200 врагов.",16)
+	label(pages[0],"Отряд можно вызвать и без волн.",16)
 	var keys:=lab.supply_keys()
 	var list:=choose(pages[1],"supply","Запасы и снаряжение",keys)
 	for i in keys.size(): list.set_item_metadata(i,keys[i])
@@ -200,7 +200,11 @@ func change(v:float,key:String,readout:Label)->void:
 	lab.physics(key,v);readout.text=LANG.decimal(("%.2f×"%v))
 
 func refresh()->void:
-	headline.text=LANG.t("%s   ·   Волна %d   ·   Враги  %d   ·   Секции  %s")%[str(g.map_id).capitalize(),int(g.siege.wave),g.siege.enemies.size(),g.arcade_horde.stock_text()]
+	# The field HUD excludes lab actors. The engineer also sees manual spawns.
+	var alive:=0
+	for foe: Dictionary in g.siege.enemies:
+		if foe.hp>0: alive+=int(foe.get("units",1))
+	headline.text=LANG.t("%s   ·   Волна %d   ·   Враги  %d   ·   Секции  %s")%[str(g.map_id).capitalize(),int(g.siege.wave),alive,g.arcade_horde.stock_text()]
 
 func _toggle_sections(enabled:bool)->void:
 	g.arcade_horde.infinite_sections=enabled

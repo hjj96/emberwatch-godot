@@ -46,6 +46,7 @@ func _run() -> void:
 	g._set_play_focus(true)
 	var light: RefCounted=g.arcade_horde.lighting
 	var count:=g.get_child_count()
+	_check(sun.directional_shadow_mode==DirectionalLight3D.SHADOW_ORTHOGONAL and host.cam.far<far,"default overhead shadow pass")
 	var graphical:=DisplayServer.get_name()!="headless"
 	for t in [0.,48.,96.,149.,LIGHT.PERIOD]:
 		g.now=t
@@ -59,10 +60,21 @@ func _run() -> void:
 			_check(light.sunset>.7 and sun.light_color.r>sun.light_color.b,"horizon light")
 		_check(g.get_child_count()==count,"new nodes on lighting tick")
 		if graphical and t<LIGHT.PERIOD: await _frame(str(int(t)))
+	var pitch:float=g.pitch
+	g.pitch=.18
+	g.distance=g.MAX_DISTANCE
+	g._update_view(.016,true)
+	var depth:float=-g.cam.to_local(g.actor.global_position).z
+	_check(env.fog_depth_begin>depth+17.9,"fog covered the hero at shallow pitch")
+	_check(is_equal_approx(env.fog_depth_end-env.fog_depth_begin,saved.fog_depth_end-saved.fog_depth_begin),"fog fade changed")
+	if graphical and OS.has_environment("EMBERWATCH_CAPTURE_DIR"): await _frame("shallow")
 	g._toggle_camera()
 	g._update_view(.016,true)
 	_check(is_equal_approx(host.cam.far,far),"far plane in perspective view")
+	_check(env.fog_depth_begin==saved.fog_depth_begin and env.fog_depth_end==saved.fog_depth_end,"perspective fog")
 	g._toggle_camera()
+	g.pitch=pitch
+	g.distance=g.DEFAULT_DISTANCE
 	g._update_view(.016,true)
 	if graphical:
 		g.canvas.hide()

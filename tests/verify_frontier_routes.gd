@@ -40,6 +40,7 @@ func _initialize() -> void:
 			var seen:={}
 			var moved:={}
 			var tally:=[0,0,0,0]
+			var fighters:=[0,0,0,0]
 			for i in plan.queue.size():
 				var row: Dictionary=plan.queue[i]
 				var old: Dictionary=base.queue[i]
@@ -47,6 +48,7 @@ func _initialize() -> void:
 				var road: int=row.portal
 				check(road==row.gate%4 and row.gate>=0 and row.gate<20 and row.rank==tally[road],"gate "+stamp)
 				tally[road]+=1
+				fighters[road]+=row.units
 				check(road==seen.get(pack,road),"split formation "+stamp)
 				seen[pack]=road
 				if road!=old.portal:
@@ -68,8 +70,8 @@ func _initialize() -> void:
 				check(restored==old,"strength or timing "+stamp)
 			check(tally==plan.fronts and tally.min()>=plan.queue.size()*.14,"road counts "+stamp)
 			var forecast:=SCOUT.summarize(plan,wave)
-			if wave==24: tally[0]+=1
-			check(forecast.fronts==tally and forecast.total==plan.queue.size()+int(wave==24),"forecast "+stamp)
+			if wave==24: fighters[0]+=1
+			check(forecast.fronts==fighters and forecast.total==plan.population+int(wave==24),"forecast "+stamp)
 			var focus: int=forecast.focus_front
 			if wave%2==0 and wave!=24:
 				sides[focus]=true

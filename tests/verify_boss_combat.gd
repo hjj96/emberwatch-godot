@@ -94,11 +94,12 @@ func test(fort: Node3D, model: String, factor: float, duration: float) -> void:
 			var resume := shots.bsearch(last)
 			check(resume > 0 and resume < shots.size() and absf(shots[resume] - shots[resume-1] - cycle - duration) < STEP * 1.1, "earthquake lost partial reload")
 		else:
-			check(during.size() == 4, "wrong number of shots in web")
+			var expected:=duration*factor/cycle
+			check(during.size() in [floori(expected),ceili(expected)], "wrong number of shots in web")
 			for i in range(1,during.size()):
 				check(absf(during[i] - during[i-1] - cycle / factor) < STEP * 1.1, "web did not halve rate")
 	check(battle.boss_combat.rate(tower) == 1.0 and skill.affected.is_empty(), "effect failed to expire")
-	check(foe.hp < 20000, "no actual bolt impacts")
+	check(foe.hp < 20000 and foe.at.distance_to(aim)<.01, "bolt must damage the boss without moving it out of cast range")
 	# The second cast must also clean up if the boss dies before expiry.
 	for index in 275:
 		g.now += STEP

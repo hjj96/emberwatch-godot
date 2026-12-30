@@ -153,8 +153,8 @@ func _build() -> bool:
 		next_site=at
 	return false
 
-func _report(count: int) -> void:
-	super._report(count)
+func _report(opening: Dictionary, cursor_index: int) -> void:
+	super._report(opening,cursor_index)
 	var alive:=[0,0,0,0]
 	for rig in _rigs(): alive[rig.fusion_depth]+=1
 	print("TIERS ",previous_wave," placed=",placed," merged=",merged," standing=",alive," boosts=",spent," branch=",branch)

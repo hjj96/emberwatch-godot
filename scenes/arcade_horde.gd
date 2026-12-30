@@ -16,6 +16,7 @@ var g: Node3D
 var targets=preload("res://scenes/arcade_targets.gd").new(self)
 var due := INTRO
 var total_kills := 0
+var cleared_groups := 0
 var sections := 0
 var break_left := 0.0
 var skipped_breaks := 0.0
@@ -293,6 +294,7 @@ func _wall_leg(from: Vector2,to: Vector2,radius: float) -> bool:
 
 func award(foe: Dictionary) -> void:
 	total_kills+=1
+	cleared_groups+=1
 	if is_instance_valid(minimap): signals.defeated(g,foe)
 	if foe.get("arcade_elite",false) and warlord.defeat(g,foe,CAMP_MAX):
 		if break_left>0: _prepare_next()

@@ -22,8 +22,10 @@ func refresh_language() -> void:
 func profile(kind: String,path := "") -> Dictionary:
 	return config[kind].get(path,config[kind].base)
 
-const TOWER_DAMAGE_SCALE := 1.08
-const TOWER_FIRE_RATE := 2.0
+# Against ten bodies, double the previous cadence and quintuple each
+# damaging impact. Durations and the shared card budget stay independent.
+const TOWER_DAMAGE_SCALE := 1.08 * 5.0
+const TOWER_FIRE_RATE := 2.0 * 2.0
 const TOWER_RANGE_SCALE := .70
 # Damage and rate multiply, so they share one x3 budget. Calculate in
 # percentage points and round the ceiling DOWN to a legal five-point step.

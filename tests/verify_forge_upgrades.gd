@@ -105,7 +105,7 @@ func _try_branch(layout:String,id:int,alt:bool,branch:String) -> void:
 	_check(is_instance_valid(part) and part.visible,"missing branch visual")
 	_check(not _buy("power" if branch=="control" else "control") and g.arcade_horde.sections==0 and g.stock==applied,"second branch")
 	if id>3:
-		var cycle:float=forge.combat.ATTACKS[id][2] / 2.0
+		var cycle:float=forge.combat.ATTACKS[id][2] / 4.0
 		_check(is_equal_approx(forge.combat._cooldown(rig,id),cycle*(.89 if branch=="control" else 1.0)),"interval")
 	if id==4:
 		forge.grant_card(1)
@@ -171,7 +171,7 @@ func _base_cards() -> void:
 	g.siege._shot(rig,foe,false)
 	if g.arcade_horde:
 		for i in 16:g.siege.arcade_volley.tick(.025)
-	_check(foe.hp==983,"expected 17 damage from a bolt with a spare cannon")
+	_check(foe.hp==914,"expected 86 damage from a bolt with a spare cannon")
 	g.siege._spawn({"portal":0,"type":"orc","x":9.7,"z":4.0,"hp":1000})
 	var secondary:Dictionary=g.siege.enemies.back()
 	forge.bolt_contact("K",foe,location,36)

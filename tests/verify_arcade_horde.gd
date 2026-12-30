@@ -126,7 +126,8 @@ func _check_map(fort: Node3D) -> void:
 	if not _check(g.siege.phase == "wave" and g.siege.spawn_index > 0, label+"no automatic attack within 30 seconds"): return
 	var first_wave: int = g.siege.wave
 	var first_count: int = g.siege.opening.queue.size()
-	_check(first_count==68, label+"unexpected first wave size")
+	var first_population: int=g.siege.opening.population
+	_check(first_count==68 and first_population==680, label+"unexpected first wave size")
 	var phase_count: int = g.build.records.size()
 	var reserve: float = g.arcade_horde.sections
 	var slot := _first_slot(g, "turret")
@@ -157,7 +158,10 @@ func _check_map(fort: Node3D) -> void:
 
 	for i in 5400:
 		g.tick(STEP, Vector2.ZERO)
-		peak = maxi(peak, g.siege.enemies.size())
+		var population:=0
+		for foe: Dictionary in g.siege.enemies:
+			population+=int(foe.get("units",1))
+		peak = maxi(peak, population)
 		if g.siege.phase != "wave" or g.siege.wave != first_wave: break
 		if g.siege.enemies.size() >= 5 or g.siege.spawn_index == first_count:
 			killed += g.siege.enemies.size()
@@ -240,7 +244,7 @@ func _check_map(fort: Node3D) -> void:
 	_check(is_equal_approx(arcade_speed,_early_speed(g)), label+"movement speed changed after re-entry")
 	fort._leave_live()
 	await process_frame
-	print("ARCADE E2E ",MAP_ID," first_wave_enemies=",first_count," observed_active=",peak,
+	print("ARCADE E2E ",MAP_ID," first_wave_enemies=",first_population," observed_active=",peak,
 		" final_sections=",final_reserve," ok=",before==failures.size())
 
 func _stress(fort: Node3D) -> void:
@@ -264,18 +268,20 @@ func _stress(fort: Node3D) -> void:
 		var count := 0
 		for foe: Dictionary in g.siege.enemies:
 			if foe.hp <= 0: continue
-			count += 1
+			count += int(foe.get("units",1))
+			if foe.has("squad"):
+				_check(foe.formation.size()+1==foe.units and foe.squad.health.size()==foe.units-1,"lost ranks")
 			if seen.has(foe.id): continue
 			seen[foe.id] = true
 			families[foe.family] = int(families.get(foe.family,0))+1
 			if foe.has("raid"): approaches[foe.raid.portal] = true
 		if count > peak: peak = count
-		if peak == 200 and at_peak < 0: at_peak = g.siege.elapsed
+		if peak == 2000 and at_peak < 0: at_peak = g.siege.elapsed
 		if at_peak > 0 and g.siege.elapsed > at_peak+1: break
 		if i%45 == 44: await process_frame
-	var passed: bool = peak==200 and int(g.siege.opening.cap)==200 and approaches.size()==4 and families.size()>=2
-	_check(passed, MAP_ID+": 200 simultaneous live orcs on all four fronts")
-	print("ARCADE STRESS ",MAP_ID," planned=",g.siege.opening.queue.size()," dispatched=",g.siege.spawn_index,
+	var passed: bool = peak==2000 and int(g.siege.opening.cap)==200 and approaches.size()==4 and families.size()>=2
+	_check(passed, MAP_ID+": 2000 simultaneous fighters on all four fronts")
+	print("ARCADE STRESS ",MAP_ID," planned=",g.siege.opening.population," formations_dispatched=",g.siege.spawn_index,
 		" first_seen=",seen.size()," peak_living=",peak," wave_seconds_to_cap=",snappedf(at_peak-g.siege.opening.started_at,.01),
 		" route_count=",approaches.size()," families=",families," ok=",passed)
 	fort._leave_live()

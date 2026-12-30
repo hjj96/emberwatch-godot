@@ -1,0 +1,151 @@
+extends RefCounted
+## One route, animation clock and attack order per squad. The other ranks
+## have their own positions, wounds and XP. The point fighter holds the
+## route until the last casualty, so missiles never lose a moving target.
+
+const PITCH_MIN := 1.15
+const THINK := .14
+var health := PackedInt32Array()
+var slots := PackedVector2Array()
+var velocity := PackedVector2Array()
+var next_order := 0.0
+var heading: Vector2
+var last: Vector2
+var drift := PackedVector2Array()
+var member_hp: int
+var reward_left: int
+
+func deploy(raid: Node3D, foe: Dictionary, count: int) -> void:
+	foe.initial_units=count
+	foe.units=count
+	member_hp=foe.hp
+	foe.hp*=count
+	reward_left=foe.reward
+	heading=foe.march_axis
+	next_order=raid.elapsed+THINK*fposmod(float(foe.march_id)*.618034,1.)
+	last=foe.at
+	var pitch:=maxf(PITCH_MIN,foe.body_radius*2.18)
+	var column:=heading.orthogonal()
+	var positions:=PackedVector2Array()
+	for i in count-1:
+		# Two shoulders, then staggered lines of three, tapering at the rear.
+		var rank: int=(i+1)/3
+		var offset:=float([0,1,-1][(i+1)%3]) + .22*sin(foe.march_id*3.7+i*2.8)
+		var depth:=rank+.39*absf(offset)+.14*cos(foe.march_id+i*2.3)
+		var slot:=Vector2(offset,depth)*pitch
+		slots.append(slot)
+		health.append(member_hp)
+		velocity.append(Vector2.ZERO)
+		drift.append(Vector2.ZERO)
+		var spawn:=last+column*slot.x-heading*slot.y
+		if blocked(raid.g,foe,spawn):
+			spawn=last
+		positions.append(spawn)
+	foe.formation=positions
+
+func blocked(g: Node3D, foe: Dictionary, p: Vector2) -> bool:
+	if maxf(absf(p.x),absf(p.y))>=g.data.meta.limit: return true
+	if foe.lift>1.: return false
+	var r:=float(foe.stats.radius)
+	return p.distance_squared_to(g.position_xz)<pow(g.MAIN.HERO_BODY+r,2) or g._blocked(p,p,0.,r,"",false)
+
+# Reserve shoulders in a sparse grid once per order, not once per frame.
+# At a busy gate, spread into the adjacent files and then form deeper ranks.
+# Stagger orders over the interval instead of planning 2,000 new places
+# on a single tick. Expiry in siege time releases cells even after a kill.
+static func spread(raid: Node3D, taken: Dictionary[Vector2i,float]) -> void:
+	var now: float=raid.elapsed
+	for foe: Dictionary in raid.enemies:
+		if foe.hp>0: taken[Vector2i(Vector2(foe.at).round())]=now+THINK
+	for foe: Dictionary in raid.enemies:
+		if foe.hp>0 and foe.has("squad") and now>=foe.squad.next_order:
+			foe.squad._steer(raid.g,foe,taken,now)
+
+func _steer(g: Node3D, foe: Dictionary, taken: Dictionary[Vector2i,float], now: float) -> void:
+	next_order=now+THINK
+	var positions: PackedVector2Array=foe.formation
+	var side:=heading.orthogonal()
+	var at: Vector2=foe.at
+	var forward:=heading*minf(.55,float(foe.stats.speed)*THINK)
+	# Start with the previous file so that small changes of heading don't
+	# reshuffle the ranks. After each turn ease the formation back together.
+	for i in positions.size():
+		var p:=positions[i]
+		var slot:=slots[i]
+		var base:=at+side*slot.x-heading*slot.y
+		var sign_x:=1.0 if slot.x>=0 else -1.0
+		var aim:=base
+		var cell:=Vector2i(base.round())
+		if taken.get(cell,-1.)>now or blocked(g,foe,base):
+			for j in 18:
+				var offset:=drift[i] if j==0 else Vector2(sign_x*float(j%5),float(j/5))*PITCH_MIN
+				var candidate:=base+side*offset.x-heading*offset.y
+				var key:=Vector2i(candidate.round())
+				if taken.get(key,-1.)<=now and not blocked(g,foe,candidate):
+					aim=candidate
+					cell=key
+					drift[i]=offset
+					break
+		else: drift[i]=Vector2.ZERO
+		taken[cell]=next_order
+		# Approach the reserved place gradually. Fold back behind the
+		# point when a wall or a tree interrupts the direct path.
+		var correction:=(aim-p).limit_length(.52)
+		if blocked(g,foe,p+forward+correction):
+			correction=(at-p).limit_length(.4)
+			if blocked(g,foe,p+forward+correction):
+				correction=-forward
+		velocity[i]=correction/THINK
+
+func advance(foe: Dictionary, dt: float) -> void:
+	if slots.is_empty(): return
+	var positions: PackedVector2Array=foe.formation
+	var at: Vector2=foe.at
+	var motion:=at-last
+	last=at
+	if motion.length_squared()>.00001:
+		heading=heading.rotated(clampf(heading.angle_to(motion),-dt*3.,dt*3.))
+	for i in slots.size():
+		positions[i]+=motion+velocity[i]*dt
+	foe.formation=positions
+
+# A strike penetrates from its contact point towards adjacent soldiers.
+# The raid owns the total hit points (for target reservations and shields).
+# A heal can only fill wounded slots; it cannot award a second kill.
+func heal(foe: Dictionary, amount: int) -> void:
+	for i in health.size():
+		var gain:=mini(member_hp-health[i],amount)
+		health[i]+=gain
+		amount-=gain
+		if amount<=0: break
+	foe.hp=mini(foe.hp,member_hp*foe.units)
+
+func hit(raid: Node3D, foe: Dictionary, amount: int, contact: Vector2) -> void:
+	if amount<0:
+		heal(foe,-amount)
+		return
+	var positions: PackedVector2Array=foe.formation
+	while amount>0 and not health.is_empty():
+		var nearest:=0
+		var distance:=INF
+		for i in positions.size():
+			var d:=positions[i].distance_squared_to(contact)
+			if d<distance:
+				distance=d
+				nearest=i
+		var hurt:=mini(amount,health[nearest])
+		health[nearest]-=hurt
+		amount-=hurt
+		if health[nearest]>0: break
+		var at:=positions[nearest]
+		var xp:=reward_left/int(foe.units)
+		reward_left-=xp
+		foe.units-=1
+		health.remove_at(nearest)
+		positions.remove_at(nearest)
+		slots.remove_at(nearest)
+		velocity.remove_at(nearest)
+		drift.remove_at(nearest)
+		raid.casualty(foe,at,xp)
+	foe.formation=positions
+	if foe.hp==0: foe.units=0

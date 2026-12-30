@@ -121,7 +121,7 @@ func _mark(at: Vector2, level: int) -> void:
 # Cluster in dial pixels, not in world metres. Neighbour-cell lookup keeps
 # a column crossing a grid line together. Anchors stay fixed during a pass,
 # so a chain of stragglers cannot pull two separate fronts into one blob.
-func _gather(point: Vector2, cells: Dictionary) -> void:
+func _gather(point: Vector2, cells: Dictionary, units: int) -> void:
 	var cell := Vector2i((point/GROUP_GAP).floor())
 	var best := GROUP_GAP*GROUP_GAP
 	var chosen := -1
@@ -135,10 +135,10 @@ func _gather(point: Vector2, cells: Dictionary) -> void:
 				chosen = index
 	if chosen < 0:
 		cells[cell] = groups.size()
-		groups.append({"anchor":point,"sum":point,"count":1})
+		groups.append({"anchor":point,"sum":point*units,"count":units})
 	else:
-		groups[chosen].sum += point
-		groups[chosen].count += 1
+		groups[chosen].sum += point*units
+		groups[chosen].count += units
 
 func sample(cues: Array) -> void:
 	defense.sample()
@@ -169,7 +169,7 @@ func sample(cues: Array) -> void:
 						nearest_sq = distance_sq
 						nearest = point
 				else:
-					_gather(point,cells)
+					_gather(point,cells,foe.get("units",1))
 			urgent = urgent or close
 			_mark(at,3 if close else 1)
 	for i in range(groups.size()-1,-1,-1):
@@ -197,8 +197,7 @@ func _layout_packs() -> void:
 		if p.is_finite(): busy.append(Rect2(p-Vector2.ONE*7,Vector2.ONE*14))
 	for group in groups:
 		var center: Vector2 = group.center
-		var n: int = group.count
-		var width := 14.0 if n<10 else (19.0 if n<100 else 24.0)
+		var width := 8.0+6.0*str(group.count).length()
 		var box := Rect2(Vector2.ZERO,Vector2(width,14))
 		var inward := center.direction_to(MID)
 		var side := inward.orthogonal()
@@ -351,12 +350,13 @@ func _signals(phase: float) -> void:
 	var burst: Dictionary=signals.pulse
 	if burst.is_empty(): return
 	var dir: Vector2=signals.SIDES[burst.side]
-	var offset:=MID+dir*45+dir.orthogonal()*26-Vector2(20,10)
-	draw_style_box(UI.box(UI.INK,UI.GOLD,5),Rect2(offset,Vector2(40,20)))
+	var width:=maxi(40,21+str(burst.count).length()*8)
+	var offset:=MID+dir*45+dir.orthogonal()*26-Vector2(width*.5,10)
+	draw_style_box(UI.box(UI.INK,UI.GOLD,5),Rect2(offset,Vector2(width,20)))
 	# Two crossed blades keep the kill count distinct from scouts' arrows.
 	var pivot:=offset+Vector2(9,10)
 	for sign_x in [-1,1]:
 		var edge:=Vector2(sign_x*4,5)
 		draw_line(pivot+edge,pivot-edge,UI.GOLD,1.75,true)
 		draw_line(pivot+edge*.5-edge.orthogonal()*.35,pivot+edge*.5+edge.orthogonal()*.35,UI.GOLD,1.75,true)
-	draw_string(UI.body(),offset+Vector2(15,15),str(burst.count),HORIZONTAL_ALIGNMENT_CENTER,23,14,UI.GOLD)
+	draw_string(UI.body(),offset+Vector2(15,15),str(burst.count),HORIZONTAL_ALIGNMENT_CENTER,width-17,14,UI.GOLD)

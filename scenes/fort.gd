@@ -47,7 +47,8 @@ func _create_lighting() -> void:
 	sun.shadow_opacity = .88
 	add_child(sun)
 	cam = Camera3D.new()
-	cam.fov = 55.0
+	# Change focal length to preserve the orbit, central ray and collision checks.
+	cam.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(55.0) * .5) / MAIN.WORLD_VIEW_SCALE))
 	cam.far = 275
 	cam.current = true
 	add_child(cam)

@@ -2,7 +2,9 @@ extends SceneTree
 ## Run against live actors and towers on Frontier. Advance the siege clock
 ## manually to isolate one launch, including enemy shots and delayed effects.
 const AIM = preload("res://tests/aim_fixture.gd")
-const HP := 2000
+# Measure two complete broadsides and both eclipse hits without overkill.
+const HP := 10000
+const EXPECTED_DAMAGE_SCALE := 5.4
 const STEP := .025
 const HOME := Vector2(4,4)
 var fort: Node3D
@@ -97,13 +99,13 @@ func damage_over_time() -> void:
 	# Inspect actual bolt impact, then every HP transition. Both states use
 	# the siege clock. Poison should neither stun nor cancel a queued attack.
 	reset(4)
-	# A boosted hit keeps the full twelve-tick dose. The unboosted dose
-	# below deals eight single points, without zero-damage events.
+	# Ten base damage, 80% bonus and the horde multiplier give a 97-point
+	# impact. The poison budget of 72 must be paid as twelve even ticks.
 	rig.boosts={"damage":80}
 	var foe := enemy(5)
 	fire(foe)
 	advance(.32)
-	check(foe.hp==HP-19 and c.dots.size()==1,"poison bolt")
+	check(foe.hp==HP-97 and c.dots.size()==1,"poison bolt")
 	var history := [foe.hp]
 	for i in 12:
 		var tick_at: float = c.dots[foe.id+"Y"].at if c.dots.has(foe.id+"Y") else raid.elapsed
@@ -111,9 +113,9 @@ func damage_over_time() -> void:
 		while raid.elapsed+STEP<tick_at-.00001: advance(STEP)
 		check(foe.hp==history.back(),"no early poison tick")
 		advance(STEP)
-		check(history.back()-foe.hp in [1,2],"one small poison tick")
+		check(history.back()-foe.hp==6,"one small poison tick")
 		history.append(foe.hp)
-	check(history.front()-foe.hp==16,"scaled poison budget over twelve ticks")
+	check(history.front()-foe.hp==72,"scaled poison budget over twelve ticks")
 	check(c.dots.is_empty() and foe.forge_poison<=raid.elapsed+.00001,"poison expires")
 	print("POISON HP ",history)
 	reset(7)
@@ -162,7 +164,8 @@ func damage_over_time() -> void:
 	check(foe.hp == HP and nearby.hp == foe.hp and far.hp == HP,"burn only splash victims")
 
 	reset(4)
-	foe = enemy(5,0,"orc",13)
+	# One hit (54), the first poison tick (3) and exactly one HP left.
+	foe = enemy(5,0,"orc",58)
 	var kills: int = raid.kills
 	var xp: int = g.experience.xp
 	fire(foe)
@@ -286,7 +289,7 @@ func basics() -> void:
 	check(raid.throwers.shots.size()==1 and raid.throwers.reservations.size()==1,"one independent raven interception")
 	check(intercepted.has("stopped_at") and intercepted.model.is_queued_for_deletion(),"intercept ends the flight cue and detaches the rock")
 	advance(.36)
-	check(front.hp == HP-27,"returned stone hits thrower")
+	check(front.hp == HP-roundi(25*EXPECTED_DAMAGE_SCALE),"returned stone hits thrower")
 	reset(22,true)
 	front = enemy(5)
 	check(c._target(rig,22).is_empty(),"no split meteor on a lone target in the gap")
@@ -300,7 +303,7 @@ func basics() -> void:
 	front = enemy(5)
 	fire(front)
 	advance(.8)
-	check(impacts("trap")==1 and HP-front.hp == roundi(c.ATTACKS[28][1]*1.08)+c.dots[front.id+"Y"].total-c.dots[front.id+"Y"].remaining,"single poison tripwire")
+	check(impacts("trap")==1 and HP-front.hp == roundi(c.ATTACKS[28][1]*EXPECTED_DAMAGE_SCALE)+c.dots[front.id+"Y"].total-c.dots[front.id+"Y"].remaining,"single poison tripwire")
 	outer = enemy(5,1.62)
 	advance(.5)
 	check(outer.hp == HP,"no second trigger")
@@ -493,8 +496,8 @@ func frost() -> void:
 	var right := enemy(8,4)
 	fire(target)
 	advance(1.3)
-	var direct := roundi(130*1.08)
-	var repeat_damage := roundi(65*1.08)
+	var direct := roundi(130*EXPECTED_DAMAGE_SCALE)
+	var repeat_damage := roundi(65*EXPECTED_DAMAGE_SCALE)
 	check(HP-left.hp==direct and HP-right.hp==direct,"one full hit for each new broadside target")
 	check(HP-rear.hp==direct+3*repeat_damage,"two half hits plus vulnerability on overlapping blasts")
 	advance(2.8)
@@ -545,7 +548,7 @@ func control() -> void:
 	var poison: Dictionary = c.dots[front.id+"Y"]
 	fire(front)
 	advance(.4)
-	check(front.forge_poison==0.0 and HP-front.hp==roundi(c.ATTACKS[48][1]*1.08)+poison.total,"consume other tower's poison once")
+	check(front.forge_poison==0.0 and HP-front.hp==roundi(c.ATTACKS[48][1]*EXPECTED_DAMAGE_SCALE)+poison.total,"consume other tower's poison once")
 	reset(49)
 	front = enemy(2)
 	back = enemy(8)
@@ -662,13 +665,16 @@ func control() -> void:
 	front = enemy(5)
 	rig.boosts={"rate":100}
 	fire(front)
-	advance(.24)
+	# With double rate, the 0.4 s cycle fires at 0.145 and 0.265 s.
+	advance(.125)
 	check(impacts("line")==0,"accelerated eclipse dealt damage during wind-up")
-	advance(.11)
+	advance(STEP)
 	check(impacts("line")==1,"accelerated eclipse missed first ray")
-	advance(.25)
+	advance(.10)
+	check(impacts("line")==1,"accelerated eclipse fired its second ray early")
+	advance(STEP)
 	check(impacts("line")==2 and HP-front.hp==solo,"both hits follow the faster cycle")
-	advance(.23)
+	advance(.15)
 	check(not AIM.MOTION.fit(rig).volley,"old eclipse still holds the faster bearing")
 	c.reset()
 	check(c.pending.is_empty() and c.stones.is_empty() and c.dots.is_empty() and c.aim_rules.marks.is_empty(),"wave cleanup")

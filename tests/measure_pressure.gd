@@ -52,18 +52,18 @@ func _sample_approach() -> void:
 			var boss: Dictionary=bosses[foe.id]
 			boss.distance=minf(boss.distance,foe.at.length())
 
-func _report(count: int) -> void:
-	super._report(count)
+func _report(opening: Dictionary, cursor_index: int) -> void:
+	super._report(opening,cursor_index)
 	_observe_hits()
-	print("CONTACT ",previous_wave," near12=",near_fort.size()-at_fort," near6=",near_fire.size()-at_fire,
+	print("CONTACT ",previous_wave," near12=",reached_fort-at_fort," near6=",reached_fire-at_fire,
 		" hits=",hits," siege=",siege_hits," chief=",boss_hits," wall=",wall_hits,
 		" lost=",lost-fallen," disruptions=",disruptions)
 	for id: String in bosses.keys():
 		var row: Dictionary=bosses[id]
 		print("CHIEF ",previous_wave," id=",id," name=",row.skin," gap=",snappedf(row.distance,.1)," hits=",row.hits)
 		if not g.siege.enemies.any(func(foe): return foe.id==id and foe.hp>0): bosses.erase(id)
-	at_fort=near_fort.size()
-	at_fire=near_fire.size()
+	at_fort=reached_fort
+	at_fire=reached_fire
 	fallen=lost
 	hits=0
 	wall_hits=0

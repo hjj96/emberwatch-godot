@@ -38,7 +38,7 @@ const ATTACKS := {
 	44:["bridge",92,1.68,18.0,4.0], 45:["boom",210,3.15,19.0,4.1],
 	46:["storm_eye",98,4.0,18.0,2.85], 47:["hydra",0,3.2,16.0,1.65],
 	48:["ignite_poison",164,1.4,18.0,3.65], 49:["spruce",205,1.45,17.0,2.75],
-	50:["fireworks",60,4.2,21.0,2.25], 51:["frost",0,1.05,15.0,0.0],
+	50:["fireworks",62,4.2,21.0,2.25], 51:["frost",0,1.05,15.0,0.0],
 	52:["rink",0,3.4,17.0,2.8], 53:["ice_shell",0,2.65,16.0,2.75],
 	54:["ice_shards",0,1.32,18.0,1.8], 55:["ridge",0,2.65,17.0,1.6],
 	56:["snowball",0,2.3,17.0,1.7], 57:["volcano",0,3.5,13.0,3.3],
@@ -377,7 +377,9 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 	if id == 65: s.eclipse_scale = MOTION.eclipse_scale(interval)
 	# The next knife volley retires the previous traps. Leave time to land
 	# and test contact even when rate cards shorten the reload.
-	if id == 18: s.knife_flight = minf(.55 if s.alternate else .21, interval*.70)
+	if id == 18:
+		# The split shot needs a second simulation step to arm its traps.
+		s.knife_flight = minf(.55,interval*.5) if s.alternate else minf(.21,interval*.70)
 	var muzzle: Vector3 = MOTION.fire(row,heading,battle.elapsed,interval)
 	row.erase("forge_tracking")
 	row.last_shot = battle.elapsed
@@ -869,7 +871,7 @@ func _hurt(s: Dictionary, foe: Dictionary, damage: int, rune: String, primary: b
 		# Shatter only boosts this hit. Natural arcs resolve before conduction.
 		var impact := damage if rune=="L" else COMBOS.impact(self,s,foe,rune,damage)
 		var direct: bool = s.mode != "field"
-		dealt=battle._damage(foe,impact,s.origin,id in SHOVE and foe.family != "champion",&"",0,&"support",direct)
+		dealt=battle.tower_hit(foe,impact,s.origin,id in SHOVE and foe.family != "champion",&"",0,&"support",direct)
 		if rune == "F" and foe.hp>0: _burn(foe,BURN_SECONDS)
 	if s.get("revision",0)>0:
 		var effect: String=""
@@ -921,5 +923,5 @@ func _tick_dots(now: float) -> void:
 			spot.at += spot.interval
 			spot.left -= 1
 			spot.remaining -= amount
-			battle._damage(spot.foe,amount,spot.from,false,&"",0,&"support",false,true)
+			battle.tower_hit(spot.foe,amount,spot.from,false,&"",0,&"support",false,true)
 		if spot.left <= 0 or spot.foe.hp <= 0: dots.erase(key)

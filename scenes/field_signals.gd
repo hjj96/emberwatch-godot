@@ -70,16 +70,17 @@ func defeated(g: Node3D, foe: Dictionary) -> void:
 	var at: Vector2=foe.at
 	var point:=Vector3(at.x,g.ground(at)+foe.get("lift",0.)+.7,at.y)
 	if g.cam.is_position_in_frustum(point): return
-	record(side(at),g.now)
+	# Defeat is reported once when the final member falls.
+	record(side(at),g.now,foe.get("initial_units",1))
 
-func record(index: int, now: float) -> void:
+func record(index: int, now: float, count:=1) -> void:
 	if not pulse.is_empty() and now-pulse.time<WINDOW and index==pulse.side:
-		pulse.count+=1
+		pulse.count+=count
 		return
 	if now<_next: return
 	var times: Array=_deaths[index]
 	while not times.is_empty() and now-times.front()>WINDOW: times.pop_front()
-	times.append(now)
+	for i in count: times.append(now)
 	if times.size()<BURST: return
 	pulse={"side":index,"count":times.size(),"time":now}
 	_next=now+COOLDOWN
@@ -110,7 +111,7 @@ func sample(g: Node3D) -> void:
 	var best := -INF
 	for foe: Dictionary in raid.enemies:
 		if foe.hp<=0 or foe.get("lab",false): continue
-		alive+=1
+		alive+=int(foe.get("units",1))
 		var at: Vector2=foe.at
 		if not camp_target and g.hearth_call.in_reach(foe,Vector2.ZERO): camp_target=true
 		if not hero_target and g.hearth_call.in_reach(foe,g.position_xz): hero_target=true

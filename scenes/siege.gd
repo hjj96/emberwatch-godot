@@ -63,6 +63,7 @@ const CROWD_CELL := 2.4
 const NO_PEERS := []
 const CrowdSpawn = preload("res://scenes/crowd_spawn.gd")
 const CrowdMotion = preload("res://scenes/crowd_motion.gd")
+enum StepMode { FREE, MARCH, BRACE, RECOIL }
 var motion: RefCounted=CrowdMotion.new()
 var planning_steps:=false
 var _view_space: Transform3D
@@ -1264,7 +1265,7 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 		_bat(foe,dt)
 		return
 	var at: Vector2=foe.at
-	var locomoting:=false
+	var mode:=StepMode.FREE
 	if foe.has("forest_edge") and at.dot(foe.raid_axis)<=float(foe.forest_edge)+.24:
 		foe.erase("forest_edge")
 		g.events.append({"kind":"forestExit","id":foe.id,"portal":foe.raid.portal,"at":at,"time":elapsed})
@@ -1281,6 +1282,9 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 	var forward := at.direction_to(_lane_target(foe,seek))
 	if g.battle_forge and not g.battle_forge.combat.stones.is_empty() and _stone_contact(foe,forward,dt): return
 	if foe.stun>0:
+		# Keep the mode through touchdown. The impulse expires before
+		# crowd contacts are resolved, but that last step is still forced.
+		mode=StepMode.RECOIL
 		_interrupt_orc(foe)
 		if foe.has("throw_order"): throwers.abort(foe,"displaced")
 		var impulse: Dictionary=foe.get("axe_recoil",{})
@@ -1364,11 +1368,11 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 				if foe.has("forest_edge"): pace*=1.13
 				var previous: Vector2=foe.get("tide_velocity",Vector2.ZERO)
 				velocity=previous.lerp(velocity*pace,1.0-exp(-(13.5 if previous.dot(velocity)>=0.0 else 21.0)*dt))
-				locomoting=true
+				mode=StepMode.MARCH
 			# Keep the raid acceleration independent of frost, including the
 			# first and last steps of a slow on an already moving formation.
 			_move(foe,at+velocity*dt*ice_speed)
-			if locomoting:
+			if mode==StepMode.MARCH:
 				# On a wall or tree slide, retain the speed that actually got through.
 				var actual: Vector2=(foe.at-at)/maxf(dt*ice_speed,.001)
 				foe.tide_velocity=velocity.lerp(actual,.55)
@@ -1377,7 +1381,7 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 			if at.distance_squared_to(foe.at)<pow(float(foe.stats.speed)*dt*ice_speed*.42,2):
 				foe.stuck+=dt
 				if foe.stuck>=2.0 and _clear_blocker(foe,step):
-					locomoting=false
+					mode=StepMode.FREE
 				elif foe.stuck>.20 and elapsed>=foe.replan and (not foe.has("raid") or raid_path_budget>0):
 					if foe.has("raid"): raid_path_budget-=1
 					foe.route=_march_route(foe)
@@ -1390,12 +1394,13 @@ func _enemy(foe: Dictionary, dt: float) -> void:
 		else:
 			forward=at.direction_to(Reach.foot(g.build.shape(panel),at))
 			if foe.family not in ["guardian","brute"]: _wall_begin(foe,panel,forward)
-	var planting:=foe.has("hero_swing") or foe.has("wall_order") or foe.has("heavy_order")
-	if planting: Reach.brace(self,foe,dt)
-	if foe.has("raid") and not locomoting:
+	if foe.has("hero_swing") or foe.has("wall_order") or foe.has("heavy_order"):
+		mode=StepMode.BRACE
+		Reach.brace(self,foe,dt)
+	if foe.has("raid") and mode!=StepMode.MARCH:
 		var old: Vector2=foe.get("tide_velocity",Vector2.ZERO)
 		foe.tide_velocity=old.move_toward(Vector2.ZERO,dt*19.0)
-	_pose(foe,forward,at.distance_to(foe.at),dt,planting)
+	_pose(foe,forward,at.distance_to(foe.at),dt,mode)
 
 func _woodland_pose(foe: Dictionary, passage: WoodlandMotion, dist: float, dt: float, banner: bool, relaxed: bool) -> void:
 	var at: Vector2=foe.at
@@ -1437,23 +1442,37 @@ func _native_pose(foe: Dictionary, forward: Vector2, dist: float, dt: float, pas
 	var swing := sin(PI*clampf((elapsed-float(foe.strike))/.31,0.0,1.0))
 	_woodland_pose(foe,passage,dist,dt,false,not recoil and not overlay and swing<.04 and contact.w<.035)
 
-func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float, planting := false) -> void:
+# Use the same padded orthographic bounds for both types of rig. The
+# margin lets the animation catch up before the first limb enters view.
+func _in_view(position_world: Vector3) -> bool:
+	if _detail_edge.x<=0.0:
+		return g.cam and g.cam.is_position_in_frustum(position_world)
+	var centre:=_view_space*position_world
+	return absf(centre.x)<=_detail_edge.x and absf(centre.y)<=_detail_edge.y
+
+func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float, mode:=StepMode.FREE) -> void:
 	if planning_steps and foe.has("walk_origin"):
 		var origin: Vector2=foe.walk_origin
-		var wish: Vector2=foe.at-origin
-		if dist>0.0 and not planting and foe.stun<=0 and not foe.has("axe_recoil") and not foe.has("bat_hunt"):
-			var step: Vector2=motion.plan(foe,origin,wish,dt)
+		var step: Vector2=foe.at-origin
+		if dist>0.0 and mode!=StepMode.BRACE and foe.stun<=0 and not foe.has("axe_recoil") and not foe.has("bat_hunt"):
+			var wish:=step
+			step=motion.plan(foe,origin,wish,dt)
 			if not step.is_equal_approx(wish):
 				if foe.family!="flyer" and g._blocked(origin,origin+step,0.0,foe.stats.radius):
 					step=motion.straight(wish)
 				foe.at=origin+step
-				if step.length_squared()>.00001: forward=step.normalized()
+				if mode==StepMode.FREE and step.length_squared()>.00001:
+					forward=step.normalized()
+		# A wall can consume the whole step. Keep easing the marching
+		# heading on that tick too, without filtering strike or recoil aim.
+		if mode==StepMode.MARCH:
+			forward=CrowdMotion.facing(foe,forward,step,dt)
 		dist=origin.distance_to(foe.at)
 		foe.walk_velocity=(foe.at-origin)/maxf(dt,.001)
 	var node: Node3D=foe.node
 	if foe.has("bestiary"):
 		node.position=_world(foe.at,float(foe.lift))
-		node.pose(foe,forward,dist,dt,elapsed)
+		node.pose(foe,forward,dist,dt,elapsed,_in_view(node.global_position+Vector3.UP*foe.hit_height))
 		if foe.strike==elapsed and foe.bestiary==BestiaryActor.Mammoth.ID and foe.get("stamped",-1.)!=elapsed:
 			foe.stamped=elapsed
 			enemy_fx.glacier(self,node,false)
@@ -1483,8 +1502,7 @@ func _pose(foe: Dictionary, forward: Vector2, dist: float, dt: float, planting :
 	# Only skip the extra hand and shoulder accents, outside the overhead
 	# view plus a weapon-length margin. Gait and combat keep ticking.
 	if range2<OrcStance.FAR2 and planning_steps and _detail_edge.x>0.0:
-		var centre:=_view_space*(node.global_position+Vector3.UP)
-		if absf(centre.x)>_detail_edge.x or absf(centre.y)>_detail_edge.y:
+		if not _in_view(node.global_position+Vector3.UP):
 			stance=null
 			range2=INF
 	if not stance and range2<OrcStance.FAR2 and OrcPerformance.orc(foe) and foe.parts.has_all(OrcStance.JOINTS):
@@ -2052,7 +2070,8 @@ func tick(dt: float) -> void:
 			var step: Vector3=horde_kernel.advance(foe,dt,raid_leads)
 			foe.goal=target
 			if step.z>=0:
-				_pose(foe,Vector2(step.x,step.y),step.z,dt)
+				var mode:=StepMode.MARCH if foe.has("raid") and foe.family!="flyer" else StepMode.FREE
+				_pose(foe,Vector2(step.x,step.y),step.z,dt,mode)
 				continue
 		_enemy(foe,dt)
 	planning_steps=false

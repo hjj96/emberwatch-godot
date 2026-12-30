@@ -92,6 +92,13 @@ func _run() -> void:
 		_check(not forge.apply_boost(tower,card.duplicate()) and not fx.is_processing(),"stale card flashed")
 		_check(forge.apply_boost(tower,card),"valid boost rejected")
 		await _check_pulse(stat)
+	# +100% range is only the first card. Each remaining legal step
+	# still deserves a pulse, including the one that reaches x3.
+	for total in [150,175,200]:
+		var more:={"stat":"range","percent":100}
+		game.experience.boosts.append(more)
+		_check(forge.apply_boost(tower,more) and rig.boosts.range==total,"range step %d"%total)
+		await _check_pulse("range")
 	var capped := {"stat":"range","percent":55}
 	game.experience.boosts.append(capped)
 	_check(not forge.apply_boost(tower,capped) and not fx.is_processing(),"capped stat flashed")

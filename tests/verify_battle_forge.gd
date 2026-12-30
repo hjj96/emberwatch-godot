@@ -38,7 +38,10 @@ func _run() -> void:
 			check(xp.choose(slot) and forge.card_count(tower)==count+1,"earned the selected tower")
 			picks += 1
 			if picks==2: break
-		check(picks==2 and xp.pending==0,"two tower picks per level")
+		if picks==1:
+			var bonus: int=xp.choices.find_custom(func(c): return c.stat not in ["base","walls"])
+			check(bonus>=0 and xp.choose(bonus),"take an upgrade beside the sole tower")
+		check(picks>=1 and xp.pending==0,"draft complete with at least one tower")
 		if forge.card_count(1)>0 and forge.card_count(11)>0: break
 	check(forge.card_count(1)>0 and forge.card_count(11)>0,"earn ballista and fire catapult from level-ups")
 	check(siege.begin(),"start wave")

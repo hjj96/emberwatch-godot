@@ -387,6 +387,7 @@ func _spawn(entry: Dictionary) -> bool:
 				across=Vector2(-to_center.y,to_center.x)
 		goal=to_center*2.9+across*(spread*.94+float(entry.raid_hook))
 		if wave==1: goal=to_center*3.1+across*spread*.30
+		elif entry.get("threat",0)==6 or entry.get("warlord",false): goal=to_center*2.9
 	var skin := String(entry.get("bestiary", ""))
 	var family := String(entry.type)
 	var palettes := ["Moss","Crest","Slate","Ash","RedAsh","CreamCrest"]
@@ -440,7 +441,7 @@ func _spawn(entry: Dictionary) -> bool:
 	if skin.is_empty() and parts.is_empty() and not guardian: parts=_motion_parts(model)
 	if guardian: LegacyGaze.bind(parts,model,true)
 	var foe := {"id":"w%d-foe-%d"%[wave,spawn_index+1],"at":spawn,"goal":goal,
-		"hp":int(entry.get("hp",db.mage.hp if family=="mage" and skin.is_empty() else stats.hp)),
+		"hp":int(entry.hp) if entry.has("hp") else ThreatRoster.health(entry),
 		"type":family if not skin.is_empty() else entry.type,"threat":ThreatRoster.level(entry),
 		"family":family,"warlord":warlord,"carries_bow":skin.is_empty() and not guardian and model_key.ends_with("__Crest"),"thrower":entry.get("thrower",false),"shard":entry.get("shard",false),"stats":stats,"node":model,"parts":parts,"strike":-1.0,"next":0.0,
 		"march_id":spawn_index,"stride":float(spawn_index)*.173,"lift":2.5 if family=="flyer" else 0.0,"dive":-9.0,
@@ -460,14 +461,11 @@ func _spawn(entry: Dictionary) -> bool:
 		foe.hit_height=0.0
 	elif foe.carries_bow:
 		foe.threat = 3
-	# Scheduled HP includes threat. Explicit overrides are final values.
-	if not entry.has("hp"):
-		foe.hp = ThreatRoster.combat_hp(foe.hp, foe.threat)
-	if not skin.is_empty(): stats.hp = foe.hp
+		# An unstyled manual spawn may inherit the archer model from its slot.
+		if not entry.has("hp"): foe.hp=ThreatRoster.health({"type":"runner","archer":true})
+	stats.hp=foe.hp
 	if entry.get("haste",false):
 		foe.stats.speed*=g.arcade_horde.PRESSURE.EVENTS.HASTE
-	# The roster's archer is tougher than a light runner. The Crest skin
-	# alone also appears on ordinary units and does not change their armour.
 	if entry.get("archer",false): foe.archer = true
 	if entry.get("arcade_elite",false):
 		foe.id="warlord-boss"
@@ -491,8 +489,10 @@ func _spawn(entry: Dictionary) -> bool:
 			# longer diagonal roads need a faster march than the axes do.
 			var road:=spawn.distance_to(forest.neck)+Vector2(forest.neck).length()-17.0 if not forest.is_empty() else spawn.length()-17.0
 			var speed:=road/float(entry.approach_seconds)
-			if entry.get("haste",false): speed*=g.arcade_horde.PRESSURE.EVENTS.HASTE
-			foe.approach_pace=clampf(speed/float(stats.speed),.95,2.85)
+			# March in formation outside the fort. Haste comes into play
+			# as normal movement resumes, like other combat speed bonuses.
+			if wave>=3: foe.approach_pace=minf(speed,5.4)/float(stats.speed)
+			else: foe.approach_pace=clampf(speed/float(stats.speed),.95,2.85)
 		foe.raid_link=family!="flyer"
 		foe.raid_axis=to_center
 		if not forest.is_empty() and family!="flyer":
@@ -535,6 +535,7 @@ func _spawn(entry: Dictionary) -> bool:
 	var slot:=int(entry.get("raid_slot",rank%5))
 	var variation:=fposmod((spawn_index+1)*.61803398875,1.0)-.5
 	foe.march_lane=clampf((2-slot)*1.48+variation*1.35,-3.6,3.6)
+	if foe.threat==6 or warlord: foe.march_lane=0.0
 	if skin.is_empty() and horde_kernel and family in ["runner","orc","champion","bone","brute"] and not foe.thrower:
 		var gait: RefCounted=ClassDB.instantiate("EmberGait")
 		var tag:=OrcPerformance.role(foe)
@@ -615,7 +616,10 @@ func _collapse_model(row: Dictionary) -> void:
 func _structure_hit(row: Dictionary, foe: Dictionary, spell := 0) -> void:
 	if row.hp<=0: return
 	var raw:=spell if spell>0 else int(foe.stats.damage)
-	if spell<=0 and foe.has("bestiary"): raw=roundi(raw*float(foe.stats.get("siege",1.0)))
+	if foe.get("threat",0)==6:
+		if not boss_combat.disrupted(foe,elapsed): raw=roundi(raw*boss_combat.SIEGE)
+	elif spell<=0 and foe.has("bestiary"):
+		raw=roundi(raw*float(foe.stats.get("siege",1.0)))
 	if spell<=0 and elapsed<float(foe.get("embers_until",0.0)): raw=roundi(raw*1.30)
 	# An exposed gun takes the full melee blow. Stone panels retain
 	# their siege resistance. Ranged chips and boss spells are unchanged.
@@ -1821,18 +1825,25 @@ func _body_landed(node: Node3D, family: String, species: String) -> void:
 	g.siege_audio.actors.enemy("land",{"at":Vector2(node.position.x,node.position.z),
 		"family":family,"bestiary":species})
 
-func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_style := &"", axe_part := 0, number_kind := DamageType.SUPPORT, direct := true, poison_tick := false, hero_axe := false) -> void:
-	if foe.hp<=0 or amount<=0: return
+# Return the impact actually absorbed by plate and health before a possible
+# resurrection. Hits on armour count for feedback, hero charge and records.
+func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_style := &"", axe_part := 0, number_kind := DamageType.SUPPORT, direct := true, poison_tick := false, hero_axe := false) -> int:
+	if foe.hp<=0 or amount<=0: return 0
 	if direct and foe.has("forge_shell"):
 		foe.erase("forge_shell")
+	# A landed hero strike opens the boss to allied fire for a short window.
+	if foe.get("threat",0)==6:
+		if hero_axe: boss_combat.disrupt(self,foe)
+		if boss_combat.disrupted(foe,elapsed): amount=roundi(amount*boss_combat.VULNERABLE)
 	# Apply vulnerability once at the common damage entry, before shields.
 	if foe.get("forge_burn",0.0)>elapsed:
 		amount+=FORGE_BALANCE.fire_bonus(foe,amount,direct,elapsed)
 	amount=RALLY.absorb(foe,amount,elapsed)
-	if amount<=0: return
-	var before:=int(foe.hp)
-	foe.hp=maxi(0,before-amount)
-	if foe.has("plate_floor"): g.arcade_horde.PRESSURE.EVENTS.check_plate(foe)
+	if amount<=0: return 0
+	var before:=int(foe.hp)+int(foe.get("plate",0))
+	var injury: int=g.arcade_horde.PRESSURE.EVENTS.absorb(foe,amount) if foe.has("plate") else amount
+	foe.hp=maxi(0,int(foe.hp)-injury)
+	var dealt:=mini(before,amount)
 	RALLY.revive(foe,elapsed)
 	if g.battle_forge: g.battle_forge.combat.resonance.received(foe,before,amount)
 	if foe.hp>0 and direct: g.siege_audio.actors.enemy("hurt",foe)
@@ -1844,15 +1855,15 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 		var lift: float=foe.lift
 		var height:=DamageType.crown(foe)
 		var kind:=number_kind if axe_style==&"" else DamageType.HEAVY if axe_style==&"overhead" and axe_part==0 else DamageType.STRIKE
-		g.show_damage(StringName(foe.id),_world(foe.at,lift+height),mini(before,amount),kind)
+		g.show_damage(StringName(foe.id),_world(foe.at,lift+height),dealt,kind)
 	# Frequent venom ticks must not repeatedly cancel attacks or replay a hit.
 	# Lethal ticks still follow the normal death, rewards and cleanup path.
-	if poison_tick and foe.hp>0: return
+	if poison_tick and foe.hp>0: return dealt
 	# Artillery also uses axe recoil profiles. Only the hero's own combo
 	# grants poise. Keep damage feedback, but leave the current attack and
 	# any existing control effect untouched, including the animation.
 	var impulse:=_axe_impulse(foe) if hero_axe and foe.hp>0 else 1.0
-	if impulse==0.0: return
+	if impulse==0.0: return dealt
 	if g.engineering: impulse*=g.engineering.lab.impact(foe)
 	var axe_recoil: Dictionary={}
 	if axe_style!=&"" and shove and EnemyMelee.biped(foe) and not foe.has("gust") and float(foe.lift)<.15:
@@ -1909,10 +1920,10 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 			fall=EnemyFall.new(g,foe,from.direction_to(foe.at),energy,axe_recoil,elapsed)
 		if foe.has("bestiary"):
 			node.die(_body_landed.bind(node,foe.family,foe.bestiary),fall)
-			return
+			return dealt
 		if DisplayServer.get_name()=="headless":
 			node.queue_free()
-			return
+			return dealt
 		var landed := _body_landed.bind(node,foe.family,"")
 		node.set_meta("trial_effect",true)
 		for title in node.find_children("*","Label3D",true,false): title.hide()
@@ -1938,6 +1949,7 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 			foe.stun=.205
 			foe.push=from.direction_to(foe.at)*(3.9*impulse)
 		if not foe.has("raid"): g._chips(foe.at,"stone")
+	return dealt
 
 # All four melee weapons go through the same obstruction, poise, damage,
 # kill and reward paths. A direct call without a move remains the basic axe.
@@ -1973,8 +1985,8 @@ func axe(heading: float, style:=&"", move:Dictionary={}) -> int:
 		var at: Vector2=foe.at
 		var root_height: float = foe.lift if foe.family=="flyer" else float(foe.node.position.y)-g.ground(at)
 		var height: float = root_height+float(foe.get("hit_height",.83*ThreatRoster.FIELD_SCALE))
-		_damage(foe,amount,from,true,style,i,DamageType.SUPPORT,true,false,true)
-		last_axe_impacts.append({"at":at,"family":foe.family,"remaining_hp":foe.hp,"id":foe.id,"height":height,"actual_damage":before-int(foe.hp)})
+		var dealt:=_damage(foe,amount,from,true,style,i,DamageType.SUPPORT,true,false,true)
+		last_axe_impacts.append({"at":at,"family":foe.family,"remaining_hp":foe.hp,"id":foe.id,"height":height,"actual_damage":dealt})
 		g.events.append({"kind":"axeHit","weapon":move.get("weapon",Forms.AXE),"target":foe.id,"hp_before":before,"hp":foe.hp,"damage":amount,"style":style,"at":at})
 	return count
 
@@ -2023,7 +2035,12 @@ func tick(dt: float) -> void:
 		# A full field pauses only the front of the queue. Leave later
 		# departures on time and drain the backlog at most maxBurst per tick.
 		if enemies.size()>=cap: break
-		if not _spawn(opening.queue[spawn_index]):
+		var entry: Dictionary=opening.queue[spawn_index]
+		if not _spawn(entry):
+			# A packed gate must not block every other front for the rest
+			# of the wave. Retry on the same side without losing the actor.
+			if entry.has("gate") and is_instance_valid(g.raid_forest):
+				entry.gate=g.raid_forest.next_gate(entry.gate)
 			departure_delay+=.15
 			break
 		spawn_index+=1

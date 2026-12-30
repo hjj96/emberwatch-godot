@@ -135,13 +135,13 @@ func _cadence(id: int) -> void:
 	var base: Dictionary=g.build.upgrades.profile(rig.type)
 	var original: float=base.interval if id<=3 else combat.ATTACKS[id][2]
 	var saved: Dictionary=rig.get("boosts",{})
-	for boost in [0,50,300]:
+	for boost in [0,50,200,300]:
 		rig.boosts={"rate":boost}
 		var actual: float
 		if id==1: actual=siege._bolt_cycle(rig,base)
 		elif id<=3: actual=siege.heavy._cycle(rig)
 		else: actual=combat._cooldown(rig,id)
-		check(is_equal_approx(actual,original/(2.*(1.+boost*.01))),"fire rate x2 with %d%% boost"%boost)
+		check(is_equal_approx(actual,original/(2.*(1.+mini(boost,200)*.01))),"fire rate x2 with %d%% boost"%boost)
 	rig.boosts=saved
 
 func _power(id: int, branch: String) -> int:

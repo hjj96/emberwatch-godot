@@ -58,23 +58,30 @@ func capture(label: String) -> void:
 	g._set_play_focus(true)
 
 func rosters() -> void:
-	var kinds:={3:"bats",5:"rush",6:"siege",8:"armor",12:"rush",14:"siege",16:"armor",18:"bats",20:"rush",22:"siege"}
+	var kinds:={3:"bats",5:"rush",6:"siege",8:"armor",12:"rush",14:"siege",16:"armor",18:"wings",20:"rush",22:"siege"}
 	for wave in range(1,25):
 		var plan: Dictionary=mode.plan(wave)
 		var data:=SCOUT.summarize(plan,wave)
 		check(plan.event==kinds.get(wave,""),"event "+str(wave))
 		check(data.total==plan.queue.size()+int(wave==24),"total %d"%wave)
 		check(not data.chief.is_empty()==(wave in [7,8,9,10,11,13,15,17,19,21,23,24]),"boss %d"%wave)
+		var boss: Array=plan.queue.filter(func(r): return r.threat==6)
+		var road: int=0 if wave==24 else -1 if boss.is_empty() else boss[0].portal
+		check(data.boss_front==road,"announced boss approach %d"%wave)
 		for side in 4:
 			var count: int=plan.queue.filter(func(r): return r.portal==side).size()
 			check(data.fronts[side]==count+int(wave==24 and side==0),"front %d of %d"%[side,wave])
 		check(data.bats==plan.queue.filter(func(r): return r.type=="flyer").size(),"bats")
 		if wave==3: check(data.bats>=10,"small swarm")
-		if wave in [5,6,8]: check(data.special>=10,"specialists")
+		if wave in kinds and wave!=3: check(data.special>=10,"specialists %d"%wave)
+		if wave in [6,14,22]:
+			var engines: int=plan.queue.filter(func(r): return PRESSURE.THREATS.UNITS.get(r.get("bestiary",""),{}).has("siege")).size()
+			check(data.special==engines,"siege forecast")
+		if wave==18: check(data.bats==0 and data.special>20,"winged assault without retired bats")
 		if wave in kinds: print("Wave ",wave," ",data.heading," ",data.tags," fronts=",data.fronts)
 	for step in 20:
 		var plan:=PRESSURE.plan(25+step,g.data.meta.portals,true,25)
-		check(plan.event==["bats","","rush","","siege","","armor",""][step%8],"endless %d"%step)
+		check(plan.event==["wings","","rush","","siege","","armor",""][step%8],"endless %d"%step)
 		check(plan.queue.any(func(r): return r.threat==6)==(step%2==1),"endless boss %d"%step)
 		if step%2==1:
 			check(SCOUT.summarize(plan,25+step).chief in SCOUT.BOSS.values(),"named warning %d"%step)
@@ -88,16 +95,16 @@ func spawned_modifiers() -> void:
 	var siege: Dictionary=mode.plan(6).queue.filter(func(r): return r.get("bestiary","")=="03-sapper").front()
 	raid._spawn(siege)
 	raid.spawn_index+=1
-	check(raid.enemies.back().stats.siege==1.6,"sapper")
+	check(raid.enemies.back().stats.siege==2.4,"sapper")
 	var armor: Dictionary=mode.plan(8).queue.filter(func(r): return r.has("plate")).front()
 	raid._spawn(armor)
 	raid.spawn_index+=1
 	var guard: Dictionary=raid.enemies.back()
-	check(guard.plate_floor==guard.hp-armor.plate and armor.plate==ceili(guard.plate_floor*.2),"plate")
+	check(guard.plate==armor.plate and armor.plate==ceili(guard.hp*.2) and guard.max_hp==guard.hp and guard.hp==armor.hp,"plate")
 	raid._damage(guard,armor.plate-1,Vector2.ZERO,false)
-	check(guard.has("plate_floor") and guard.hp==guard.plate_floor+1,"plate last point")
+	check(guard.plate==1 and guard.hp==guard.max_hp and raid.arcade_volley.remaining(guard)==guard.hp+1,"plate last point")
 	raid._damage(guard,4,Vector2.ZERO,false)
-	check(not guard.has("plate_floor") and not guard.has("plate_badge") and guard.hp==armor.hp-armor.plate-3,"pierce")
+	check(not guard.has("plate") and not guard.has("plate_badge") and guard.hp==armor.hp-3,"pierce")
 
 func controls() -> void:
 	key(KEY_ENTER)
@@ -171,7 +178,7 @@ func finale() -> void:
 	g.tick(STEP,Vector2.ZERO)
 	check(raid.phase=="victory","earned victory")
 	mode.continue_endless()
-	check(raid.wave==25 and raid.opening.endless and raid.opening.event=="bats","endless from results")
+	check(raid.wave==25 and raid.opening.endless and raid.opening.event=="wings","endless from results")
 	check(g.events.filter(func(e): return e.kind=="arcadeBoss").size()==1,"unique boss")
 
 func run() -> void:
@@ -185,6 +192,11 @@ func run() -> void:
 	fort._leave_live()
 	await process_frame
 	await finale()
+	fort._leave_live()
+	await process_frame
+	open_run(6)
+	advance_to_rest(19)
+	await capture("wave-boss")
 	fort._leave_live()
 	await process_frame
 	open_run(7)

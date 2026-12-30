@@ -16,6 +16,7 @@ var incoming := false
 static func summarize(plan: Dictionary, wave: int) -> Dictionary:
 	var fronts: Array=plan.fronts.duplicate()
 	var chief: String=""
+	var boss_front:=-1
 	var bats:=0
 	var heavy:=0
 	var shooters:=0
@@ -24,16 +25,21 @@ static func summarize(plan: Dictionary, wave: int) -> Dictionary:
 	for row: Dictionary in plan.queue:
 		if row.type=="flyer": bats+=1
 		if row.get("warlord",false): chief=LANG.t("Вождь подкрепления")
-		elif row.threat==6: chief=LANG.t(BOSS.get(row.bestiary,"Босс"))
+		elif row.threat==6:
+			chief=LANG.t(BOSS.get(row.bestiary,"Босс"))
+			boss_front=row.portal
 		elif row.threat>=4: heavy+=1
 		if PRESSURE.THREATS.shoots(row): shooters+=1
-		if row.has("plate") or row.get("haste",false) or (plan.event=="siege" and row.get("bestiary","")=="03-sapper"):
+		var skin: String=row.get("bestiary","")
+		var siege: bool=plan.event=="siege" and PRESSURE.THREATS.UNITS.get(skin,{}).has("siege")
+		if row.has("plate") or row.get("haste",false) or siege or (plan.event=="wings" and skin in PRESSURE.EVENTS.WINGS):
 			special+=1
 	if wave==PRESSURE.BOSS_WAVE and not fronts.is_empty():
 		# The Warlord is dispatched separately from his escort.
 		fronts[0]+=1
 		total+=1
 		chief=LANG.t("Вождь с севера")
+		boss_front=0
 	var stage:=LANG.t("Волна %d")%wave
 	if not plan.event.is_empty(): stage+="  ·  "+LANG.t(PRESSURE.EVENTS.TITLES[plan.event])
 	if wave==PRESSURE.BOSS_WAVE: stage+=LANG.t("  ·  ВОЖДЬ ОРДЫ")
@@ -44,11 +50,12 @@ static func summarize(plan: Dictionary, wave: int) -> Dictionary:
 	if bats: tags.append(["bat",LANG.t("Летающие ×%d")%bats,SKY])
 	match plan.event:
 		"armor": tags.append(["shield",LANG.t("Броня ×%d")%special,SKY])
+		"wings": tags.append(["bat",LANG.t("Крылатые ×%d")%special,SKY])
 		"rush": tags.append(["rush",LANG.t("Быстрые ×%d")%special,UI.MINT])
-		"siege": tags.append(["siege",LANG.t("Сапёры ×%d")%special,UI.GOLD])
+		"siege": tags.append(["siege",LANG.t("Осадные ×%d")%special,UI.GOLD])
 	if heavy and tags.size()<3: tags.append(["shield",LANG.t("Тяжёлые ×%d")%heavy,UI.MINT])
 	if shooters and tags.size()<3: tags.append(["arrow",LANG.t("Стрелки ×%d")%shooters,UI.TEXT])
-	return {"wave":wave,"fronts":fronts,"focus_front":focus,"total":total,"heading":heading,"tags":tags,"bats":bats,"chief":chief,"special":special}
+	return {"wave":wave,"fronts":fronts,"focus_front":focus,"total":total,"heading":heading,"tags":tags,"bats":bats,"chief":chief,"special":special,"boss_front":boss_front}
 
 func _ready() -> void:
 	name="WaveScout"
@@ -70,12 +77,13 @@ func show_wave(data: Dictionary, skip: bool, seconds := 0, enemies := 0, shots :
 	seconds_left=seconds
 	if visible:
 		var height := 38 if report.tags.is_empty() else 60
-		offset_bottom=offset_top+height+51+(20 if report.focus_front>=0 else 0)
+		offset_bottom=offset_top+height+51+(20 if report.focus_front>=0 or report.boss_front>=0 else 0)
 	queue_redraw()
 
 static func fronts_on_map(map: Control, data: Dictionary) -> void:
 	for i in mini(SIDES.size(),data.fronts.size()):
 		var color:=UI.GOLD if i==data.get("focus_front",-1) else SKY
+		if i==data.get("boss_front",-1): color=UI.DANGER
 		var amount: int=data.fronts[i]
 		if amount<=0: continue
 		var axis: Vector2=SIDES[i]
@@ -133,7 +141,10 @@ func _draw() -> void:
 		x+=UI.body().get_string_size(tag[1],HORIZONTAL_ALIGNMENT_LEFT,-1,px).x+35
 	var y:=size.y-33
 	var focus: int=report.focus_front
-	if focus>=0:
+	if report.boss_front>=0:
+		var tip:=LANG.t("%s · Удар героя ослабит босса на 4 с")%SIGNALS.road(report.boss_front)
+		draw_string(UI.body(),Vector2(12,y-28),tip,HORIZONTAL_ALIGNMENT_CENTER,size.x-24,15,UI.GOLD)
+	elif focus>=0:
 		var surge:=LANG.t("Главный удар · %s ×%d")%[SIGNALS.road(focus),report.fronts[focus]]
 		draw_string(UI.body(),Vector2(12,y-28),surge,HORIZONTAL_ALIGNMENT_CENTER,size.x-24,15,UI.GOLD)
 	draw_line(Vector2(20,y-24),Vector2(size.x-20,y-24),Color(UI.LINE,.7),1)

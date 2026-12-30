@@ -833,7 +833,7 @@ func spare_hit(extra:String,foe:Dictionary,source:Vector2,damage:int) -> void:
 func _hurt(s: Dictionary, foe: Dictionary, damage: int, rune: String, primary: bool, stored_poison := 0, arc := false) -> void:
 	var id: int = s.id
 	if foe.hp <= 0: return
-	var before: int=foe.hp
+	var dealt:=0
 	var ice_before:=float(foe.get("forge_ice",0.0))
 	var burn_before:=float(foe.get("forge_burn",0.0))
 	# Snapshot once per launch, scale once per hit. Poison already includes the
@@ -869,11 +869,11 @@ func _hurt(s: Dictionary, foe: Dictionary, damage: int, rune: String, primary: b
 		# Shatter only boosts this hit. Natural arcs resolve before conduction.
 		var impact := damage if rune=="L" else COMBOS.impact(self,s,foe,rune,damage)
 		var direct: bool = s.mode != "field"
-		battle._damage(foe,impact,s.origin,id in SHOVE and foe.family != "champion",&"",0,&"support",direct)
+		dealt=battle._damage(foe,impact,s.origin,id in SHOVE and foe.family != "champion",&"",0,&"support",direct)
 		if rune == "F" and foe.hp>0: _burn(foe,BURN_SECONDS)
 	if s.get("revision",0)>0:
 		var effect: String=""
-		if foe.hp<before:
+		if dealt>0:
 			effect="chain" if arc else "hit"
 		elif float(foe.get("forge_ice",0.0))>ice_before: effect="ice"
 		elif float(foe.get("forge_burn",0.0))>burn_before: effect="fire"

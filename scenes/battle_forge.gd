@@ -184,7 +184,7 @@ func use_slot(slot: int) -> void:
 		if info.is_empty():
 			game._say(NO_FUSION)
 		elif info.blocked:
-			game._say(NO_ROOM if card is int else LANG.t("Предел достигнут  ·  Выбери другую башню"))
+			game._say(NO_ROOM if card is int else LANG.t(UPGRADES.LIMIT_HINT))
 		else:
 			game.cancel_melee_input()
 			armed={"slot":index,"target":rig.id,"card":card,"info":info}
@@ -231,7 +231,7 @@ func action_hint() -> String:
 func compatible(rig: Dictionary, card: Variant) -> bool:
 	if rig.is_empty() or rig.hp <= 0 or not CHASSIS.has(rig.type): return false
 	if card is Dictionary:
-		return UPGRADES.boost_gain(int(rig.get("boosts",{}).get(card.stat,0)),card)>0
+		return UPGRADES.boost_gain(rig.get("boosts",{}),card)>0
 	var id := _fusion_result(rig,card)
 	return id != 0 and swing_clear(rig,id)
 
@@ -303,9 +303,9 @@ func apply_boost(target: String, card: Dictionary) -> bool:
 	var slot := stock.find_custom(func(item): return is_same(item,card))
 	if slot < 0: return false
 	var current := int(rig.get("boosts",{}).get(card.stat,0))
-	var gained := UPGRADES.boost_gain(current,card)
+	var gained := UPGRADES.boost_gain(rig.get("boosts",{}),card)
 	if gained == 0:
-		game._say(LANG.t("Предел достигнут  ·  Выбери другую башню"))
+		game._say(LANG.t(UPGRADES.LIMIT_HINT))
 		return false
 	if not rig.has("boosts"): rig.boosts = {}
 	var total := current + gained
@@ -314,7 +314,10 @@ func apply_boost(target: String, card: Dictionary) -> bool:
 	stock.remove_at(slot)
 	_remove_card(cards.find_custom(func(item): return is_same(item,card)))
 	var label: String = LANG.t(preload("res://scenes/experience_card.gd").TRAIT[card.stat])
-	game._say(LANG.t("%s   ·   %s +%d%%   ·   Всего +%d%%") % [_rig_name(rig),label,gained,total])
+	if total==UPGRADES.boost_limit(rig.boosts,card.stat):
+		game._say("%s +%d%%  ·  %s"%[label,gained,LANG.t(UPGRADES.LIMIT_HINT)])
+	else:
+		game._say(LANG.t("%s   ·   %s +%d%%   ·   Всего +%d%%") % [_rig_name(rig),label,gained,total])
 	game.events.append({"kind":"towerBoost","source":target,"stat":card.stat,"percent":gained,"nominal":card.percent,"total":total})
 	upgrade_fx.play(rig,card.stat)
 	return true

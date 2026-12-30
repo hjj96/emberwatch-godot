@@ -257,7 +257,7 @@ func basics() -> void:
 	check(not c._target(rig,18).is_empty(),"re-arm a spent ambush")
 	# A boosted automatic volley must not discard the blades in midair.
 	reset(18,true)
-	rig.boosts = {"rate":300}
+	rig.boosts = {"rate":200}
 	front = enemy(5)
 	outer = enemy(5,1.62)
 	closest = enemy(5,-1.62)

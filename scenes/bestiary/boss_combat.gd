@@ -5,7 +5,22 @@ extends RefCounted
 const RALLY = preload("res://scenes/bestiary/rally.gd")
 const TOWERS := ["turret", "cannon", "catapult"]
 const GROUP := &"emberwatch_towers"
+const LANG = preload("res://scenes/language.gd")
+const SIEGE := 2.5
+const VULNERABLE := 1.5
+const BREAK_SECONDS := 4.0
 var _rates := {}
+
+static func disrupted(foe: Dictionary, now: float) -> bool:
+	return now<float(foe.get("disrupted_until",0.0))
+
+# Direct hero contact, never a tower's similar-looking recoil or a poison tick.
+static func disrupt(battle: Node3D, foe: Dictionary) -> void:
+	if foe.get("threat",0)!=6: return
+	if not disrupted(foe,battle.elapsed):
+		battle.g._say(LANG.t("Натиск сбит · Босс получает на 50% больше урона"))
+		battle.g.events.append({"kind":"bossDisrupted","target":foe.id})
+	foe.disrupted_until=battle.elapsed+BREAK_SECONDS
 
 func begin_tick() -> void:
 	_rates.clear()

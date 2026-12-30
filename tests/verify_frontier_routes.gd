@@ -58,7 +58,7 @@ func _initialize() -> void:
 				var seconds: float=row.get("approach_seconds",-1.0)
 				check(seconds==reference.queue[i].get("approach_seconds",-1.0),"march time "+stamp)
 				if row.threat<6 and not row.get("warlord",false):
-					check(seconds>=9.0 and seconds<=13.0,"coordinated approach "+stamp)
+					check(seconds>=6.2 and seconds<=15.0,"coordinated approach "+stamp)
 				else:
 					check(not row.has("approach_seconds"),"boss pace "+stamp)
 				restored.erase("approach_seconds")

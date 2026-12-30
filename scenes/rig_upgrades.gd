@@ -25,21 +25,33 @@ func profile(kind: String,path := "") -> Dictionary:
 const TOWER_DAMAGE_SCALE := 1.08
 const TOWER_FIRE_RATE := 2.0
 const TOWER_RANGE_SCALE := .70
-const BOOST_CAP := {"damage":500,"rate":300,"range":100,"size":100}
+# Damage and rate multiply, so they share one x3 budget. Calculate in
+# percentage points and round the ceiling DOWN to a legal five-point step.
+const BOOST_CAP := {"damage":200,"rate":200,"range":200,"size":100}
+const DPS_BUDGET := 300 * 100
+const LIMIT_HINT := "Достигнут лимит улучшений"
 
-# Full value on the first card. Each later card scales with the remaining
-# headroom, with a quarter-value floor so the last few points are reachable.
-static func boost_gain(current: int, card: Dictionary) -> int:
-	var cap: int = BOOST_CAP[card.stat]
-	var room := maxi(0,cap-current)
-	if card.stat == "size": return mini(room,card.percent)
-	var gain := int(card.percent)*maxf(.25,float(room)/cap)
+static func boost_limit(bonuses: Dictionary, stat: String) -> int:
+	if stat not in ["damage","rate"]: return BOOST_CAP[stat]
+	var other := "rate" if stat=="damage" else "damage"
+	var factor := 100 + clampi(int(bonuses.get(other,0)),0,BOOST_CAP[other])
+	return 5 * floori(float(DPS_BUDGET) / (5 * factor)) - 100
+
+static func boost_gain(bonuses: Dictionary, card: Dictionary) -> int:
+	var current := int(bonuses.get(card.stat,0))
+	var limit := boost_limit(bonuses,card.stat)
+	var room := limit-current
+	if room<=0: return 0
+	if card.stat=="size" or current==0: return mini(room,card.percent)
+	# Repeated cards taper as the remaining space shrinks.
+	var gain := int(card.percent)*maxf(.25,float(room)/limit)
 	return mini(room, maxi(5, 5*roundi(gain/5.0)))
 
-# Percentages belong to one installed weapon, never to its shared profile.
+# A malformed or old bonus pair must not bypass the cap in live combat.
 func run_multiplier(row: Dictionary, stat: String) -> float:
 	if not row.has("boosts"): return 1.0
-	return 1.0 + clampi(int(row.boosts.get(stat,0)),0,BOOST_CAP[stat]) * .01
+	var limit: int=boost_limit(row.boosts,stat) if stat=="rate" else BOOST_CAP[stat]
+	return 1.0 + clampi(int(row.boosts.get(stat,0)),0,limit) * .01
 
 # Apply once at launch, before rounding each hit. Support towers use the
 # card multiplier alone because their damage stat controls effect duration.

@@ -31,6 +31,11 @@ func run() -> void:
 			push_error("Expected 200 enemies and 4 towers on "+map)
 			quit(1)
 			return
+		# Siege troops can break a basic ballista during these four seconds.
+		# Give both sides a large HP pool for this fixed-load benchmark only.
+		for tower in g.build.records.values():
+			tower.max_hp=100000
+			tower.hp=tower.max_hp
 		var frames:Array[int]=[]
 		var previous:=Time.get_ticks_usec()
 		for i in 240:
@@ -41,7 +46,7 @@ func run() -> void:
 			var stamp:=Time.get_ticks_usec()
 			if i>=40: frames.append(stamp-previous)
 			previous=stamp
-		if g.siege.enemies.size()!=200 or g.build.records.values().any(func(row): return row.hp<=0):
+		if g.siege.enemies.size()!=200 or g.build.records.size()!=4 or g.build.records.values().any(func(row): return row.hp<=0):
 			push_error("Roster changed during measurement on "+map)
 			quit(1)
 			return

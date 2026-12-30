@@ -91,11 +91,12 @@ func _pages() -> void:
 		is_same(g.field_hud.inventory[0],stock[0]) and is_same(g.field_hud.inventory[1],stock[1]),"wrap to partial last page with equal cards")
 	_check(g.field_hud.matches==[true,true,true,true,true,true,true],"universal boost halos")
 	await _capture("next")
-	rig.boosts = {"range":100}
+	rig.boosts = {"range":200}
 	g.field_hud.refresh()
 	_key(KEY_6)
-	_check(g.field_hud.matches==[true,true,true,false,true,true,false] and stock.size()==7 and rig.boosts.range==100,
+	_check(g.field_hud.matches==[true,true,true,false,true,true,false] and stock.size()==7 and rig.boosts.range==200 and g.message==forge.LANG.t("Достигнут лимит улучшений"),
 		"capped modifier highlighted or consumed")
+	await _capture("limit")
 	rig.erase("boosts")
 	g.field_hud.refresh()
 	_mouse(MOUSE_BUTTON_WHEEL_DOWN)

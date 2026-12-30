@@ -117,14 +117,20 @@ func _axe_rewards() -> void:
 	g._physics_process(STEP)
 	if not _check(paused and xp.overlay.opened,"level draft"): return
 	await _frozen("XP")
-	var towers: Array = []
+	# Seed 7 exercises a hand with the single guaranteed tower and a wall pack.
+	var towers: Array[int] = []
+	var boosts: Array[int] = []
 	for i in xp.choices.size():
 		if xp.choices[i].stat=="base": towers.append(i)
-	if not _check(towers.size()>=2,"two tower rewards"): return
-	var first: int = xp.choices[towers[0]].tower
-	var second: int = xp.choices[towers[1]].tower
-	await _take_pair(towers[0],towers[1])
-	_check(g.battle_forge.cards==[first,second],"tower cards from first level reward")
+		elif xp.choices[i].stat!="walls": boosts.append(i)
+	if not _check(towers.size()==1 and boosts.size()==2,"one tower, two boosts and walls"): return
+	await _show("single-tower")
+	# The guarantee only constrains the offer. The player can decline it.
+	var first: Dictionary = xp.choices[boosts[1]].duplicate()
+	var second: Dictionary = xp.choices[boosts[0]].duplicate()
+	await _take_pair(boosts[1],boosts[0])
+	_check(g.battle_forge.cards==[first,second] and xp.boosts==[first,second] and g.battle_forge.hand.is_empty(),
+		"both boosts without the guaranteed tower")
 	_key(KEY_F3)
 	await _frozen("F3")
 	_key(KEY_F3)
@@ -426,7 +432,7 @@ func _reward_towers(map_id: String) -> void:
 		var slot: int = xp.choices.find_custom(func(card): return card.stat=="base" and card.tower<=3 and bases.has(card.kind))
 		if slot<0:
 			for j in xp.choices.size():
-				if xp.choices[j].stat == "base": xp.choose(j)
+				if xp.choices[j].stat != "walls": xp.choose(j)
 				if not xp.pending: break
 			continue
 		var kind: String = xp.choices[slot].kind
@@ -436,7 +442,7 @@ func _reward_towers(map_id: String) -> void:
 		await create_timer(.48).timeout
 		if not _check(paused and xp.overlay.opened,"reward modal for "+kind): return
 		if placed==0: await _show("base-card")
-		var second: int = xp.choices.find_custom(func(c): return c.stat=="base" and c.tower!=xp.choices[slot].tower)
+		var second: int = xp.choices.find_custom(func(c): return c.stat!="walls" and c!=xp.choices[slot])
 		await _take_pair(slot,second)
 		if not _check(not paused and forge.hand.get(card,0)==1,"collect "+kind): return
 		_check(g.build.selected=="" and forge.pending.is_empty() and g.build_slot_price(g.BUILD_SLOTS.find(kind))=="Карта ×1","card choice leaked into construction or missed HUD")

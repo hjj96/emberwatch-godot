@@ -247,6 +247,57 @@ func _siege_cast() -> void:
 		else:
 			_check(raid.fire<before,"clear line onto hearth")
 
+func _hero_break() -> void:
+	const FORMS=preload("res://scenes/hero/techniques.gd")
+	var boss:=_spawn(g.position_xz+Vector2.UP*2,{"type":"champion","warlord":true,"arcade_elite":true})
+	var hammer: Node3D=g.rune_hammer
+	_check(hammer._hit(boss,40,g.position_xz,false,"arc")==40 and not boss.has("disrupted_until"),"arc cannot disrupt")
+	for chain: Array in FORMS.STEPS:
+		var attack: Dictionary=chain.front()
+		var hp: int=boss.hp
+		_check(raid.axe(0.,attack.style,attack)==1 and hp-boss.hp==roundi(attack.damage[0]*1.5),"Warlord melee contact")
+		raid.elapsed+=3.5
+		_check(raid.boss_combat.disrupted(boss,raid.elapsed),"repeat contact extends the effect")
+	_check(g.events.filter(func(e): return e.kind=="bossDisrupted").size()==1,"no repeated warning during one opening")
+	raid.elapsed+=.5
+	_check(not raid.boss_combat.disrupted(boss,raid.elapsed),"end after four seconds")
+	_check(hammer._hit(boss,40,g.position_xz,false,"out")==60 and
+		raid.boss_combat.disrupted(boss,raid.elapsed),"direct hammer impact opens a new window")
+
+func _siege_damage() -> void:
+	var gun: Dictionary=g.build.records[g.battle_forge.place_base("turret",NEAR)]
+	var wall: Dictionary=g.build.records[_wall(Vector2(1,-6))]
+	for skin: String in raid.ThreatRoster.UNITS:
+		var spec: Dictionary=raid.ThreatRoster.UNITS[skin]
+		if not spec.has("siege") and spec.threat!=6: continue
+		var foe:=_marcher(Vector2(4,9),{"bestiary":skin,"gate":0})
+		var boss: bool=spec.threat==6
+		var multiplier: float=2.5 if boss else spec.siege
+		var raw:=roundi(spec.damage*multiplier)
+		var percent: int=115+spec.threat*5
+		for target: Dictionary in [gun,wall]:
+			raid.damage_remainders.clear()
+			target.hp=target.max_hp
+			raid._structure_hit(target,foe)
+			var rate:=245 if target.type=="wall" else 400
+			_check(target.max_hp-target.hp==floori(raw*percent*rate/40000.0),"one siege bonus "+skin+" "+target.type)
+		_check(raid.incoming_damage(foe.id,"hearth",40000)==112*percent,"no siege multiplier on fire "+skin)
+		if not boss: continue
+		# An artillery recoil profile must never count as a player intervention.
+		_check(raid._damage(foe,40,foe.at,false,&"side")==40 and not foe.has("disrupted_until"),"tower recoil "+skin)
+		_check(raid._damage(foe,40,foe.at,false,&"side",0,&"strike",true,false,true)==60,"hero disruption "+skin)
+		_check(raid._damage(foe,40,foe.at,false)==60,"team opening "+skin)
+		gun.hp=gun.max_hp
+		raid.damage_remainders.clear()
+		raid._structure_hit(gun,foe)
+		_check(gun.max_hp-gun.hp==floori(spec.damage*1.45),"siege bonus suppressed "+skin)
+		raid.elapsed+=4.0
+		_check(raid._damage(foe,40,foe.at,false)==40,"opening ended "+skin)
+		gun.hp=gun.max_hp
+		raid.damage_remainders.clear()
+		raid._structure_hit(gun,foe)
+		_check(gun.max_hp-gun.hp==floori(raw*1.45),"siege restored "+skin)
+
 func _enclosed() -> void:
 	var nearest: String = g.battle_forge.place_base("turret",NEAR)
 	var distant: String = g.battle_forge.place_base("turret",FAR)
@@ -300,7 +351,7 @@ func _run() -> void:
 		var prior := errors
 		for test in [_under_fire,_reservations,_specialists,_forge.bind(7),_forge.bind(6),_artillery.bind("cannon"),_artillery.bind("catapult"),
 				_shot_memory,_enclosed,_wall_lane.bind(false),_wall_lane.bind(true),
-				_exposed,_ignore_rear_gun,_breach_route,_siege_cast]:
+				_exposed,_ignore_rear_gun,_breach_route,_siege_cast,_siege_damage,_hero_break]:
 			_open(map_id)
 			test.call()
 			fort._leave_live()

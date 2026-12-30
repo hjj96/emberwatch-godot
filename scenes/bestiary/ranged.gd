@@ -109,6 +109,8 @@ func _release(foe: Dictionary, order: Dictionary) -> void:
 	order.merge({"last":origin, "source":foe.id, "launch":battle.elapsed,
 			"damage":maxi(1, roundi(foe.stats.damage * profile[3])),
 			"duration":maxf(.24, origin.distance_to(order.to) / speed)})
+	# Carry the bonus with the projectile. The shooter may die mid-flight.
+	order.building_damage=roundi(order.damage*float(foe.stats.get("siege",1.0)))
 	shots.append(order)
 	battle.enemy_fx.release(order,order.kind)
 	battle.g.events.append({"kind":"bestiaryLaunch", "source":foe.id, "element":order.kind, "at":order.to, "origin":foe.at})
@@ -130,7 +132,7 @@ func _hit(shot: Dictionary) -> bool:
 		var tower: Dictionary = g.build.records.get(shot.target, {})
 		if tower.is_empty() or tower.hp <= 0 or tower.type not in g.arcade_horde.STRUCTURES: return false
 		if Vector2(tower.x, tower.z).distance_to(shot.site) > .2: return false
-		battle._structure_hit(tower, {"id":shot.source}, int(shot.damage))
+		battle._structure_hit(tower, {"id":shot.source}, int(shot.building_damage))
 		return true
 	var toxic: bool = shot.kind in ["venom", "flask"]
 	var tick_damage := maxi(1, roundi(shot.damage * .20)) if toxic else 0

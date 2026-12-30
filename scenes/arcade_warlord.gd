@@ -2,7 +2,7 @@ extends RefCounted
 ## One siege climax. The assault clock stops with the automatic waves.
 const LANG = preload("res://scenes/language.gd")
 const PRESSURE = preload("res://scenes/arcade_pressure.gd")
-const HP := roundi(1800 * PRESSURE.THREATS.HP_PERCENT[5] / 100.0 * PRESSURE.THREATS.HEALTH_SCALE)
+const HP := PRESSURE.THREATS.WARLORD_HP
 const FURY_HEALTH := HP / 2
 const CAMP_REPAIR := 84
 const NORTH_GATE := 0
@@ -19,14 +19,13 @@ func tick(game: Node3D) -> void:
 	# floating-point time is a fraction of a microsecond below BOSS_AT.
 	if endless_from>0 or summoned or raid.wave<PRESSURE.BOSS_WAVE or raid.opening.queue.is_empty(): return
 	if raid.enemies.size()>=raid.opening.cap: return
-	var entry: Dictionary=raid.opening.queue.front().duplicate()
-	for role in ["archer","thrower","mage","bone","shard"]: entry.erase(role)
-	entry.merge({"type":"champion","warlord":true,"arcade_elite":true,"hp":HP,
-		"raid_pack":raid.wave*1000-1,"raid_slot":0,"raid_lane":0.0,"raid_hook":0.0,"raid_pace":1.80},true)
-	# Frontier's north approach has clearance for the boss all the way
-	# from the boundary. The south approach can catch his wider body.
-	entry.portal=NORTH_GATE
-	if entry.has("gate"): entry.gate=NORTH_GATE
+	# An independent dispatch. Never inherit a weapon, skin, shield or
+	# XP allocation from the first randomly selected member of the escort.
+	var entry := {"type":"champion","warlord":true,"arcade_elite":true,"hp":HP,
+		"portal":NORTH_GATE,"rank":0,"march":true,"arcade":true,"startAt":PRESSURE.BOSS_AT,
+		"raid_pack":raid.wave*1000-1,"raid_slot":0,"raid_lane":0.0,"raid_hook":0.0,
+		"raid_depth":0.0,"raid_style":"column","raid_pace":1.80}
+	if raid.opening.queue.front().has("gate"): entry.gate=NORTH_GATE
 	var previous: int=raid.enemies.size()
 	raid._spawn(entry)
 	if raid.enemies.size()==previous: return

@@ -5,6 +5,7 @@ const XP_BY_THREAT := [176, XP_PER_KILL, 286, 373, 506, 790]
 const RECIPES = preload("res://scenes/fusion_recipes.gd")
 const PATH = preload("res://scenes/reward_path.gd")
 const CARD_COUNT := 4
+const MIN_TOWERS := 1
 const PICK_COUNT := 2
 const MILESTONES := [30, 50, 80]
 const PACK_SIZES := [5, 10, 20]
@@ -166,9 +167,9 @@ func _deal() -> void:
 	var stats := BOOST_RANGES.keys()
 	stats.append("size")
 	# At least one chance to build every five levels, starting at level 2.
-	# Both kinds of non-tower card share the two optional slots.
+	# Wall packs and enhancements share all slots except the guaranteed tower.
 	var pack := (earned_level-2)%5 == 0 or _rng.randf() < .12
-	var optional := _rng.randi_range(int(pack), 2)
+	var optional := _rng.randi_range(int(pack), CARD_COUNT - MIN_TOWERS)
 	for slot in CARD_COUNT:
 		if _rng.randi_range(0, CARD_COUNT-slot-1) < optional:
 			optional -= 1

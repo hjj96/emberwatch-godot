@@ -352,8 +352,20 @@ msgstr "Armored ×%d"
 msgid "Быстрые ×%d"
 msgstr "Fast ×%d"
 
-msgid "Сапёры ×%d"
-msgstr "Sappers ×%d"
+msgid "Осадные ×%d"
+msgstr "Siege units ×%d"
+
+msgid "Налёт горгулий и виверн"
+msgstr "Gargoyle and Wyvern Raid"
+
+msgid "Крылатые ×%d"
+msgstr "Winged ×%d"
+
+msgid "%s · Удар героя ослабит босса на 4 с"
+msgstr "%s · Strike the boss to weaken it for 4 s"
+
+msgid "Натиск сбит · Босс получает на 50% больше урона"
+msgstr "Siege disrupted · Boss takes 50% more damage"
 
 msgid "Тяжёлые ×%d"
 msgstr "Heavy ×%d"
@@ -1494,9 +1506,6 @@ msgstr "Aim at a tower"
 
 msgid "Для улучшения нужна башня"
 msgstr "Choose a tower to upgrade"
-
-msgid "Предел достигнут  ·  Выбери другую башню"
-msgstr "Limit reached  ·  Choose another tower"
 
 msgid "%s   ·   %s +%d%%   ·   Всего +%d%%"
 msgstr "%s   ·   %s +%d%%   ·   Total +%d%%"
@@ -3808,8 +3817,8 @@ msgstr "Hits · %d"
 msgid "Потери · башни %d, стены %d"
 msgstr "Lost · towers %d, walls %d"
 
-msgid "Предел достигнут"
-msgstr "At limit"
+msgid "Достигнут лимит улучшений"
+msgstr "Upgrade limit reached"
 
 msgid "Прирост +%d%% · Итог +%d%%"
 msgstr "Gain +%d%% · Total +%d%%"

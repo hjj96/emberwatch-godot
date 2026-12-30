@@ -5,20 +5,24 @@ const RADIUS := 32.0
 const LANE := 3.2
 const GATE_OFFSETS := [0.0,-.8,.4,-.4,.8]
 const GATE_INSET := 2.6
+const SIDES := [Vector2.UP,Vector2.LEFT,Vector2.RIGHT,Vector2.DOWN]
+# Lateral metres around wet ground and cliffs on the authored Frontier
+# perimeter. Reserve the same lane for trees and the moving column.
+const TRAIL_SHIFTS := {5:4.0,13:8.0,14:2.0,17:-4.0,18:-6.0}
 # Instanced stones on the woodland margins, along the four trails and on
 # the outer slopes of frontier-live.gltf. These have no harvest records.
 const STONE_BATCHES := ["NativeBatch_0","NativeBatch_27","NativeBatch_92"]
 const PEBBLE_LIMIT := .55
 
-# The twenty approaches are symmetric across both diagonals. Reserve their
-# centre lines even where the edge of a tree clump would otherwise survive.
+static func gate_start(gate: int, limit: float) -> Vector2:
+	var axis: Vector2=SIDES[gate%SIDES.size()]
+	var lateral: float=GATE_OFFSETS[gate/SIDES.size()]*limit+TRAIL_SHIFTS.get(gate,0.0)
+	return axis*(limit-GATE_INSET)+Vector2(-axis.y,axis.x)*lateral
+
 static func approach(at: Vector2, limit: float) -> bool:
-	var major:=maxf(absf(at.x),absf(at.y))
-	var minor:=minf(absf(at.x),absf(at.y))
-	for offset: float in GATE_OFFSETS:
-		if offset<0: continue
-		var slope:=offset*limit/(limit-GATE_INSET)
-		if absf(minor-major*slope)<LANE*sqrt(1.0+slope*slope): return true
+	for gate in SIDES.size()*GATE_OFFSETS.size():
+		var axis:=gate_start(gate,limit).normalized()
+		if axis.dot(at)>0.0 and absf(axis.cross(at))<LANE: return true
 	return false
 
 static func inside(x: float, z: float) -> bool:

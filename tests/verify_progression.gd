@@ -3,7 +3,7 @@ extends SceneTree
 const SITE := Vector2(-4,4)
 const SECOND := Vector2(0,6)
 const VALUES := {"damage":50,"rate":100,"range":50}
-const LIMITS := {"damage":500,"rate":300,"range":100}
+const LIMITS := {"damage":200,"rate":200,"range":200}
 var errors := 0
 var checks := 0
 
@@ -28,7 +28,10 @@ func _boosts(g: Node3D) -> void:
 	var neighbor: Dictionary = g.build.records[other]
 	g.position_xz = SITE.lerp(SECOND,.5) # Both within service range.
 	var upgrades: Node = g.build.upgrades
+	# Fill each axis independently, then prove the mixed cap in both orders.
 	for stat in VALUES:
+		rig.erase("boosts")
+		neighbor.erase("boosts")
 		var limit: int = LIMITS[stat]
 		var total := 0
 		var previous: int = VALUES[stat]
@@ -49,7 +52,36 @@ func _boosts(g: Node3D) -> void:
 		_check(not forge.apply_boost(key,extra) and stock.size()==1 and is_same(extra,stock.front()) and
 			rig.boosts[stat]==limit,"keep card at cap "+stat)
 		_check(forge.apply_boost(other,extra) and stock.is_empty() and neighbor.boosts[stat]==VALUES[stat],"redirect "+stat)
-	_check(forge.fuse(key,1) and rig.forge_id==16 and rig.boosts==LIMITS,"keep capped boosts through fusion")
+	for first in ["damage","rate"]:
+		rig.boosts={"range":200}
+		var second: String="rate" if first=="damage" else "damage"
+		for stat in [first,second]:
+			var card:={"stat":stat,"percent":VALUES[stat]}
+			forge.grant_boost(card)
+			_check(forge.apply_boost(key,card),"mixed card "+stat)
+		_check(rig.boosts=={"damage":50,"rate":100,"range":200},"x3 in either order")
+		_check(is_equal_approx(upgrades.run_multiplier(rig,"damage")*upgrades.run_multiplier(rig,"rate"),3.0),"combined cap")
+		for stat in ["damage","rate","range"]:
+			var spare:={"stat":stat,"percent":VALUES[stat]}
+			forge.grant_boost(spare)
+			_check(not forge.compatible(rig,spare) and not forge.apply_boost(key,spare) and
+				g.message==forge.LANG.t("Достигнут лимит улучшений") and is_same(stock.back(),spare),"cap hint and preserved card "+stat)
+	var size_card:={"stat":"size","percent":100}
+	forge.grant_boost(size_card)
+	_check(forge.apply_boost(key,size_card),"size independent of range and DPS")
+	var before: Dictionary=rig.boosts.duplicate()
+	_check(forge.fuse(key,1) and rig.forge_id==16 and rig.boosts==before,"keep capped boosts through fusion")
+	# A +5 step must never overshoot even for asymmetric pairs.
+	for damage in range(0,201,5):
+		for rate in range(0,201,5):
+			var pair:={"damage":damage,"rate":rate}
+			if (100+damage)*(100+rate)>30000: continue
+			for stat in ["damage","rate"]:
+				var paired_bonus: int=rate if stat=="damage" else damage
+				var gain: int=upgrades.boost_gain(pair,{"stat":stat,"percent":VALUES[stat]})
+				var result: int=(100+pair[stat]+gain)*(100+paired_bonus)
+				_check(gain%5==0 and gain<=VALUES[stat] and result<=30000 and
+					(gain>0 or result+5*(100+paired_bonus)>30000),"legal step "+stat+str(pair))
 
 func _axe(fort: Node3D, g: Node3D) -> void:
 	g.siege.phase = "wave"

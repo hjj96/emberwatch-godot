@@ -123,8 +123,17 @@ func tower_shot() -> void:
 	if foe.has("ranged_order"):
 		var point: Vector3=foe.ranged_order.to
 		check(Vector2(point.x,point.z).distance_to(target)>=g.build.shape(tower)[4],"hidden tower impact")
-	advance(foe, 2.0)
-	check(tower.hp < before, "tower hit")
+	advance(foe,.87)
+	if not battle.ranged.shots.is_empty():
+		var shot: Dictionary=battle.ranged.shots.front()
+		check(shot.damage==18 and shot.building_damage==45,"siege bolt carries separate damage")
+		battle._damage(foe,foe.hp,source,false)
+		battle.enemies.erase(foe)
+		g.arcade_horde._prune_sources()
+	else:
+		check(false,"siege bolt not in flight")
+	advance(foe,1.2)
+	check(before-tower.hp==60, "exact siege hit after shooter death")
 	retire(foe)
 
 func wall_spell() -> void:

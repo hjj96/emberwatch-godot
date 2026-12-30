@@ -190,6 +190,7 @@ func _burst(c: Dictionary,t: float,sec: float) -> void:
 	var front := r*(1.0-.88*pow(1.0-t,3))
 	var small := r <= .82
 	var core := p+view.z*.54 if small else p+UP*.44
+	_begin_blast(r)
 	SPRAY.flash(self,core,tone,sec,.79 if small else 1.21)
 	if id in [2,21]:
 		SPRAY.stone(self,p,c.floor,.96 if small else clampf(r*.64,.94,1.88),t)

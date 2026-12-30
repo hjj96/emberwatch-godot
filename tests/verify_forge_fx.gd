@@ -190,6 +190,7 @@ func _run() -> void:
 		_check(checked == 98,"expected 95 rigs plus three alternate attacks")
 		_test_release_shapes(b,fx)
 		_test_impacts(b,fx)
+		_test_blast_light(b,fx)
 		for legend in [63,64,65]:
 			_stress(b,fx,map,legend)
 		game._leave_live()
@@ -254,6 +255,24 @@ func _stress(b: Node3D,fx: Node3D,map: String,legend: int) -> void:
 	var expected: int = fx.Shape.size()+3+int(is_instance_valid(fx.shade))
 	_check(fx.get_child_count()==expected,"unbounded nodes "+map)
 	fx.clear()
+
+# A muzzle drawn immediately after the blast shares the same buffers.
+# The falloff belongs only to the blast, even on the same frame.
+func _test_blast_light(b: Node3D,fx: Node3D) -> void:
+	var at := Vector2(1,4)
+	var p: Vector3 = b._world(at,1.4)
+	for sample: Vector2 in [Vector2(2.2,1.),Vector2(2.875,.885),Vector2(3.5,.77),Vector2(7.6,.77)]:
+		fx.standard_cast(p,p+Vector3.RIGHT*3.,"turret","")
+		fx.burst(at,sample.x,fx.EMBER,true)
+		fx._process(0.)
+		var light: OmniLight3D = fx.lights[fx.LightSlot.IMPACT]
+		var muzzle: OmniLight3D = fx.lights[fx.LightSlot.MUZZLE]
+		_check(light.visible and is_equal_approx(light.light_energy,3.2*sample.y),"blast light "+str(sample.x))
+		_check(muzzle.visible and is_equal_approx(muzzle.light_energy,2.1),"blast dimmed next muzzle")
+		if DisplayServer.get_name()!="headless":
+			var wave: Color = fx.batches[fx.Shape.WAVE].get_instance_color(0)
+			_check(absf(wave.a-sample.y)<.005,"blast wave "+str(sample.x))
+		fx.clear()
 
 # Once the last projectile disappears, a full battery of forked bolts or
 # lingering impact plumes must still fit in the shared geometry pools.

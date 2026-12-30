@@ -198,7 +198,14 @@ func push(target: StringName, p: Vector3, dealt: int, mode: StringName, now: flo
 	return true
 
 static func _size(mode: StringName) -> float:
-	return 43.0 if _heavy(mode) else 34.0 if mode!=SUPPORT else 27.0
+	# Smaller outgoing numbers leave room for the front ranks. Keep hits
+	# on the hero distinct, even amid a volley of support fire.
+	match mode:
+		SUPPORT: return 19.0
+		HEAVY: return 30.0
+		INCOMING: return 28.0
+		CRUSH: return 34.0
+		_: return 24.0
 
 static func _rise(s:Slug,now:float)->float:
 	var age:=maxf(0.0,now-s.first)

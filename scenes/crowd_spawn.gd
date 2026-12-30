@@ -15,7 +15,7 @@ static func place(g: Node3D, foe: Dictionary, forest: Dictionary) -> Vector2:
 		var contact: float=foe.body_radius+peer.body_radius
 		near.append(Vector4(peer.at.x,peer.at.y,spacing*spacing,contact*contact))
 	if g.hp>0 and absf(foe.lift-g.air)<1.32:
-		var gap:=pow(foe.crowd_radius+g.MAIN.HERO_BODY,2)
+		var gap:=pow(foe.silhouette_radius+g.MAIN.HERO_BODY,2)
 		near.append(Vector4(g.position_xz.x,g.position_xz.y,gap,gap))
 	var end: Vector2=forest.get("neck",foe.goal)
 	var pad:=maxf(.52,foe.stats.radius)

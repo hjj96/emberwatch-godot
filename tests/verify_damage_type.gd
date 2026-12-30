@@ -110,17 +110,24 @@ func overlap_test(g:Node3D)->void:
 			fail("suppressed nearby value")
 	dm.draw_at(g.now+.18,cam)
 	var points:Array[Vector2]=[]
+	# Measure both digits and their outline at the settled support size.
+	var glyphs:=Type.NUMERALS.get_string_size("14",HORIZONTAL_ALIGNMENT_LEFT,-1,Type.FONT_SIZE)
+	var height:=Type._size(Type.SUPPORT)
+	var width:=(glyphs.x+2*Type.INK_WIDTH)*height/Type.FONT_SIZE
 	for s in dm.slugs:
 		if not s.mark.visible: continue
 		var p:=cam.unproject_position(s.mark.global_position)
 		for other in points:
-			if absf(p.x-other.x)<38.0 and absf(p.y-other.y)<24.0: fail("overlapping numbers at "+str(p))
+			if absf(p.x-other.x)<width and absf(p.y-other.y)<height: fail("overlapping numbers at "+str(p))
 		points.append(p)
 	if points.size()!=12: fail("missing volley numbers")
 	dm.clear()
 
 func projection_test(g:Node3D)->void:
 	var dm:Type=g.damage_type
+	var sizes:={Type.SUPPORT:19,Type.STRIKE:24,Type.HEAVY:30,Type.INCOMING:28,Type.CRUSH:34}
+	for mode in sizes:
+		if Type._size(mode)!=sizes[mode]: fail("incorrect stamp size for "+str(mode))
 	var camera:=Camera3D.new()
 	g.add_child(camera)
 	camera.rotation.x=-.58

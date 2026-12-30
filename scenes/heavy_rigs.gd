@@ -4,6 +4,9 @@ extends Node3D
 const ForgeMotion = preload("res://scenes/forge_motion.gd")
 const COMBOS = preload("res://scenes/forge_combos.gd")
 const STARTERS = preload("res://scenes/forge_balance.gd").STARTERS
+# Keep pairs in the catapult's sights across the wider marching interval.
+# This tolerance affects tracking only. The blast still uses its full profile.
+const CLUSTER_FRACTION := .76 * preload("res://scenes/infantry.gd").SPACING
 const CONFIG := {
 	"catapult":{"min":4.7,"range":STARTERS.catapult.base.max,"radius":STARTERS.catapult.base.radius,"cycle":3.85,"flight":.72,"arc":2.86},
 	"cannon":{"min":.85,"range":STARTERS.cannon.base.range,"radius":STARTERS.cannon.base.radius,"cycle":3.25,"flight":.34,"arc":0.0}}
@@ -17,7 +20,7 @@ func setup(s: Node3D,game: Node3D) -> void:
 
 func _cluster_radius(row: Dictionary) -> float:
 	var branch: Dictionary=g.build.upgrades.profile(row.type,row.get("branch",""))
-	return (float(branch.radius)+.32*String(row.get("forge_spares","")).count("K"))*.76*g.build.upgrades.run_multiplier(row,"size")
+	return (float(branch.radius)+.32*String(row.get("forge_spares","")).count("K"))*CLUSTER_FRACTION*g.build.upgrades.run_multiplier(row,"size")
 
 func closest_target(row: Dictionary) -> Dictionary:
 	var from := Vector2(row.x,row.z)

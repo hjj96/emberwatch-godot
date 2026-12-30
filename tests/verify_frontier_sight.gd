@@ -21,7 +21,7 @@ func _contact(imprint: IMPRINT, p: Vector2) -> float:
 	var tex:=Vector2i(p/IMPRINT.PITCH+Vector2.ONE*(IMPRINT.SIZE*.5))
 	return imprint.field.get_pixelv(tex).r
 
-func _flyer() -> void:
+func _hero_outline() -> void:
 	var stage:=Node3D.new()
 	root.add_child(stage)
 	var camera:=Camera3D.new()
@@ -29,6 +29,10 @@ func _flyer() -> void:
 	var hero:=Node3D.new()
 	stage.add_child(hero)
 	hero.position=Vector3(0.,-SIGHT.MAIN.HERO_TORSO,-8.)
+	var body:=MeshInstance3D.new()
+	body.name="Body"
+	body.mesh=BoxMesh.new()
+	hero.add_child(body)
 	var sight:=SIGHT.new()
 	stage.add_child(sight)
 	sight.setup(hero)
@@ -37,17 +41,32 @@ func _flyer() -> void:
 	var foe:={"family":"flyer","node":bat,"hp":1,"body_radius":.2}
 	for projection in [Camera3D.PROJECTION_ORTHOGONAL,Camera3D.PROJECTION_PERSPECTIVE]:
 		camera.projection=projection
+		sight.sample(camera,[],true)
+		check(sight.visible and sight._mask.render_target_update_mode==SubViewport.UPDATE_ONCE,"Missing rim in open view")
+		body.position.x+=.1
+		sight.sample(camera,[],true)
+		check(sight._copies[0].global_transform==body.global_transform,"Outline missed animation")
+		body.hide()
+		sight.sample(camera,[],true)
+		check(not sight._copies[0].visible,"Hidden mesh cast a silhouette")
+		body.show()
 		# The bat pivots at its centre. Only its lower half overlaps.
 		bat.position=Vector3(0.,1.65,-7.)
 		sight.sample(camera,[foe],true)
-		check(sight.visible,"Flying enemy below pivot missed")
+		check(sight.visible and sight._edge.get_shader_parameter("count")==1,"Flying enemy below pivot missed")
 		bat.position.y=3.
 		sight.sample(camera,[foe],true)
-		check(not sight.visible,"Outline remained above hero")
+		check(sight.visible and sight._edge.get_shader_parameter("count")==0,"Rim lost or still emphasized above hero")
+		sight.sample(camera,[],false)
+		check(not sight.visible,"Dead hero kept outline")
+		hero.hide()
+		sight.sample(camera,[],true)
+		check(not sight.visible,"Hidden hero kept outline")
+		hero.show()
 	stage.free()
 
 func _run() -> void:
-	_flyer()
+	_hero_outline()
 	var spark:=RIM.new()
 	check(not spark.advance(3.,0.),"A visible permanent boundary")
 	check(spark.advance(.2,1.),"No sparks after crossing into the warning zone")
@@ -58,9 +77,12 @@ func _run() -> void:
 	var cast:=preload("res://assets/frontier-live-heroes.glb").instantiate()
 	for seat in ["Hero_host","Hero_guest"]:
 		var visible_parts:=0
+		var boots:=0
 		for part in cast.find_child(seat,true,false).find_children("*","MeshInstance3D",true,false):
-			if SIGHT.in_mask(part.name): visible_parts+=1
-		check(visible_parts>=19,seat+" missing silhouette pieces")
+			if not SIGHT.in_mask(part.name): continue
+			visible_parts+=1
+			if part.name.begins_with("FootMesh"): boots+=1
+		check(visible_parts>=19 and boots==2,seat+" missing silhouette pieces")
 	cast.free()
 	var focus:=Vector3(0,0,-8)
 	for ortho in [true,false]:

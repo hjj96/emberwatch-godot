@@ -3,7 +3,10 @@ extends RefCounted
 ## have their own positions, wounds and XP. The point fighter holds the
 ## route until the last casualty, so missiles never lose a moving target.
 
-const PITCH_MIN := 1.15
+# Widen both the marching files and their reservation grid. Otherwise
+# squads converging at a gate would simply fill the new gaps.
+const SPACING := 1.14
+const PITCH_MIN := 1.15 * SPACING
 const THINK := .14
 var health := PackedInt32Array()
 var slots := PackedVector2Array()
@@ -24,7 +27,7 @@ func deploy(raid: Node3D, foe: Dictionary, count: int) -> void:
 	heading=foe.march_axis
 	next_order=raid.elapsed+THINK*fposmod(float(foe.march_id)*.618034,1.)
 	last=foe.at
-	var pitch:=maxf(PITCH_MIN,foe.body_radius*2.18)
+	var pitch:=maxf(PITCH_MIN,foe.body_radius*2.18*SPACING)
 	var column:=heading.orthogonal()
 	var positions:=PackedVector2Array()
 	for i in count-1:
@@ -49,6 +52,9 @@ func blocked(g: Node3D, foe: Dictionary, p: Vector2) -> bool:
 	var r:=float(foe.stats.radius)
 	return p.distance_squared_to(g.position_xz)<pow(g.MAIN.HERO_BODY+r,2) or g._blocked(p,p,0.,r,"",false)
 
+static func _cell(at: Vector2) -> Vector2i:
+	return Vector2i((at/SPACING).round())
+
 # Reserve shoulders in a sparse grid once per order, not once per frame.
 # At a busy gate, spread into the adjacent files and then form deeper ranks.
 # Stagger orders over the interval instead of planning 2,000 new places
@@ -56,7 +62,7 @@ func blocked(g: Node3D, foe: Dictionary, p: Vector2) -> bool:
 static func spread(raid: Node3D, taken: Dictionary[Vector2i,float]) -> void:
 	var now: float=raid.elapsed
 	for foe: Dictionary in raid.enemies:
-		if foe.hp>0: taken[Vector2i(Vector2(foe.at).round())]=now+THINK
+		if foe.hp>0: taken[_cell(foe.at)]=now+THINK
 	for foe: Dictionary in raid.enemies:
 		if foe.hp>0 and foe.has("squad") and now>=foe.squad.next_order:
 			foe.squad._steer(raid.g,foe,taken,now)
@@ -75,12 +81,12 @@ func _steer(g: Node3D, foe: Dictionary, taken: Dictionary[Vector2i,float], now: 
 		var base:=at+side*slot.x-heading*slot.y
 		var sign_x:=1.0 if slot.x>=0 else -1.0
 		var aim:=base
-		var cell:=Vector2i(base.round())
+		var cell:=_cell(base)
 		if taken.get(cell,-1.)>now or blocked(g,foe,base):
 			for j in 18:
 				var offset:=drift[i] if j==0 else Vector2(sign_x*float(j%5),float(j/5))*PITCH_MIN
 				var candidate:=base+side*offset.x-heading*offset.y
-				var key:=Vector2i(candidate.round())
+				var key:=_cell(candidate)
 				if taken.get(key,-1.)<=now and not blocked(g,foe,candidate):
 					aim=candidate
 					cell=key

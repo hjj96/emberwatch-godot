@@ -1344,6 +1344,9 @@ func update_focus() -> void:
 		action=LANG.t("ЛКМ · Поставить   ПКМ · Отменить")
 	elif row.get("idle_reason","")!="":
 		action=LANG.t(row.idle_reason)
+	if row.get("fusion_depth",3)<3 and selected=="" and game.battle_forge.armed.is_empty():
+		if not action.is_empty(): action+="   ·   "
+		action+=LANG.t("C · Слияние")
 	game.crosshair.set_action(action)
 
 func show_focus(row: Dictionary) -> void:

@@ -1239,6 +1239,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					KEY_G: hearth_call.cast(event.shift_pressed)
 					KEY_F: hero_kit.next_weapon()
 					KEY_H: armory.open()
+					KEY_C: battle_forge.open_fusion()
 					KEY_E: build.repair_action()
 					KEY_Q: build.begin_dismantle()
 					KEY_Z: arcade_horde.upgrade("power")

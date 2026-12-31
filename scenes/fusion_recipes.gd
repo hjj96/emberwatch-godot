@@ -1,6 +1,6 @@
 extends RefCounted
-## Each result has exactly one path. The first ingredient is on the field,
-## the second is a card. The book and gameplay share this directed graph.
+## PAIRS keeps the original route and chassis for each tower. EXTRA adds
+## exits from earlier dead ends. Each step still takes exactly one basic.
 const MAX_STEPS := 3
 const BASES := [1, 2, 3, 4, 5, 11, 14, 51, 66, 67]
 const PAIRS := {
@@ -91,6 +91,41 @@ const PAIRS := {
 	95: [93, 11], # Феникс
 }
 
+# Installed tower -> [basic ingredient, result]. Each source has one exit.
+const EXTRA := {
+	10: [14, 24], # Катапульта с молнией → Смерч
+	20: [5, 58], # Вороны Одина → Башня Одина
+	39: [4, 40], # Грозовой пулемёт → Ядовитый пулемёт
+	54: [4, 33], # Клыки зимы → Змеиное гнездо
+	69: [3, 90], # Жёрнов → Железная комета
+	70: [4, 88], # Шипастая мина → Око терновника
+	73: [3, 90], # Литейный ковш → Железная комета
+	75: [14, 87], # Ледорез → Грозовой якорь
+	76: [1, 89], # Двойная пила → Звёздный лук
+	77: [14, 19], # Медный гонг → Башня Теслы
+	80: [1, 50], # Орган осады → Огни Асгарда
+	81: [51, 92], # Грибной хор → Конунг мёртвых
+	83: [5, 91], # Жаровня мести → Маска берсерка
+	84: [5, 93], # Камертон → Лебединая арфа
+	85: [51, 92], # Ледяный перезвон → Конунг мёртвых
+	86: [14, 93], # Дозорная звонница → Лебединая арфа
+	19: [14, 94], # Башня Теслы → Кит прилива
+	27: [11, 47], # Смоляная струя → Три пасти
+	28: [14, 48], # Ядовитая мортира → Зелёный гром
+	30: [2, 63], # Пушка разлома → Рог Хеймдалля
+	31: [14, 65], # Громовая стрела → Фенрир
+	42: [14, 48], # Царь-отрава → Зелёный гром
+	44: [11, 65], # Врата Биврёста → Фенрир
+	50: [67, 95], # Огни Асгарда → Феникс
+	56: [2, 63], # Снежный ком → Рог Хеймдалля
+	60: [67, 63], # Похититель времени → Рог Хеймдалля
+	88: [4, 43], # Око терновника → Змей Мидгарда
+	89: [11, 32], # Звёздный лук → Колесо Сурта
+	90: [11, 32], # Железная комета → Колесо Сурта
+	91: [67, 63], # Маска берсерка → Рог Хеймдалля
+	92: [67, 63], # Конунг мёртвых → Рог Хеймдалля
+}
+
 static func is_tower(id: int) -> bool:
 	return id in BASES or PAIRS.has(id)
 
@@ -114,6 +149,26 @@ static func chain(id: int) -> Array[int]:
 
 static func result(installed: int, card: int) -> int:
 	if card not in BASES: return 0
+	if EXTRA.has(installed) and EXTRA[installed][0]==card:
+		return EXTRA[installed][1]
 	for id in PAIRS:
 		if PAIRS[id][0] == installed and PAIRS[id][1] == card: return id
 	return 0
+
+static func ingredient(installed: int, output: int) -> int:
+	if EXTRA.has(installed) and EXTRA[installed][1]==output:
+		return EXTRA[installed][0]
+	if PAIRS.has(output) and PAIRS[output][0]==installed:
+		return PAIRS[output][1]
+	return 0
+
+# The canonical route always comes first. Branches can join at III or IV.
+static func routes(output: int) -> Array:
+	if output in BASES: return [[output]]
+	if not PAIRS.has(output): return []
+	var paths := routes(PAIRS[output][0])
+	for source in EXTRA:
+		if EXTRA[source][1]==output:
+			paths.append_array(routes(source))
+	for path: Array in paths: path.append(output)
+	return paths

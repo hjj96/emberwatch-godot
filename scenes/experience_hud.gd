@@ -98,7 +98,9 @@ func _deal() -> void:
 	_animating_pick = false
 	_pick_time = 0.0
 	_first_reward = ""
-	_next_tower=preload("res://scenes/reward_advice.gd").closest_iv(track._forge,track.choices) if track.level-track.pending+1>=30 else ""
+	_next_tower=""
+	if not track.path.goal() and track.level-track.pending+1>=30:
+		_next_tower=preload("res://scenes/reward_advice.gd").closest_iv(track._forge,track.choices)
 	# Give a hit that coincided with a level-up time to register. No
 	# delayed pause and no repeat on subsequent drafts in the same batch.
 	_feedback_line=""
@@ -114,7 +116,15 @@ func _deal() -> void:
 			_first_reward = _reward_name(track.choices[i])
 			cards[i].mark_taken()
 		cards[i].show()
+	_mark_goal()
 	queue_redraw()
+
+func _mark_goal() -> void:
+	if not track.path.goal(): return
+	_next_tower = track.path.summary(track._forge)
+	var needed: int = track.path.needed(track._forge)
+	for i in cards.size():
+		cards[i].mark_goal(needed!=0 and i not in track.picked and track.choices[i].get("tower",0)==needed)
 
 func _layout() -> void:
 	_draft_scale = minf(1.0,minf(size.x/(WINDOW_SIZE.x+32),size.y/(WINDOW_SIZE.y+32)))
@@ -184,6 +194,7 @@ func after_choice(item: Dictionary) -> void:
 		# Leave the other three targets in place, including their hover animations.
 		_first_reward = _reward_name(item)
 		cards[track.picked.front()].mark_taken()
+		_mark_goal()
 		_select(-1)
 		queue_redraw()
 		return

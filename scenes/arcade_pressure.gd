@@ -15,10 +15,8 @@ const STAGE_SECONDS := ACTIVE_SECONDS + BREAK_SECONDS
 # Wide routes through the inner forest on Frontier (north, west, east, south).
 const LEAD_GATES := [0,9,14,3]
 const APPROACH := [9.8,12.9,15.0]
-# Extra approach speed on the shorter perimeter-to-camp route. Scouts enter
-# the old 18 m opening at about 9 s and still land their first blow at 20 s.
-# Close the gap to the second scout before the pair reaches the minimum
-# range of a starting catapult. Regular combat speed resumes inside 14 m.
+# Two pairs start on the approach roads. Regular combat speed resumes
+# inside 14 m, with the first unopposed strike at the hearth at 20 s.
 const OPENING_RUSH := [1.344,1.84,.256]
 const PATROL_RUSH := 1.024
 const FIRST_HEARTH_HIT := 20.0 # From entering the run, including preparation.
@@ -26,8 +24,8 @@ const FIRST_HEARTH_HIT := 20.0 # From entering the run, including preparation.
 # count individual fighters. Named bosses and warlords always enter alone.
 const FORMATION_SIZE := 10
 const OPENING := [
-	68, 88, 108, 128, 148, 164, 180, 192,
-	208, 224, 240, 256, 272, 288, 304, 320,
+	40, 52, 68, 84, 104, 120, 140, 160,
+	184, 207, 230, 256, 272, 288, 304, 320,
 	332, 348, 364, 380, 392, 400, 400, 399,
 ]
 const PEAK_WAVE := 22
@@ -36,6 +34,9 @@ const BOSS_AT := (BOSS_WAVE-1)*STAGE_SECONDS
 const ROUND_SECONDS := BOSS_WAVE*STAGE_SECONDS
 const MAX_ENEMIES := 200
 const GATES_PER_PORTAL := 5 # RaidForest: gate = route + 4 * mouth
+
+static func formation_size(wave: int) -> int:
+	return clampi(wave+1,5,FORMATION_SIZE)
 
 static func plan(number: int, portals: Array, perimeter := true, endless_from := 0, route_seed := 0) -> Dictionary:
 	var wave := maxi(1, number)
@@ -99,7 +100,9 @@ static func plan(number: int, portals: Array, perimeter := true, endless_from :=
 						row.opening_rush=OPENING_RUSH[row.rank]
 						# Send the first two pairs down the direct north and west
 						# approaches. Keep both rifts and warnings at the actual gate.
-						if row.rank<2: row.gate=route
+						if row.rank<2:
+							row.gate=route
+							row.vanguard=true
 					elif wave in [2,3] and route==routes[0] and row.rank<2:
 						row.opening_rush=PATROL_RUSH
 						row.gate=route
@@ -129,7 +132,7 @@ static func plan(number: int, portals: Array, perimeter := true, endless_from :=
 		var row: Dictionary=queue[index]
 		var actor:=actors[index]
 		row.merge(actor,true)
-		row.units=1 if row.threat==6 or row.get("warlord",false) else FORMATION_SIZE
+		row.units=1 if row.threat==6 or row.get("warlord",false) else formation_size(wave)
 		result.population+=row.units
 		if actor.has("bestiary"): row.erase("palette")
 		var position := float(index)*ranks/queue.size()

@@ -172,15 +172,15 @@ func _combat(fort: Node3D) -> void:
 		g.set_process_unhandled_input(true)
 		g._set_play_focus(true)
 	var first: Dictionary = s.enemies[0]
-	_check(s.opening.population==680 and first.units==10 and first.max_hp==10*s.opening.queue[0].hp,"first wave and squad count")
+	_check(s.opening.population==200 and first.units==5 and first.max_hp==5*s.opening.queue[0].hp,"first wave and squad count")
 	s._damage(first,1,first.at,false)
 	_check(xp.xp==0 and xp.orbs.flights.is_empty(),"nonlethal hit gave XP")
 	s._damage(first,s.opening.queue[0].hp-1,first.at,false)
-	_check(first.units==9 and s.kills==1 and g.arcade_horde.total_kills==1 and xp.opening_kills==0 and
-		xp.orbs.flights.size()==1 and xp.orbs.flights[0].amount==first.reward/10,"first casualty or premature squad bonus")
+	_check(first.units==4 and s.kills==1 and g.arcade_horde.total_kills==1 and xp.opening_kills==0 and
+		xp.orbs.flights.size()==1 and xp.orbs.flights[0].amount==first.reward/5,"first casualty or premature squad bonus")
 	if not _fatal(s, first): return
 	s._damage(first,100,first.at,false)
-	_check(xp.xp==first.reward+176 and xp.level==1 and s.kills==10 and xp.opening_kills==1 and not paused and xp.orbs.flights.is_empty(),"duplicate kill or early pause")
+	_check(xp.xp==first.reward+176 and xp.level==1 and s.kills==5 and xp.opening_kills==1 and not paused and xp.orbs.flights.is_empty(),"duplicate kill or early pause")
 	await _capture("experience-gain.png")
 	g._set_play_focus(true)
 	for i in 3:

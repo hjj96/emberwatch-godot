@@ -14,6 +14,24 @@ func check(ok: bool, what: String) -> void:
 		push_error("Frontier bounds / "+what)
 		errors+=1
 
+func check_speed(g: Node3D) -> void:
+	# Two dry lanes, away from the camp and the edge. Measure real travel
+	# after acceleration, including the mode multiplier and the guest stick.
+	g.position_xz=Vector2(-7,5)
+	g.crew.at=Vector2(-7,-5)
+	g.crew.local_input(Vector2.RIGHT,false)
+	for sprint in [false,true]:
+		for i in 20: g.tick(.025,Vector2.RIGHT,sprint)
+		var host: Vector2=g.position_xz
+		var guest: Vector2=g.crew.at
+		for i in 20: g.tick(.025,Vector2.RIGHT,sprint)
+		var speed:=host.distance_to(g.position_xz)*2.
+		var second:=guest.distance_to(g.crew.at)*2.
+		var expected: float=(8.7 if sprint else 6.1)*1.28*.70
+		check(absf(speed-expected)<.001,"host speed %s sprint=%s"%[speed,sprint])
+		check(absf(second-6.1*.70)<.001,"guest speed %s"%second)
+		print("FRONTIER SPEED sprint=",sprint," hero=",speed," guest=",second)
+
 func run() -> void:
 	var fort: Node3D=load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
@@ -29,6 +47,7 @@ func run() -> void:
 	check(g.actor.scale.is_equal_approx(host.scale*.64),"host model scale")
 	g.crew.set_local(true)
 	check(g.crew.model.scale.is_equal_approx(guest.scale*.64),"guest model scale")
+	check_speed(g)
 	g.crew.set_local(false)
 	source_heroes.free()
 	var center: Vector2=g.camp_center

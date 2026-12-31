@@ -117,7 +117,7 @@ func _check_map(fort: Node3D) -> void:
 	_tree_contact(g, label)
 	var late_plan: Dictionary = g.arcade_horde.plan(10)
 	if not _check(late_plan.has("cap") and late_plan.has("queue"), label+"broken late assault plan"): return
-	_check(late_plan.cap == 200 and late_plan.queue.size() == 224 and late_plan.routes.size() == 4, label+"no large four-front pressure")
+	_check(late_plan.cap == 200 and late_plan.queue.size() == 207 and late_plan.routes.size() == 4, label+"no large four-front pressure")
 	_check(int(late_plan.maxBurst) <= 6, label+"unbounded spawn burst")
 	# Once enabled, the opening wave must launch without further input.
 	for i in 900:
@@ -127,7 +127,7 @@ func _check_map(fort: Node3D) -> void:
 	var first_wave: int = g.siege.wave
 	var first_count: int = g.siege.opening.queue.size()
 	var first_population: int=g.siege.opening.population
-	_check(first_count==68 and first_population==680, label+"unexpected first wave size")
+	_check(first_count==40 and first_population==200, label+"unexpected first wave size")
 	var phase_count: int = g.build.records.size()
 	var reserve: float = g.arcade_horde.sections
 	var slot := _first_slot(g, "turret")

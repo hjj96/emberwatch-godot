@@ -53,6 +53,32 @@ func _run() -> void:
 	print("Forge mounts | scenarios=3 failures=",failures.size())
 	quit(0 if failures.is_empty() else 1)
 
+func _first_squad(s: Node3D, rig: Dictionary, origin: Vector2) -> void:
+	var target := origin + Vector2.UP*7.
+	s._spawn({"portal":0,"type":"orc","x":target.x,"z":target.y,"hp":100})
+	s.spawn_index += 1
+	var foe: Dictionary = s.enemies.back()
+	_check(s.heavy.closest_target(rig).is_empty(),"wasted stone on a solo foe")
+	foe.reward = 10
+	foe.squad = s.Infantry.new()
+	foe.squad.deploy(s,foe,10)
+	foe.max_hp = foe.hp
+	_check(foe.get("units",1)==10,"missing squad")
+	for distance in [4.6,9.9]:
+		foe.at = origin + Vector2.UP*distance
+		_check(s.heavy.closest_target(rig).is_empty(),"catapult ignored min or max range")
+	foe.at = target
+	_check(AIM.wait_for_shot(s,rig),"catapult waited for another squad")
+	for i in 32:
+		s.elapsed += .025
+		s.heavy.tick(.025)
+	_check(foe.hp<foe.max_hp,"missed lone squad")
+	# Track a lone squad while reloading. A tighter group enters before launch.
+	foe.at = origin + Vector2.UP*5.
+	s.elapsed += .1
+	s.heavy.tick(.025)
+	_check(rig.get("heavy_tracking",[])==[foe],"did not track lone squad")
+
 func _verify(g: Node3D, fixture: Dictionary, kind: String) -> void:
 	var b: Node3D = g.build
 	var s: Node3D = g.siege
@@ -131,12 +157,16 @@ func _verify(g: Node3D, fixture: Dictionary, kind: String) -> void:
 	_check(rig.hp>0 and deck.hp>0,"gun lost while alternate supports still stand")
 	s.phase = "wave"
 	var aim := origin + Vector2.UP*5.0
+	if kind=="catapult":
+		_first_squad(s,rig,origin)
+		aim = origin + Vector2.UP*8.5
+		s.elapsed += 4.
 	for i in 2:
 		var at := aim + Vector2(.6*i,0)
 		s._spawn({"portal":0,"type":"orc" if i==0 else "runner","x":at.x,"z":at.y,"hp":100})
 		s.spawn_index += 1
-	var first: Dictionary = s.enemies[0]
-	var second: Dictionary = s.enemies[1]
+	var first: Dictionary = s.enemies[-2]
+	var second: Dictionary = s.enemies[-1]
 	var base: Transform3D = rig.node.transform
 	var muzzle := MOTION.muzzle(rig,Vector2.UP)
 	_check(absf(muzzle.y-deck.top-PLATFORM.HEIGHT-LIFT[kind]*.7)<.003,"wrong muzzle height")
@@ -148,26 +178,24 @@ func _verify(g: Node3D, fixture: Dictionary, kind: String) -> void:
 		var bolts: Array = s.arcade_volley.bolts
 		_check(bolts.size()==1 and bolts[0].pos.distance_to(muzzle.move_toward(bolts[0].goal,.12))<.003,"wrong bolt origin")
 		for i in 30: s.arcade_volley.tick(.025)
-		_check(first.hp==90 and second.hp==100 and rig.ammo==AMMO[kind],"single bolt damage or ammo")
+		_check(first.hp==55 and second.hp==100 and rig.ammo==AMMO[kind],"single bolt damage or ammo")
 	else:
-		if kind=="catapult":
-			second.hp = 0
-			_check(h.closest_target(rig).is_empty(),"wasted stone on a solo foe")
-			second.hp = 100
 		_check(AIM.wait_for_shot(s,rig),"no mounted artillery launch")
 		if not _check(h.in_flight.size()==1,"no heavy projectile"): return
 		var shot: Dictionary = h.in_flight[0]
 		_check(rig.ammo==AMMO[kind] and first.hp==100 and second.hp==100,"early damage or ammo")
 		_check(absf(shot.src.y-muzzle.y)<.003,"wrong heavy launch height")
-		if kind=="catapult": _check(is_equal_approx(shot.duration,.72),"wrong stone flight")
+		if kind=="catapult":
+			_check(shot.aim.is_equal_approx(first.at.lerp(second.at,.5)),"chose nearer lone squad over new group")
+			_check(is_equal_approx(shot.duration,.72),"wrong stone flight")
 		for i in range(1,21):
 			s.elapsed = float(shot.start)+float(shot.duration)*i/20.0+.0001
 			h.tick(.025)
 		_check(first.hp<100 and second.hp<100 and h.in_flight.is_empty(),"no splash on impact")
 		if kind=="catapult":
-			_check(first.hp==83 and second.hp==89,"catapult damage vs orc and runner")
+			_check(first.hp==20 and second.hp==50,"catapult damage vs orc and runner")
 		elif kind=="cannon":
-			_check(first.hp==84 and second.hp==84,"cannon damage")
+			_check(first.hp==25 and second.hp==25,"cannon damage")
 			for victim in [first,second]:
 				_check(victim.has("axe_recoil") and victim.axe_recoil.speed>0 and victim.stun>0,"direct or splash recoil")
 	var pivot: Node3D = MOTION.fit(rig).head

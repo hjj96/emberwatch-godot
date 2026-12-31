@@ -2,6 +2,7 @@ extends Node3D
 const FORGE_BALANCE = preload("res://scenes/forge_balance.gd")
 ## Main-mode siege. Wave planning and rewards belong to ArcadeHorde.
 const LANG = preload("res://scenes/language.gd")
+const MOVE_SPEED_SCALE := preload("res://scenes/main_mode.gd").MOVE_SPEED_SCALE
 const TideLocomotion = preload("res://scenes/orc_tide_locomotion.gd")
 const OrcPerformance = preload("res://scenes/orc_performance.gd")
 const OrcStance = preload("res://scenes/orc_stance.gd")
@@ -92,9 +93,9 @@ func setup(live: Node3D) -> void:
 	arcade_volley.setup(g,self)
 	db=JSON.parse_string(FileAccess.get_file_as_string(REFERENCE))
 	# db belongs to this session. Native and script motion read the same speed.
-	for stats: Dictionary in db.stats.values(): stats.speed*=.5
+	for stats: Dictionary in db.stats.values(): stats.speed*=.5*MOVE_SPEED_SCALE
 	db.stats.guardian=db.stats.champion.duplicate()
-	db.stats.guardian.merge({"hp":RunicGuardian.HP,"damage":14,"radius":.60,"speed":RunicGuardian.SPEED,"interval":1.95,"reach":.84},true)
+	db.stats.guardian.merge({"hp":RunicGuardian.HP,"damage":14,"radius":.60,"speed":RunicGuardian.SPEED*MOVE_SPEED_SCALE,"interval":1.95,"reach":.84},true)
 	campaign=db.maps[g.map_id]
 	heavy=preload("res://scenes/heavy_rigs.gd").new()
 	add_child(heavy)
@@ -414,6 +415,7 @@ func _spawn(entry: Dictionary) -> bool:
 	var stats: Dictionary
 	if not skin.is_empty():
 		stats = ThreatRoster.UNITS[skin].duplicate()
+		stats.speed*=MOVE_SPEED_SCALE
 		family = stats.type
 		# Keep the collision core within the widest passable lane, even for
 		# large wings, multi-headed enemies and siege machines.
@@ -497,10 +499,12 @@ func _spawn(entry: Dictionary) -> bool:
 			# Bring each front together just outside the firing line. The
 			# longer diagonal roads need a faster march than the axes do.
 			var road:=spawn.distance_to(forest.neck)+Vector2(forest.neck).length()-17.0 if not forest.is_empty() else spawn.length()-17.0
-			var speed:=road/float(entry.approach_seconds)
+			# The approach overrides walking speed. Scale its target and cap
+			# too, or a longer route would cancel the slower walk.
+			var speed:=road/float(entry.approach_seconds)*MOVE_SPEED_SCALE
 			# March in formation outside the fort. Haste comes into play
 			# as normal movement resumes, like other combat speed bonuses.
-			if wave>=3: foe.approach_pace=minf(speed,5.4)/float(stats.speed)
+			if wave>=3: foe.approach_pace=minf(speed,5.4*MOVE_SPEED_SCALE)/float(stats.speed)
 			else: foe.approach_pace=clampf(speed/float(stats.speed),.95,2.85)
 		foe.raid_link=family!="flyer"
 		foe.raid_axis=to_center
@@ -942,7 +946,7 @@ func _flee_as_sheep(foe: Dictionary,dt: float) -> bool:
 	var at: Vector2=foe.at
 	var away:=Vector2.ZERO.direction_to(at)
 	if away.is_zero_approx(): away=Vector2.UP
-	var stride:=dt*clampf(float(foe.stats.speed)*1.24,2.1,3.8)*_ice_speed(foe)
+	var stride:=dt*clampf(float(foe.stats.speed)*1.24,2.1*MOVE_SPEED_SCALE,3.8*MOVE_SPEED_SCALE)*_ice_speed(foe)
 	if not _move(foe,at+away*stride):
 		_move(foe,at+away.orthogonal()*stride*(1 if int(foe.march_id)%2 else -1))
 	foe.next=maxf(foe.next,elapsed+.15)
@@ -1863,7 +1867,7 @@ func tower_hit(foe: Dictionary, amount: int, from: Vector2, shove:=true, style:=
 
 # Return the impact actually absorbed by plate and health before a possible
 # resurrection. Hits on armour count for feedback, hero charge and records.
-func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_style := &"", axe_part := 0, number_kind := DamageType.SUPPORT, direct := true, poison_tick := false, hero_axe := false, artillery := false) -> int:
+func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_style := &"", axe_part := 0, number_kind := DamageType.SUPPORT, direct := true, poison_tick := false, hero_axe := false, artillery := false, slot:=Infantry.AREA) -> int:
 	if foe.hp<=0 or amount<=0: return 0
 	if direct and foe.has("forge_shell"):
 		foe.erase("forge_shell")
@@ -1876,14 +1880,18 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 		amount+=FORGE_BALANCE.fire_bonus(foe,amount,direct,elapsed)
 	amount=RALLY.absorb(foe,amount,elapsed)
 	if amount<=0: return 0
+	var contact: Vector2=foe.at
 	var before:=int(foe.hp)+int(foe.get("plate",0))
+	if slot!=Infantry.AREA and foe.has("squad"):
+		if slot>=0: contact=foe.formation[slot]
+		amount=mini(amount,foe.squad.body_hp(foe,slot)+int(foe.get("plate",0)))
 	var injury: int=g.arcade_horde.PRESSURE.EVENTS.absorb(foe,amount) if foe.has("plate") else amount
 	var hp_before:=int(foe.hp)
 	foe.hp=maxi(0,hp_before-injury)
 	var dealt:=mini(before,amount)
 	RALLY.revive(foe,elapsed)
 	if foe.has("squad") and injury>0:
-		foe.squad.hit(self,foe,hp_before-int(foe.hp),from)
+		foe.squad.hit(self,foe,hp_before-int(foe.hp),from if slot==Infantry.AREA else contact,slot)
 		# Reinforcements keep the front line striking until it thins out.
 		if foe.units>0 and foe.units<4:
 			damage_rates[foe.id]=foe.full_rates*int(2+foe.units)/6
@@ -1892,12 +1900,18 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 	if foe.get("arcade_elite",false):
 		g.arcade_horde.warlord.check_fury(g)
 		g.arcade_horde.updated=-10.0
+	var promoted: bool=slot==Infantry.POINT and contact!=foe.at
 	if is_instance_valid(g.damage_type):
-		if not poison_tick: g.hit_flash.strike(foe,g.now)
+		if not poison_tick and slot<0 and not promoted: g.hit_flash.strike(foe,g.now)
 		var lift: float=foe.lift
 		var height:=DamageType.crown(foe)
 		var kind:=number_kind if axe_style==&"" else DamageType.HEAVY if axe_style==&"overhead" and axe_part==0 else DamageType.STRIKE
-		g.show_damage(StringName(foe.id),_world(foe.at,lift+height),dealt,kind)
+		# Two contacts in the same squad should show two numbers.
+		var target:=StringName("%s/%d"%[foe.id,slot]) if slot>=0 else StringName(foe.id)
+		g.show_damage(target,_world(contact,lift+height),dealt,kind)
+	# A hit on a follower must not throw or interrupt the squad leader.
+	if slot>=0: return dealt
+	if promoted: shove=false
 	# Frequent venom ticks must not repeatedly cancel attacks or replay a hit.
 	# Lethal ticks still follow the normal death, rewards and cleanup path.
 	if poison_tick and foe.hp>0: return dealt
@@ -1999,51 +2013,59 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 		if not foe.has("raid"): g._chips(foe.at,"stone")
 	return dealt
 
-# All four melee weapons go through the same obstruction, poise, damage,
-# kill and reward paths. A direct call without a move remains the basic axe.
+# Test each body against the actual swing, including obstruction and height.
+# The target limit is shared by all ranks and squads in this swing.
+func melee_contacts(from: Vector2, dir: Vector2, move: Dictionary, air: float) -> Array[Dictionary]:
+	const Forms = preload("res://scenes/hero/techniques.gd")
+	var center:=from+dir*float(move.get("center",0.))
+	var hits: Array[Dictionary]=[]
+	for foe in enemies:
+		if foe.hp<=0: continue
+		var flying: bool=foe.family=="flyer"
+		if not flying and (air>.55 or float(foe.lift)>air+.67): continue
+		var followers: int=foe.formation.size() if foe.has("squad") else 0
+		for slot in range(Infantry.POINT,followers):
+			var at: Vector2=foe.at if slot==Infantry.POINT else foe.formation[slot]
+			if not Forms.contains(move,at-from,dir): continue
+			if flying:
+				var hand:=_world(from,air+1.05*g.MAIN.ACTOR_SCALE)
+				var body:=_world(at,foe.lift+foe.hit_height)
+				if hand.distance_squared_to(body)>float(move.reach)*float(move.reach) or not projectile_clear(hand,body,""): continue
+			elif not _line_clear(from,at,"",.78): continue
+			hits.append({"foe":foe,"slot":slot,"at":at,"distance":center.distance_squared_to(at)})
+	hits.sort_custom(func(a,b): return a.distance<b.distance)
+	return hits
+
+func melee_hit(hit: Dictionary, amount: int, from: Vector2, kind: StringName, style:=&"", part:=0) -> int:
+	return _damage(hit.foe,amount,from,true,style,part,kind,true,false,style!=&"",false,hit.slot)
+
 func axe(heading: float, style:=&"", move:Dictionary={}) -> int:
 	const Forms = preload("res://scenes/hero/techniques.gd")
-	if move.is_empty(): move=Forms.STEPS[Forms.AXE][0]
 	last_axe_impacts.clear()
 	if phase!="wave": return 0
 	if style==&"" and "strike_style" in g.hero_motion:
 		style=StringName(g.hero_motion.strike_style)
 	if not EnemyMelee.NAMES.has(style): style=&"side"
+	if move.is_empty(): move=Forms.STEPS[Forms.AXE][-1 if style==&"overhead" else 0]
 	var from: Vector2=g.position_xz
-	var dir := Vector2.UP.rotated(-heading)
-	var hits := []
-	var contacts := {}
-	for foe in enemies:
-		if foe.hp<=0: continue
-		var contact: Vector2=foe.at
-		if not Forms.contains(move,contact-from,dir):
-			if not foe.has("squad"): continue
-			contact=Vector2.INF
-			for at: Vector2 in foe.formation:
-				if Forms.contains(move,at-from,dir) and from.distance_squared_to(at)<from.distance_squared_to(contact):
-					contact=at
-			if not contact.is_finite(): continue
-		if foe.family=="flyer":
-			var hand := _world(from,g.air+1.05*g.MAIN.ACTOR_SCALE)
-			var body:=_world(contact,foe.lift+foe.hit_height)
-			if hand.distance_squared_to(body)>float(move.reach)*float(move.reach) or not projectile_clear(hand,body,""): continue
-		elif g.air>.55 or float(foe.lift)>g.air+.67 or not _line_clear(from,contact,"",.78): continue
-		contacts[foe.id]=contact
-		hits.append(foe)
-	var center:=from+dir*float(move.get("center",0.))
-	hits.sort_custom(func(a,b): return center.distance_squared_to(contacts[a.id])<center.distance_squared_to(contacts[b.id]))
+	var hits:=melee_contacts(from,Vector2.UP.rotated(-heading),move,g.air)
 	var count:=mini(move.damage.size(),hits.size())
+	hits.resize(count)
+	# Rank damage by proximity, then resolve high indices first. Death
+	# removes a slot, and a fallen leader can promote any remaining rank.
+	for i in count: hits[i].part=i
+	hits.sort_custom(func(a,b): return a.slot>b.slot)
+	last_axe_impacts.resize(count)
 	var power:=float(move.get("power",1.))
-	for i in count:
-		var before := int(hits[i].hp)
+	for hit in hits:
+		var i: int=hit.part
+		var foe: Dictionary=hit.foe
+		var before:=int(foe.hp)
 		var amount:=roundi(float(move.damage[i])*power)
-		var foe: Dictionary=hits[i]
-		amount*=int(foe.get("initial_units",1))
-		var at: Vector2=contacts[foe.id]
-		var root_height: float = foe.lift if foe.family=="flyer" else float(foe.node.position.y)-g.ground(at)
-		var height: float = root_height+float(foe.get("hit_height",.83*ThreatRoster.FIELD_SCALE))
-		var dealt:=_damage(foe,amount,from,true,style,i,DamageType.SUPPORT,true,false,true)
-		last_axe_impacts.append({"at":at,"family":foe.family,"remaining_hp":foe.hp,"id":foe.id,"height":height,"actual_damage":dealt})
+		var at: Vector2=hit.at
+		var height: float=foe.lift+float(foe.get("hit_height",.83*ThreatRoster.FIELD_SCALE))
+		var dealt:=melee_hit(hit,amount,from,DamageType.SUPPORT,style,i)
+		last_axe_impacts[i]={"at":at,"family":foe.family,"remaining_hp":foe.hp,"id":foe.id,"height":height,"actual_damage":dealt}
 		g.events.append({"kind":"axeHit","weapon":move.get("weapon",Forms.AXE),"target":foe.id,"hp_before":before,"hp":foe.hp,"damage":amount,"style":style,"at":at})
 	return count
 

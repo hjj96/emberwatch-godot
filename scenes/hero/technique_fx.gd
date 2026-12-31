@@ -2,6 +2,7 @@ extends RefCounted
 ## World-space accents, batched into the existing melee mesh. Keep the last
 ## strike independent of the current weapon, including during a quick swap.
 const T = preload("res://scenes/hero/techniques.gd")
+const SIZE := preload("res://scenes/main_mode.gd").ACTOR_SCALE
 const LIGHT := Color("fffbea")
 const DUST := Color("e6b678")
 const TRAIL_LIFE := .188
@@ -17,7 +18,9 @@ var origin:=Vector3.ZERO
 var contact:=Vector3.ZERO
 var forward:=Vector3.FORWARD
 var side:=Vector3.RIGHT
-var along:=4.12
+var along:=0.
+var half_angle:=0.
+var extent:=0.
 
 func clear() -> void:
 	track.clear()
@@ -41,9 +44,12 @@ func step(stamp:float,p:Vector3,id:int) -> void:
 func hit(g:Node3D,impact:Dictionary) -> void:
 	at=g.now
 	weapon=g.hero_kit.weapon
-	finish=g.hero_kit.move.get("last",false)
-	along=g.hero_kit.move.get("reach",4.12)
-	charged=g.hero_kit.move.get("charged",false)
+	var move:Dictionary=g.hero_kit.move
+	finish=move.get("last",false)
+	along=move.reach
+	half_angle=acos(float(move.get("cone",1.)))
+	extent=move.get("width",move.get("radius",0.))
+	charged=move.get("charged",false)
 	var dir:=Vector2.UP.rotated(-g.hero_motion.strike_yaw)
 	forward=Vector3(dir.x,0,dir.y)
 	side=forward.cross(Vector3.UP)
@@ -51,7 +57,7 @@ func hit(g:Node3D,impact:Dictionary) -> void:
 	var p:Vector2=impact.at
 	contact=Vector3(p.x,g.ground(p)+impact.height,p.y)
 	if finish and weapon==T.MAUL:
-		p=g.position_xz+dir*float(g.hero_kit.move.center)
+		p=g.position_xz+dir*float(move.center)
 		contact=Vector3(p.x,g.ground(p)+.095,p.y)
 
 func active(time:float) -> bool:
@@ -71,59 +77,63 @@ func draw(fx:Node3D,time:float) -> void:
 	var color:Color=T.TINT[weapon]
 	var fade:=(1.-t)*(1. if finish else .69)
 	if weapon==T.SPEAR:
-		# Two swept vanes converge just beyond the spear point.
-		var to:=origin+forward*(along+.18*t)+Vector3.UP*.94
-		var width:=.35*t+.11
+		# Keep the wake within the actual thrust lane.
+		var to:=origin+forward*along+Vector3.UP*(.94*SIZE)
+		var width:=extent*(.25+.65*t)
 		for s:float in [-1.,1.]:
-			var edge:=to-forward*(1.15+.77*t)+side*width*s
-			_slash(fx,to,edge,Vector3.UP*(.052+.05*float(finish)),color,fade)
-		_slash(fx,to,origin+Vector3.UP*.96,side*.075,color,fade)
+			var edge:=to-forward*((1.15+.77*t)*SIZE)+side*width*s
+			_slash(fx,to,edge,Vector3.UP*((.052+.05*float(finish))*SIZE),color,fade)
+		_slash(fx,to,origin+Vector3.UP*(.96*SIZE),side*(.075*SIZE),color,fade)
 		_wake(fx,to,t,color,fade)
 	elif weapon==T.SWORD and finish:
 		for i in 3:
-			_arc(fx,origin+Vector3.UP*(.48+i*.19),1.93+.74*t+i*.12,
-				i*TAU/3.+t*2.08,1.97-.87*t,.20-.11*t,color,fade)
+			_arc(fx,origin+Vector3.UP*((.48+i*.19)*SIZE),along*(.65+.25*t+i*.04),
+				i*TAU/3.+t*2.08,1.97-.87*t,(.20-.11*t)*SIZE,color,fade)
 	elif weapon==T.MAUL and finish:
 		# A broken annulus starts at the hammer head, not at the hero's feet.
-		var radius:=.43+1.68*(1.-pow(1.-t,3.))
+		var radius:=extent*(1.-.8*pow(1.-t,3.))
 		var strength:=1.-smoothstep(.19,1.,t)
-		_arc(fx,contact,radius,t*.40,TAU,.36-.29*t,color,strength)
-		_arc(fx,contact+Vector3.UP*.17,radius+.36*t,-.26,TAU,.16,color,strength*.76)
+		_arc(fx,contact,radius,t*.40,TAU,(.36-.29*t)*SIZE,color,strength)
+		_arc(fx,contact+Vector3.UP*(.17*SIZE),radius*(1.-.18*t),-.26,TAU,.16*SIZE,color,strength*.76)
 		_outburst(fx,t,color,strength)
 		for i in 9:
 			var a:=i*TAU/9.
 			var out:=forward.rotated(Vector3.UP,a)
 			var tangent:=side.rotated(Vector3.UP,a)
 			var p:=contact+out*radius*.86
-			_slash(fx,p,p-out*(.49-.26*t)+tangent*.193,tangent*.091,color,fade)
-			var q:=p+Vector3.UP*(sin(PI*t)*(.32+.45*absf(sin(i*3.74))))
-			var h:=.14*(1.-t*.71)
+			_slash(fx,p,p+(tangent*.193-out*(.49-.26*t))*SIZE,tangent*(.091*SIZE),color,fade)
+			var q:=p+Vector3.UP*(sin(PI*t)*(.32+.45*absf(sin(i*3.74)))*SIZE)
+			var h:=.14*(1.-t*.71)*SIZE
 			var top:=q+Vector3.UP*h
 			var base:=q-Vector3.UP*h
 			fx._quad(q-tangent*h,top,q+tangent*h,base,Color(color,fade),
 				Color(LIGHT,fade),Color(color,fade),Color(T.DARK[weapon],fade))
 	else:
-		var y:=maxf(.07,contact.y-origin.y)
-		var under:=contact-Vector3.UP*y
+		# The axe blade ends about one metre ahead. Carry the cut from
+		# the blade to the contact, within this particular strike's cone.
+		var blade:=origin+Vector3.UP*(SIZE if not finish else .12)
+		var reach:=clampf((contact-origin).dot(forward),.5*along,along)
+		_arc(fx,blade,lerpf(reach,along,t),-half_angle,2.*half_angle,.12,color,fade*.76)
+		if weapon==T.AXE:
+			_slash(fx,contact,origin+(forward*1.6+Vector3.UP)*SIZE,side*.07,color,fade)
 		if finish:
-			_arc(fx,under+Vector3.UP*.12,.21+t*1.1,-.95,1.90,.19,color,fade)
-			var tip:=under+Vector3.UP*.11
+			var tip:=Vector3(contact.x,origin.y+.11,contact.z)
 			for i in range(-2,3):
-				var s:=forward.rotated(Vector3.UP,i*.58)
-				var high:=tip+Vector3.UP*(1.71+absf(cos(i*1.4))*.95)+s*t*1.32
-				_slash(fx,high,tip+s*.31,side*.139,color,fade*.9)
+				var s:=forward.rotated(Vector3.UP,i*.5*half_angle)
+				var high:=tip+(Vector3.UP*(1.71+absf(cos(i*1.4))*.95)+s*t*.64)*SIZE
+				_slash(fx,high,tip+s*(.31*SIZE),side*(.139*SIZE),color,fade*.9)
 		for i in range(-2,3):
-			var dir:=forward.rotated(Vector3.UP,i*.496)
-			var tip:=contact+dir*(.41+1.03*t)+Vector3.UP*(.27+.54*sin(i*8.14))*t
-			_slash(fx,tip,contact+dir*.22,Vector3.UP*(.067 if finish else .038),color,fade)
+			var dir:=forward.rotated(Vector3.UP,i*.5*half_angle)
+			var tip:=contact+(dir*(.41+1.03*t)+Vector3.UP*(.27+.54*sin(i*8.14))*t)*SIZE
+			_slash(fx,tip,contact+dir*(.22*SIZE),Vector3.UP*((.067 if finish else .038)*SIZE),color,fade)
 	if charged:
-		_arc(fx,origin+Vector3.UP*.16,.79+t*1.38,-1.23,2.46,.17,Color("ffb849"),fade)
+		_arc(fx,origin+Vector3.UP*(.16*SIZE),(.79+t*1.38)*SIZE,-1.23,2.46,.17*SIZE,Color("ffb849"),fade)
 
 # Elongated pressure waves around the moving point, open in the middle so
 # the actual weapon and direction of the thrust stay legible in a line.
 func _wake(fx:Node3D,to:Vector3,t:float,color:Color,fade:float) -> void:
-	var size:=.81 if finish else .53
-	var start:=origin+forward*.74+Vector3.UP*1.05
+	var size:=extent*.87
+	var start:=origin+(forward*.74+Vector3.UP*1.05)*SIZE
 	for k in 2:
 		var last:=start
 		var prev:=Vector3.ZERO
@@ -131,7 +141,7 @@ func _wake(fx:Node3D,to:Vector3,t:float,color:Color,fade:float) -> void:
 			var u:=float(i)/20.
 			var out:=side.rotated(forward,PI*k+TAU*(u*.96-.28*t))
 			var curve:=sin(PI*u)*size
-			var p:=start.lerp(to,u)+out*curve*(.83+t*.47)+Vector3.UP*.36*curve
+			var p:=start.lerp(to,u)+out*curve*(.78+t*.25)+Vector3.UP*.36*curve
 			var edge:=out*curve*.26
 			fx._quad(last-prev,p-edge,p,last,Color(color,0.),Color(color,0.),Color(color,fade),Color(color,fade))
 			fx._quad(last,p,p+edge*.34,last+prev*.34,Color(LIGHT,fade),Color(LIGHT,fade),Color(color,fade*.66),Color(color,fade*.66))
@@ -146,13 +156,13 @@ func _outburst(fx:Node3D,t:float,color:Color,alpha:float) -> void:
 		var a:=TAU*i/12.+.19
 		var out:=forward.rotated(Vector3.UP,a)
 		var across:=side.rotated(Vector3.UP,a)
-		var high:=1.52+.96*absf(sin(i*3.888))
-		var small:=contact+out*.4
-		var edge:=contact+out*(.64+t*2.15)+Vector3.UP*high*rise
-		var extent:=(.17-.09*t)*(.81+.22*sin(i*1.75))
-		var tip:=edge+out*extent+Vector3.UP*(extent*2.1)
-		var base:=edge-out*extent-Vector3.UP*(extent*1.54)
-		var width:=across*extent
+		var high:=(1.52+.96*absf(sin(i*3.888)))*SIZE
+		var small:=contact+out*(.4*SIZE)
+		var edge:=contact+out*(extent*(.30+t*.65))+Vector3.UP*high*rise
+		var shard:=(.17-.09*t)*(.81+.22*sin(i*1.75))*SIZE
+		var tip:=edge+out*shard+Vector3.UP*(shard*2.1)
+		var base:=edge-out*shard-Vector3.UP*(shard*1.54)
+		var width:=across*shard
 		var wash:=Color(T.DARK[T.MAUL],alpha*.75)
 		fx._quad(edge-width,tip,edge+width,base,wash,Color(LIGHT,alpha),Color(color,alpha),wash)
 		fx._feather(tip,edge+width,base,Color(LIGHT,alpha),Color(color,alpha))
@@ -160,11 +170,11 @@ func _outburst(fx:Node3D,t:float,color:Color,alpha:float) -> void:
 			_slash(fx,tip,small,width*1.12,color,alpha*.76*(1.-smoothstep(.41,.69,t)))
 		if i%2==0 and t<.44:
 			var charge:=1.-smoothstep(.11,.44,t)
-			var knee:=small+out*.45+Vector3.UP*.85-across*.27
-			var shoulder:=knee+Vector3.UP*.33+across*.42
-			var end:=shoulder+Vector3.UP*(high*.7)+out*(.49+t)+across*.15
+			var knee:=small+(out*.45+Vector3.UP*.85-across*.27)*SIZE
+			var shoulder:=knee+(Vector3.UP*.33+across*.42)*SIZE
+			var end:=shoulder+Vector3.UP*(high*.7)+(out*(.49+t)+across*.15)*SIZE
 			_slash(fx,small,knee,width*.57,color,charge)
-			_slash(fx,knee,shoulder,Vector3.UP*.093,color,charge)
+			_slash(fx,knee,shoulder,Vector3.UP*(.093*SIZE),color,charge)
 			_slash(fx,shoulder,end,width*.65,color,charge)
 
 func _stream(fx:Node3D,time:float) -> void:

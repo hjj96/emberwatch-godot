@@ -23,8 +23,8 @@ var build: Node3D
 var watchtower: Node3D
 const VIDEO = preload("res://scenes/video_options.gd")
 const HERO_MAX_HP := 100
-const HERO_WALK_SPEED := 6.1
-const HERO_RUN_SPEED := 8.7
+const HERO_WALK_SPEED := 6.1 * MAIN.MOVE_SPEED_SCALE
+const HERO_RUN_SPEED := 8.7 * MAIN.MOVE_SPEED_SCALE
 const RESCUE_DISTANCE := 1.9
 const RESCUE_SECONDS := .96
 var hp := HERO_MAX_HP
@@ -508,7 +508,9 @@ func tick(dt: float, input: Vector2, run := false) -> void:
 		if engineering: speed*=float(engineering.lab.hero_speed)
 		var aim := input.limit_length(1.0)*speed*float(arcade_horde.SPEED)
 		var alignment := input.dot(pace)/maxf(.001,magnitude*pace.length())
-		var accelerate := run and alignment>.86 and pace.length()>3.4 and pace.length()<aim.length()-.25
+		# Keep the sprint ramp at the same fraction of the new speed.
+		var accelerate := run and alignment>.86 and pace.length()>3.4*MAIN.MOVE_SPEED_SCALE \
+				and pace.length()<aim.length()-.25*MAIN.MOVE_SPEED_SCALE
 		var rate := (9.5 if magnitude>.01 else 2.4) if not grounded else (14.0 if accelerate else 44.0) if magnitude>.01 else 68.0
 		pace = pace.lerp(aim,1.0-exp(-rate*slice))
 		if pace.length()<.035: pace=Vector2.ZERO

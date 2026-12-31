@@ -249,7 +249,7 @@ func _siege_cast() -> void:
 
 func _hero_break() -> void:
 	const FORMS=preload("res://scenes/hero/techniques.gd")
-	var boss:=_spawn(g.position_xz+Vector2.UP*2,{"type":"champion","warlord":true,"arcade_elite":true})
+	var boss:=_spawn(g.position_xz+Vector2.UP*1.65,{"type":"champion","warlord":true,"arcade_elite":true})
 	var hammer: Node3D=g.rune_hammer
 	_check(hammer._hit(boss,40,g.position_xz,false,"arc")==40 and not boss.has("disrupted_until"),"arc cannot disrupt")
 	for chain: Array in FORMS.STEPS:

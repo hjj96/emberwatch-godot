@@ -105,11 +105,12 @@ func _axe_rewards() -> void:
 	# Keep all three orcs on the ordinary skin so none becomes a Crest archer.
 	var expected_gain := 0
 	for i in 3:
-		var foe := _victim("orc",SITE)
+		var foe := _victim("orc",SITE+Vector2((i-1)*.65,.56))
 		_check(foe.threat==2,"ordinary orc threat")
 		expected_gain += xp.reward_for(foe.threat)
 	var carry: int=expected_gain-xp.required()
-	raid.axe(0.0)
+	_check(raid.axe(0.0,&"side")==2 and raid.kills==2,"first cut stops at two bodies")
+	raid.axe(0.0,&"rising")
 	if not _check(raid.kills==3 and g.arcade_horde.sections==0,"three orcs / no wall payout"): return
 	_check(xp.level==1 and xp.pending==0 and xp.xp==0,"no XP before arrival")
 	xp.tick(2.0)

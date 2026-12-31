@@ -50,7 +50,8 @@ func _guarded_fire() -> void:
 	if key.is_empty(): return
 	var old:int=raid.fire
 	bat.next=raid.elapsed
-	for i in 186:
+	# Only the flight to the opening takes longer. Keep the .80 s dive.
+	for i in ceili((2.3/MAIN.MOVE_SPEED_SCALE+.80)/DT):
 		raid.elapsed+=DT
 		raid._bat(bat,DT)
 		if bat.lift<1.6:

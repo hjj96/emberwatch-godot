@@ -9,31 +9,33 @@ const NAMES := ["Топор", "Меч", "Копьё", "Молот"]
 const TITLES := ["Скол горы", "Северный ветер", "Клык змея", "Раскат грома"]
 const NOTES := [
 	"Две рубки и удар сверху. Держи врагов перед собой.",
-	"Два быстрых разреза и круговой удар по шести врагам.",
-	"Три выпада сквозь строй. Последний достаёт на 5 метров.",
+	"Два разреза и круговой удар по трём врагам.",
+	"Три выпада сквозь строй. Последний достаёт на 3,2 м.",
 	"Замах с плеча и обвал. Ударная волна расходится от бойка.",
 ]
 const TINT := [Color("ffb641"), Color("62daf9"), Color("85efaa"), Color("c29bff")]
 const DARK := [Color("e35423"), Color("2188d6"), Color("05927c"), Color("8854e3")]
+# World-space ranges for the equipped Frontier rig. A cone stores the
+# cosine of its half-angle. Each damage entry allows one more body.
 const STEPS := [
 	[
-		{"style":&"side","reach":3.25,"damage":[44,20,14],"cone":.50},
-		{"style":&"rising","reach":3.25,"damage":[44,20,14],"cone":.50},
-		{"style":&"overhead","reach":3.25,"damage":[44,20,14],"cone":.50},
+		{"style":&"side","reach":2.0,"damage":[44,20],"cone":cos(PI/4.)},
+		{"style":&"rising","reach":2.0,"damage":[44,20],"cone":cos(PI/4.)},
+		{"style":&"overhead","reach":2.0,"damage":[44,20],"cone":cos(PI/6.)},
 	],
 	[
-		{"style":&"side","wind":.096,"period":.329,"reach":2.76,"damage":[27,19,12],"cone":.30},
-		{"style":&"rising","wind":.112,"period":.358,"reach":2.76,"damage":[29,21,12],"cone":.30},
-		{"style":&"side","wind":.221,"period":.562,"reach":2.94,"damage":[40,34,29,25,22,18],"cone":-1.0},
+		{"style":&"side","wind":.096,"period":.329,"reach":1.8,"damage":[27,19],"cone":cos(deg_to_rad(55.))},
+		{"style":&"rising","wind":.112,"period":.358,"reach":1.8,"damage":[29,21],"cone":cos(deg_to_rad(55.))},
+		{"style":&"side","wind":.221,"period":.562,"reach":1.9,"damage":[40,34,29],"cone":-1.0},
 	],
 	[
-		{"style":&"side","wind":.144,"period":.460,"reach":4.05,"damage":[37,33,26,21],"width":.57},
-		{"style":&"rising","wind":.123,"period":.402,"reach":4.12,"damage":[35,32,28,21],"width":.60},
-		{"style":&"overhead","wind":.222,"period":.644,"reach":5.0,"damage":[56,49,42,37,30],"width":.71},
+		{"style":&"side","wind":.144,"period":.460,"reach":2.65,"damage":[37,33],"width":.36},
+		{"style":&"rising","wind":.123,"period":.402,"reach":2.7,"damage":[35,32],"width":.38},
+		{"style":&"overhead","wind":.222,"period":.644,"reach":3.2,"damage":[56,49,42],"width":.45},
 	],
 	[
-		{"style":&"side","wind":.259,"period":.782,"reach":3.08,"damage":[61,46,35,28],"cone":.36},
-		{"style":&"overhead","wind":.398,"period":.968,"reach":4.04,"damage":[86,70,53,43,32,26],"center":1.93,"radius":2.11},
+		{"style":&"side","wind":.259,"period":.782,"reach":1.8,"damage":[61,46],"cone":cos(deg_to_rad(50.))},
+		{"style":&"overhead","wind":.398,"period":.968,"reach":2.78,"damage":[86,70,53],"center":1.43,"radius":1.35},
 	],
 ]
 

@@ -2,7 +2,7 @@ extends Node3D
 ## Only an explicitly connected local player owns a body. The second seat
 ## keeps HP and cooldowns across disconnects but never takes actions alone.
 const LANG = preload("res://scenes/language.gd")
-const COVER_RANGE := 2.28
+const LOCAL_STRIKE := preload("res://scenes/hero/techniques.gd").STEPS[0][0]
 const CONTACT := .15
 const FINISH := .42
 const MAIN = preload("res://scenes/main_mode.gd")
@@ -256,19 +256,11 @@ func _sample_local_controls(axes: Vector2, keys_busy: bool, stick: Vector2, atta
 	local_input(wish.rotated(-g.yaw),swing)
 
 func _local_hit() -> void:
-	var closest:=COVER_RANGE+.18
-	var chosen := {}
-	for foe in g.siege.enemies:
-		if foe.hp<=0 or (foe.family=="flyer" and foe.lift>.74): continue
-		var point: Vector2=foe.at
-		var dist:=at.distance_to(point)
-		if dist>closest or at.direction_to(point).dot(local_heading)<.50 or not g.siege._line_clear(at,point,"",.78): continue
-		closest=dist
-		chosen=foe
-	if chosen.is_empty(): return
-	var before: int=chosen.hp
-	g.siege._damage(chosen,23*chosen.get("initial_units",1),at,true,&"",0,DamageType.STRIKE)
-	g.events.append({"kind":"localVikingHit","target":chosen.id,"amount":before-int(chosen.hp),"at":chosen.at})
+	var hits: Array=g.siege.melee_contacts(at,local_heading,LOCAL_STRIKE,0.)
+	if hits.is_empty(): return
+	var hit: Dictionary=hits.front()
+	var dealt: int=g.siege.melee_hit(hit,23,at,DamageType.STRIKE)
+	g.events.append({"kind":"localVikingHit","target":hit.foe.id,"amount":dealt,"at":hit.at})
 
 func _local_tick(dt: float) -> void:
 	if local_axes.length_squared()>.027 and impact_at<0.0:
@@ -285,7 +277,7 @@ func _local_tick(dt: float) -> void:
 	if impact_at>=0.0 and g.now>=impact_at:
 		impact_at=-1.0
 		if g.siege.phase=="wave": _local_hit()
-	var wish:=local_axes*(4.4 if impact_at>=0 else 6.10)
+	var wish:=local_axes*(4.4 if impact_at>=0 else 6.10)*MAIN.MOVE_SPEED_SCALE
 	if g.engineering: wish*=float(g.engineering.lab.hero_speed)
 	pace=pace.lerp(wish,1.0-exp(-26.0*dt))
 	var old:=at

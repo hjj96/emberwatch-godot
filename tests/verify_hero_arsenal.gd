@@ -69,13 +69,13 @@ func visible_weapon(id:int) -> bool:
 	return true
 
 func strikes() -> void:
-	var foe:=target(Vector2.UP*2.)
+	var foe:=target(Vector2.UP*1.55)
 	var m:RefCounted=g.hero_motion
 	for w in T.NAMES.size():
 		check(kit.equip(w) and visible_weapon(w),"exclusive equipped mesh %d"%w)
 		step(.40)
 		for index in T.STEPS[w].size():
-			reposition(foe,Vector2.UP*2.)
+			reposition(foe,Vector2.UP*1.55)
 			var code:="%d.%d"%[w,index]
 			var hp:int=foe.hp
 			check(g.attack("") and m.chain_step==index and not g.attack(""),code+" accepted once")
@@ -93,6 +93,11 @@ func strikes() -> void:
 			var mesh:Node3D=g.hero_gear.slots[w]
 			var end:Vector3=mesh.to_global(trail.tip)
 			var local:Vector3=g.actor.to_local(end)
+			var accent:RefCounted=g.melee_fx.technique
+			var reach:float=T.STEPS[w][index].reach
+			check(is_equal_approx(accent.along,reach),code+" effect uses attack range")
+			if w==T.MAUL and index==1:
+				check(end.distance_to(accent.contact)<.12,code+" shockwave centred on hammer head")
 			check(local.z<-1.4 and absf(local.x)<.26 and local.y>-.11,code+" point on target "+str(local))
 			check(trail.points.size()>=2 and trail.points[-1].distance_to(end)<.005,code+" attached trail")
 			check(g.melee_fx.geometry.get_surface_count()==1,code+" one batched mesh")
@@ -120,16 +125,27 @@ func strikes() -> void:
 
 func shapes() -> void:
 	var front:=Vector2.UP
+	var axe:Dictionary=T.STEPS[T.AXE][0]
+	check(T.contains(axe,front*2.,front) and not T.contains(axe,front*2.01,front),"axe reach")
+	for sign_side in [-1.,1.]:
+		check(T.contains(axe,front.rotated(sign_side*deg_to_rad(44.)),front) and
+			not T.contains(axe,front.rotated(sign_side*deg_to_rad(46.)),front),"axe 90 degree sweep")
+		check(not T.contains(T.STEPS[T.AXE][2],front.rotated(sign_side*deg_to_rad(35.)),front),"vertical cut stays narrow")
 	var f:Dictionary=T.STEPS[T.SPEAR][2]
-	check(T.contains(f,Vector2(0,-5),front) and not T.contains(f,Vector2(0,-5.01),front),"spear reach")
-	check(not T.contains(f,Vector2(.73,-2),front) and not T.contains(f,Vector2.DOWN,front),"spear width and line")
-	check(T.contains(T.STEPS[T.SWORD][2],Vector2.DOWN*2.,front) and not T.contains(T.STEPS[T.SWORD][0],Vector2.DOWN,front),"spin exclusivity")
-	check(T.contains(T.STEPS[T.MAUL][1],Vector2(1.9,-1.9),front) and not T.contains(T.STEPS[T.MAUL][1],Vector2(1.9,-.15),front),"maul centred on head")
+	check(T.contains(f,front*3.19,front) and not T.contains(f,front*3.21,front),"spear reach")
+	check(T.contains(f,Vector2(.44,-2),front) and not T.contains(f,Vector2(.46,-2),front) and
+		not T.contains(f,Vector2.DOWN,front),"spear width and line")
+	check(T.contains(T.STEPS[T.SWORD][2],Vector2.DOWN*1.8,front) and not T.contains(T.STEPS[T.SWORD][0],Vector2.DOWN,front),"spin exclusivity")
+	check(T.contains(T.STEPS[T.MAUL][1],Vector2(1.3,-1.43),front) and not T.contains(T.STEPS[T.MAUL][1],Vector2(1.3,-.15),front),"maul centred on head")
 	var foes:Array[Dictionary]=[]
-	for i in 7: foes.append(target(Vector2.UP.rotated(i*TAU/7)*2.))
-	check(g.siege.axe(0.,&"side",T.STEPS[T.SWORD][2])==6,"six targets per spin")
-	for i in 7: reposition(foes[i],Vector2.UP*(.8+i*.58))
-	check(g.siege.axe(0.,&"overhead",f)==5,"pierces front ranks only")
+	for i in 7: foes.append(target(front.rotated(i*TAU/7)*1.5))
+	check(g.siege.axe(0.,&"side",T.STEPS[T.SWORD][2])==3,"three targets per spin")
+	for i in 7: reposition(foes[i],front*(.8+i*.58))
+	check(g.siege.axe(0.,&"overhead",f)==3,"pierces front ranks only")
+	for chain:Array in T.STEPS:
+		for attack:Dictionary in chain:
+			var cap:=3 if attack==chain.back() and chain!=T.STEPS[T.AXE] else 2
+			check(attack.damage.size()==cap,"contact cap for "+str(attack))
 	for i in 7: reposition(foes[i],Vector2.RIGHT*6.)
 	reposition(foes[0],front*2.35)
 	var p:=center+front*1.15
@@ -145,7 +161,7 @@ func shapes() -> void:
 
 func aiming() -> void:
 	check(kit.equip(T.SPEAR),"select spear")
-	var foe:=target(Vector2(.98,-2.16))
+	var foe:=target(Vector2(.87,-2.16))
 	check(g.attack(""),"thrust assist")
 	var lock:float=g.hero_motion.strike_yaw
 	check(lock<-.18 and lock>=-PI*.10 and g.yaw==0.,"assist within 18 degrees, camera untouched")
@@ -153,14 +169,14 @@ func aiming() -> void:
 	g.yaw=-.73
 	step(g.contact_at-g.now+.002)
 	check(foe.hp==hp-37 and g.hero_motion.strike_yaw==lock and g.yaw==-.73,"target locked at wind-up")
-	reposition(foe,Vector2(.94,-2.14))
-	var near:=target(Vector2(-.49,-.78))
+	reposition(foe,Vector2(.86,-2.14))
+	var near:=target(Vector2(-.33,-.78))
 	check(kit.thrust_heading(0.)==0.,"straight thrust overrides angled target")
 	reposition(near,Vector2.DOWN*2.)
 	reposition(foe,Vector2(1.38,-1.91))
 	check(kit.thrust_heading(0.)==0.,"no side or rear auto-target")
-	reposition(foe,Vector2(.94,-2.14))
-	var p:=center+Vector2(.47,-1.07)
+	reposition(foe,Vector2(.86,-2.14))
+	var p:=center+Vector2(.43,-1.07)
 	var wall:=[p.x-.6,p.y,p.x+.6,p.y,.20,2.,null]
 	g.buckets.get_or_add(Vector2i((p/5.).floor()),[]).append(wall)
 	check(kit.thrust_heading(0.)==0.,"no assist through cover")
@@ -168,7 +184,7 @@ func aiming() -> void:
 func buffered_dodge() -> void:
 	# In the slash cone, outside the dodge lane. Crowd separation can
 	# otherwise add an unrelated displacement to the hero at the end.
-	var foe:=target(Vector2(1.23,-1.63))
+	var foe:=target(Vector2(1.02,-1.27))
 	var before:int=foe.hp
 	check(kit.equip(T.SWORD) and g.attack(""),"sword before buffered dodge")
 	var ready:float=g.attack_at
@@ -296,7 +312,8 @@ func director() -> void:
 	for i in 45:
 		g.now+=1./60.
 		g._update_camera(1./60.,false)
-	check(c.shift.x>.31 and c.zoom>.07,"sprint widens shot with direction lead")
+	# Camera lead follows velocity. Require at least 35 ms of travel ahead.
+	check(c.shift.x>g.pace.x*.035 and c.zoom>.07,"sprint widens shot with direction lead")
 	var floor_pixel:=cam.unproject_position(g.actor.global_position)
 	check(floor_pixel.y<g.field_hud.size.y-g.field_hud.RIBBON_TOP,"ankles clear of card ribbon")
 	var first:=cam.global_position

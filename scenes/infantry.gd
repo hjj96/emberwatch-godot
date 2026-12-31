@@ -1,14 +1,18 @@
 extends RefCounted
 ## One route, animation clock and attack order per squad. The other ranks
-## have their own positions, wounds and XP. The point fighter holds the
-## route until the last casualty, so missiles never lose a moving target.
+## have their own positions, wounds and XP. The route and missile target belong
+## to the squad, even if a surviving soldier has to take the lead.
 
+# Non-negative slots index visible followers in foe.formation.
+const AREA := -2
+const POINT := -1
+const MAIN = preload("res://scenes/main_mode.gd")
 # Widen both the marching files and their reservation grid. Otherwise
 # squads converging at a gate would simply fill the new gaps.
 const SPACING := 1.35
 # Keep the space allocated to each marcher when the mesh gets smaller.
 # Combat and navigation use the actual body, independent of this formation.
-const MARCH_SPACING := SPACING * maxf(1., .80 / preload("res://scenes/main_mode.gd").ACTOR_SCALE)
+const MARCH_SPACING := SPACING * maxf(1., .80 / MAIN.ACTOR_SCALE)
 const PITCH_MIN := 1.15 * SPACING
 const THINK := .14
 const MAX_CORRECTION := .52
@@ -111,7 +115,7 @@ func _steer(g: Node3D, foe: Dictionary, taken: Dictionary[Vector2i,float], now: 
 	var size:=_clearance(foe)
 	var side:=heading.orthogonal()
 	var at: Vector2=foe.at
-	var forward:=heading*minf(.55,float(foe.stats.speed)*THINK)
+	var forward:=heading*minf(.55*MAIN.MOVE_SPEED_SCALE,float(foe.stats.speed)*THINK)
 	# Start with the previous file so that small changes of heading don't
 	# reshuffle the ranks. After each turn ease the formation back together.
 	for i in positions.size():
@@ -135,9 +139,9 @@ func _steer(g: Node3D, foe: Dictionary, taken: Dictionary[Vector2i,float], now: 
 		taken[cell]=next_order
 		# Approach the reserved place gradually. Fold back behind the
 		# point when a wall or a tree interrupts the direct path.
-		var correction:=_avoid(p,aim-p,size,nearby)
+		var correction:=_avoid(p,aim-p,size,nearby)*MAIN.MOVE_SPEED_SCALE
 		if blocked(g,foe,p+forward+correction):
-			correction=(at-p).limit_length(.4)
+			correction=(at-p).limit_length(.4)*MAIN.MOVE_SPEED_SCALE
 			if blocked(g,foe,p+forward+correction):
 				correction=-forward
 		velocity[i]=correction/THINK
@@ -154,7 +158,6 @@ func advance(foe: Dictionary, dt: float) -> void:
 		positions[i]+=motion+velocity[i]*dt
 	foe.formation=positions
 
-# A strike penetrates from its contact point towards adjacent soldiers.
 # The raid owns the total hit points (for target reservations and shields).
 # A heal can only fill wounded slots; it cannot award a second kill.
 func heal(foe: Dictionary, amount: int) -> void:
@@ -165,32 +168,53 @@ func heal(foe: Dictionary, amount: int) -> void:
 		if amount<=0: break
 	foe.hp=mini(foe.hp,member_hp*foe.units)
 
-func hit(raid: Node3D, foe: Dictionary, amount: int, contact: Vector2) -> void:
+# The point fighter owns the balance of the shared health pool.
+func body_hp(foe: Dictionary, slot: int) -> int:
+	if slot>=0: return health[slot]
+	var hp:=int(foe.hp)
+	for value in health: hp-=value
+	return hp
+
+func _nearest(positions: PackedVector2Array, contact: Vector2) -> int:
+	var nearest:=0
+	var distance:=INF
+	for i in positions.size():
+		var d:=positions[i].distance_squared_to(contact)
+		if d<distance:
+			distance=d
+			nearest=i
+	return nearest
+
+func hit(raid: Node3D, foe: Dictionary, amount: int, contact: Vector2, slot:=AREA) -> void:
 	if amount<0:
 		heal(foe,-amount)
 		return
 	var positions: PackedVector2Array=foe.formation
 	while amount>0 and not health.is_empty():
-		var nearest:=0
-		var distance:=INF
-		for i in positions.size():
-			var d:=positions[i].distance_squared_to(contact)
-			if d<distance:
-				distance=d
-				nearest=i
-		var hurt:=mini(amount,health[nearest])
-		health[nearest]-=hurt
-		amount-=hurt
-		if health[nearest]>0: break
-		var at:=positions[nearest]
+		var index:=slot if slot>=0 else _nearest(positions,contact)
+		var at:=positions[index]
+		if slot==POINT:
+			if body_hp(foe,POINT)>0: return
+			# Keep the replacement's position and HP. The fallen point
+			# fighter awards an orb and a death effect at the contact.
+			at=foe.at
+			foe.at=positions[index]
+			last=foe.at
+			foe.node.position=raid._world(foe.at,foe.lift)
+		else:
+			var hurt:=mini(amount,health[index])
+			health[index]-=hurt
+			amount-=hurt
+			if health[index]>0: break
 		var xp:=reward_left/int(foe.units)
 		reward_left-=xp
 		foe.units-=1
-		health.remove_at(nearest)
-		positions.remove_at(nearest)
-		slots.remove_at(nearest)
-		velocity.remove_at(nearest)
-		drift.remove_at(nearest)
+		health.remove_at(index)
+		positions.remove_at(index)
+		slots.remove_at(index)
+		velocity.remove_at(index)
+		drift.remove_at(index)
 		raid.casualty(foe,at,xp)
+		if slot!=AREA: break
 	foe.formation=positions
 	if foe.hp==0: foe.units=0

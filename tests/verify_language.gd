@@ -52,52 +52,58 @@ func _screen(parent: Node, tag: String) -> void:
 	var filename: String = "language-%s-%s.png" % [LANG.current, tag]
 	_check(root.get_texture().get_image().save_png(dir.path_join(filename)) == OK, "save " + filename)
 
-func _recipes(book: Control, en: bool) -> void:
+func _towers(book: Control, en: bool) -> void:
 	var rules: RefCounted = game.battle_forge.combat.rules
-	_check(book._visible_ids.size() == 95 and rules.patterns.size() == 98, "95 recipes and 3 variants")
+	_check(book._visible_ids.size() == 95 and rules.patterns.size() == 98, "95 towers and 3 attack variants")
 	for pattern in rules.patterns:
 		var row: Dictionary = pattern.row
-		for field in ["name","role","effect","detail","clue"]:
+		for field in ["name","role","effect","detail"]:
 			var text: String = row.get(field, "")
-			if field == "clue" and row.id <= 3: continue
-			var key := "recipe %d (%s) %s" % [row.id, row.grid, field]
+			var key := "tower %d (%s) %s" % [row.id, row.grid, field]
 			_check(not text.is_empty(), "empty " + key)
 			if en: _english(text, key)
 			else: _check(cyrillic.search(text) != null, "missing Russian " + key)
 	book.select_tower(19)
-	_check(book._catalog[19].name == ("Tesla Tower" if en else "Башня Теслы"), "Tesla recipe")
+	_check(book._catalog[19].name == ("Tesla Tower" if en else "Башня Теслы"), "Tesla Tower")
 	await _screen(book, "journal")
+	book._steps[4].pressed.emit()
+	_check(book._next.text == ("Maximum level" if en else "Максимальный уровень"), "level V hint")
+	await _screen(book, "level-five")
 
 func _draft_previews(en:bool) -> void:
 	var xp:Node=game.experience
 	var forge:Node=game.battle_forge
-	var result:Control=xp.overlay.fusion
+	var result:Control=xp.overlay.level_preview
 	var catalog:Dictionary=forge.combat.rules.catalog
 	# The compact header is the narrower of the two presentations.
-	for id:int in forge.RECIPES.PAIRS:
-		var pair:Array=forge.RECIPES.PAIRS[id]
-		result.present(catalog,{"result":id,"effect":catalog[id].role,"warning":false})
-		_check(result.tier==forge.RECIPES.chain(id).size() and result.art==load("res://assets/forge/%d.webp"%id),"result tier and artwork "+str(id))
-		_check(result.recipe=="%s  +  %s"%[catalog[pair[0]].name,catalog[pair[1]].name],"directed ingredients "+str(id))
-		var width:float=result.size.x-result.size.y-18.
-		_check(UI.body().get_string_size(result.recipe,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x<=width,"recipe fits "+result.recipe)
-		if en: _english(result.accessibility_name,"fusion "+str(id))
+	for path:Array in forge.LEVELS.LINES:
+		for i in range(1,path.size()):
+			var id:int=path[i]
+			result.present(catalog,{"installed":path[i-1],"result":id,"effect":catalog[id].role,"warning":false})
+			_check(result.tier==i+1 and result.art==load("res://assets/forge/%d.webp"%id),"result tier and artwork "+str(id))
+			_check(result.source==catalog[path[i-1]].name and result.title==catalog[id].name,"source and next tower")
+			var width:float=result.size.x-result.size.y-18.
+			_check(UI.body().get_string_size(result.source,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x<=width,"source fits "+result.source)
+			if en: _english(result.accessibility_name,"tower level "+str(id))
 	result.hide()
-	forge.grant_card(93)
-	_check(forge.place_card(93,Vector2(-4,4))!="","place a tier III tower")
+	forge.grant_card(1)
+	_check(forge.place_card(1,Vector2(-4,4))!="","place a level I tower")
 	xp.pending=1
-	xp.choices.append(xp.PATH.tower_card(11))
+	xp.choices.append({"stat":"level"})
 	xp.choices.append({"stat":"rate","percent":100})
 	xp.choices.append({"stat":"walls","count":10})
-	xp.choices.append(xp.PATH.tower_card(1))
+	xp.choices.append(xp.tower_card(1))
 	xp.overlay.present()
 	xp.overlay._select(0)
-	_check(result.is_visible_in_tree() and result.result==95 and result.tier==4,"preview a matching draft reward")
+	_check(result.is_visible_in_tree() and result.result==forge.LEVELS.next(1) and result.tier==2,"preview the next level")
+	_check(xp.overlay.cards[0].badge=="+1","one tower level per card")
+	if en:
+		for face in xp.overlay.cards: _english(face.accessibility_name,"draft card")
 	xp.overlay._select(1)
-	_check(not result.visible and xp.overlay.cards[1].badge=="+100%","boost badge replaces fusion advice")
+	_check(not result.visible and xp.overlay.cards[1].badge=="+100%","boost badge replaces level advice")
 	for i in [2,3]:
 		xp.overlay._select(i)
-		_check(not result.visible,"no stale preview on a non-recipe")
+		_check(not result.visible,"no stale preview on wall or base")
 	xp.pending=0
 	xp.overlay.after_choice(xp.choices[3])
 
@@ -113,7 +119,7 @@ func _play(fort: Node3D, code: String) -> void:
 	game.tick(.1, Vector2.ZERO)
 	game._update_view(.025, true)
 	game._update_hud()
-	var journal := "Recipe Journal" if en else "Журнал рецептов"
+	var journal := "Tower levels" if en else "Башни и уровни"
 	var button: Button = game.field_hud.journal
 	_check(button.is_visible_in_tree() and button.tr(button.text) == journal, "HUD journal")
 	_check(game.readout.text == ("Sections  ×0" if en else "Секции  ×0"), "HUD wall stock")
@@ -146,7 +152,7 @@ func _play(fort: Node3D, code: String) -> void:
 	var book: Control = game.battle_forge.workbench
 	_check(paused and is_instance_valid(book), "Tab opens journal")
 	if is_instance_valid(book):
-		await _recipes(book, en)
+		await _towers(book, en)
 		_key(KEY_TAB)
 	_check(not paused, "resume")
 	var xp: Node=game.experience

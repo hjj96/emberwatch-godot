@@ -1,6 +1,6 @@
 extends RefCounted
 ## Indexed by the permanent tower_forge catalogue ID, never by the chassis
-## left under a fusion. Mechanism and element occupy a single spatial voice.
+## of the previous level. Mechanism and element occupy a single spatial voice.
 ## Columns: release, contact and their respective playback rates.
 const VOICES := {
 	1:["ballista_plain","bolt_hit",1.00,1.00],

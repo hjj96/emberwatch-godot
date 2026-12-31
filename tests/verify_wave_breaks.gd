@@ -50,7 +50,7 @@ func build_and_service() -> void:
 	if id=="": return
 	mode.grant_sections(1)
 	check(mode.place("wall",AT-Vector2.RIGHT*2)!="","place a wall")
-	check(forge.fuse(id,1),"fusion")
+	check(preload("res://tests/tower_fixture.gd").upgrade(forge,id),"level")
 	var r: Dictionary=g.build.records[id]
 	var card:={"stat":"damage","percent":15}
 	forge.grant_boost(card)

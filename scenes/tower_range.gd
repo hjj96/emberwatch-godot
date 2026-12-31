@@ -113,7 +113,8 @@ func _profile(b: Node3D, row: Dictionary, id: int) -> void:
 		reach=combat.reach(row,id)
 		minimum=.35
 		target_height=.8*game.siege.ThreatRoster.FIELD_SCALE
-		if row.type=="catapult" or id in [25,28,50]: arc=2.8
+		if id in combat.AIM.LOBBED: arc=2.8
+		if id in combat.RESONANCE.LOBBED: arc=2.0
 
 # Compare actual reach and a sample impact footprint without mutating
 # the aiming profile. The small gold ring is the current boundary.
@@ -124,6 +125,7 @@ func _compare(b: Node3D, row: Dictionary, id: int) -> void:
 	var intent: Dictionary=b.game.battle_forge.armed
 	if intent.is_empty() or intent.target!=row.get("id","") or not intent.card is Dictionary: return
 	var stat: String=intent.card.stat
+	if stat not in ["range","size"]: return
 	var before: float=b.upgrades.run_multiplier(row,stat)
 	var after: float=1.0+intent.info.total*.01
 	if stat=="range":
@@ -135,13 +137,11 @@ func _compare(b: Node3D, row: Dictionary, id: int) -> void:
 func _sample_size(b: Node3D, row: Dictionary, id: int, before: float, after: float) -> void:
 	var combat: Node3D=b.game.battle_forge.combat
 	var radius:=0.0
-	var spares:=String(row.get("forge_spares","")).count("K")
 	# Show contacts at impact. The lightning arc's search distance stays fixed.
 	if id in [2,3]:
-		radius=b.upgrades.profile(row.type,row.get("branch","")).radius+spares*.32
+		radius=b.upgrades.profile(row.type,row.get("branch","")).radius
 	elif id>3 and id not in [6,16,23,26,33,39,40,58]:
 		radius=combat.ATTACKS[id][4]
-		if spares>0: radius+=spares*.32+(.88 if radius==0.0 else 0.0)
 		if id==57:
 			sample_shape=Sample.PULSE
 			radius=combat.LANES.volcano_radius(reach,0)

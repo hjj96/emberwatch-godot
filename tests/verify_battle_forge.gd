@@ -24,13 +24,17 @@ func _run() -> void:
 	var combat: Node3D = forge.combat
 	var sections: int = g.arcade_horde.sections
 	check(forge.starter_id in [1,2,3] and forge.hand.size()==1 and forge.card_count(forge.starter_id)==1, "one starter tower")
-	forge.clear_hand() # Earn both components exclusively through level-ups below.
+	forge.clear_hand() # Earn the tower and a level card exclusively through level-ups below.
 	var xp: Node = g.experience
 	xp._rng.seed = 430
 	for i in 200:
 		xp.xp = xp.required() - xp.XP_PER_KILL
 		xp.award_kill()
 		var picks := 0
+		for slot in xp.choices.size():
+			if xp.choices[slot].stat=="level" and xp.choose(slot):
+				picks+=1
+				break
 		for slot in xp.choices.size():
 			if xp.choices[slot].stat!="base": continue
 			var tower: int = xp.choices[slot].tower
@@ -42,8 +46,8 @@ func _run() -> void:
 			var bonus: int=xp.choices.find_custom(func(c): return c.stat not in ["base","walls"])
 			check(bonus>=0 and xp.choose(bonus),"take an upgrade beside the sole tower")
 		check(picks>=1 and xp.pending==0,"draft complete with at least one tower")
-		if forge.card_count(1)>0 and forge.card_count(11)>0: break
-	check(forge.card_count(1)>0 and forge.card_count(11)>0,"earn ballista and fire catapult from level-ups")
+		if forge.card_count(1)>0 and xp.boosts.any(func(card): return card.stat=="level"): break
+	check(forge.card_count(1)>0 and xp.boosts.any(func(card): return card.stat=="level"),"earn ballista and level card from level-ups")
 	check(siege.begin(),"start wave")
 	siege.elapsed = 2.01
 	var hand: Dictionary = forge.hand.duplicate()
@@ -52,7 +56,7 @@ func _run() -> void:
 	book.select_tower(7)
 	check(paused and book.active==7,"inspect fire ballista during combat")
 	forge.close()
-	check(not paused and forge.hand==hand and forge.pending.is_empty(),"recipe book is read-only")
+	check(not paused and forge.hand==hand and forge.pending.is_empty(),"tower book is read-only")
 	forge.select_arcade_rig("turret")
 	forge.place(Vector2.ZERO,0)
 	check(forge.hand==hand and not forge.pending.is_empty(),"failed placement preserves cards")
@@ -71,10 +75,10 @@ func _run() -> void:
 	var origin := Vector2(rig.x,rig.z)
 	g.position_xz = origin + Vector2.DOWN*2
 	var old_model: Node3D = rig.node
-	check(forge.fuse(rig.id,11),"combine ballista and fire catapult")
-	hand["11"] -= 1
-	check(forge.hand==hand and sections==g.arcade_horde.sections and rig.forge_id==7 and rig.node!=old_model,
-		"fusion replaces the model and consumes exactly one tower card")
+	var level_card: Dictionary=xp.boosts.filter(func(card): return card.stat=="level").front()
+	check(forge.apply_boost(rig.id,level_card),"level up ballista")
+	check(forge.hand==hand and sections==g.arcade_horde.sections and rig.forge_id==16 and rig.node!=old_model,
+		"level replaces the model and preserves all tower cards")
 	var heading := Vector2.RIGHT
 	for i in 12:
 		var step := Vector2.RIGHT.rotated(TAU*i/12.0)
@@ -140,5 +144,5 @@ func _run() -> void:
 		await process_frame
 	fort._leave_live()
 	await process_frame
-	print("BATTLE FORGE ",checks," attack patterns, live damage, rewards, placement, fusion, models ok=",errors.is_empty())
+	print("BATTLE FORGE ",checks," attack patterns, live damage, rewards, placement, levels, models ok=",errors.is_empty())
 	quit(0 if errors.is_empty() else 1)

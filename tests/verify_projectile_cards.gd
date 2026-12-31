@@ -85,8 +85,9 @@ func _bolts(forge: Node) -> void:
 	for i in 20: volley.tick(STEP)
 	check(foe.hp==prior-shot.damage and siege.enemies[1].hp==10000-roundi(shot.damage*.5) and
 			siege.enemies[2].hp==siege.enemies[1].hp and siege.enemies[3].hp==10000,"primary, graze and clear target")
-	forge.grant_card(1)
-	check(forge.fuse(rig.id,1) and rig.boosts["size"]==100,"lost size on fusion")
+	var upgrade := {"stat":"level"}
+	forge.grant_boost(upgrade)
+	check(forge.apply_boost(rig.id,upgrade) and rig.forge_id==forge.LEVELS.next(1) and rig.boosts["size"]==100,"lost size on level up")
 
 func _heavy(forge: Node) -> void:
 	for id in [2,3]:

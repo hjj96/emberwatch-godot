@@ -5,8 +5,7 @@ const KEYS := [KEY_1, KEY_2, KEY_3, KEY_4]
 const PREVIOUS_XP := [135, 169, 220, 287, 389, 608]
 const MAP_ID := preload("res://scenes/main_mode.gd").MAP_ID
 const BASE := {"turret":"B", "catapult":"K", "cannon":"P"}
-const CARDS := {1:"turret",2:"catapult",3:"cannon",4:"turret",5:"turret",
-	11:"catapult",14:"cannon",51:"turret",66:"turret",67:"cannon"}
+const LEVELS := preload("res://scenes/tower_levels.gd")
 var failures := PackedStringArray()
 var tag := ""
 
@@ -103,10 +102,12 @@ func _pick(g: Node3D, round_index: int) -> void:
 	for i in 4:
 		var card: Dictionary = xp.choices[i]
 		if card.stat=="base":
-			_check(CARDS.get(card.tower)==card.kind, "wrong family or non-placeable card")
+			_check(card.tower in LEVELS.BASES and LEVELS.family(card.tower)==card.kind, "wrong family or non-placeable card")
 		else:
 			var visual: Button = xp.overlay.cards[i]
-			var value: String = "×%d"%card.count if card.stat=="walls" else "+%d%%"%card.percent
+			var value: String = "+1"
+			if card.stat=="walls": value="×%d"%card.count
+			elif card.stat!="level": value="+%d%%"%card.percent
 			_check(visual.reward==value and visual.art==null, "card doesn't show its exact bonus")
 			_check(visual.accessibility_name.contains(visual.reward),"missing accessible bonus")
 	var pending: int = xp.pending
@@ -286,7 +287,7 @@ func _drafts(g: Node3D) -> void:
 		for value in range(0,106):
 			var valid: bool = value%5==0 and value>=intervals[0][i].x and value<=intervals[3][i].y
 			_check(xp.valid_boost({"stat":stat,"percent":value})==valid,"invalid step or limit "+stat)
-	for invalid in [{},{"stat":"damage","percent":12.5},{"stat":"bogus","percent":15},{"stat":"rate","percent":"20"}]:
+	for invalid in [{},{"stat":"level","percent":1},{"stat":"level","tower":1},{"stat":"damage","percent":12.5},{"stat":"bogus","percent":15},{"stat":"rate","percent":"20"}]:
 		_check(not xp.valid_boost(invalid), "malformed boost")
 	# Resolve a long queue with the raid clock held on a single late wave.
 	var original_wave: int = g.siege.wave
@@ -297,7 +298,9 @@ func _drafts(g: Node3D) -> void:
 		xp.xp = xp.required()-xp.XP_PER_KILL
 		xp.award_kill()
 	var offered := {}
-	var bands := [0,0,0]
+	var upgrades := 0
+	var first_half := false
+	var upgrade_positions := {}
 	var patterns := {}
 	var chosen := {}
 	var packs := 0
@@ -307,10 +310,6 @@ func _drafts(g: Node3D) -> void:
 	for earned in range(2,total+2):
 		var tier := 1 if earned<30 else 2 if earned<50 else 3 if earned<80 else 4
 		if earned in [2,29,30,31,49,50,51,79,80,81]:
-			var pool: Array = xp.tower_pool(earned)
-			_check(pool.size()==[10,50,80,80][tier-1],"pool size at level "+str(earned))
-			for id in range(1,96):
-				_check((id in pool)==(xp.RECIPES.chain(id).size()<=mini(3,tier)),"wrong unlock %d at %d"%[id,earned])
 			for i in stats.size():
 				_check(xp.boost_range(stats[i],earned)==intervals[tier-1][i],"boost tier at "+str(earned))
 		if not _check(xp.choices.size()==4 and xp.picked.is_empty(),"incomplete hand"): return
@@ -319,10 +318,14 @@ func _drafts(g: Node3D) -> void:
 		for card in xp.choices:
 			if card.stat=="base":
 				var id: int = card.tower
-				_check(not towers.has(id) and xp.RECIPES.chain(id).size()<=mini(3,tier) and card.kind==xp.RECIPES.family(id), "duplicate or locked tower")
+				_check(not towers.has(id) and LEVELS.level(id)==1 and card.kind==LEVELS.family(id), "duplicate or locked tower")
 				offered[id]=true
-				if earned>=50: bands[xp.RECIPES.chain(id).size()-1]+=1
 				towers[id]=true
+			elif card.stat=="level":
+				_check(not boosts.has(card.stat) and xp.valid_boost(card) and card.size()==1,"invalid level card")
+				boosts[card.stat]=true
+				upgrades+=1
+				upgrade_positions[xp.choices.find(card)]=true
 			elif card.stat=="walls":
 				_check(not boosts.has(card.stat) and card.count==[5,10,20,20][tier-1],"pack at wrong level")
 				quantities[card.count]=true
@@ -335,6 +338,8 @@ func _drafts(g: Node3D) -> void:
 				var bounds: Vector2i = intervals[tier-1][stats.find(card.stat)]
 				_check(not boosts.has(card.stat) and xp.valid_boost(card) and card.percent>=bounds.x and card.percent<=bounds.y, "boost at wrong level")
 				boosts[card.stat]=true
+		if earned%2==0: first_half=boosts.has("level")
+		else: _check(first_half!=boosts.has("level"),"expected exactly one upgrade per pair")
 		if (earned-2)%5==0: _check(boosts.has("walls"),"no wall opportunity for five levels")
 		patterns[boosts.size()]=true
 		_check(towers.size()>=1 and boosts.size()<=3 and towers.size()+boosts.size()==4,"wrong composition")
@@ -355,13 +360,11 @@ func _drafts(g: Node3D) -> void:
 				_check(xp.boosts.back()==card and not is_same(xp.boosts.back(),card),"lost or shared bonus")
 		chosen[types]=true
 	g.siege.wave = original_wave
-	_check(patterns.has_all([0,1,2,3]) and chosen.has_all([0,1,2]) and offered.size()==80, "unreachable rewards")
+	_check(patterns.has_all([0,1,2,3]) and chosen.has_all([0,1,2]) and offered.size()==19 and offered.has_all(LEVELS.BASES), "unreachable rewards")
 	_check(xp.pending==0 and xp.choices.is_empty() and g.battle_forge.cards.size()+packs==1+2*total, "lost rewards in queue")
 	_check(quantities.has_all([5,10,20]) and sizes.has_all([30,60,100]), "unreachable pack or shot tier")
-	var sampled: float=bands[0]+bands[1]+bands[2]
-	for i in bands.size():
-		_check(absf(bands[i]/sampled-[.70,.20,.10][i])<.03,"late ingredient distribution "+str(bands))
-	print("DRAFTS levels=",total," towers=",offered.size()," boosts=",patterns.keys()," late=",bands)
+	_check(upgrades==total/2 and upgrade_positions.size()==4,"unreachable or missing upgrades")
+	print("DRAFTS levels=",total," towers=",offered.size()," boosts=",patterns.keys()," upgrades=",upgrades)
 
 func _simultaneous(g: Node3D) -> void:
 	var xp: Node = g.experience
@@ -386,8 +389,7 @@ func _simultaneous(g: Node3D) -> void:
 	xp.tick(1.0)
 	_check(xp.xp==remaining, "duplicate absorption")
 
-# Optional audit of unassisted offers from the second through the 80th
-# level. Recipe guidance can change the weapon, never the number of slots.
+# Optional audit of all offers from the second through the 80th level.
 func _distribution() -> void:
 	var track:=preload("res://scenes/hero_experience.gd").new()
 	track.pending=1
@@ -407,7 +409,7 @@ func _distribution() -> void:
 				if card.stat=="base":
 					slot=i
 					count+=1
-					if track.RECIPES.chain(card.tower).size()>3: _check(false,"tier IV in offer")
+					if LEVELS.level(card.tower)!=1: _check(false,"advanced tower in offer")
 					distinct[card.tower]=true
 				else: distinct[card.stat]=true
 			if not _check(count>=1 and distinct.size()==4,"invalid offer %d / %d"%[run_seed,earned]):

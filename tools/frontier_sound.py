@@ -211,7 +211,7 @@ def badges():
     return {
         "card": mix(sample("bookFlip1",1.4,.21),(.39,.081,click),(.19,.093,chime(930,.25))),
         "level": mix((.57,0,roll),(.36,.044,click),(.45,.046,chime(710,.73)),(.24,.11,chime(1428,.54))),
-        "fuse": mix((.68,0,latch),(.73,.03,roll),(.46,.115,metal),(.47,.12,chime(561,.77)),(.29,.18,chime(1114,.57))),
+        "tower_level": mix((.68,0,latch),(.73,.03,roll),(.46,.115,metal),(.47,.12,chime(561,.77)),(.29,.18,chime(1114,.57))),
         "boost_damage": mix((.61,0,metal),(.92,.032,sample("drawKnife1",1.18,.41)),(.38,.04,chime(496,.5))),
         "boost_rate": mix((.88,0,click),(.67,.071,click),(.41,.128,click),(.36,.145,chime(860,.47))),
         "boost_range": mix((.61,0,roll),(.43,.025,body(920,.48,.42,.023,.106)),(.33,.159,chime(1209,.55))),

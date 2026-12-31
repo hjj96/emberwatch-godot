@@ -38,7 +38,7 @@ func _bank() -> void:
 	expected.append_array(sound.RALLIES.values())
 	expected.append_array(["brush","ember_pop","finch","wood_hit","build_rig","build_stone",
 		"build_wood","collapse_wood","collapse_stone","repair","dismantle","rock_break","tree_fall",
-		"card","level","fuse","boost_damage","boost_rate","boost_range","axeContact",
+		"card","level","tower_level","boost_damage","boost_rate","boost_range","axeContact",
 		"heroContact","chitter","carapace"])
 	for row in sound.WEAPON.VOICES.values():
 		expected.append_array(row.slice(0,2))

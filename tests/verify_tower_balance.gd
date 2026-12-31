@@ -2,7 +2,7 @@ extends "res://tests/verify_xp_towers.gd"
 ## Calibrate opening hits against real Frontier profiles and measure complete
 ## attack cycles (including effects) with one and four stationary targets.
 ## Add -- --size-sweep for all attainable shot scales and eight spread targets.
-const RECIPES = preload("res://scenes/fusion_recipes.gd")
+const LEVELS = preload("res://scenes/tower_levels.gd")
 const SHOT_BOOSTS := [30,60,90,100] # 90 is the cumulative 30 + 60.
 const STEP := .025
 const DURATION := 40.0
@@ -26,7 +26,7 @@ func _run() -> void:
 		quit(1)
 		return
 	rig = g.build.records[token]
-	_fusion_damage()
+	_level_damage()
 	_opening()
 	_pool()
 	var reports := {}
@@ -39,9 +39,8 @@ func _run() -> void:
 			var base := _power(id,branch)
 			if not _status_key(id).is_empty():
 				check(base==0,"support profile has damage")
-			elif RECIPES.PAIRS.has(id):
-				var pair: Array = RECIPES.PAIRS[id]
-				check(base > _power(pair[0],branch) and base > _power(pair[1],""),"non-increasing damage "+branch)
+			else:
+				check(base>0,"missing attack damage "+branch)
 		if DisplayServer.get_name() == "headless" or sizes or OS.get_environment("EMBERWATCH_DPS") == "1":
 			var solo := _sample(1)
 			var pack := _sample(4)
@@ -75,57 +74,44 @@ func _run() -> void:
 			check(reports[id].all(func(dps): return dps==0.0),"tower %d status dealt damage" % id)
 			continue
 		check(reports[id][1] > 0,"tower %d failed to damage a group" % id)
-		if not RECIPES.PAIRS.has(id): continue
-		var source: int = RECIPES.PAIRS[id][0]
-		var other: int = RECIPES.PAIRS[id][1]
-		var group_min: float=1.2*(reports[source][1]+reports[other][1])
-		check(reports[id][1]>=group_min,"group DPS %d + %d -> %d: %.1f, required %.2f" % [source,other,id,reports[id][1],group_min])
-		if sizes:
-			check(reports[id][2] >= 1.1*(reports[source][2]+reports[other][2]),"wide DPS vs pair %d"%id)
-			# The installed weapon keeps its size card. A second foundation
-			# bought with the unused ingredient would start with no card.
-			for formation in 2:
-				var minimum:=1.2 if formation==0 else 1.1
-				for step in range(1,SHOT_BOOSTS.size()+1):
-					var kept: float=footprints[source][formation][step]+footprints[other][formation][0]
-					check(footprints[id][formation][step]>=minimum*kept,
-						"size +%d%% (%d targets) vs keeping both towers %d + %d -> %d"%[SHOT_BOOSTS[step-1],4*(formation+1),source,other,id])
-		# The serpent needs two targets. The drakkar fires into a rear rank.
-		if id not in [43,62]:
-			var solo_min: float=1.15*(reports[source][0]+reports[other][0])
-			check(reports[id][0]>0.0 and reports[id][0]>=solo_min,"solo DPS %d + %d -> %d: %.1f, required %.2f" % [source,other,id,reports[id][0],solo_min])
-	if not reports.is_empty(): _tiers(reports)
+	if not reports.is_empty(): _levels(reports,footprints)
 	_reset()
 	fort._leave_live()
 	await process_frame
-	print("TOWER BALANCE 95 towers, 85 fusions, base/power/control, opening hits, projectile pool, DPS profiles=",reports.size()," errors=",failures.size())
+	print("TOWER BALANCE 95 towers, 19 lines, 76 level increases, base/power/control, opening hits, projectile pool, DPS profiles=",reports.size()," errors=",failures.size())
 	quit(0 if failures.is_empty() else 1)
 
-# Compare against each recipe's own starting tower. The median prevents
-# a handful of unusually strong area attacks from masking a weak tier.
-func _tiers(reports: Dictionary) -> void:
-	var targets := [1.8,3.0,5.0]
-	for depth in range(1,RECIPES.MAX_STEPS+1):
-		var ratios: Array[float] = []
-		for id in RECIPES.PAIRS:
-			var path := RECIPES.chain(id)
-			if path.size()!=depth+1 or not _status_key(id).is_empty(): continue
-			var opening: float = reports[path.front()][1]
-			if opening>0:
-				var ratio: float = reports[id][1]/opening
-				ratios.append(ratio)
-				if id>=68:
-					check(ratio>=targets[depth-1],"weak damage for tower %d" % id)
-					var limits := preload("res://scenes/forge_resonance.gd").LIMIT
-					check(limits[id]>limits[path[-2]],"fusion did not increase target count %d" % id)
-		if ratios.is_empty():
-			check(false,"no measurements for tier %d" % depth)
-			continue
-		ratios.sort()
-		var mid := floori(ratios.size()*.5)
-		var median := ratios[mid] if ratios.size()%2 else (ratios[mid-1]+ratios[mid])*.5
-		print("PACK TIER ",depth," recipes=",ratios.size()," median=",snappedf(median,.01))
-		check(median >= targets[depth-1],"weak damage for fusion tier %d" % depth)
+# Check real volleys across each consecutive pair. Raw projectile damage
+# alone does not capture burst length, piercing, poison, or reload speed.
+func _levels(reports: Dictionary, footprints: Dictionary) -> void:
+	for path: Array in LEVELS.LINES:
+		for i in range(1,path.size()):
+			var source: int = path[i-1]
+			var id: int = path[i]
+			var label: String = "%d -> %d" % [source,id]
+			var reach: float = combat.ATTACKS[source][3] if source>3 else [0.,15.,14.,13.5][source]
+			check(combat.ATTACKS[id][3]>=reach, "shorter firing range "+label)
+			if source in combat.FIRE_TOWERS:
+				var power: int = combat.FIRE_TOWERS.get(id,combat.BALANCE.METEOR_FIRE.get(id,0))
+				check(power>combat.FIRE_TOWERS[source] or
+					(power==combat.FIRE_TOWERS[source] and reports[id][1]>0),"fire vulnerability "+label)
+			if id in combat.ICE_TOWERS:
+				check(combat.ICE_TOWERS[id]>combat.ICE_TOWERS[source] and
+					combat.BALANCE.SHATTER[id]>combat.BALANCE.SHATTER[source],"frost and shatter "+label)
+			if not _status_key(id).is_empty():
+				check(not _status_key(source).is_empty(),"lost attack damage "+label)
+				continue
+			var pack: float = reports[id][1]
+			var before: float = reports[source][1]
+			check(pack >= 1.20*before,"group DPS %s: %.1f -> %.1f" % [label,before,pack])
+			check(reports[id][0] > reports[source][0],"solo DPS %s: %.1f -> %.1f" % [label,reports[source][0],reports[id][0]])
+			if footprints.is_empty(): continue
+			for formation in 2:
+				for step in range(SHOT_BOOSTS.size()+1):
+					var previous: float = footprints[source][formation][step]
+					var improved: float = footprints[id][formation][step]
+					check(improved>previous,"DPS %s (%d targets, shot size %d): %.1f -> %.1f"%
+						[label,4*(formation+1),0 if not step else SHOT_BOOSTS[step-1],previous,improved])
 
 func _equip(id: int) -> void:
 	_reset()
@@ -151,7 +137,7 @@ func _power(id: int, branch: String) -> int:
 	if id > 3:
 		var raw:=int(combat.ATTACKS[id][1])
 		return raw + (combat.BALANCE.power_bonus(raw) if branch=="power" else 0)
-	var profile: Dictionary = g.build.upgrades.profile(RECIPES.family(id),branch)
+	var profile: Dictionary = g.build.upgrades.profile(LEVELS.family(id),branch)
 	return int(profile.base+profile.impact) if id==2 else int(profile.damage)
 
 func _opening() -> void:
@@ -209,16 +195,14 @@ func _pool() -> void:
 	check(foe.hp==10000-shots*45 and siege.arcade_volley.promised.is_empty(),"pool damage and reservations")
 	_reset()
 
-func _fusion_damage() -> void:
-	# Round once after both multipliers. Keep the card across a real 1+1 fusion.
+func _level_damage() -> void:
 	_equip(1)
 	rig.boosts = {"damage":50}
 	check(_fire()==roundi(9*5.0*1.50),"boosted ballista damage")
-	g.battle_forge.grant_card(1)
-	check(g.battle_forge.fuse(rig.id,1) and rig.forge_id==16,"ballista fusion")
-	check(_fire()==3*roundi(24*5.0*1.50),"boosted burst after fusion")
+	check(preload("res://tests/tower_fixture.gd").upgrade(g.battle_forge,rig.id) and rig.forge_id==16,"ballista level II")
+	check(_fire()==3*roundi(15*5.0*1.50),"boosted burst after level up")
 	rig.erase("boosts")
-	check(_fire()==3*roundi(24*5.0),"unboosted burst after fusion")
+	check(_fire()==3*roundi(15*5.0),"unboosted burst after level up")
 	_reset()
 
 func _sample(count: int) -> float:
@@ -228,7 +212,6 @@ func _sample(count: int) -> float:
 	# sample from the same formation and weapon bearing, even in a sweep.
 	siege.spawn_index=0
 	var points := [Vector2(6,0),Vector2(5.2,.25),Vector2(6.6,-.65),Vector2(6.25,1.1)]
-	if rig.forge_id==62: points[3]=Vector2(8.2,.25)
 	if count==8:
 		# An identical formation for every tower. Leave a body-width between
 		# neighbours and keep a second rank for flank and broadside attacks.

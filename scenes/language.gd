@@ -28,7 +28,7 @@ static func localize_rows(rows: Variant) -> void:
 		for row in rows: localize_rows(row)
 	elif rows is Dictionary:
 		for key in rows:
-			if key in ["name", "role", "effect", "detail", "clue", "description"] and rows[key] is String:
+			if key in ["name", "role", "effect", "detail", "description"] and rows[key] is String:
 				rows[key] = t(rows[key])
 			elif rows[key] is Dictionary or rows[key] is Array:
 				localize_rows(rows[key])

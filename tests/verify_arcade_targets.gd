@@ -163,8 +163,8 @@ func _specialists() -> void:
 
 func _forge(id: int) -> void:
 	var forge: Node = g.battle_forge
-	var key := preload("res://tests/fusion_fixture.gd").deploy(forge,id,NEAR)
-	if not _check(key!="" and g.build.records.size()==1,"fusion placement"): return
+	var key := preload("res://tests/tower_fixture.gd").deploy(forge,id,NEAR)
+	if not _check(key!="" and g.build.records.size()==1,"levelled tower placement"): return
 	var rig: Dictionary = g.build.records.values()[0]
 	var foe := _spawn(Vector2(4,9))
 	var reacted := false

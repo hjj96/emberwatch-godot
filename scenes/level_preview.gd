@@ -1,9 +1,8 @@
 extends Control
-## Both the draft and the field describe the same directed recipe. The result
-## is a journal thumbnail, never a second 3D viewport or a simulated purchase.
+## Show the next tower model for both the draft and the field preview.
 const UI = preload("res://scenes/ember_ui.gd")
 const LANG = preload("res://scenes/language.gd")
-const RECIPES = preload("res://scenes/fusion_recipes.gd")
+const LEVELS = preload("res://scenes/tower_levels.gd")
 const CARD = preload("res://scenes/experience_card.gd")
 const FIELD := Vector2(458,94)
 const DRAFT := Vector2(416,54)
@@ -11,7 +10,7 @@ var result := 0
 var tier := 0
 var _installed := 0
 var title := ""
-var recipe := ""
+var source := ""
 var art: Texture2D
 var _effect := ""
 var _stats := ""
@@ -21,13 +20,13 @@ var _slate := UI.box(Color("#0b1725f6"),Color("#506072"),8)
 var _badge := UI.box(UI.INK,UI.LINE,5)
 
 func _init() -> void:
-	name="FusionPreview"
+	name="LevelPreview"
 	mouse_filter=MOUSE_FILTER_IGNORE
 	hide()
 
 func sync(g:Node3D,rig:Dictionary) -> void:
 	var intent:Dictionary=g.battle_forge.armed
-	var valid:bool=not intent.is_empty() and intent.card is int and intent.target==rig.get("id","") \
+	var valid:bool=not intent.is_empty() and intent.card is Dictionary and intent.card.stat=="level" and intent.target==rig.get("id","") \
 		and intent.info.installed==rig.get("forge_id",g.battle_forge.CHASSIS.get(rig.get("type",""),0)) \
 		and rig.hp>0 and g.hp>0 and g.siege.phase in ["prep","wave"]
 	# Keep the original prompt as the spoken equivalent. A lost target,
@@ -43,20 +42,19 @@ func present(catalog:Dictionary,info:Dictionary) -> void:
 		return
 	var effect:String=info.get("field_effect",info.effect)
 	var stats:String=info.get("stats","")
-	var source: int=info.get("installed",RECIPES.PAIRS[id][0])
-	if result!=id or _installed!=source or _language!=LANG.current or _warning!=info.warning or _effect!=effect or _stats!=stats:
+	var from_id: int=info.installed
+	if result!=id or _installed!=from_id or _language!=LANG.current or _warning!=info.warning or _effect!=effect or _stats!=stats:
 		_language=LANG.current
 		result=id
-		_installed=source
-		var component:=RECIPES.ingredient(source,id)
-		tier=RECIPES.chain(id).size()
+		_installed=from_id
+		tier=LEVELS.level(id)
 		title=catalog[id].name
-		recipe="%s  +  %s"%[catalog[source].name,catalog[component].name]
+		source=catalog[from_id].name
 		art=load("res://assets/forge/%d.webp"%id)
 		_warning=info.warning
 		_effect=effect
 		_stats=stats
-		accessibility_name="%s → %s. %s. %s"%[recipe,title,LANG.t("УРОВЕНЬ  %d")%tier,_effect]
+		accessibility_name="%s → %s. %s. %s"%[source,title,LANG.t("УРОВЕНЬ  %d")%tier,_effect]
 		if not _stats.is_empty(): accessibility_name+=". "+_stats
 		queue_redraw()
 	show()
@@ -81,7 +79,7 @@ func _draw() -> void:
 	_badge.border_color=Color(tone,.55)
 	draw_style_box(_badge,Rect2(size.x-73,top-16,62,22))
 	draw_string(UI.heading(),Vector2(size.x-73,top),LANG.t("УР. %d")%tier,HORIZONTAL_ALIGNMENT_CENTER,62,16,tone)
-	_line(UI.body(),Vector2(left,top+(22 if compact else 25)),recipe,15 if compact else 17,tone,width)
+	_line(UI.body(),Vector2(left,top+(22 if compact else 25)),source,15 if compact else 17,tone,width)
 	if not compact:
 		var details:=_effect
 		if not _stats.is_empty():

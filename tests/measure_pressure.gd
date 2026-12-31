@@ -1,5 +1,5 @@
-extends "res://tests/measure_fusions.gd"
-## Same player and inputs as measure_fusions. Observe live combat without
+extends "res://tests/measure_levels.gd"
+## Same player and inputs as measure_levels. Observe live combat without
 ## changing targeting, granting resources or fast-forwarding the siege.
 ## godot --headless --path . --script res://tests/measure_pressure.gd -- 28 balanced
 const ROSTER = preload("res://scenes/bestiary/threat_roster.gd")

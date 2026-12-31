@@ -277,7 +277,7 @@ func refresh_language() -> void:
 	if not is_instance_valid(field_hud): return
 	engineering.refresh_language()
 	hero_hud.refresh()
-	field_hud.journal.text = LANG.t("Журнал рецептов")
+	field_hud.journal.text = LANG.t("Башни и уровни")
 	field_hud.queue_redraw()
 	experience.overlay.queue_redraw()
 	# Drop a short-lived notification assembled in the previous language.
@@ -1239,7 +1239,6 @@ func _unhandled_input(event: InputEvent) -> void:
 					KEY_G: hearth_call.cast(event.shift_pressed)
 					KEY_F: hero_kit.next_weapon()
 					KEY_H: armory.open()
-					KEY_C: battle_forge.open_fusion()
 					KEY_E: build.repair_action()
 					KEY_Q: build.begin_dismantle()
 					KEY_Z: arcade_horde.upgrade("power")

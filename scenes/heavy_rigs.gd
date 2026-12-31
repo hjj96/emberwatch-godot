@@ -20,7 +20,7 @@ func setup(s: Node3D,game: Node3D) -> void:
 
 func _cluster_radius(row: Dictionary) -> float:
 	var branch: Dictionary=g.build.upgrades.profile(row.type,row.get("branch",""))
-	return (float(branch.radius)+.32*String(row.get("forge_spares","")).count("K"))*CLUSTER_FRACTION*g.build.upgrades.run_multiplier(row,"size")
+	return float(branch.radius)*CLUSTER_FRACTION*g.build.upgrades.run_multiplier(row,"size")
 
 func closest_target(row: Dictionary) -> Dictionary:
 	var from := Vector2(row.x,row.z)
@@ -119,7 +119,6 @@ func launch(row: Dictionary,shot: Dictionary) -> void:
 	if not g.arcade_horde: row.ammo-=1
 	row.last_shot=battle.elapsed
 	row.erase("heavy_tracking")
-	shot.extra=row.get("forge_spares","")
 	shot.revision=row.get("revision",0)
 	shot.id=2 if row.type=="catapult" else 3
 	shot.damage_scale=g.build.upgrades.damage_multiplier(row)
@@ -139,12 +138,8 @@ func impact(shot: Dictionary,p: Vector3,covered: bool) -> void:
 	var contacts := 0
 	var at := Vector2(p.x,p.z)
 	var branch: Dictionary=g.build.upgrades.profile(shot.type,shot.get("branch",""))
-	var extra: String=shot.get("extra","")
 	var damage_scale:=float(shot.get("damage_scale",1.0))
-	var radius: float=(branch.radius+.32*extra.count("K"))*shot.get("area_scale",1.0)
-	var primary: Dictionary={}
-	var best := INF
-	var primary_damage := 0
+	var radius: float=branch.radius*shot.get("area_scale",1.0)
 	if not covered:
 		for foe in battle.enemies:
 			if foe.hp<=0: continue
@@ -161,11 +156,7 @@ func impact(shot: Dictionary,p: Vector3,covered: bool) -> void:
 			var shock: float=branch.get("shock",0)
 			var damage := roundi(float(branch.base)+float(branch.impact)*weight) if is_catapult else int(branch.damage)
 			if is_catapult: damage = g.build.upgrades.starter_impact(foe,damage)
-			damage=roundi((damage+7*extra.count("P"))*damage_scale)
-			if not extra.is_empty() and distance<best:
-				best=distance
-				primary=foe
-				primary_damage=damage
+			damage=roundi(damage*damage_scale)
 			var arcade_arc: StringName=&""
 			if g.arcade_horde and slow<=0 and shock<=0 and weight>.28 and foe.family!="champion":
 				arcade_arc=[&"rising", &"side", &"overhead"][posmod(int(foe.march_id)*5+count,3)]
@@ -189,8 +180,6 @@ func impact(shot: Dictionary,p: Vector3,covered: bool) -> void:
 						away=Vector2(shot.src.x,shot.src.z).direction_to(at)
 					foe.push=away*(4.7+4.4*weight)
 			count+=1
-	if not primary.is_empty() and g.battle_forge:
-		g.battle_forge.combat.spare_hit(extra,primary,at,primary_damage)
 	if contacts>0 and g.arcade_horde: g.arcade_horde.record.hit(g,shot,at,"hit",contacts)
 	g.events.append({"kind":"artilleryImpact","at":at,"item":shot.type,"source":shot.rig,"count":count,"covered":covered,"branch":shot.get("branch","")})
 	g.battle_forge.combat.fx.standard_hit(p,shot.type,shot.get("branch",""),radius,covered)
@@ -201,8 +190,7 @@ func impact(shot: Dictionary,p: Vector3,covered: bool) -> void:
 
 func _cycle(row: Dictionary) -> float:
 	var profile: Dictionary=g.build.upgrades.profile(row.type,row.get("branch",""))
-	var interval:=float(profile.interval)*(1.0-.09*String(row.get("forge_spares","")).count("B"))
-	return g.build.upgrades.firing_interval(row,interval)
+	return g.build.upgrades.firing_interval(row,profile.interval)
 
 func _pose(row: Dictionary,dt: float) -> bool:
 	ForgeMotion.tick(row,battle.elapsed)

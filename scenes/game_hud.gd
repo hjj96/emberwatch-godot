@@ -3,7 +3,6 @@ extends Control
 ## draw on their own schedules so their animation never rebuilds the ribbon.
 const LANG = preload("res://scenes/language.gd")
 const UI = preload("res://scenes/ember_ui.gd")
-const RECIPES = preload("res://scenes/fusion_recipes.gd")
 const CARD = preload("res://scenes/experience_card.gd")
 const PLATFORM = preload("res://scenes/forge_platform.gd")
 const SLOT := Vector2(48, 44)
@@ -17,7 +16,7 @@ const BRASS := Color("#b47129")
 const SHADE := Color("#091320")
 var g: Node3D
 var journal := Button.new()
-var fusion := preload("res://scenes/fusion_preview.gd").new()
+var level_preview := preload("res://scenes/level_preview.gd").new()
 var snapshot := []
 var inventory := []
 var matches: Array[bool] = []
@@ -67,12 +66,12 @@ func setup(game: Node3D) -> void:
 	g.prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	g.prompt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	g.prompt.add_theme_stylebox_override("normal", UI.box(Color(UI.INK, .88), Color(UI.LINE,.55), 7, 15, 5))
-	add_child(fusion)
-	fusion.set_anchors_preset(PRESET_CENTER_BOTTOM)
-	fusion.offset_left=-fusion.FIELD.x*.5
-	fusion.offset_right=fusion.FIELD.x*.5
-	fusion.offset_bottom=-RIBBON_TOP-7
-	fusion.offset_top=fusion.offset_bottom-fusion.FIELD.y
+	add_child(level_preview)
+	level_preview.set_anchors_preset(PRESET_CENTER_BOTTOM)
+	level_preview.offset_left=-level_preview.FIELD.x*.5
+	level_preview.offset_right=level_preview.FIELD.x*.5
+	level_preview.offset_bottom=-RIBBON_TOP-7
+	level_preview.offset_top=level_preview.offset_bottom-level_preview.FIELD.y
 	g.preview.reparent(self, false)
 	g.preview.position = Vector2(UI.EDGE, 111)
 	g.preview.hide()
@@ -96,8 +95,8 @@ func setup(game: Node3D) -> void:
 
 func _setup_journal() -> void:
 	add_child(journal)
-	journal.name="RecipeJournal"
-	journal.text=LANG.t("Журнал рецептов")
+	journal.name="TowerJournal"
+	journal.text=LANG.t("Башни и уровни")
 	journal.focus_mode=Control.FOCUS_NONE
 	journal.alignment=HORIZONTAL_ALIGNMENT_RIGHT
 	UI.button(journal,false,14,true)
@@ -128,18 +127,12 @@ func refresh() -> void:
 	var start: int = forge.page * forge.HOTKEYS.size()
 	var cards: Array = forge.cards.slice(start,start+forge.HOTKEYS.size())
 	var rig: Dictionary = g.build.records.get(g.build.focused_id,{})
-	fusion.sync(g,rig)
-	# No target and no matching recipes can both produce an all-false list.
+	level_preview.sync(g,rig)
+	# No target and no applicable boosts can both produce an all-false list.
 	var targeting: bool = forge.CHASSIS.has(rig.get("type",""))
 	var compatible: Array[bool] = []
-	# A repeated tower card needs only one clearance check per type.
-	var cache := {}
 	for card in cards:
-		if not targeting: compatible.append(false)
-		elif card is Dictionary: compatible.append(forge.compatible(rig,card))
-		else:
-			if not cache.has(card): cache[card] = forge.compatible(rig,card)
-			compatible.append(cache[card])
+		compatible.append(targeting and forge.compatible(rig,card))
 	var active: int = g.BUILD_SLOTS.find(g.build.selected)
 	if active >= 1:
 		var offset: int = forge.pending.get("slot",-1) - start
@@ -267,7 +260,7 @@ func _boost_badge(rect:Rect2,card:Dictionary) -> void:
 	var compact:=rect.size==SLOT
 	var width:=27. if compact else 43.
 	var box:=Rect2(rect.end.x-width-2.,rect.position.y+2.,width,16.)
-	var label:=(("%d%%" if compact else "+%d%%")%card.percent)
+	var label:="+1" if card.stat=="level" else (("%d%%" if compact else "+%d%%")%card.percent)
 	var px:=12
 	while px>9 and UI.body().get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>width-2: px-=1
 	boost_badge.bg_color=CARD.TONES[card.stat].lightened(.2)
@@ -314,13 +307,12 @@ func _ribbon() -> void:
 		else:
 			var card = inventory[slot-1]
 			if card is int:
-				var tier := RECIPES.chain(card).size() if RECIPES.PAIRS.has(card) else 1
-				var ink: Color = UI.MUTED if _targeting_tower and not ready else CARD.TIER_TONES[tier]
+				var ink: Color = UI.MUTED if _targeting_tower and not ready else CARD.TIER_TONES[1]
 				if not _targeting_tower or ready:
 					draw_texture_rect(_aura,rect.grow(-3),false,ink)
 				var icon := Vector2.ONE * (tile.y-10)
 				draw_texture_rect(_tower_icon(slot-1),Rect2(center+Vector2(0,5)-icon*.5,icon),false)
-				_badge(pos+Vector2(tile.x-22,2),["I","II","III","IV"][tier-1],ink,20)
+				_badge(pos+Vector2(tile.x-22,2),"I",ink,20)
 			else:
 				CARD.draw_boost(self,card.stat,center+Vector2(0,8),25+extra)
 				_boost_badge(rect,card)

@@ -1336,7 +1336,7 @@ func update_focus() -> void:
 	var action: String=""
 	if not game.battle_forge.armed.is_empty():
 		if game.battle_forge.armed.target!=focused_id: action=LANG.t("ПКМ · Отменить")
-		elif game.battle_forge.armed.card is int: action=LANG.t("ЛКМ · Слить   ПКМ · Отменить")
+		elif game.battle_forge.armed.card.stat=="level": action=LANG.t("ЛКМ · Повысить уровень   ПКМ · Отменить")
 		else: action=LANG.t("ЛКМ · Усилить   ПКМ · Отменить")
 	elif selected=="wall":
 		action=LANG.t("Зажми ЛКМ · Кладка") if wall_site.is_empty() else LANG.t("Отпусти для отмены")
@@ -1344,9 +1344,6 @@ func update_focus() -> void:
 		action=LANG.t("ЛКМ · Поставить   ПКМ · Отменить")
 	elif row.get("idle_reason","")!="":
 		action=LANG.t(row.idle_reason)
-	if row.get("fusion_depth",3)<3 and selected=="" and game.battle_forge.armed.is_empty():
-		if not action.is_empty(): action+="   ·   "
-		action+=LANG.t("C · Слияние")
 	game.crosshair.set_action(action)
 
 func show_focus(row: Dictionary) -> void:

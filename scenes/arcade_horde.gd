@@ -345,7 +345,7 @@ func apply_branch(row: Dictionary, path: String) -> bool:
 		g._say(LANG.t("Ветка этого орудия уже выбрана"))
 		return false
 	row.branch=path
-	record.changed(row,"branch")
+	record.changed(row)
 	updated=-10.0
 	g.build.upgrades.set_visual(row)
 	if is_instance_valid(g.crosshair): g.build.update_focus()

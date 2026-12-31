@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 256 256">
+<defs>
+ <linearGradient id="stone" x2=".3" y2="1"><stop stop-color="#fff2ce"/><stop offset=".55" stop-color="#9bb3d8"/><stop offset="1" stop-color="#597095"/></linearGradient>
+ <linearGradient id="gold" x2=".2" y2="1"><stop stop-color="#fffbd2"/><stop offset=".5" stop-color="#ffce47"/><stop offset="1" stop-color="#e47622"/></linearGradient>
+</defs>
+<g stroke="#242038" stroke-linejoin="round" stroke-width="6">
+ <path fill="url(#stone)" d="M72 100H184L200 218H56Z"/>
+ <path fill="#394b74" d="M150 100H184L200 218H175Z"/>
+ <path fill="none" stroke-width="4" d="M65 154H190M60 186H196M90 122V154M163 122V154M80 186V215M176 186V215"/>
+ <path fill="#1d2640" d="M105 218V177A23 23 0 0 1 151 177V218Z"/>
+ <path fill="url(#stone)" d="M45 59H80V80H110V59H146V80H176V59H211V108L188 127H68L45 108Z"/>
+ <path fill="#51648b" d="M176 82H211V108L188 127H153Z"/>
+ <path fill="url(#gold)" d="M55 104H201V121H55ZM55 207H201L211 227H45Z"/>
+ <path fill="url(#gold)" d="M128 9L195 82V92L151 79V125L128 145L105 125V79L61 92V82Z"/>
+ <path fill="#fff9db" stroke="none" d="M128 14V53L68 80Z"/>
+ <path fill="#bc5e1c" stroke="none" d="M128 53L188 84L146 71V123L128 139Z"/>
+ <path fill="#fee28d" stroke-width="4" d="M128 58L142 78L128 98L114 78Z"/>
+</g>
+</svg>

@@ -1,8 +1,9 @@
 extends RefCounted
-## Snapshots for the draft and the field use the exact same recipes, caps
+## Snapshots for the draft and the field use the exact same levels, caps
 ## and clearance check as BattleForge. Only a click on the field spends stock.
 const LANG = preload("res://scenes/language.gd")
-const RECIPES = preload("res://scenes/fusion_recipes.gd")
+const LEVELS = preload("res://scenes/tower_levels.gd")
+const MAX_HINT := "Башня уже достигла V уровня"
 const BALANCE = preload("res://scenes/forge_balance.gd")
 const SIGNALS = preload("res://scenes/field_signals.gd")
 
@@ -14,7 +15,7 @@ static func role(forge: Node, id: int) -> String:
 	if id in BALANCE.ICE: return LANG.t("Без урона · Замедление %d%%")%BALANCE.ICE[id]
 	return forge.combat.rules.catalog[id].role
 
-# A fusion keeps the branch and cards, but starts a fresh attack cycle.
+# A level upgrade keeps the branch and installed stat cards.
 # Show a hit or burst, not a guessed DPS for chains, traps or shockwaves.
 static func stats(forge: Node, rig: Dictionary, id: int) -> String:
 	var combat: Node=forge.combat
@@ -36,11 +37,9 @@ static func _candidate(forge: Node, rig: Dictionary, card: Dictionary) -> Dictio
 	var out:= {"source":rig.id,"installed":id,"result":0,"gain":0,"warning":false,
 		"site":site,"blocked":false,"far":distance>forge.game.build.SERVICE_RANGE,
 		"score":distance if rig.id!=forge.game.build.focused_id else -1000.0}
-	if card.stat=="base":
-		var result: int=forge._fusion_result(rig,card.tower)
-		if not result: return {}
-		out.result=result
-		out.blocked=not forge.swing_clear(rig,result)
+	if card.stat=="level":
+		out.result=LEVELS.next(id)
+		out.blocked=out.result==0 or not forge.swing_clear(rig,out.result)
 	else:
 		var current:=int(rig.get("boosts",{}).get(card.stat,0))
 		out.gain=forge.UPGRADES.boost_gain(rig.get("boosts",{}),card)
@@ -49,7 +48,7 @@ static func _candidate(forge: Node, rig: Dictionary, card: Dictionary) -> Dictio
 	return out
 
 static func describe(forge: Node, card: Dictionary, locked := {}) -> Dictionary:
-	if card.stat=="walls" or not forge or not forge.game: return {}
+	if card.stat in ["walls","base"] or not forge or not forge.game: return {}
 	var best: Dictionary={}
 	var chosen: Dictionary={}
 	var available:=0
@@ -57,6 +56,7 @@ static func describe(forge: Node, card: Dictionary, locked := {}) -> Dictionary:
 	for rig: Dictionary in rows:
 		var option:=_candidate(forge,rig,card)
 		if option.is_empty(): continue
+		if locked.is_empty() and card.stat=="level" and not option.result: continue
 		if not option.blocked: available+=1
 		if not best.is_empty():
 			if best.blocked!=option.blocked:
@@ -72,12 +72,17 @@ static func describe(forge: Node, card: Dictionary, locked := {}) -> Dictionary:
 	var notes: Array[String]=[site]
 	if best.far: notes.append(LANG.t("Нужно подойти"))
 	if more!="": notes.append(more)
-	if card.stat=="base":
+	if card.stat=="level":
+		if not best.result:
+			best.usage=source
+			best.effect=LANG.t(MAX_HINT)
+			best.warning=true
+			best.note=site
+			best.more=0
+			return best
 		var next: Dictionary=names[best.result]
 		best.usage="%s → %s"%[source,next.name]
-		var tier:=LANG.t("УР. %d")%RECIPES.chain(best.result).size()
-		# The journal thumbnail on the field has its own tier badge.
-		# The draft still needs the *result* tier below the ingredient.
+		var tier:=LANG.t("УР. %d")%LEVELS.level(best.result)
 		best.field_effect=role(forge,best.result)
 		if support(forge,best.result):
 			best.warning=not support(forge,best.installed)
@@ -117,40 +122,3 @@ static func describe(forge: Node, card: Dictionary, locked := {}) -> Dictionary:
 	best.note="  ·  ".join(notes)
 	best.more=maxi(0,available-1)
 	return best
-
-# Recommend one attainable IV path, favouring the fewest missing steps and
-# then a component already in the hand. Do not count ready-made cards as fusions.
-static func closest_iv(forge: Node, offers: Array = []) -> String:
-	if not forge or not forge.game: return ""
-	var available: Dictionary={}
-	for card: Dictionary in offers:
-		if card.stat=="base": available[card.tower]=true
-	var built: Dictionary={}
-	for row: Dictionary in forge.game.build.records.values():
-		if row.get("hp",0)<=0 or not row.has("forge_id"): continue
-		if not built.has(row.forge_id): built[row.forge_id]=[]
-		built[row.forge_id].append(row)
-	var catalog: Dictionary=forge.combat.rules.catalog
-	var best:=INF
-	var route:=""
-	for result: int in RECIPES.PAIRS:
-		if built.has(result) or RECIPES.chain(result).size()!=4: continue
-		for chain: Array in RECIPES.routes(result):
-			for i in range(2,-1,-1):
-				if not built.has(chain[i]): continue
-				var next: int=chain[i+1]
-				var need: int=RECIPES.ingredient(chain[i],next)
-				var score:=float(3-i)
-				if forge.card_count(need)==0: score+=.25 if available.has(need) else .5
-				if score>=best: continue
-				var viable:=false
-				for row: Dictionary in built[chain[i]]:
-					if forge._fusion_result(row,need)==next and forge.swing_clear(row,next):
-						viable=true
-						break
-				if not viable: continue
-				best=score
-				var parts: Array[String]=[catalog[chain[i]].name]
-				for step in range(i+1,4): parts.append(catalog[RECIPES.ingredient(chain[step-1],chain[step])].name)
-				route=" + ".join(parts)+" → "+catalog[result].name+" IV"
-	return route

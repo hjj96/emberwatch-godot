@@ -3,13 +3,13 @@ extends SceneTree
 ## godot --headless --path . --script res://tests/measure_frontier.gd -- 27 active
 ## Use the project physics rate by default. Append --40hz for a comparison
 ## with earlier runs using the largest unsplit gameplay step (25 ms).
-## Profiles: active (prioritizes fusable towers and area damage, uses G and axe),
+## Profiles: active (prioritizes tower levels and area damage, uses G and axe),
 ## mixed (takes the first two towers/boosts available), casual (builds only),
 ## breaks (same draft and attacks as mixed, spends cards only in breaks after the opener),
 ## fortified (active with a stone perimeter), flanks (leaves an opening on each road),
 ## idle (negative control). Seed fixes the starter, the draft and the roads.
 const MAIN = preload("res://scenes/main_mode.gd")
-const RECIPES = preload("res://scenes/fusion_recipes.gd")
+const LEVELS = preload("res://scenes/tower_levels.gd")
 const WALL_SLOTS := {"fortified":[-1,1,-3,3,-5,5], "flanks":[-3,3,-5,5]}
 const BUILD_INTERVAL := {"breaks":8.0, "casual":4.2}
 var g: Node3D
@@ -28,7 +28,7 @@ var peak_near_fort := 0
 var low := 100000
 var opened := 0
 var uses := 0
-var fusions := 0
+var upgrades := 0
 var spent := 0
 var knockouts := 0
 var sections := 0
@@ -51,10 +51,10 @@ var lowest_hp := 10000
 var lost := 0
 var first_draft := -1.0
 var final_draft := -1.0
-var first_iv := -1.0
-var iv_shot := -1.0
-var iv_type := 0
-var iv_source := ""
+var first_v := -1.0
+var v_shot := -1.0
+var v_type := 0
+var v_source := ""
 var cursor := 0
 
 func _initialize() -> void:
@@ -119,7 +119,7 @@ func _run() -> void:
 		var count: int = g.siege.spawn_index
 		g.tick(step,move,true)
 		if frames % maxi(1,roundi(hz*.1))==0: _sample_approach()
-		if iv_shot<0: _follow_iv()
+		if v_shot<0: _follow_v()
 		if not g.build.wall_site.is_empty():
 			g.build.tick_wall(step)
 			if g.build.wall_site.is_empty():
@@ -145,7 +145,7 @@ func _run() -> void:
 	var alive:=_survivors()
 	var actual: int=g.arcade_horde.total_kills+alive
 	print("CHOICES first_draft=",snappedf(first_draft,.01)," draft_80=",snappedf(final_draft,.01),
-		" first_iv=",snappedf(first_iv,.01)," tower=",iv_type," first_iv_launch=",snappedf(iv_shot,.01))
+		" first_v=",snappedf(first_v,.01)," tower=",v_type," first_v_launch=",snappedf(v_shot,.01))
 	print("CHECK scheduled=",queued," dispatched=",arrivals," accounted=",actual,
 		" alive=",alive," boss_defeated=",chief," hero_xp=",total_earned," first_hit=",snappedf(fired_on,.1),
 		" min_late_towers=",lowest_defences if late_samples else 0)
@@ -154,7 +154,7 @@ func _run() -> void:
 			push_error("Clock, roster or population mismatch in a complete run")
 			quit(1)
 			return
-	print("RESULT ",mode," ",run_seed," ",g.siege.phase," at=",snappedf(g.siege.assault_time(),.01)," hp=",g.siege.fire," low=",low," level=",g.experience.level," kills=",g.arcade_horde.total_kills," deaths=",knockouts," G=",uses," built=",opened," fused=",fusions," boosts=",spent," damage=",damage," min_hero=",lowest_hp," peak=",peak_round," arrivals=",arrivals," missing=",queued-arrivals," lost=",lost," walls=",sections)
+	print("RESULT ",mode," ",run_seed," ",g.siege.phase," at=",snappedf(g.siege.assault_time(),.01)," hp=",g.siege.fire," low=",low," level=",g.experience.level," kills=",g.arcade_horde.total_kills," deaths=",knockouts," G=",uses," built=",opened," upgrades=",upgrades," boosts=",spent," damage=",damage," min_hero=",lowest_hp," peak=",peak_round," arrivals=",arrivals," missing=",queued-arrivals," lost=",lost," walls=",sections)
 	var finished: bool=g.siege.phase in ["lose","victory"]
 	g.queue_free()
 	camera.queue_free()
@@ -214,18 +214,17 @@ func _report(opening: Dictionary, cursor_index: int) -> void:
 		" hp=",g.hp," down=",knockouts," rigs=",living," lost=",lost," intact=",intact,"/",durability,
 		" xp=",total_earned," hand=",g.battle_forge.cards.size()," real=",Time.get_ticks_msec()/1000)
 
-# Level 80 unlocks stronger boosts. The first tier IV is always a fusion
-# and can be completed well before that milestone.
-func _follow_iv() -> void:
+# Measure the first max-level tower separately from the hero’s level 80.
+func _follow_v() -> void:
 	if cursor>g.events.size(): cursor=0 # compact_log retained the newest entries
 	for i in range(cursor,g.events.size()):
 		var e: Dictionary=g.events[i]
-		if e.kind=="forgeInstalled" and first_iv<0 and RECIPES.chain(e.tower).size()==4:
-			first_iv=g.siege.assault_time()
-			iv_type=e.tower
-			iv_source=e.source
-		elif e.kind=="forgeLaunch" and e.source==iv_source and e.tower==iv_type:
-			iv_shot=g.siege.assault_time()
+		if e.kind=="forgeInstalled" and first_v<0 and e.level==LEVELS.MAX_LEVEL:
+			first_v=g.siege.assault_time()
+			v_type=e.tower
+			v_source=e.source
+		elif e.kind=="forgeLaunch" and e.source==v_source and e.tower==v_type:
+			v_shot=g.siege.assault_time()
 			break
 	cursor=g.events.size()
 
@@ -241,9 +240,11 @@ func _pick() -> bool:
 		var card: Dictionary=track.choices[i]
 		var score := 0.0
 		if card.stat=="base":
-			score=10*RECIPES.chain(card.tower).size()
-			if card.tower in [7,11,15,17,27,41,47,51,52,53,54,55,56,57]: score*=.35
+			score=10.0
+			if card.tower in g.battle_forge.COMBAT.FIRE_TOWERS or card.tower in g.battle_forge.COMBAT.ICE_TOWERS: score*=.35
 			if card.tower in [1,3,5,14,66,67]: score+=1
+		elif card.stat=="level":
+			score=55.0
 		elif card.stat!="walls":
 			score=card.percent*.5
 		if not wall_sites.is_empty() and card.stat=="walls" and g.arcade_horde.sections<5: score=60
@@ -273,7 +274,7 @@ func _decide() -> void:
 	if not wall_sites.is_empty() and g.arcade_horde.sections>0 and opened>=2 and threats==0 and g.now>=next_build:
 		if _defend(): return
 	var building: bool = g.now >= next_build and not g.battle_forge.cards.is_empty()
-	# No tactical placements or fusions during the attack, including wave 24.
+	# No tactical placements or upgrades during the attack, including wave 24.
 	if mode=="breaks" and opened>0 and g.arcade_horde.break_left<=0.0: building=false
 	if building:
 		next_site=Vector2.INF
@@ -329,12 +330,9 @@ func _build() -> bool:
 			if rig.hp<=0 or not rig.has("forge_id") or at.distance_to(Vector2(rig.x,rig.z))>g.build.SERVICE_RANGE: continue
 			for card in forge.cards:
 				if not forge.compatible(rig,card): continue
-				if card is Dictionary:
-					if forge.apply_boost(rig.id,card):
-						spent+=1
-						return true
-				elif opened>=4 and forge.fuse(rig.id,card):
-					fusions+=1
+				if forge.apply_boost(rig.id,card):
+					if card.stat=="level": upgrades+=1
+					else: spent+=1
 					return true
 	for card in forge.cards:
 		if card is not int: continue

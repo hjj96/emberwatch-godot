@@ -1,25 +1,20 @@
 extends Node
-## The hand belongs to this run. Both field actions use the same tower cards.
+## The hand belongs to this run. Base cards place towers. Level and stat cards improve one existing tower.
 const ADVICE = preload("res://scenes/reward_advice.gd")
 const LANG = preload("res://scenes/language.gd")
-const BOOK = preload("res://scenes/recipe_book.gd")
-const MENU = preload("res://scenes/fusion_menu.gd")
-const FIELD = preload("res://scenes/field_fusion.gd")
-const BURST = preload("res://scenes/fusion_burst.gd")
-const RECIPES = preload("res://scenes/fusion_recipes.gd")
+const BOOK = preload("res://scenes/tower_gallery.gd")
+const LEVELS = preload("res://scenes/tower_levels.gd")
 const BEVELS = preload("res://scenes/structure_bevels.gd")
 const COMBAT = preload("res://scenes/forge_combat.gd")
 const BASES := {"B":"turret", "K":"catapult", "P":"cannon", "D":"turret", "C":"cannon"}
 const UPGRADES = preload("res://scenes/rig_upgrades.gd")
 var NO_CARD: String:
 	get: return LANG.t("Нет карты · Выбери это орудие при повышении уровня")
-var NO_FUSION: String:
-	get: return LANG.t("Такого слияния не существует")
 var NO_ROOM: String:
 	get: return LANG.t("Для поворота этого орудия не хватает места рядом с другой башней.")
 
 # Placement clearance in centimetres. Keep the original building density
-# and fusion space independent of the presentation scale.
+# and upgrade clearance independent of the presentation scale.
 # Only used between rotating machines. Character and wall colliders stay small.
 const SWEEP_CM := [
 	0, 146,123,130,129,129,129,129,108,116,108,
@@ -33,6 +28,18 @@ const SWEEP_CM := [
 	104,104,104,104,104,104,104,104,104,104,
 	109,107,129,127,113,130,108,136,162,190
 ]
+# Reserve the largest model on each path when placing a base, so building
+# a neighbour cannot lock either tower out of its later levels.
+static var _sweep_by_id := _line_clearances()
+
+static func _line_clearances() -> Array:
+	var result:=SWEEP_CM.duplicate()
+	for path: Array in LEVELS.LINES:
+		var radius:=0
+		for id in path: radius=maxi(radius,SWEEP_CM[id])
+		for id in path: result[id]=radius
+	return result
+
 const CHASSIS := {"turret":1,"catapult":2,"cannon":3}
 const HOTKEYS := [KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_9,KEY_0]
 
@@ -51,7 +58,7 @@ var workbench: Control
 var old_mouse: Input.MouseMode
 
 func refresh_language() -> void:
-	# The recipe definitions have no run state. Recreate from the source
+	# The catalogue entries have no run state. Recreate from the source
 	# language so switching back to Russian also restores alternate attacks.
 	combat.rules = COMBAT.RULES.new()
 
@@ -95,37 +102,9 @@ func open() -> void:
 		return
 	var rig: Dictionary = game.build._selected_target()
 	var book := BOOK.new()
-	book.name = "RecipeBook"
+	book.name = "TowerBook"
 	_begin_menu(book)
 	if rig.has("forge_id"): book.select_tower(rig.forge_id)
-
-func fusion_open() -> bool:
-	return workbench is MENU
-
-func open_fusion() -> void:
-	if get_tree().paused or is_instance_valid(workbench) or game.build.selected!="": return
-	var rig: Dictionary = game.build._selected_target()
-	if not FIELD.live_rig(self,rig) or not game.updating or game.experience.pending>0: return
-	if rig.fusion_depth>=RECIPES.MAX_STEPS:
-		game._say(LANG.t("Башня уже достигла IV уровня"))
-		return
-	var menu := MENU.new()
-	menu.target = rig
-	menu.submitted.connect(_confirm_fusion)
-	_begin_menu(menu)
-
-func _confirm_fusion(choice: Dictionary) -> void:
-	close()
-	# Reacquire after unpausing. Never redirect a click to a different
-	# ingredient, another tower under the cursor or a replacement model.
-	var rig: Dictionary = game.build._center_target()
-	if not FIELD.live_rig(self,rig) or choice not in FIELD.options(self,rig):
-		game._say(LANG.t("Состав изменился · выбери слияние заново"))
-		return
-	if choice.donor=="": fuse(rig.id,choice.component,choice.slot)
-	else: fuse_rigs(rig.id,choice.donor)
-	game._update_hud()
-	game.field_hud.refresh()
 
 func _begin_menu(panel: Control) -> void:
 	game.build.hide_selection()
@@ -154,7 +133,7 @@ func card_count(id: int) -> int:
 	return int(hand.get(card_key(id), 0))
 
 func grant_card(id: int, count := 1) -> void:
-	if count <= 0 or not RECIPES.is_tower(id): return
+	if count <= 0 or id not in LEVELS.BASES: return
 	hand[card_key(id)] = card_count(id) + count
 	for _copy in count: cards.append(id)
 	game.arcade_horde.updated = -10.0
@@ -208,29 +187,26 @@ func use_slot(slot: int) -> void:
 	var card = cards[index]
 	game.build.cancel_dismantle()
 	game.build.cancel_repair()
-	# A wall under the cursor is a construction anchor, not a fusion target.
-	if rig.is_empty() or (card is int and game.build.is_barrier(rig.type)):
-		if card is int:
+	if card is int:
+		if CHASSIS.has(rig.get("type","")):
+			game._say(LANG.t("Карта башни нужна для постройки · Для повышения нужна карта уровня"))
+		else:
 			select_card(card,index)
 			game.build.preview()
-		else:
-			game._say(LANG.t("Наведи прицел на башню"))
-	elif not CHASSIS.has(rig.type):
-		game._say(LANG.t("Для улучшения нужна башня"))
+	elif not CHASSIS.has(rig.get("type","")):
+		game._say(LANG.t("Наведи прицел на башню"))
 	else:
-		var item: Dictionary=preload("res://scenes/reward_path.gd").tower_card(card) if card is int else card
-		var info:=ADVICE.describe(self,item,rig)
-		if info.is_empty():
-			game._say(NO_FUSION)
-		elif info.blocked:
-			game._say(NO_ROOM if card is int else LANG.t(UPGRADES.LIMIT_HINT))
+		var info:=ADVICE.describe(self,card,rig)
+		if info.is_empty(): return
+		if info.blocked:
+			game._say(info.effect)
 		else:
 			game.cancel_melee_input()
 			armed={"slot":index,"target":rig.id,"card":card,"info":info}
 	game._update_hud()
 	game.field_hud.refresh()
 
-# Keep the exact target, recipe and inventory occurrence from the preview.
+# Keep the exact tower, level and inventory occurrence from the preview.
 # A disappearing target or a stale click must not redirect the card.
 func commit_armed() -> bool:
 	if armed.is_empty(): return false
@@ -238,10 +214,11 @@ func commit_armed() -> bool:
 	armed={}
 	var index: int=intent.slot
 	var rig: Dictionary=game.build._center_target()
-	if index<0 or index>=cards.size() or not is_same(cards[index],intent.card) or rig.get("id","")!=intent.target or game.build.focused_id!=intent.target or rig.get("forge_id",CHASSIS.get(rig.get("type",""),0))!=intent.info.installed:
+	var same_card:=index>=0 and index<cards.size() and is_same(cards[index],intent.card)
+	var same_site:bool=rig.get("id","")==intent.target and game.build.focused_id==intent.target
+	var installed:int=rig.get("forge_id",CHASSIS.get(rig.get("type",""),0))
+	if not same_card or not same_site or installed!=intent.info.installed:
 		game._say(LANG.t("Цель изменилась · Карта сохранена"))
-	elif intent.card is int:
-		fuse(intent.target,intent.card,index)
 	else:
 		apply_boost(intent.target,intent.card)
 	game._update_hud()
@@ -251,10 +228,10 @@ func commit_armed() -> bool:
 func action_hint() -> String:
 	if armed.is_empty(): return ""
 	if armed.target!=game.build.focused_id: return LANG.t("Верни прицел на башню · ПКМ отмена")
-	var action:=LANG.t("Слить")
+	var action:=LANG.t("Уровень башни")
 	var detail: String=armed.info.effect
 	if armed.info.has("stats"): detail+=" · "+armed.info.stats
-	if armed.card is Dictionary:
+	if armed.card.stat!="level":
 		action=LANG.t(preload("res://scenes/building_focus.gd").STATS[armed.card.stat])
 		var ring: Node3D=game.build.tower_range
 		if armed.card.stat=="range" and ring.visible and ring.previous_reach>0:
@@ -269,14 +246,11 @@ func action_hint() -> String:
 
 func compatible(rig: Dictionary, card: Variant) -> bool:
 	if rig.is_empty() or rig.hp <= 0 or not CHASSIS.has(rig.type): return false
-	if card is Dictionary:
-		return UPGRADES.boost_gain(rig.get("boosts",{}),card)>0
-	var id := _fusion_result(rig,card)
-	return id != 0 and swing_clear(rig,id)
-
-func _fusion_result(rig: Dictionary, card: int) -> int:
-	if int(rig.get("fusion_depth",0)) >= RECIPES.MAX_STEPS: return 0
-	return RECIPES.result(rig.get("forge_id",CHASSIS[rig.type]),card)
+	if not card is Dictionary or not game.experience.valid_boost(card): return false
+	if card.stat=="level":
+		var id:=LEVELS.next(rig.get("forge_id",CHASSIS[rig.type]))
+		return id!=0 and swing_clear(rig,id)
+	return UPGRADES.boost_gain(rig.get("boosts",{}),card)>0
 
 func base_count(kind: String) -> int:
 	return card_count(CHASSIS.get(kind, 0))
@@ -289,7 +263,7 @@ func select_arcade_rig(kind: String) -> void:
 
 func select_card(id: int, index := -1) -> void:
 	game.build.last_hint = ""
-	if not RECIPES.is_tower(id) or card_count(id) <= 0:
+	if id not in LEVELS.BASES or card_count(id) <= 0:
 		game.build.hide_selection()
 		game._say(NO_CARD)
 		return
@@ -319,12 +293,12 @@ func _exit_tree() -> void:
 func _rig_name(rig: Dictionary) -> String:
 	if rig.is_empty():
 		return ""
-	return combat.rules.catalog[int(rig.forge_id)].name if rig.has("forge_id") else LANG.t(game.build.NAMES[rig.type])
+	if not rig.has("forge_id"): return LANG.t(game.build.NAMES[rig.type])
+	return "%s · %s"%[combat.rules.catalog[rig.forge_id].name, LANG.t("УР. %d")%LEVELS.level(rig.forge_id)]
 
 func _kit(id: int) -> Dictionary:
 	# Keep the catalogue loadout metadata for existing models and combat FX.
-	# It never determines a recipe, inventory price or refund.
-	var kind := RECIPES.family(id)
+	var kind := LEVELS.family(id)
 	var layout: String = combat.rules.catalog[id].grid.replace("*", str(BASES.find_key(kind)))
 	return {"id":id, "type":kind, "layout":layout, "alternate":false}
 
@@ -341,7 +315,23 @@ func apply_boost(target: String, card: Dictionary) -> bool:
 	var stock: Array = game.experience.boosts
 	# Value equality would allow a stale selection to spend another copy.
 	var slot := stock.find_custom(func(item): return is_same(item,card))
-	if slot < 0: return false
+	var index:=cards.find_custom(func(item): return is_same(item,card))
+	if slot < 0 or index < 0: return false
+	if card.stat=="level":
+		var next_id:=LEVELS.next(rig.get("forge_id",CHASSIS[rig.type]))
+		if not next_id:
+			game._say(LANG.t(ADVICE.MAX_HINT))
+			return false
+		if not swing_clear(rig,next_id):
+			game._say(NO_ROOM)
+			return false
+		stock.remove_at(slot)
+		_remove_card(index)
+		# Change only this weapon. Keep its site, health, branch and bonuses.
+		_install(rig,_kit(next_id))
+		game.build.invalidate_index()
+		upgrade_fx.play(rig,"level")
+		return true
 	var current := int(rig.get("boosts",{}).get(card.stat,0))
 	var gained := UPGRADES.boost_gain(rig.get("boosts",{}),card)
 	if gained == 0:
@@ -350,9 +340,9 @@ func apply_boost(target: String, card: Dictionary) -> bool:
 	if not rig.has("boosts"): rig.boosts = {}
 	var total := current + gained
 	rig.boosts[card.stat] = total
-	game.arcade_horde.record.changed(rig,card.stat)
+	game.arcade_horde.record.changed(rig)
 	stock.remove_at(slot)
-	_remove_card(cards.find_custom(func(item): return is_same(item,card)))
+	_remove_card(index)
 	var label: String = LANG.t(preload("res://scenes/experience_card.gd").TRAIT[card.stat])
 	if total==UPGRADES.boost_limit(rig.boosts,card.stat):
 		game._say("%s +%d%%  ·  %s"%[label,gained,LANG.t(UPGRADES.LIMIT_HINT)])
@@ -362,94 +352,20 @@ func apply_boost(target: String, card: Dictionary) -> bool:
 	upgrade_fx.play(rig,card.stat)
 	return true
 
-func fuse(target: String, card: int, index := -1) -> bool:
-	var rig := _upgrade_target(target)
-	if rig.is_empty(): return false
-	if card_count(card) <= 0:
-		game._say(NO_CARD)
-		return false
-	if index >= 0 and (index >= cards.size() or not is_same(cards[index],card)): return false
-	var id := _fusion_result(rig, card)
-	if not id:
-		game._say(NO_FUSION)
-		return false
-	if not swing_clear(rig, id):
-		game._say(NO_ROOM)
-		return false
-	_spend_tower(card,index)
-	_finish_fusion(rig,id,rig.forge_id)
-	return true
-
-func can_merge_rigs(primary: Dictionary, donor: Dictionary) -> bool:
-	var result := FIELD.pair(self,primary,donor)
-	return result!=0 and swing_clear(primary,result,donor.id)
-
-func fuse_rigs(target: String, donor_id: String) -> bool:
-	var rig := _upgrade_target(target)
-	var donor: Dictionary = game.build.records.get(donor_id,{})
-	var result := FIELD.pair(self,rig,donor)
-	if not result: return false
-	var combined := FIELD.option(self,rig,result,donor.forge_id,donor)
-	if combined.blocked:
-		game._say(NO_ROOM)
-		return false
-	var source: int = rig.forge_id if RECIPES.ingredient(rig.forge_id,result) else donor.forge_id
-	rig.type = RECIPES.family(result)
-	rig.hp = combined.hp
-	rig.max_hp = combined.max_hp
-	rig.boosts = combined.boosts
-	_finish_fusion(rig,result,source,donor)
-	return true
-
-func _finish_fusion(rig: Dictionary, result: int, source: int, donor := {}) -> void:
-	_install(rig,_kit(result),true,source)
-	upgrade_fx.play_fusion(rig,donor)
-	if not donor.is_empty():
-		# Release sockets and hostile reservations without a breach or refund.
-		donor.hp = 0
-		donor.node.hide()
-		if donor.node.is_in_group(&"emberwatch_towers"):
-			donor.node.remove_from_group(&"emberwatch_towers")
-		game.arcade_horde.retire(donor.id)
-		combat.fields.blades.erase(donor.id)
-		game.build.last_grid = ""
-		game.events.append({"kind":"towerAbsorbed","source":rig.id,"donor":donor.id,"tower":result})
-		game.arcade_horde.updated = -10.0
-	game.build.invalidate_index()
-	game.experience.path.watch(rig)
-	BURST.trigger(game,rig)
-
-func swing_clear(row: Dictionary, id: int, consumed := "") -> bool:
+func swing_clear(row: Dictionary, id: int) -> bool:
 	var at := Vector2(row.x,row.z)
 	var y: float = game.build.mounts.datum(row)
 	for other in game.build.records.values()+game.build.blueprints.values():
-		if other.get("hp",1)<=0 or other.id==consumed or other.id==row.get("id","") or not CHASSIS.has(other.type): continue
+		if other.get("hp",1)<=0 or other.id==row.get("id","") or not CHASSIS.has(other.type): continue
 		if absf(y-game.build.mounts.datum(other))>3.0: continue
 		var neighbor := int(other.get("forge_id", CHASSIS[other.type]))
-		var clearance := (int(SWEEP_CM[id])+int(SWEEP_CM[neighbor])+3)*.01
+		var clearance := (int(_sweep_by_id[id])+int(_sweep_by_id[neighbor])+3)*.01
 		if at.distance_squared_to(Vector2(other.x,other.z)) < clearance*clearance: return false
 	return true
 
-func bolt_contact(extra: String, victim: Dictionary, from: Vector2, damage: int) -> void:
-	combat.spare_hit(extra,victim,from,damage)
-	var cards := extra.count("K")
-	if cards == 0: return
-	var center: Vector2 = victim.at
-	var radius := 1.15 + .32*(cards-1)
-	combat.fx.burst(center,radius,Color("#ffc575"),false)
-	var impact: Vector3 = game.siege.arcade_volley.aim_point(victim,.75)
-	for other in game.siege.enemies:
-		if other == victim or other.hp<=0: continue
-		var gap := center.distance_to(other.at)
-		if gap>radius: continue
-		var body: Vector3 = game.siege.arcade_volley.aim_point(other,.75)
-		if victim.family=="flyer" or other.family=="flyer": gap=impact.distance_to(body)
-		if gap>radius or not game.siege.tower_clear(impact,body,""): continue
-		game.siege.tower_hit(other,roundi(damage*(.65-.35*gap/radius)),center,false)
-
 func deployment_reason(row: Dictionary, kit: Dictionary = pending) -> String:
 	if game.hp <= 0 or game.siege.phase not in ["prep","wave"]: return LANG.t("Забег окончен")
-	if kit.is_empty() or not RECIPES.is_tower(kit.id) or card_count(kit.id) <= 0: return NO_CARD
+	if kit.is_empty() or kit.id not in LEVELS.BASES or card_count(kit.id) <= 0: return NO_CARD
 	if kit.has("slot") and (kit.slot < 0 or kit.slot >= cards.size() or not is_same(cards[kit.slot],kit.id)): return NO_CARD
 	row.planned_mount = game.build.mounts.enabled
 	row.forge_id = kit.id
@@ -476,7 +392,7 @@ func place_base(kind: String, at: Vector2, turns := 0.0) -> String:
 	return place_card(CHASSIS.get(kind, 0), at, turns)
 
 func place_card(id: int, at: Vector2, turns := 0.0) -> String:
-	if not RECIPES.is_tower(id) or get_tree().paused: return ""
+	if id not in LEVELS.BASES or get_tree().paused: return ""
 	return _deploy(_kit(id), at, turns)
 
 func place(at: Vector2, turns: float) -> bool:
@@ -500,10 +416,9 @@ func _deploy(kit: Dictionary, at: Vector2, turns: float) -> String:
 		if kit.has("branch"): game.arcade_horde.apply_branch(game.build.records[id],kit.branch)
 	return id
 
-func _install(rig: Dictionary, kit: Dictionary, fusion := false, previous_id := 0) -> void:
+func _install(rig: Dictionary, kit: Dictionary) -> void:
 	rig.forge_id = kit.id
-	game.arcade_horde.record.changed(rig,"fusion" if fusion else "install",previous_id)
-	rig.fusion_depth = RECIPES.chain(kit.id).size() - 1
+	game.arcade_horde.record.changed(rig)
 	rig.forge_board = kit.layout
 	rig.forge_alternate = kit.alternate
 	rig.erase("aim_head")
@@ -518,9 +433,9 @@ func _install(rig: Dictionary, kit: Dictionary, fusion := false, previous_id := 
 	# ForgeParts must split the original vertex stream before changing the profile.
 	BEVELS.apply(rig.node)
 	game.build.upgrades.set_visual(rig)
-	game.events.append({"kind":"forgeInstalled","source":rig.id,"tower":kit.id,"layout":kit.layout,"alternate":kit.alternate,"fusion":fusion})
+	game.events.append({"kind":"forgeInstalled","source":rig.id,"tower":kit.id,"layout":kit.layout,"alternate":kit.alternate,"level":LEVELS.level(kit.id)})
 	var tower: Dictionary = combat.rules.catalog[kit.id]
 	if kit.id == starter_id and game.experience.level == 1:
 		game._say("%s  ·  %s" % [tower.name,tower.detail],4.5)
 	else:
-		game._say(LANG.t("Готово · ") + tower.name)
+		game._say(LANG.t("Готово · ") + _rig_name(rig))

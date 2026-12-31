@@ -1,10 +1,9 @@
 extends Node3D
-## The workbench's recipes fire at the live siege actors. Delayed strikes keep
+## The catalogue weapons fire at the live siege actors. Delayed strikes keep
 ## their world coordinates so enemies can leave the impact area.
-const RULES = preload("res://scenes/tower_recipes.gd")
+const RULES = preload("res://scenes/tower_catalog.gd")
 const BALANCE = preload("res://scenes/forge_balance.gd")
 const FX = preload("res://scenes/forge_combat_fx.gd")
-const FUSION_BURST = preload("res://scenes/fusion_burst.gd")
 const MOTION = preload("res://scenes/forge_motion.gd")
 const AIM = preload("res://scenes/forge_targeting.gd")
 const LANES = preload("res://scenes/forge_lanes.gd")
@@ -13,55 +12,55 @@ const COMBOS = preload("res://scenes/forge_combos.gd")
 const RESONANCE = preload("res://scenes/forge_resonance.gd")
 const MODEL := "res://assets/forge/preview/%d.glb"
 const TONES := {"Y":"a4e84c", "M":"d493ff", "L":"77daff", "F":"ff9a32", "I":"b9f4ff"}
-# Numbered in recipe-book order. Each row gives action, damage, seconds,
+# Numbered in catalogue order. Each row gives action, damage, seconds,
 # range, and radius (half-width for attacks in a line).
 const ATTACKS := {
 	4:["venom",10,1.12,15.0,0.0], 5:["echo",11,1.10,15.0,0.0],
 	6:["arc",34,1.07,18.0,3.8], 7:["fire",0,1.15,18.0,2.25],
-	8:["venom",35,3.3,17.0,2.35], 9:["echo",43,3.0,17.0,2.6],
-	10:["arc",43,2.8,17.0,2.55], 11:["fire",0,3.65,14.0,2.15],
-	12:["venom",44,2.9,16.0,2.65], 13:["echo",46,2.85,16.0,2.65],
-	14:["arc",14,3.25,14.0,2.15], 15:["fire",0,2.85,16.0,2.65],
-	16:["burst",24,1.9,18.0,2.8], 17:["mill",0,1.75,15.0,1.55],
-	18:["knives",32,1.18,16.0,3.5], 19:["tesla",66,1.25,12.0,4.0],
-	20:["ravens",39,0.92,18.0,0.0], 21:["boulder",48,3.1,17.5,3.0],
-	22:["meteor",35,3.6,18.0,2.65], 23:["beetles",58,1.95,18.0,3.0],
-	24:["cyclone",90,2.65,18.0,1.5], 25:["bomb",53,3.0,19.5,2.65],
-	26:["burst",34,5.0,18.0,3.1], 27:["jet",0,3.2,14.0,1.6],
-	28:["mortar",72,3.0,19.0,3.5], 29:["signal",33,3.6,18.0,2.55],
-	30:["rift",107,2.6,18.0,1.55], 31:["pierce",104,1.75,19.5,1.15],
-	32:["wheel",88,1.85,17.0,1.6], 33:["snakes",66,1.9,17.0,2.4],
-	34:["sheep",47,1.32,16.0,2.2], 35:["meteors",36,4.9,20.0,2.55],
-	36:["plague",54,3.5,18.0,2.5], 37:["shatter",70,3.75,17.0,3.0],
-	38:["stone",56,5.15,17.0,2.7], 39:["storm_burst",34,4.65,18.0,3.4],
-	40:["venom_burst",57,3.45,18.0,2.15], 41:["dragon",0,3.35,14.4,1.75],
-	42:["toxic_wave",82,2.8,17.0,2.4], 43:["snake_link",128,1.18,18.0,5.0],
-	44:["bridge",92,1.68,18.0,4.0], 45:["boom",210,3.15,19.0,4.1],
-	46:["storm_eye",98,4.0,18.0,2.85], 47:["hydra",0,3.2,16.0,1.65],
-	48:["ignite_poison",164,1.4,18.0,3.65], 49:["spruce",205,1.45,17.0,2.75],
-	50:["fireworks",62,4.2,21.0,2.25], 51:["frost",0,1.05,15.0,0.0],
-	52:["rink",0,3.4,17.0,2.8], 53:["ice_shell",0,2.65,16.0,2.75],
-	54:["ice_shards",0,1.32,18.0,1.8], 55:["ridge",0,2.65,17.0,1.6],
-	56:["snowball",0,2.3,17.0,1.7], 57:["volcano",0,3.5,13.0,3.3],
-	58:["odin",90,2.45,20.0,0.0], 59:["black_hole",120,3.35,18.0,4.2],
-	60:["time",73,2.95,18.0,4.1], 61:["hammer",162,3.8,19.0,3.7],
-	62:["ship",130,2.45,19.0,1.9], 63:["horn",186,3.1,20.0,2.15],
-	64:["kraken",99,3.75,19.0,2.4], 65:["eclipse",240,3.2,21.0,1.65],
+	8:["venom",12,3.3,16.0,2.35], 9:["echo",10,3.0,16.0,2.6],
+	10:["arc",24,2.8,17.0,2.55], 11:["fire",0,3.65,14.0,2.15],
+	12:["venom",24,2.9,16.0,2.65], 13:["echo",19,2.85,16.0,2.65],
+	14:["arc",14,3.25,14.0,2.15], 15:["fire",0,2.85,14.0,2.65],
+	16:["burst",15,1.9,18.0,2.8], 17:["mill",0,1.75,18.0,1.55],
+	18:["knives",17,1.18,16.0,3.5], 19:["tesla",44,1.25,17.0,4.0],
+	20:["ravens",24,0.92,18.0,0.0], 21:["boulder",27,3.1,17.5,3.0],
+	22:["meteor",38,3.6,18.0,2.65], 23:["beetles",32,1.95,18.0,3.0],
+	24:["cyclone",100,2.65,18.0,1.5], 25:["bomb",48,3.0,18.0,2.65],
+	26:["burst",20,5.0,18.0,3.1], 27:["jet",0,3.2,14.0,1.6],
+	28:["mortar",39,3.0,17.0,3.5], 29:["signal",14,3.6,18.0,2.55],
+	30:["rift",42,2.6,18.0,1.55], 31:["pierce",67,1.75,19.5,1.15],
+	32:["wheel",69,1.85,17.0,1.6], 33:["snakes",74,1.9,18.0,2.4],
+	34:["sheep",42,1.32,18.0,2.2], 35:["meteors",41,4.9,20.0,2.55],
+	36:["plague",29,3.5,18.0,2.5], 37:["shatter",56,3.75,18.0,3.0],
+	38:["stone",25,5.15,17.5,2.7], 39:["storm_burst",27,4.65,18.0,3.4],
+	40:["venom_burst",56,3.45,18.0,2.15], 41:["dragon",0,3.35,14.4,1.75],
+	42:["toxic_wave",68,2.8,17.0,2.4], 43:["snake_link",144,1.18,18.0,5.0],
+	44:["bridge",49,1.68,18.0,4.0], 45:["boom",188,3.15,19.0,4.1],
+	46:["storm_eye",90,4.0,18.0,2.85], 47:["hydra",0,3.2,16.0,1.65],
+	48:["ignite_poison",137,1.4,18.0,3.65], 49:["spruce",156,1.45,18.0,2.75],
+	50:["fireworks",45,4.2,21.0,2.25], 51:["frost",0,1.05,15.0,0.0],
+	52:["rink",0,3.4,18.0,2.8], 53:["ice_shell",0,2.65,16.0,2.75],
+	54:["ice_shards",0,1.32,18.0,1.8], 55:["ridge",0,2.65,18.0,1.6],
+	56:["snowball",0,2.3,18.0,1.7], 57:["volcano",0,3.5,16.0,3.3],
+	58:["odin",73,2.45,20.0,0.0], 59:["black_hole",192,3.35,18.0,4.2],
+	60:["time",55,2.95,18.0,4.1], 61:["hammer",162,3.8,20.0,3.7],
+	62:["ship",100,2.45,19.0,1.9], 63:["horn",129,3.1,20.0,2.15],
+	64:["kraken",121,3.75,19.0,2.4], 65:["eclipse",168,3.2,21.0,1.65],
 	66:["saw",13,1.5,14.0,1.2], 67:["bell",12,1.5,12.0,1.5],
-	68:["harpoon",64,1.95,19.0,1.42], 69:["grind",65,2.55,16.0,2.85],
-	70:["limpet",69,2.4,16.0,2.65], 71:["snap",69,2.1,13.5,3.10],
-	72:["crescent",65,2.1,18.0,3.80], 73:["crucible",84,2.4,15.0,3.20],
-	74:["magnet",71,2.1,17.0,3.30], 75:["ice_star",64,2.1,18.0,3.10],
-	76:["twins",65,2.1,16.0,3.00], 77:["gong",62,2.4,15.0,3.40],
-	78:["lyre",66,2.25,17.0,3.50], 79:["drum",61,2.4,15.0,3.40],
-	80:["organ",59,2.1,18.0,3.10], 81:["spores",67,2.4,16.0,2.90],
-	82:["souls",73,2.25,18.0,3.50], 83:["brazier",84,2.55,17.0,3.10],
-	84:["fork",67,2.1,16.0,3.00], 85:["chimes",66,2.4,18.0,3.50],
-	86:["belfry",85,3.45,16.0,3.70], 87:["anchor",171,2.95,19.0,4.90],
-	88:["thorns",175,2.8,18.0,4.60], 89:["stars",190,2.85,20.0,5.40],
-	90:["comet",176,2.65,20.0,4.10], 91:["mask",139,3.3,17.0,5.20],
-	92:["king",181,3.0,18.0,4.80], 93:["swan",160,3.0,19.0,5.20],
-	94:["whale",427,3.9,21.0,7.60], 95:["phoenix",455,3.9,21.0,7.20],
+	68:["harpoon",17,1.95,17.0,1.42], 69:["grind",61,2.55,16.0,2.85],
+	70:["limpet",19,2.4,16.0,2.65], 71:["snap",20,2.1,13.5,3.10],
+	72:["crescent",30,2.1,17.0,3.80], 73:["crucible",114,2.4,16.0,3.20],
+	74:["magnet",71,2.1,17.0,3.30], 75:["ice_star",30,2.1,18.0,3.10],
+	76:["twins",30,2.1,16.0,3.00], 77:["gong",32,2.4,15.0,3.40],
+	78:["lyre",18,2.25,16.0,3.50], 79:["drum",16,2.4,15.0,3.40],
+	80:["organ",87,2.1,18.0,3.10], 81:["spores",33,2.4,16.0,2.90],
+	82:["souls",43,2.25,17.0,3.50], 83:["brazier",68,2.55,17.0,3.10],
+	84:["fork",34,2.1,16.0,3.00], 85:["chimes",63,2.4,18.0,3.50],
+	86:["belfry",90,3.45,16.0,3.70], 87:["anchor",160,2.95,19.0,4.90],
+	88:["thorns",175,2.8,18.0,4.60], 89:["stars",304,2.85,20.0,5.40],
+	90:["comet",141,2.65,20.0,4.10], 91:["mask",95,3.3,17.0,5.20],
+	92:["king",305,3.0,18.0,4.80], 93:["swan",60,3.0,19.0,5.20],
+	94:["whale",427,3.9,21.0,7.60], 95:["phoenix",340,3.9,21.0,7.20],
 }
 const FIRE_TOWERS := BALANCE.FIRE
 const BURN_SECONDS := 2.18
@@ -100,11 +99,7 @@ func setup(siege: Node3D, live: Node3D) -> void:
 
 func fit_model(row: Dictionary) -> void:
 	var id := int(row.forge_id)
-	# A charge belongs to the fused weapon, not to its site or the wave.
-	row.erase("fusion_volley")
-	row.erase("fusion_burst")
 	if row.has("id"): fields.blades.erase(row.id)
-	row.forge_spares = "" if row.has("fusion_depth") else _spares(row)
 	_clear_cycle(row)
 	if id <= 3 and not row.node.has_meta("forge_mesh"):
 		var template: Node3D = g.build.template_for(row)
@@ -134,7 +129,7 @@ func fit_model(row: Dictionary) -> void:
 	row.node = model
 	var next := MOTION.fit(row)
 	if not previous.is_empty() and not next.is_empty():
-		# A fusion may change the barrel's local axis, not its world bearing.
+		# A new weapon may change the barrel's local axis, not its world bearing.
 		next.head.rotation.y = previous.head.rotation.y - previous.bias + next.bias
 
 func _clear_cycle(row: Dictionary) -> void:
@@ -226,18 +221,11 @@ func tick() -> void:
 		if lock.is_empty():
 			MOTION.idle(row)
 			continue
-		if ready and scan and row.erase("fusion_burst"):
-			FUSION_BURST.release(self,row,lock)
-			# The free cast can kill the target or move it out of range.
-			row.erase("forge_tracking")
-			row.erase("forge_probe")
-			continue
 		if MOTION.track(row,lock.at-_point(row),dt) and ready and scan: launch(row,lock)
 
 func _cooldown(row: Dictionary,id: int) -> float:
 	var backup := 1.0 if row.get("branch","") != "control" else 0.89
-	var rhythm := 1.0 - String(row.get("forge_spares","")).count("B") * .09
-	var interval := float(ATTACKS[id][2])*rhythm*backup*(1.0-.12*int(row.get("forge_heat",0)))
+	var interval := float(ATTACKS[id][2])*backup*(1.0-.12*int(row.get("forge_heat",0)))
 	return g.build.upgrades.firing_interval(row,interval)
 
 func reach(row: Dictionary,id: int) -> float:
@@ -249,17 +237,6 @@ static func shot_power(id: int, branch: String) -> int:
 
 func _point(row: Dictionary) -> Vector2:
 	return Vector2(row.x,row.z)
-
-func _spares(row: Dictionary) -> String:
-	for hit in rules.resolve(row.forge_board):
-		if int(hit.row.id) != int(row.forge_id) or hit.alternate != row.forge_alternate:
-			continue
-		var extra := ""
-		for i in 9:
-			if hit.mask[i] == "." and row.forge_board[i] != ".":
-				extra += row.forge_board[i]
-		return extra
-	return ""
 
 func _world(at: Vector2, height: float) -> Vector3:
 	return battle._world(at,height)
@@ -357,24 +334,19 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 	var aim: Vector2 = target.at
 	var heading := origin.direction_to(aim)
 	if not MOTION.aligned(row,heading): return
-	var extra: String = row.forge_spares
 	var s := {"id":id,"source":row.id,"origin":origin,"aim":aim,"direction":heading,
 		"branch":row.get("branch",""),
-		"target":target,"range":reach(row,id),"radius":float(profile[4]) + extra.count("K")*.32,
+		"target":target,"range":reach(row,id),"radius":float(profile[4]),
 		"damage_scale":g.build.upgrades.damage_multiplier(row),
-		"revision":row.get("revision",0),"combined":row.get("combined",false),
+		"revision":row.get("revision",0),
 		"projectile_scale":g.build.upgrades.projectile_scale(row),"area_scale":g.build.upgrades.run_multiplier(row,"size"),
-		"damage":shot_power(id,row.get("branch",""))+extra.count("P")*7,
-		"extra":extra,"alternate":row.forge_alternate}
+		"damage":shot_power(id,row.get("branch","")),
+		"alternate":row.forge_alternate}
 	# Snapshot at launch. Support can empower a later hit, never deal its own.
 	if id in ICE_TOWERS or id in FIRE_TOWERS:
 		s.damage = 0
 		s.support_minimum = BALANCE.support_minimum(id,row.get("boosts",{}))
 		s.duration_bonus = STATUS_POWER_SECONDS if row.get("branch","") == "power" else 0.0
-	# Every round or delayed hit inherits this snapshot, exactly once.
-	if row.erase("fusion_volley"):
-		s.damage_scale *= FUSION_BURST.VOLLEY_MULTIPLIER
-		if s.has("duration_bonus"): s.duration_bonus *= FUSION_BURST.VOLLEY_MULTIPLIER
 	row.forge_cycle = int(row.get("forge_cycle",0))+1
 	if id in [26,39]:
 		var aligned := heading.dot(row.get("forge_axis",Vector2.ZERO)) > .84
@@ -384,7 +356,6 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 		row.forge_axis = heading
 		s.heat = row.forge_heat
 	s.cycle = row.forge_cycle
-	if float(profile[4]) == 0.0 and extra.contains("K"): s.radius += .88
 	s.radius *= s.area_scale
 	s.echo = int(row.forge_cycle)%2 == 0
 	var interval := _cooldown(row,id)
@@ -422,7 +393,7 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 			elif id == 18:
 				lanes.fan(s,muzzle)
 			else:
-				_ballistic(s,muzzle,row.type)
+				_ballistic(s,muzzle)
 		19:
 			var charge := _queue(s,"tesla",.18,aim)
 			charge.expires = float(battle.elapsed)+1.15
@@ -441,15 +412,12 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 			_queue(s,"snake_link",.2,aim)
 		49:
 			_queue(s,"roots",.1,origin).radius = 3.1*s.area_scale
-			_ballistic(s,muzzle,"catapult")
+			_ballistic(s,muzzle)
 		58:
 			s.beam_step = 0
 			_queue(s,"odin",.32,aim)
 		_:
-			_ballistic(s,muzzle,row.type)
-	if extra.contains("M"):
-		var echo := _queue(s,"echo_minor",.95,aim)
-		echo.damage = maxi(4,int(s.damage)/3)
+			_ballistic(s,muzzle)
 
 func _burst(s: Dictionary,muzzle: Vector3) -> void:
 	var id: int = s.id
@@ -477,10 +445,10 @@ func _burst(s: Dictionary,muzzle: Vector3) -> void:
 		hit.round = i
 		projectile(hit,muzzle,battle.arcade_volley.aim_point(victim,.8),.13,i*interval,.1,0.0,"round" if i>0 else "")
 
-func _ballistic(s:Dictionary,muzzle:Vector3,weapon:String) -> void:
+func _ballistic(s:Dictionary,muzzle:Vector3) -> void:
 	var id: int = s.id
 	var aim: Vector2 = s.aim
-	var arc := 3.0 if weapon == "catapult" or id in [25,28,61] else 0.0
+	var arc := 3.0 if id in AIM.LOBBED else 0.0
 	var delay := .58 if arc > 0 else .2
 	var strike := _queue(s,ATTACKS[id][0],delay,aim)
 	if id == 6 or (id in [4,5,20] and strike.radius==0.0):
@@ -613,6 +581,10 @@ func _impact(s: Dictionary) -> void:
 				_graze_unhit(s,coil,2)
 				g.events.append({"kind":"forgeImpact","tower":id,"mode":"coil","hits":coil.size(),"at":s.target.at,
 					"branch":s.get("branch","")})
+			# A lone survivor cannot form a loop. Bite it once instead.
+			elif casting and focus.hp > 0 and focus.at.distance_to(s.origin) <= s.range:
+				victims.append(focus)
+				s.rune = "Y"
 			if victims.is_empty(): return
 		"hammer":
 			var outward := s.duplicate()
@@ -717,8 +689,6 @@ func _impact(s: Dictionary) -> void:
 			for i in range(2,victims.size(),3):
 				_chain(s,struck,1,victims[i].at)
 		elif s.get("chain",false): _chain(s,victims,2,victims[0].at)
-		if String(s.extra).contains("L") and mode != "field" and id != 6:
-			_chain(s,struck,1,victims[0].at)
 		COMBOS.discharge(self,s,struck,originals)
 	if mode == "odin" and not victims.is_empty():
 		fx.beam(_world(aim,9.0),battle.arcade_volley.aim_point(focus,1.0),s.tone,.35,.32,s)
@@ -757,9 +727,9 @@ func _intercept_stone(row: Dictionary) -> void:
 	var s := {"id":20,"origin":_point(row),"range":reach(row,20),"tone":Color("#d493ff"),
 		"branch":row.get("branch",""),
 		"damage_scale":g.build.upgrades.damage_multiplier(row),
-		"revision":row.get("revision",0),"combined":row.get("combined",false),
+		"revision":row.get("revision",0),
 		"projectile_scale":g.build.upgrades.projectile_scale(row),"area_scale":g.build.upgrades.run_multiplier(row,"size"),
-		"source":row.id,"extra":"","mode":"intercept","radius":0.0}
+		"source":row.id,"mode":"intercept","radius":0.0}
 	var shots: Array = battle.throwers.shots
 	for i in range(shots.size()-1,-1,-1):
 		var shot: Dictionary = shots[i]
@@ -835,17 +805,6 @@ func _lift(s: Dictionary, foe: Dictionary) -> void:
 	foe.stun = 0.0
 	foe.push = Vector2.ZERO
 
-func spare_hit(extra:String,foe:Dictionary,source:Vector2,damage:int) -> void:
-	if extra.is_empty() or foe.hp <= 0: return
-	var s := {"id":1,"origin":source,"aim":foe.at,"damage":damage,"extra":"",
-		"tone":Color("#d493ff"),"mode":"direct","target":foe,"radius":0.0}
-	for rune in ["Y","F","I"]:
-		if extra.contains(rune): _element(foe,rune,maxi(8,damage/2),source)
-	if extra.contains("L"): _chain(s,[foe],1,foe.at)
-	if extra.contains("M"):
-		_queue(s,"echo_minor",.45,foe.at).damage = maxi(4,damage/3)
-		fx.projectile(_world(source,1.5),_world(foe.at,.75),.36,.09,s.tone,.14,.4,s)
-
 func _hurt(s: Dictionary, foe: Dictionary, damage: int, rune: String, primary: bool, stored_poison := 0, arc := false) -> void:
 	var id: int = s.id
 	if foe.hp <= 0: return
@@ -853,15 +812,15 @@ func _hurt(s: Dictionary, foe: Dictionary, damage: int, rune: String, primary: b
 	var ice_before:=float(foe.get("forge_ice",0.0))
 	var burn_before:=float(foe.get("forge_burn",0.0))
 	# Snapshot once per launch, scale once per hit. Poison already includes the
-	# original tower's bonus, as do spare effects on ordinary artillery.
+	# original tower's bonus.
 	# Pure fire and lingering fire patches apply vulnerability only.
-	# Mixed recipes can still land a physical hit (e.g. a meteor or rolling wheel).
+	# Mixed attacks can still land a physical hit (e.g. a meteor or rolling wheel).
 	if rune == "F" and (id in FIRE_TOWERS or s.mode == "field"):
 		COMBOS.impact(self,s,foe,rune,0)
 		var duration := BURN_SECONDS
 		if id in FIRE_TOWERS:
 			duration = duration*float(s.get("damage_scale",1.0)) + float(s.get("duration_bonus",0.0))
-		var percent: int=FIRE_TOWERS.get(id,50)
+		var percent: int=FIRE_TOWERS.get(id,BALANCE.METEOR_FIRE.get(id,50))
 		_burn(foe,duration,percent)
 		# Two marks can have equal vulnerability but different card bonuses.
 		# Refreshing the weaker one must not extend the stronger guarantee.
@@ -886,7 +845,7 @@ func _hurt(s: Dictionary, foe: Dictionary, damage: int, rune: String, primary: b
 		var impact := damage if rune=="L" else COMBOS.impact(self,s,foe,rune,damage)
 		var direct: bool = s.mode != "field"
 		dealt=battle.tower_hit(foe,impact,s.origin,id in SHOVE and foe.family != "champion",&"",0,&"support",direct)
-		if rune == "F" and foe.hp>0: _burn(foe,BURN_SECONDS)
+		if rune == "F" and foe.hp>0: _burn(foe,BURN_SECONDS,BALANCE.METEOR_FIRE.get(id,50))
 	if s.get("revision",0)>0:
 		var effect: String=""
 		if dealt>0:
@@ -899,10 +858,6 @@ func _hurt(s: Dictionary, foe: Dictionary, damage: int, rune: String, primary: b
 	if g.arcade_horde: g.arcade_horde.targets.fired(foe,s.get("source",""))
 	if s.has("stun"): _stun(foe,float(s.stun))
 	if rune == "Y": _element(foe,rune,damage,s.origin,id == 40 and s.mode == "direct")
-	if primary:
-		for card in ["Y","F","I"]:
-			if String(s.extra).contains(card) and rune != card:
-				_element(foe,card,maxi(8,damage/2),s.origin)
 
 func _burn(foe: Dictionary, seconds: float, percent := 50) -> void:
 	BALANCE.mark(foe,&"forge_burn",&"burns",percent,battle.elapsed,seconds)

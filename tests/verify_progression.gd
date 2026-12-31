@@ -38,7 +38,7 @@ func _boosts(g: Node3D) -> void:
 		for index in 40:
 			if total == limit: break
 			var card := {"stat":stat,"percent":VALUES[stat]}
-			stock.append(card)
+			forge.grant_boost(card)
 			if not _check(forge.apply_boost(key,card) and stock.is_empty(),"apply "+stat): return
 			var gain: int = rig.boosts[stat]-total
 			_check(gain > 0 and gain%5==0 and gain <= previous and rig.boosts[stat] <= limit,"monotone "+stat)
@@ -48,7 +48,7 @@ func _boosts(g: Node3D) -> void:
 			total = rig.boosts[stat]
 		_check(total==limit and is_equal_approx(upgrades.run_multiplier(rig,stat),1.0+limit*.01),"reach cap "+stat)
 		var extra := {"stat":stat,"percent":VALUES[stat]}
-		stock.append(extra)
+		forge.grant_boost(extra)
 		_check(not forge.apply_boost(key,extra) and stock.size()==1 and is_same(extra,stock.front()) and
 			rig.boosts[stat]==limit,"keep card at cap "+stat)
 		_check(forge.apply_boost(other,extra) and stock.is_empty() and neighbor.boosts[stat]==VALUES[stat],"redirect "+stat)
@@ -70,7 +70,7 @@ func _boosts(g: Node3D) -> void:
 	forge.grant_boost(size_card)
 	_check(forge.apply_boost(key,size_card),"size independent of range and DPS")
 	var before: Dictionary=rig.boosts.duplicate()
-	_check(forge.fuse(key,1) and rig.forge_id==16 and rig.boosts==before,"keep capped boosts through fusion")
+	_check(preload("res://tests/tower_fixture.gd").upgrade(forge,key) and rig.forge_id==16 and rig.boosts==before,"keep capped boosts through level")
 	# A +5 step must never overshoot even for asymmetric pairs.
 	for damage in range(0,201,5):
 		for rate in range(0,201,5):
@@ -89,8 +89,8 @@ func _axe(fort: Node3D, g: Node3D) -> void:
 	g.position_xz = Vector2(0,8)
 	g.yaw = 0.0
 	# Unused tower cards never affect the hero's attack.
-	g.experience.boosts.append({"stat":"damage","percent":50})
-	g.experience.boosts.append({"stat":"rate","percent":100})
+	g.battle_forge.grant_boost({"stat":"damage","percent":50})
+	g.battle_forge.grant_boost({"stat":"rate","percent":100})
 	var foe: Dictionary = fort._rune_fixture(g,g.position_xz+Vector2.UP*1.72,"runner")
 	foe.hp = 470
 	var start: float = g.now

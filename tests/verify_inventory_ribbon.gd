@@ -1,6 +1,6 @@
 extends SceneTree
 ## Set EMBERWATCH_CAPTURE_DIR and use --resolution 1280x720 to save each layout.
-const RECIPES = preload("res://scenes/fusion_recipes.gd")
+const LEVELS = preload("res://scenes/tower_levels.gd")
 var errors := 0
 var hud: Control
 
@@ -26,36 +26,21 @@ func _tier_rewards(g: Node3D, forge: Node) -> void:
 	for id in [0,96]:
 		forge.grant_card(id)
 		check(forge.cards.is_empty() and forge.place_card(id,Vector2.ZERO)=="","invalid tower")
-	# All tiers of the same chain must remain separate cards in the same hand.
-	for id in [34,58,65,5,11]: forge.grant_card(id)
+	for path in LEVELS.LINES:
+		for id in path.slice(1):
+			forge.grant_card(id)
+			check(forge.cards.is_empty() and forge.place_card(id,Vector2(0,6))=="","no advanced tower cards")
+	for id in [4,5,11]: forge.grant_card(id)
+	forge.grant_boost({"stat":"level"})
 	hud.refresh()
-	check(hud.inventory==[34,58,65,5,11],"higher-tier cards")
+	check(hud.inventory==[4,5,11,{"stat":"level"}],"level card next to base towers")
 	for i in 3:
-		check(hud._tower_icon(i)==load("res://assets/forge/%d.webp"%hud.inventory[i]),"tier icon")
+		check(hud._tower_icon(i)==load("res://assets/forge/%d.webp"%hud.inventory[i]),"tower icon")
 		forge.use_slot(i)
 		check(g.build.ghost_key.ends_with("/forge/%d"%hud.inventory[i]),"preview exact model")
 		g.build.hide_selection()
 		check(forge.card_count(hud.inventory[i])==1,"cancelled preview spent a card")
-	await capture("tiers")
-	var at := Vector2(0,6)
-	var sections: float = g.arcade_horde.sections
-	forge.select_card(34)
-	forge.place(at,0.0)
-	var row: Dictionary = g.build.records.values().back()
-	check(row.forge_id==34 and row.fusion_depth==1 and forge.card_count(34)==0,"direct tier two")
-	g.position_xz = at + Vector2.DOWN*2
-	var boost := {"stat":"damage","percent":15}
-	forge.grant_boost(boost)
-	check(forge.apply_boost(row.id,boost),"boost drawn tower")
-	check(not forge.fuse(row.id,58) and forge.card_count(58)==1,"invalid donor preserved")
-	check(forge.fuse(row.id,5) and row.forge_id==58 and row.fusion_depth==2,"continue tier three")
-	check(forge.fuse(row.id,11) and row.forge_id==65 and row.fusion_depth==3,"continue tier four")
-	check(row.boosts.damage==15 and forge.cards==[58,65] and g.arcade_horde.sections==sections,"only ingredients spent")
-	g.pitch = .68
-	g._update_view(.016,true)
-	g._update_hud()
-	hud.refresh()
-	check(hud._tower_icon(0) is ImageTexture and not hud.matches.has(true),"tier four has no further recipe")
+	await capture("levels")
 
 func run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
@@ -94,23 +79,23 @@ func run() -> void:
 	hud.refresh()
 	check(hud.inventory==[2,stock[0],51,stock[1]] and forge.card_count(2)==1 and
 		g.build.records.size()==1,"remove selected copy, compact other slots")
-	for id in RECIPES.BASES:
+	for id in LEVELS.BASES:
 		forge.grant_card(id)
 	hud.refresh()
 	for i in range(4,8): check(hud._tower_icon(i) is Texture2D,"tower %d"%hud.inventory[i])
-	check(hud.inventory.size()==8 and forge.page_count()==2,"first page")
+	check(hud.inventory.size()==8 and forge.page_count()==3,"first page")
 	check((hud.SLOT.x+hud.GAP)*10-hud.GAP+66<=hud.UI.RIBBON_WIDTH,"compact layout")
 	var stable: Array = hud.snapshot
 	hud.refresh()
 	check(is_same(hud.snapshot,stable),"unchanged refresh rebuilds the ribbon")
 	await capture("full")
 	forge.turn_page(1)
-	check(hud.inventory==[5,11,14,51,66,67],"second page")
+	check(hud.inventory==LEVELS.BASES.slice(4,12),"second page")
 	for i in hud.inventory.size(): check(hud._tower_icon(i) is Texture2D,"tower %d"%hud.inventory[i])
 	await capture("next")
 	forge.grant_card(14,123)
 	hud.refresh()
-	check(forge.card_count(14)==124 and forge.page_count()==18,"large engineering grant")
+	check(forge.card_count(14)==124 and forge.page_count()==19,"large engineering grant")
 	forge.clear_hand()
 	forge.grant_card(1,8)
 	forge.grant_card(51)

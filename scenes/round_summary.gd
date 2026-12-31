@@ -65,7 +65,7 @@ func present(live: Node3D) -> void:
 	_label(summary,state+"   ·   "+losses,18,UI.TEXT)
 	var best: String=record.highlight(catalog)
 	if not best.is_empty(): _label(summary,best,17,UI.GOLD)
-	var replay: String=record.next_run(catalog)
+	var replay: String=record.next_run()
 	if not replay.is_empty(): _label(summary,replay,17,UI.MINT)
 	var primary: Button
 	if _won:

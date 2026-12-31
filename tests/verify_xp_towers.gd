@@ -64,7 +64,7 @@ func _compare() -> void:
 	rig.erase("boosts")
 	var cycle := _cycle()
 	for stat in BONUS:
-		g.experience.boosts.append({"stat":stat,"percent":BONUS[stat]})
+		g.battle_forge.grant_boost({"stat":stat,"percent":BONUS[stat]})
 	check(is_equal_approx(_cycle(),cycle),"unspent cards changed reload")
 	var damage := _fire()
 	var base_duration := status_duration

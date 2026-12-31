@@ -70,6 +70,9 @@ func launch(s:Dictionary,mode:String,muzzle:Vector3) -> void:
 			var broadside_hits := {}
 			for n in [-1,0,1]:
 				var aim := at+axis*3.0+side*float(n)*2.1
+				# The central gun covers a denser front rank or a lone target.
+				if n == 0 and c._circle(s,at,s.radius).size() > c._circle(s,aim,s.radius).size():
+					aim = at
 				var volley: Dictionary = c._queue(s,"ship_volley",.89+absf(n)*.12,aim)
 				volley.broadside_hits = broadside_hits
 				c.projectile(volley,c._world(at,1.1),c._world(aim,.7),.24,.65+absf(n)*.12,.23,0.0,

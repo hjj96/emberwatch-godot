@@ -2,8 +2,7 @@ extends Node
 ## One shared progression track for the current run. It survives wave changes.
 const XP_PER_KILL := 220 # Base reward for an ordinary orc (threat 2).
 const XP_BY_THREAT := [176, XP_PER_KILL, 286, 373, 506, 790]
-const RECIPES = preload("res://scenes/fusion_recipes.gd")
-const PATH = preload("res://scenes/reward_path.gd")
+const LEVELS = preload("res://scenes/tower_levels.gd")
 const CARD_COUNT := 4
 const MIN_TOWERS := 1
 const PICK_COUNT := 2
@@ -26,7 +25,7 @@ var picked: Array[int] = []
 var boosts: Array[Dictionary] = []
 var overlay: Control
 var orbs := preload("res://scenes/experience_orbs.gd").new()
-var path := PATH.new()
+var _level_offer := 0
 var _forge: Node
 var _game: Node3D
 var _rng := RandomNumberGenerator.new()
@@ -49,7 +48,7 @@ func setup(game: Node3D, ui: bool) -> void:
 static func level_cost(current: int) -> int:
 	if current==1: return 352
 	if current<=9: return 1800 + 235*(current-1) + 181
-	# After III the slope eases to 165. Level 80 costs 835,785 total,
+	# After level 50 the slope eases to 165. Level 80 costs 835,785 total,
 	# unlocking the last boost band. 81+ belongs to endless play.
 	if current>=80: return 42000 + 235*(current-80)
 	return 1800 + 235*(current-1) - 70*maxi(0,current-50)
@@ -114,86 +113,61 @@ func _credit(gain: int) -> void:
 		if pending == 1: _deal()
 	if overlay: overlay.gain(gain)
 
-static func tower_tier(earned_level: int) -> int:
-	# Tier IV is earned by fusion only. Stat cards still advance at 80.
-	return mini(3,1+MILESTONES.bsearch(earned_level,false))
+static func tower_card(id: int) -> Dictionary:
+	return {"kind":LEVELS.family(id),"stat":"base","tower":id}
 
 static func boost_range(stat: String, earned_level: int) -> Vector2i:
 	return BOOST_RANGES[stat][MILESTONES.bsearch(earned_level,false)]
 
 static func pack_size(earned_level: int) -> int:
-	return PACK_SIZES[mini(tower_tier(earned_level), PACK_SIZES.size())-1]
+	return PACK_SIZES[mini(MILESTONES.bsearch(earned_level,false), PACK_SIZES.size()-1)]
 
 static func valid_boost(card: Dictionary) -> bool:
-	if card.size()!=2 or not card.get("stat") is String or not card.get("percent") is int: return false
+	if not card.get("stat") is String: return false
+	if card.stat == "level": return card.size()==1
+	if card.size()!=2 or not card.get("percent") is int: return false
 	if card.stat == "size": return card.percent in SHOT_SIZES
 	if not BOOST_RANGES.has(card.stat) or card.percent % 5 != 0: return false
 	var limits: Array = BOOST_RANGES[card.stat]
 	return card.percent >= limits.front().x and card.percent <= limits.back().y
 
-static func _tower_bands(earned_level: int) -> Array:
-	var tier := tower_tier(earned_level)
-	var bands := [RECIPES.BASES.duplicate(),[],[]]
-	if tier > 1:
-		for id in RECIPES.PAIRS:
-			var rank:=RECIPES.chain(id).size()
-			if rank <= tier: bands[rank-1].append(id)
-	return bands
-
-static func tower_pool(earned_level: int) -> Array:
-	var bands:=_tower_bands(earned_level)
-	return bands[0]+bands[1]+bands[2]
-
-# Every second ingredient is a basic. Rolling uniformly over 80 designs
-# left only 10/80 slots usable for a fusion at level 50. Roll tier first,
-# then an unused weapon in it. No extra RNG draw during the opening.
-func _draw_tower(bands: Array) -> int:
-	var rank:=0
-	if not bands[1].is_empty():
-		var roll:=_rng.randi_range(1,100)
-		if bands[2].is_empty():
-			if roll>75: rank=1
-		elif roll>90:
-			rank=2
-		elif roll>70:
-			rank=1
-	var pool: Array=bands[rank]
-	return pool.pop_at(_rng.randi_range(0,pool.size()-1))
-
 func _deal() -> void:
-	# Consecutive level rewards retain the level at which each one was earned.
+	# Use the earned level even when several drafts are queued. Each pair
+	# (2–3, 4–5, ...) offers exactly one upgrade, in a random half of the pair.
 	var earned_level := level - pending + 1
-	var towers := _tower_bands(earned_level)
+	if earned_level % 2 == 0:
+		_level_offer = earned_level + _rng.randi_range(0,1)
+	if earned_level == _level_offer:
+		choices.append({"stat":"level"})
+	if (earned_level-2)%5 == 0 or _rng.randf() < .12:
+		choices.append({"stat":"walls","count":pack_size(earned_level)})
 	var stats := BOOST_RANGES.keys()
 	stats.append("size")
-	# At least one chance to build every five levels, starting at level 2.
-	# Wall packs and enhancements share all slots except the guaranteed tower.
-	var pack := (earned_level-2)%5 == 0 or _rng.randf() < .12
-	var optional := _rng.randi_range(int(pack), CARD_COUNT - MIN_TOWERS)
-	for slot in CARD_COUNT:
-		if _rng.randi_range(0, CARD_COUNT-slot-1) < optional:
-			optional -= 1
-			if pack and _rng.randi_range(0,optional) == 0:
-				choices.append({"stat":"walls","count":pack_size(earned_level)})
-				pack = false
-				continue
-			var stat: String = stats.pop_at(_rng.randi_range(0, stats.size()-1))
-			if stat == "size":
-				var tier := mini(tower_tier(earned_level),SHOT_SIZES.size())
-				choices.append({"stat":stat,"percent":SHOT_SIZES[tier-1]})
-			else:
-				var bounds := boost_range(stat, earned_level)
-				var percent := 5 * _rng.randi_range(bounds.x / 5, bounds.y / 5)
-				choices.append({"stat":stat, "percent":percent})
+	var optional := _rng.randi_range(choices.size(), CARD_COUNT-MIN_TOWERS)
+	while choices.size() < optional:
+		var stat: String = stats.pop_at(_rng.randi_range(0, stats.size()-1))
+		if stat == "size":
+			var tier := mini(MILESTONES.bsearch(earned_level,false), SHOT_SIZES.size()-1)
+			choices.append({"stat":stat,"percent":SHOT_SIZES[tier]})
 		else:
-			choices.append(PATH.tower_card(_draw_tower(towers)))
-	if _forge: path.guide(_forge,choices,earned_level,_rng)
+			var bounds := boost_range(stat, earned_level)
+			var percent := 5 * _rng.randi_range(bounds.x / 5, bounds.y / 5)
+			choices.append({"stat":stat, "percent":percent})
+	var towers := LEVELS.BASES.duplicate()
+	while choices.size() < CARD_COUNT:
+		choices.append(tower_card(towers.pop_at(_rng.randi_range(0,towers.size()-1))))
+	# Keep the combat RNG untouched and every hotkey equally likely.
+	for i in range(choices.size()-1,0,-1):
+		var j := _rng.randi_range(0,i)
+		var card := choices[i]
+		choices[i] = choices[j]
+		choices[j] = card
 
 func choose(index: int) -> bool:
 	if pending == 0 or index < 0 or index >= choices.size() or index in picked: return false
 	var card := choices[index]
 	if card.stat == "base":
-		if not _forge or not RECIPES.is_tower(card.tower): return false
+		if not _forge or card.get("tower",0) not in LEVELS.BASES: return false
 		_forge.grant_card(card.tower)
 	elif card.stat == "walls":
 		if not _game or card.get("count",0) != pack_size(level-pending+1): return false
@@ -205,7 +179,6 @@ func choose(index: int) -> bool:
 	picked.append(index)
 	if _game: _game.events.append({"kind":"rewardChosen","stat":card.stat})
 	if picked.size() == PICK_COUNT:
-		if _game and _forge and _game.experience==self: _game.arcade_horde.record.declined(_forge,choices,picked)
 		choices.clear()
 		picked.clear()
 		pending -= 1

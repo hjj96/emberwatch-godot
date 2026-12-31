@@ -1,7 +1,7 @@
 extends SceneTree
 ## --script res://tests/verify_tower_boosts.gd
 ## EMBERWATCH_CAPTURE_DIR optionally captures the live card ribbon on Frontier.
-const RECIPES = preload("res://scenes/fusion_recipes.gd")
+const LEVELS = preload("res://scenes/tower_levels.gd")
 const SITE := Vector2(-4,4)
 const AIM := SITE + Vector2.DOWN*2
 const OTHER := Vector2(0,6)
@@ -57,7 +57,7 @@ func _capture(tag: String) -> void:
 
 func _ground() -> bool:
 	forge.grant_card(1,3)
-	for id in RECIPES.BASES.slice(0,8):
+	for id in LEVELS.BASES.slice(0,8):
 		if id!=1: forge.grant_card(id)
 	for pair in [["damage",15],["damage",15],["rate",35],["range",65],
 			["damage",20],["rate",100],["range",100]]:
@@ -84,7 +84,7 @@ func _pages() -> void:
 	_view()
 	_check(g.siege.elapsed>elapsed and not paused,"ribbon froze the wave")
 	_check(forge.cards.size()==15 and forge.page_count()==2 and
-		g.field_hud.inventory==RECIPES.BASES.slice(0,8),"eight tower types on first page")
+		g.field_hud.inventory==LEVELS.BASES.slice(0,8),"eight tower types on first page")
 	await _capture("first")
 	_mouse(MOUSE_BUTTON_WHEEL_UP)
 	_check(forge.page==1 and g.distance==zoom and g.field_hud.inventory==stock and
@@ -153,13 +153,13 @@ func _apply() -> void:
 	for stat in expected:
 		_check(is_equal_approx(g.build.upgrades.run_multiplier(rig,stat),1.0+expected[stat]*.01) and
 			g.build.upgrades.run_multiplier(neighbor,stat)==1.0,"isolated "+stat+" multiplier")
-	_mouse(MOUSE_BUTTON_WHEEL_UP)
-	_key(KEY_3)
+	forge.grant_boost({"stat":"level"})
+	_view()
+	_key(KEY_6)
 	_mouse(MOUSE_BUTTON_LEFT)
-	hand.B -= 1
 	_check(not paused and rig.forge_id==16 and rig.boosts==expected and stock.size()==3 and
 		forge.hand==hand and neighbor.forge_id==1 and neighbor.get("boosts",{}).is_empty() and
-		g.arcade_horde.sections==sections and g.build.selected=="","fusion changed boosts, inventory or neighbor")
+		g.arcade_horde.sections==sections and g.build.selected=="","level changed boosts, inventory or neighbor")
 
 func _run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()

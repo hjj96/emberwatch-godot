@@ -114,10 +114,10 @@ func exercise() -> void:
 		check(old!=defense.smoke.get_instance_transform(0),"stationary smoke")
 	await capture("critical")
 	var original: Node3D=gun.node
-	check(forge.fuse(id,1) and gun.node!=original,"fusion")
+	check(preload("res://tests/tower_fixture.gd").upgrade(forge,id) and gun.node!=original,"level")
 	sample()
 	verify_mesh(gun,3)
-	check(not debris.is_processing() and defense.outlets.size()==1,"lost or doubled effects on fusion")
+	check(not debris.is_processing() and defense.outlets.size()==1,"lost or doubled effects on level")
 	check(g.siege.dismantle(neighbor),"dismantle")
 	sample()
 	check(defense.breaches.is_empty() and defense.critical.size()==2,"dismantle flagged as breach")
@@ -178,7 +178,7 @@ func catalog() -> void:
 	g.position_xz=Vector2(4,2)
 	var count:=0
 	for key in forge.combat.rules.catalog:
-		var id:=preload("res://tests/fusion_fixture.gd").deploy(forge,key,AT)
+		var id:=preload("res://tests/tower_fixture.gd").deploy(forge,key,AT)
 		if not check(not id.is_empty(),"deploy "+str(key)): return
 		var rig: Dictionary=g.build.records[id]
 		var crest: MultiMeshInstance3D=rig.node.get_node_or_null("TimberPlatform/ElementCrest")

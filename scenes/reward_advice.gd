@@ -9,9 +9,14 @@ const SIGNALS = preload("res://scenes/field_signals.gd")
 static func support(forge: Node, id: int) -> bool:
 	return id in forge.COMBAT.ICE_TOWERS or id in forge.COMBAT.FIRE_TOWERS
 
+static func role(forge: Node, id: int) -> String:
+	if id in BALANCE.FIRE: return LANG.t("Без урона · Уязвимость +%d%%")%BALANCE.FIRE[id]
+	if id in BALANCE.ICE: return LANG.t("Без урона · Замедление %d%%")%BALANCE.ICE[id]
+	return forge.combat.rules.catalog[id].role
+
 # A fusion keeps the branch and cards, but starts a fresh attack cycle.
 # Show a hit or burst, not a guessed DPS for chains, traps or shockwaves.
-static func _stats(forge: Node, rig: Dictionary, id: int) -> String:
+static func stats(forge: Node, rig: Dictionary, id: int) -> String:
 	var combat: Node=forge.combat
 	var profile:={"forge_id":id,"branch":rig.get("branch",""),"boosts":rig.get("boosts",{})}
 	var interval:=LANG.decimal(str(snappedf(combat._cooldown(profile,id),.01)))
@@ -73,16 +78,13 @@ static func describe(forge: Node, card: Dictionary, locked := {}) -> Dictionary:
 		var tier:=LANG.t("УР. %d")%RECIPES.chain(best.result).size()
 		# The journal thumbnail on the field has its own tier badge.
 		# The draft still needs the *result* tier below the ingredient.
-		best.field_effect=next.role
+		best.field_effect=role(forge,best.result)
 		if support(forge,best.result):
 			best.warning=not support(forge,best.installed)
 			var minimum:=BALANCE.support_minimum(best.result,chosen.get("boosts",{}))
 			if best.result in BALANCE.FIRE:
-				var fire: int=BALANCE.FIRE[best.result]
-				best.field_effect=LANG.t("Без урона · Уязвимость +%d%%")%fire
 				notes.append(LANG.t("Раз в секунду от +%d к прямому удару")%minimum)
 			else:
-				best.field_effect=LANG.t("Без урона · Замедление %d%%")%BALANCE.ICE[best.result]
 				var bonus: int=BALANCE.SHATTER[best.result]
 				notes.append(LANG.t("Раскол +%d%%, минимум +%d")%[bonus,minimum])
 		if best.blocked:
@@ -91,7 +93,7 @@ static func describe(forge: Node, card: Dictionary, locked := {}) -> Dictionary:
 			best.warning=true
 		else:
 			best.effect=tier+" · "+best.field_effect
-			best.stats=_stats(forge,chosen,best.result)
+			best.stats=stats(forge,chosen,best.result)
 			notes.append(best.stats)
 		notes.append(next.role if next.effect.length()>56 else next.effect)
 	else:
@@ -132,23 +134,23 @@ static func closest_iv(forge: Node, offers: Array = []) -> String:
 	var best:=INF
 	var route:=""
 	for result: int in RECIPES.PAIRS:
-		var chain:=RECIPES.chain(result)
-		if chain.size()!=4 or built.has(result): continue
-		for i in range(2,-1,-1):
-			if not built.has(chain[i]): continue
-			var next: int=chain[i+1]
-			var need: int=RECIPES.PAIRS[next][1]
-			var score:=float(3-i)
-			if forge.card_count(need)==0: score+=.25 if available.has(need) else .5
-			if score>=best: continue
-			var viable:=false
-			for row: Dictionary in built[chain[i]]:
-				if forge._fusion_result(row,need)==next and forge.swing_clear(row,next):
-					viable=true
-					break
-			if not viable: continue
-			best=score
-			var parts: Array[String]=[catalog[chain[i]].name]
-			for step in range(i+1,4): parts.append(catalog[RECIPES.PAIRS[chain[step]][1]].name)
-			route=" + ".join(parts)+" → "+catalog[result].name+" IV"
+		if built.has(result) or RECIPES.chain(result).size()!=4: continue
+		for chain: Array in RECIPES.routes(result):
+			for i in range(2,-1,-1):
+				if not built.has(chain[i]): continue
+				var next: int=chain[i+1]
+				var need: int=RECIPES.ingredient(chain[i],next)
+				var score:=float(3-i)
+				if forge.card_count(need)==0: score+=.25 if available.has(need) else .5
+				if score>=best: continue
+				var viable:=false
+				for row: Dictionary in built[chain[i]]:
+					if forge._fusion_result(row,need)==next and forge.swing_clear(row,next):
+						viable=true
+						break
+				if not viable: continue
+				best=score
+				var parts: Array[String]=[catalog[chain[i]].name]
+				for step in range(i+1,4): parts.append(catalog[RECIPES.ingredient(chain[step-1],chain[step])].name)
+				route=" + ".join(parts)+" → "+catalog[result].name+" IV"
 	return route

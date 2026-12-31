@@ -1,17 +1,55 @@
 extends Node3D
-## Two shared draws, independent of projectile effects and their wave clock.
+## Rings, runes, energy ribbons and sparks share two draws across all towers.
 ## The live clock works during preparation and stops in modal menus.
-const TONES := {"fusion":Color("#ffb32f"), "damage":Color("#ff4235"),
+const ETCH = preload("res://scenes/fusion_etch.gdshader")
+const PLATFORM = preload("res://scenes/forge_platform.gd")
+const FUSION_TONES := {2:Color("#299aff"), 3:Color("#b956ff"), 4:Color("#ffb32f")}
+const TONES := {"fusion":FUSION_TONES[2], "damage":Color("#ff4235"),
 	"rate":Color("#46efbb"), "range":Color("#429cff"), "size":Color("#6dcaff")}
 const LIFE := {"fusion":.86,"damage":.66,"rate":.72,"range":.80,"size":.78}
 const LIMIT := 4
 const UP := Vector3.UP
+const MAX_PARTS := 4
+
+# Copy only the mesh and its current pose. The source tower can be removed
+# immediately without moving a live muzzle, collision shape or aim marker.
+class FlyingPart:
+	extends MeshInstance3D
+	var pose := Transform3D.IDENTITY
+	var pivot := Vector3.ZERO
+
+	func take(part: MeshInstance3D) -> void:
+		mesh = part.mesh
+		for i in mesh.get_surface_count():
+			set_surface_override_material(i,part.get_active_material(i))
+		pose = part.global_transform
+		pivot = mesh.get_aabb().get_center()
+		global_transform = pose
+		show()
+
+	func release() -> void:
+		hide()
+		mesh = null
 
 class Pulse:
 	var key := ""
 	var kind := ""
 	var start := -1.0
 	var origin := Vector3.ZERO
+	var tier := 0
+	var source := Vector3.ZERO
+	var parts: Array[FlyingPart] = []
+	var etched: Array[MeshInstance3D] = []
+	var overlay := ShaderMaterial.new()
+
+	func clear() -> void:
+		for part in parts: part.release()
+		for part in etched:
+			if is_instance_valid(part): part.queue_free()
+		etched.clear()
+		key = ""
+		tier = 0
+		start = -1.0
 
 var game: Node3D
 var pulses: Array[Pulse] = []
@@ -25,8 +63,8 @@ func setup(live: Node3D) -> void:
 	game = live
 	set_process(false)
 	for i in LIMIT: pulses.append(Pulse.new())
-	solids = _pool(BoxMesh.new(),LIMIT*100,false)
-	glows = _pool(QuadMesh.new(),LIMIT*32,true)
+	solids = _pool(BoxMesh.new(),LIMIT*180,false)
+	glows = _pool(QuadMesh.new(),LIMIT*48,true)
 
 func _pool(mesh: Mesh, capacity: int, glow: bool) -> MultiMesh:
 	var paint := StandardMaterial3D.new()
@@ -59,6 +97,12 @@ func _pool(mesh: Mesh, capacity: int, glow: bool) -> MultiMesh:
 	return pool
 
 func play(rig: Dictionary, kind: String) -> void:
+	if kind == "fusion":
+		play_fusion(rig)
+	else:
+		_begin(rig,kind)
+
+func _begin(rig: Dictionary, kind: String) -> Pulse:
 	# A second upgrade on the same tower replaces its previous pulse.
 	var slot := pulses[0]
 	for pulse in pulses:
@@ -66,11 +110,46 @@ func play(rig: Dictionary, kind: String) -> void:
 			slot = pulse
 			break
 		if pulse.start < slot.start: slot = pulse
+	slot.clear()
 	slot.key = rig.id
 	slot.kind = kind
 	slot.start = game.now
 	slot.origin = Vector3(rig.x,game.build.mounts.datum(rig),rig.z)
 	set_process(true)
+	return slot
+
+func play_fusion(rig: Dictionary, donor: Dictionary = {}) -> void:
+	var pulse := _begin(rig,"fusion")
+	pulse.tier = rig.fusion_depth+1
+	pulse.overlay.shader = ETCH
+	pulse.overlay.set_shader_parameter("tint",FUSION_TONES[pulse.tier])
+	pulse.overlay.set_shader_parameter("deck_y",pulse.origin.y+PLATFORM.HEIGHT)
+	pulse.overlay.set_shader_parameter("progress",0.0)
+	for part: MeshInstance3D in rig.node.find_children("*","MeshInstance3D",true,false):
+		if not part.mesh or part.name in [&"TimberPlatform",&"FusionEtch"]: continue
+		# Follow the animated joints without taking the alarm overlay used
+		# by defense damage or changing the material of another tower.
+		var echo := MeshInstance3D.new()
+		echo.name = &"FusionEtch"
+		echo.mesh = part.mesh
+		echo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		echo.material_override = pulse.overlay
+		part.add_child(echo)
+		pulse.etched.append(echo)
+	if donor.is_empty(): return
+	pulse.source = donor.node.global_position+UP*.65
+	var count := 0
+	for part: MeshInstance3D in donor.node.find_children("*","MeshInstance3D",true,false):
+		if not part.mesh or not part.visible or part.get_aabb().size.y < .02: continue
+		if part.name in [&"TimberPlatform",&"FusionEtch"]: continue
+		if count == pulse.parts.size():
+			var fragment := FlyingPart.new()
+			fragment.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(fragment)
+			pulse.parts.append(fragment)
+		pulse.parts[count].take(part)
+		count += 1
+		if count == MAX_PARTS: break
 
 func _process(_delta: float) -> void:
 	pieces = 0
@@ -80,10 +159,9 @@ func _process(_delta: float) -> void:
 		if pulse.key.is_empty(): continue
 		var t: float = (game.now-pulse.start)/LIFE[pulse.kind]
 		if t>=1 or not game.build.records.has(pulse.key) or game.build.records[pulse.key].hp<=0:
-			pulse.key = ""
-			pulse.start = -1.0
+			pulse.clear()
 			continue
-		_draw_pulse(pulse.origin,pulse.kind,t)
+		_draw_pulse(pulse,t)
 	solids.visible_instance_count = pieces
 	glows.visible_instance_count = lights
 	if pieces==0: set_process(false)
@@ -109,9 +187,11 @@ func _ring(center: Vector3, radius: float, offset: float, width: float, color: C
 		var b := a+TAU/24*(.55 if i%6==5 else 1.03)
 		_stroke(center+_ray(a)*radius,center+_ray(b)*radius,width,color)
 
-func _draw_pulse(base: Vector3, kind: String, t: float) -> void:
+func _draw_pulse(pulse: Pulse, t: float) -> void:
+	var base := pulse.origin
+	var kind := pulse.kind
 	var fade := 1.0-smoothstep(.57,1.0,t)
-	var tone := Color(TONES[kind],fade)
+	var tone := Color(FUSION_TONES[pulse.tier] if kind == "fusion" else TONES[kind],fade)
 	var light := tone.lightened(.70)
 	var rise := 1.0-(1.0-t)*(1.0-t)
 	var top := base+UP*(2.96+rise*.76)+view.z*.66
@@ -121,6 +201,13 @@ func _draw_pulse(base: Vector3, kind: String, t: float) -> void:
 	_ring(ground,1.1+.44*rise,t*.68,.043,tone)
 	match kind:
 		"fusion":
+			pulse.overlay.set_shader_parameter("progress",t)
+			if not pulse.parts.is_empty() and pulse.parts[0].mesh:
+				_transfer(pulse,t,tone)
+			if pulse.tier >= 3:
+				_runic_wave(ground,t,tone)
+			if pulse.tier == 4:
+				_light_column(ground,t,tone)
 			# Two interlocking lozenges rise out of a shower of forge sparks.
 			_ring(base+UP*(.24+2.2*rise),1.48-.51*rise,-t,.033,light)
 			for i in 2:
@@ -184,3 +271,61 @@ func _draw_pulse(base: Vector3, kind: String, t: float) -> void:
 				_glow(tip,.57,tone)
 				for side in range(-1,2,2):
 					_stroke(tip,tip-dir*.27+dir.cross(UP)*(.19*side),.058,light)
+
+func _transfer(pulse: Pulse, t: float, tone: Color) -> void:
+	if t >= .57:
+		for part in pulse.parts: part.release()
+		return
+	var target := pulse.origin+UP*(PLATFORM.HEIGHT+.65)
+	var source := pulse.source
+	var delta := target-source
+	var height := clampf(delta.length()*.28,.9,2.45)
+	var side := delta.cross(UP).normalized()
+	var fade := 1.0-smoothstep(.42,.57,t)
+	# Two interwoven strands. Pin their ends to the decks, even on slopes.
+	for strand in 2:
+		var last := source
+		for i in range(1,21):
+			var u := i/20.0
+			var arc := sin(PI*u)
+			var twist := TAU*(u*1.6-t*3.0)+strand*PI
+			var point := source.lerp(target,u)+UP*height*arc
+			point += (side*cos(twist)+UP*sin(twist))*.26*arc
+			_stroke(last,point,.05,Color(tone.lightened(.53*strand),fade))
+			if i%4==0: _glow(point,.8,Color(tone,fade*.64))
+			last = point
+	for i in pulse.parts.size():
+		var part := pulse.parts[i]
+		if not part.mesh: continue
+		var u := smoothstep(.04*i,.44+.04*i,t)
+		var arc := sin(u*PI)
+		var center := (part.pose*part.pivot).lerp(target,u)
+		center += arc*(UP*height+_ray(i*2.4+u*PI)*.52)
+		var axes := Basis(UP,TAU*u)*part.pose.basis.scaled(Vector3.ONE*(1.0-.94*u))
+		part.global_transform = Transform3D(axes,center-axes*part.pivot)
+		_glow(center,.92,Color(tone,fade*.85))
+
+func _runic_wave(ground: Vector3, t: float, tone: Color) -> void:
+	var wave := smoothstep(.26,.92,t)
+	_ring(ground+UP*.08,1.14+wave*2.15,-t,.07-wave*.045,tone)
+	for i in 8:
+		var ray := _ray(TAU*i/8+t*.77)
+		var tangent := ray.cross(UP)*.17
+		var center := ground+ray*1.46+UP*(.45+1.72*wave)
+		var tip := center+UP*.28
+		_stroke(center-UP*.28,tip,.047,tone)
+		for sign_x in range(-1,2,2):
+			var arm := tangent*sign_x
+			_stroke(tip if i%2 else center,center+arm+UP*(.19 if i%2==0 else .03),.047,tone)
+
+func _light_column(ground: Vector3, t: float, tone: Color) -> void:
+	var rise := smoothstep(.23,.55,t)
+	var end := ground+UP*(3.0+rise*5.0)
+	var strength := rise*(1.0-smoothstep(.62,.98,t))
+	for i in 7:
+		var point := ground.lerp(end,(i+1)/7.0)
+		_glow(point,3.0,Color(tone,strength*.6))
+		var ray := _ray(TAU*i/7+t*2.6)
+		var root := ray*(.72+rise*.42)
+		_stroke(ground+root,end+root*.36,.12,Color(tone,strength*.52))
+	_stroke(ground,end,.36,Color(tone.lightened(.72),strength*.68))

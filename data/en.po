@@ -4134,3 +4134,147 @@ msgstr "Minimum bonus to allied hits +%d → +%d"
 
 msgid "Раскол +%d%%, минимум +%d"
 msgstr "Shatter +%d%%, minimum +%d"
+
+msgid "Выбрать цель IV"
+msgstr "Choose Tier IV Goal"
+
+msgid "Цель · %s"
+msgstr "Goal · %s"
+
+msgid "Путь %d / %d"
+msgstr "Path %d / %d"
+
+msgid "Убрать цель"
+msgstr "Clear Goal"
+
+msgid "Хочу собрать"
+msgstr "Pin This Path"
+
+msgid "Закрепи путь, чтобы чаще получать нужные карты."
+msgstr "Pin a path to see the cards you need more often."
+
+msgid "Цель закреплена для следующего забега"
+msgstr "Goal pinned for your next run"
+
+msgid "Следующее слияние"
+msgstr "Next fusion"
+
+msgid "Цель · %s · %d/4"
+msgstr "Goal · %s · %d/4"
+
+msgid "Собрано"
+msgstr "Complete"
+
+msgid "Все компоненты есть"
+msgstr "All parts ready"
+
+msgid "Нужна карта · %s"
+msgstr "Card needed · %s"
+
+msgid "Для цели"
+msgstr "For goal"
+
+msgid "Сразу готова к выстрелу"
+msgstr "Ready to fire immediately"
+
+msgid "Первый залп · +50% к длительности"
+msgstr "First volley · +50% duration"
+
+msgid "Первый залп · +50% к урону"
+msgstr "First volley · +50% damage"
+
+msgid "Огненное кольцо обжигает отряд"
+msgstr "A ring of fire scorches the squad"
+
+msgid "Ядовитые петли замедляют врагов"
+msgstr "Venomous coils slow enemies"
+
+msgid "Взрыв разбрасывает врагов"
+msgstr "A blast scatters enemies"
+
+msgid "Вихрь стягивает врагов к центру"
+msgstr "A vortex pulls enemies inward"
+
+msgid "Тройное пламя ослабляет и замедляет"
+msgstr "Triple flames weaken and slow enemies"
+
+msgid "Разряд отравляет, яд удваивает удар"
+msgstr "Poison bolt · double damage to poisoned foes"
+
+msgid "Корни удерживают отряд на месте"
+msgstr "Roots pin the squad in place"
+
+msgid "Извержение оглушает и ослабляет"
+msgstr "An eruption stuns and weakens enemies"
+
+msgid "Молнии оглушают отряд"
+msgstr "Lightning stuns the squad"
+
+msgid "Ледяной след замораживает врагов"
+msgstr "An icy wake freezes enemies"
+
+msgid "Ударная волна рассекает строй"
+msgstr "A shockwave splits the ranks"
+
+msgid "Щупальца хватают и держат врагов"
+msgstr "Tentacles grab and hold enemies"
+
+msgid "Затмение бьёт вдвое сильнее по раненым"
+msgstr "Eclipse deals double damage to wounded foes"
+
+msgid "Прилив отбрасывает отряд"
+msgstr "The tide knocks the squad back"
+
+msgid "Огненная волна накрывает дорогу"
+msgstr "A wave of fire sweeps down the road"
+
+msgid "СЛИЯНИЕ БАШЕН"
+msgstr "TOWER FUSION"
+
+msgid "Слияние башен"
+msgstr "Tower fusion"
+
+msgid "Башня уже достигла IV уровня"
+msgstr "This tower is already at tier IV"
+
+msgid "Состав изменился · выбери слияние заново"
+msgstr "The ingredients changed · select a fusion again"
+
+msgid "C · Слияние"
+msgstr "C · Fuse"
+
+msgid "Выбери источник · %d"
+msgstr "Choose a source · %d"
+
+msgid "↑ ↓  Результат    ·    ← →  Источник"
+msgstr "↑ ↓  Result    ·    ← →  Source"
+
+msgid "Слить   ·   Enter"
+msgstr "Fuse   ·   Enter"
+
+msgid "Нужно · %s"
+msgstr "Needed · %s"
+
+msgid "С поля · %s"
+msgstr "On the field · %s"
+
+msgid "Карта · %s"
+msgstr "Card · %s"
+
+msgid "Прочность   %d / %d"
+msgstr "Health   %d / %d"
+
+msgid "Выбери эту карту при повышении уровня"
+msgstr "Pick this card when you level up"
+
+msgid "Исчезнет башня на позиции (%d, %d)"
+msgstr "The tower at (%d, %d) will be consumed"
+
+msgid "Будет потрачена одна карта"
+msgstr "Uses one card"
+
+msgid "Останется"
+msgstr "Stays"
+
+msgid "Исчезнет"
+msgstr "Consumed"

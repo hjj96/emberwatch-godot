@@ -122,7 +122,7 @@ func _slots() -> void:
 			"empty inventory hotkey "+str(key))
 	await _capture("no-card")
 	_key(KEY_C)
-	_check(not paused and g.build.selected=="" and g.battle_forge.pending.is_empty(),"retired C shortcut")
+	_check(not paused and g.build.selected=="" and g.battle_forge.pending.is_empty(),"C requires a focused tower")
 	g.experience._rng.seed = 430
 	for i in 200:
 		g.experience.xp = g.experience.required() - g.experience.XP_PER_KILL
@@ -233,6 +233,11 @@ func _pause() -> void:
 	_check(menu.panel.size.x <= 330 and menu.panel.size.y <= 420 and not menu.guide.visible, "compact pause")
 	_key(KEY_F1)
 	_check(menu.guide.visible and not menu.panel.get_global_rect().intersects(menu.guide.get_global_rect()), "control guide")
+	for i in menu.GUIDES.size():
+		var key := menu.guide.get_child(1+2*i) as Label
+		var hint := menu.guide.get_child(2+2*i) as Label
+		_check(key.get_rect().end.x+4<=hint.position.x,"control guide key overlaps action "+key.text)
+		_check(hint.get_rect().end.y<=menu.guide.size.y-12,"control guide bottom margin")
 	await _capture("guide")
 	_key(KEY_F1)
 	_check(not menu.guide.visible and menu.opened, "return to pause from guide")

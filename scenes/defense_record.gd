@@ -15,6 +15,7 @@ var hits := {}
 var combined := {}
 var built := {}
 var missed := {}
+var _sources := {}
 var cue := {}
 var _serial := 0
 var _cue_targets := {}
@@ -31,13 +32,15 @@ func breach(row: Dictionary, now: float) -> String:
 	if recent.size()>1: return LANG.t("%s · Потери за 15 с · %d")%[road,recent.size()]
 	return LANG.t("%s · Пролом в стене")%road if row.type=="wall" else LANG.t("%s · Башня разрушена")%road
 
-func changed(row: Dictionary, reason: String) -> void:
+func changed(row: Dictionary, reason: String, previous_id := 0) -> void:
 	_serial+=1
 	row.revision=_serial
 	row.reveal=true
 	row.erase("show_shatter")
 	var id: int=row.get("forge_id",0)
-	if reason=="fusion": row.combined=true
+	if reason=="fusion":
+		row.combined=true
+		if previous_id: _sources[id]=previous_id
 	if id: built[id]=true
 
 func declined(forge: Node, choices: Array[Dictionary], picked: Array[int]) -> void:
@@ -47,6 +50,7 @@ func declined(forge: Node, choices: Array[Dictionary], picked: Array[int]) -> vo
 		var idea:=ADVICE.describe(forge,choices[i])
 		if idea.is_empty() or idea.blocked or built.has(idea.result): continue
 		missed[idea.result]=true
+		_sources[idea.result]=idea.installed
 
 # Track by the launch identity, including shells still in flight when a
 # different weapon takes over the emplacement. Only the current revision
@@ -99,8 +103,9 @@ func _signal(g: Node3D, row: Dictionary, at: Vector2, effect: String, count: int
 	g.events.append(cue)
 
 func recipe(catalog: Dictionary, result: int) -> String:
-	var pair: Array=RECIPES.PAIRS[result]
-	return "%s + %s → %s"%[catalog[pair[0]].name,catalog[pair[1]].name,catalog[result].name]
+	var source: int=_sources.get(result,RECIPES.PAIRS[result][0])
+	var component:=RECIPES.ingredient(source,result)
+	return "%s + %s → %s"%[catalog[source].name,catalog[component].name,catalog[result].name]
 
 func highlight(catalog: Dictionary) -> String:
 	var pool:=combined if not combined.is_empty() else hits

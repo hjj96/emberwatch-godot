@@ -17,6 +17,7 @@ const GUIDES := [
 	["У (E)", "Бесплатный ремонт · до 5 с"],
 	["Й (Q)", "Разобрать за 0,5 секунды"],
 	["Z   /   X", "Мощь или контроль"],
+	["C", "Слияние башен"],
 	["Tab", "Журнал рецептов"],
 	["F3", "Инженерное меню"],
 	["Enter", "Начать волну досрочно"],
@@ -131,9 +132,9 @@ func setup(live: Node3D) -> void:
 	guide.hide()
 	_label("УПРАВЛЕНИЕ",Vector2(28,20),22,UI.GOLD,true,guide)
 	for i in GUIDES.size():
-		var y := 56 + i*21
+		var y := 56 + i*20
 		_label(GUIDES[i][0],Vector2(28,y),15,UI.MINT,false,guide)
-		_label(GUIDES[i][1],Vector2(190,y),15,UI.TEXT,false,guide)
+		_label(GUIDES[i][1],Vector2(202,y),15,UI.TEXT,false,guide)
 
 	add_child(settings)
 	settings.setup(g.siege_audio)

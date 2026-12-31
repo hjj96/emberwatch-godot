@@ -187,7 +187,7 @@ func _deal() -> void:
 				choices.append({"stat":stat, "percent":percent})
 		else:
 			choices.append(PATH.tower_card(_draw_tower(towers)))
-	if _forge: path.guide(_forge,choices,earned_level)
+	if _forge: path.guide(_forge,choices,earned_level,_rng)
 
 func choose(index: int) -> bool:
 	if pending == 0 or index < 0 or index >= choices.size() or index in picked: return false

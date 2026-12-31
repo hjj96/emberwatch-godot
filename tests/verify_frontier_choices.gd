@@ -102,17 +102,17 @@ func _previews(row: Dictionary) -> void:
 	check(support.result==7 and support.warning,"fire removes direct damage")
 	check(support.effect.contains("УР. 2") and support.effect.contains("+70%"),"result tier and actual vulnerability")
 	check(support.note.contains("+50"),"direct hit minimum")
-	check(support.stats=="0,51 с · 12,6 м","support shows the control cycle and reach without a damage stat")
+	check(support.stats=="0,26 с · 12,6 м","support shows the control cycle and reach without a damage stat")
 	var volley:=ADVICE.describe(forge,PATH.tower_card(1),row)
-	check(volley.stats.contains("3 × 26") and volley.stats.contains("0,85"),"burst and control interval")
+	check(volley.stats.contains("3 × 120") and volley.stats.contains("0,42"),"burst and control interval")
 	var charged:=row.duplicate()
 	charged.branch="power"
 	charged.boosts={"damage":50}
 	volley=ADVICE.describe(forge,PATH.tower_card(1),charged)
-	check(volley.stats.contains("3 × 45") and volley.stats.contains("0,95"),"preview keeps power and damage card")
+	check(volley.stats.contains("3 × 210") and volley.stats.contains("0,48"),"preview keeps power and damage card")
 	charged.boosts={"range":50,"rate":50}
 	support=ADVICE.describe(forge,PATH.tower_card(11),charged)
-	check(support.stats=="0,38 с · 18,9 м" and support.warning,"support inherits rate and range without losing the warning")
+	check(support.stats=="0,19 с · 18,9 м" and support.warning,"support inherits rate and range without losing the warning")
 	check(support.note.contains("+75"),"rate scales the guaranteed fire bonus on fusion")
 	var ice:=ADVICE.describe(forge,PATH.tower_card(51),artillery)
 	check(ice.result==52 and ice.effect.contains("50%") and ice.note.contains("+70%"),"slow and shatter are distinct")
@@ -152,7 +152,7 @@ func _previews(row: Dictionary) -> void:
 	_key(KEY_3)
 	var before: int=row.revision
 	check(forge.armed.get("target","")==row.id and row.forge_id==1 and forge.card_count(14)==1,"aimed fusion preview")
-	check(forge.action_hint().contains("37,8") and forge.action_hint().contains("37"),"preview keeps range boost and shows the new hit")
+	check(forge.action_hint().contains("37,8") and forge.action_hint().contains("Урон 170"),"preview keeps range boost and shows the new hit")
 	_key(KEY_3)
 	check(row.forge_id==6 and row.revision!=before and row.combined and xp.path.target==row.id,"explicit fusion starts guidance")
 
@@ -197,7 +197,7 @@ func _guide(row: Dictionary) -> void:
 	forge.clear_hand()
 	record.declined(forge,choices,picked)
 	check(record.missed.has(19) and record.next_run(catalog).contains(catalog[19].name),"only an available declined recipe")
-	check(ADVICE.closest_iv(forge).is_empty(),"late route can be terminal")
+	check(ADVICE.closest_iv(forge).contains(catalog[94].name),"lightning route continues from Tesla to Tide Whale")
 	forge.grant_card(14)
 	check(forge.fuse(row.id,14) and record.next_run(catalog).is_empty(),"suppress alternative once built")
 	var wall:={"type":"wall","x":6,"z":0}

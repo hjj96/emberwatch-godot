@@ -3,6 +3,7 @@ extends "res://tests/verify_tower_balance.gd"
 ## Both runs of a recipe involving support include an identical Rift Cannon.
 ## It can benefit from fire and consume frost. Measure the marginal damage
 ## after subtracting its solo run. No assumed conversion of slow into DPS.
+## Use --alternatives to measure only the additional routes.
 ## Append -- power or -- control to compare both ingredients with a branch.
 ## Add --allies to repeat support results with a basic and a tier II cannon.
 ## Add --size=30, --size=60, --size=90 or --size=100 to simulate an invested site.
@@ -67,14 +68,23 @@ func _run() -> void:
 			args.erase(option)
 	var total:=0
 	var extra:=0
-	for id in RECIPES.PAIRS:
+	var routes: Array[Array]=[]
+	if not args.has("--alternatives"):
+		for id in RECIPES.PAIRS:
+			routes.append([id,RECIPES.PAIRS[id]])
+	args.erase("--alternatives")
+	for source in RECIPES.EXTRA:
+		var link: Array=RECIPES.EXTRA[source]
+		routes.append([link[1],[source,link[0]]])
+	for route in routes:
+		var id: int=route[0]
 		if args.size() and str(id) not in args: continue
-		var pair: Array=RECIPES.PAIRS[id]
+		var pair: Array=route[1]
 		var support: bool=[id,pair[0],pair[1]].any(func(tower): return not _status_key(tower).is_empty())
-		_compare_pair(id,30 if support else 0)
+		_compare_pair(id,pair,30 if support else 0)
 		if allies and not _status_key(id).is_empty():
 			for helper in [3,12]:
-				_compare_pair(id,helper)
+				_compare_pair(id,pair,helper)
 				extra+=1
 		total+=1
 		if total%4==0: await process_frame
@@ -84,8 +94,7 @@ func _run() -> void:
 	print("FIELD PAIRS branch=",branch," count=",total," errors=",failures.size()," companions=",extra)
 	quit(0 if failures.is_empty() and total>0 else 1)
 
-func _compare_pair(id: int, helper: int) -> void:
-	var pair: Array=RECIPES.PAIRS[id]
+func _compare_pair(id: int, pair: Array, helper: int) -> void:
 	var points:=RANKS if id==62 else PACK
 	ally.hp=ally.max_hp if helper else 0
 	if helper and ally.forge_id!=helper: _install(ally,helper)
@@ -106,8 +115,9 @@ func _compare_pair(id: int, helper: int) -> void:
 	check(before>reference,"pair %d contributed no damage"%id)
 	var ratio:=(after-reference)/maxf(.1,before-reference)
 	var label:="PAIR" if helper in [0,30] else "ALLY"+str(helper)
+	if pair!=RECIPES.PAIRS[id]: label+="-%d+%d"%pair
 	print(label," ",id," ",snappedf(before,.1)," ",snappedf(after,.1)," ",snappedf(reference,.1)," ",snappedf(ratio,.001))
-	check(ratio>=1.2,"fusion %d gained less than 20%% on the pair (ally %d)"%[id,helper])
+	check(ratio>=1.2,"%d+%d fusion %d gained less than 20%% on the pair (ally %d)"%[pair[0],pair[1],id,helper])
 
 func _place(id: int, point: Vector2) -> Dictionary:
 	forge.grant_card(id)

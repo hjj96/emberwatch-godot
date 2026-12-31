@@ -72,6 +72,10 @@ func run() -> void:
 		var at:=Vector2(row.x,row.z)
 		check(row.type!="rock" and maxf(absf(at.x),absf(at.y))<=g.data.meta.limit,"unexpected resource "+row.id)
 		check(g._blocked(at,at,0.0,.1,"",false),"missing solid "+row.id)
+		check(at.distance_to(g.camp_center)>=24.5,"tree inside glade "+row.id)
+		if g.meshes.has(row.id):
+			var root_at:Vector3=g.meshes[row.id].position
+			check(Vector2(root_at.x,root_at.z).is_equal_approx(at),"art and trunk differ "+row.id)
 		if at.length()<=CLEARINGS.RADIUS:
 			close+=1
 			continue
@@ -89,12 +93,15 @@ func run() -> void:
 			if absf(shape[i])>52.: keep=false
 		check((shape in g.data.solids)==keep,"unexpected landmark collision "+str(shape[7]))
 	for row: Dictionary in source.resources:
-		if row.type!="rock" and Vector2(row.x,row.z).length()<=CLEARINGS.RADIUS:
+		var old:=Vector2(row.x,row.z)
+		if row.type=="tree" and old.length()<24.5:
+			check(not g._blocked(old,old,0.0,.1,"",false),"ghost trunk "+row.id)
+		if row.type!="rock" and old.length()<=CLEARINGS.RADIUS:
 			check(g.resources.has(row.id),"missing near resource "+row.id)
 		if not g.resources.has(row.id):
 			check(not g.meshes.has(row.id) and not forest.renewable.has(row.id),"hidden blocker or regrowth "+row.id)
 	check_batches(g,source)
-	check(close>=190 and close<=205 and far>=80 and far<=100,"unexpected density on the smaller map")
+	check(close>=110 and close<=130 and far>=80 and far<=100,"unexpected density at forest edge")
 	for group: Dictionary in forest.groves:
 		check(group.trees.size()==7,"portal grove density")
 		if group.trees.is_empty(): continue

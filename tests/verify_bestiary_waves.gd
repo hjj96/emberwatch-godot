@@ -2,6 +2,8 @@ extends SceneTree
 ## Real Frontier schedule, skinned actors, combat events and kill rewards.
 const MODE = preload("res://scenes/main_mode.gd")
 const ROSTER = preload("res://scenes/bestiary/threat_roster.gd")
+const FOREST := preload("res://scenes/enemy_roster.gd").FOREST
+const CHIEFS := ["B05-elder","B08-minotaur","B01-gorr","B02-matriarch"]
 const XP = preload("res://scenes/hero_experience.gd")
 const ACTOR = preload("res://scenes/bestiary/bestiary_actor.gd")
 var errors: Array[String] = []
@@ -13,6 +15,11 @@ func check(ok: bool, message: String) -> void:
 	if not ok:
 		errors.append(message)
 		push_error(message)
+
+func woodland(row: Dictionary) -> bool:
+	if not row.has("bestiary"):
+		return not row.get("bone",false) and row.type in ["runner","orc","champion","brute","flyer","guardian"]
+	return row.bestiary in CHIEFS if row.threat==6 else row.bestiary in FOREST
 
 func progression(mode: Node) -> void:
 	check(mode.PRESSURE.ROUND_SECONDS==1800 and mode.PRESSURE.BOSS_AT==1725, "round clock")
@@ -26,7 +33,14 @@ func progression(mode: Node) -> void:
 	var previous_fives:=0
 	var previous_sides := []
 	var counts := [68,88,108,128,148,164,180,192,208,224,240,256,272,288,304,320,332,348,364,380,392,400,400,399]
-	var initial_bosses := ["B01-gorr","B02-matriarch","B03-lich","B04-crab","B05-elder","B06-eclipse","B07-kraken","B08-minotaur","B09-glacier"]
+	var initial_bosses := ["B01-gorr","B02-matriarch","B05-elder","B01-gorr","B02-matriarch",
+			"B05-elder","B08-minotaur","B05-elder","B08-minotaur"]
+	check("08-reaver" in FOREST and "39-oak" in FOREST, "missing woodland signature creatures")
+	for id in ["09-abyss","31-mummy","37-glacier","38-magma","40-sand","60-throne"]:
+		check(ROSTER.UNITS.has(id) and id not in FOREST, "non-forest creature must stay in catalogue only "+id)
+	for id in CHIEFS:
+		var escort:=ROSTER.reinforcement({"bestiary":id})
+		check(woodland(escort) and escort.threat in [4,5], "off-theme replacement for "+id)
 	for wave in range(1, 25):
 		var plan: Dictionary = mode.plan(wave)
 		var population:=0
@@ -43,6 +57,7 @@ func progression(mode: Node) -> void:
 		var threat_sum:=0
 		var last_at: float = (wave-1)*mode.PRESSURE.STAGE_SECONDS
 		for row in plan.queue:
+			check(woodland(row), "off-theme dispatch %d"%wave)
 			check(row.startAt>=last_at and row.startAt<plan.started_at+mode.PRESSURE.ACTIVE_SECONDS,"dispatch outside assault")
 			last_at=row.startAt
 			if not sides.has(row.portal): sides.append(row.portal)
@@ -105,8 +120,8 @@ func progression(mode: Node) -> void:
 		var regular: int = plan.queue.size() - bosses.size()
 		check(ranged == roundi(regular * .30), "ranged share %d" % wave)
 		if wave < 6:
-			for id in ROSTER.UNITS:
-				if not id.begins_with("B") and int(id.left(2)) <= 15 and ROSTER.UNITS[id].debut == wave:
+			for id in FOREST:
+				if ROSTER.UNITS[id].debut == wave:
 					check(roster.has(id), "missing initial encounter " + id)
 		print("Ranged formations ", ranged, "/", regular, " species=", roster.size())
 		check(plan.queue == mode.plan(wave).queue, "unstable queue %d" % wave)
@@ -126,18 +141,17 @@ func progression(mode: Node) -> void:
 		print("FRONTIER round enemies=",round_enemies," xp=",available_xp," collected=",percent,"% level=",track.level)
 		track.free()
 	var portals: Array = mode.g.data.meta.portals
-	var rotation := ["B03-lich","B04-crab","B05-elder","B06-eclipse","B07-kraken",
-			"B08-minotaur","B09-glacier","B10-dragon","B01-gorr","B02-matriarch"]
 	for wave in range(25, 67):
 		var stage: Dictionary = mode.PRESSURE.plan(wave, portals, true, 25)
 		var named: Array = stage.queue.filter(func(row): return row.threat == 6)
-		var expected: String = rotation[floori((wave-26)/2.0) % rotation.size()] if wave % 2 == 0 else ""
+		var expected: String = CHIEFS[floori((wave-26)/2.0) % CHIEFS.size()] if wave % 2 == 0 else ""
 		var ranged: int = stage.queue.filter(ROSTER.shoots).size()
 		# A named boss and a reinforcement leader alternate after wave 25.
 		check(stage.population==(4000 if wave==25 else 3991),"endless population %d"%wave)
 		check(ranged == roundi((stage.queue.size() - named.size()) * .30), "endless ranged share %d" % wave)
 		check(named.size() == int(not expected.is_empty()) and (named.is_empty() or named[0].bestiary == expected), "endless boss %d" % wave)
 		for row in stage.queue:
+			check(woodland(row), "off-theme endless dispatch %d"%wave)
 			check(row.threat>=4 and row.hp==ROSTER.health(row),"endless retirement / fixed HP %d"%wave)
 			if row.has("bestiary"): check(row.hp==ROSTER.UNITS[row.bestiary].hp,"endless species HP")
 	var endless: Dictionary = mode.PRESSURE.plan(41, portals, true, 25)
@@ -242,7 +256,7 @@ func run() -> void:
 					seen[skin] = true
 			settle(raid, g.experience, foe)
 			kills += foe.get("initial_units",1)
-	check(seen.size() == 62, "missing " + str(ROSTER.UNITS.keys().filter(func(s): return not s.begins_with("B") and not seen.has(s))))
+	check(seen.size() == FOREST.size()+2 and seen.has_all(FOREST), "missing " + str(FOREST.filter(func(s): return not seen.has(s))))
 	check(bosses == {"B01-gorr":7, "B02-matriarch":9}, "wrong arrival " + str(bosses))
 	check(g.arcade_horde.warlord.boss.is_empty(), "premature Warlord")
 	check(kills == scheduled and g.arcade_horde.total_kills==kills, "missing kills %d / %d" % [kills,scheduled])
@@ -261,6 +275,6 @@ func _check_duplicate(raid: Node3D, skin: String) -> void:
 	raid._spawn(row)
 	check(raid.enemies.size() == size_before + 1 and row.bestiary == skin, "lost reinforcement")
 	var extra: Dictionary = raid.enemies.pop_back()
-	check(extra.threat in [4,5] and extra.bestiary != skin, "duplicate living boss " + skin)
+	check(woodland(extra) and extra.threat in [4,5] and extra.bestiary != skin, "duplicate living boss " + skin)
 	check(extra.hp==ROSTER.UNITS[extra.bestiary].hp and extra.max_hp==extra.hp,"replacement has its own fixed HP")
 	extra.node.free()

@@ -2,6 +2,24 @@ extends RefCounted
 ## Trim the authored terrain before building collision, navigation and batches.
 const MAIN = preload("res://scenes/main_mode.gd")
 const RADIUS := 32.0
+const GLADE_RADIUS := 24.5
+# Individually authored trees inside the old perimeter. Plant them in the
+# four corner groves, keeping the paths and the hero's movement rim open.
+const FOREST_EDGE := {
+	"tree-0":Vector2(-9,23.4), "tree-1":Vector2(-18.5,16.3),
+	"tree-2":Vector2(-22,15), "tree-3":Vector2(-26,8),
+	"tree-4":Vector2(-23.5,17), "tree-5":Vector2(15.5,20),
+	"tree-6":Vector2(24,9), "tree-7":Vector2(28,8.5),
+	"tree-8":Vector2(20.5,17), "tree-12":Vector2(-19,-21),
+	"fort-edge-tree-130":Vector2(-21,-14), "fort-edge-tree-131":Vector2(-25,-12),
+	"fort-edge-tree-132":Vector2(-17,-18), "fort-edge-tree-133":Vector2(-22,-19),
+	"fort-edge-tree-146":Vector2(-14.5,-21), "fort-edge-tree-134":Vector2(24,-10),
+	"fort-edge-tree-135":Vector2(19,-16), "fort-edge-tree-136":Vector2(23,-15),
+	"fort-edge-tree-137":Vector2(17,-19), "fort-edge-tree-147":Vector2(12,-23),
+	"fort-edge-tree-138":Vector2(-11.9,24.8), "fort-edge-tree-139":Vector2(-18,21),
+	"fort-edge-tree-140":Vector2(-14,24), "fort-edge-tree-148":Vector2(-6,26),
+	"fort-edge-tree-142":Vector2(13,22),
+}
 const LANE := 3.2
 const GATE_OFFSETS := [0.0,-.8,.4,-.4,.8]
 const GATE_INSET := 2.6
@@ -59,6 +77,11 @@ static func apply(game: Node3D) -> void:
 	for row: Dictionary in data.resources:
 		var at:=Vector2(row.x,row.z)
 		var id: String=row.id
+		if FOREST_EDGE.has(id):
+			at=FOREST_EDGE[id]
+			row.x=at.x
+			row.z=at.y
+			meshes[id].position=Vector3(at.x,game.ground(at),at.y)
 		# Stable IDs keep repeated visits identical and do not consume the
 		# procedural forest or wave RNG. Keep camp supplies even if moved.
 		var outer_tree: bool=row.type=="tree" and not row.get("campSupply",false) and at.length_squared()>RADIUS*RADIUS
@@ -70,6 +93,14 @@ static func apply(game: Node3D) -> void:
 			keep[id]=true
 	data.resources=data.resources.filter(func(row): return keep.has(row.id))
 	data.solids=data.solids.filter(func(shape): return _keep_solid(shape,keep))
+	# Reposition trunk blockers before Live builds the solid index.
+	for shape: Array in data.solids:
+		if FOREST_EDGE.has(shape[6]):
+			var at: Vector2=FOREST_EDGE[shape[6]]
+			shape[0]=at.x
+			shape[1]=at.y
+			shape[2]=at.x
+			shape[3]=at.y
 	_compact(game,keep)
 
 # A single tree may span several batches plus an initially hidden stump.

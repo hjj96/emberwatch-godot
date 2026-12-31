@@ -355,11 +355,11 @@ msgstr "Fast ×%d"
 msgid "Осадные ×%d"
 msgstr "Siege units ×%d"
 
-msgid "Налёт горгулий и виверн"
-msgstr "Gargoyle and Wyvern Raid"
+msgid "Наступление дубовых стражей"
+msgstr "Oak Guard Assault"
 
-msgid "Крылатые ×%d"
-msgstr "Winged ×%d"
+msgid "Стражи ×%d"
+msgstr "Oak Guards ×%d"
 
 msgid "%s · Удар героя ослабит босса на 4 с"
 msgstr "%s · Strike the boss to weaken it for 4 s"

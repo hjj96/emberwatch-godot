@@ -5,12 +5,13 @@ extends RefCounted
 
 # Widen both the marching files and their reservation grid. Otherwise
 # squads converging at a gate would simply fill the new gaps.
-const SPACING := 1.14
+const SPACING := 1.35
 # Keep the space allocated to each marcher when the mesh gets smaller.
 # Combat and navigation use the actual body, independent of this formation.
 const MARCH_SPACING := SPACING * maxf(1., .80 / preload("res://scenes/main_mode.gd").ACTOR_SCALE)
 const PITCH_MIN := 1.15 * SPACING
 const THINK := .14
+const MAX_CORRECTION := .52
 var health := PackedInt32Array()
 var slots := PackedVector2Array()
 var velocity := PackedVector2Array()
@@ -55,6 +56,10 @@ func blocked(g: Node3D, foe: Dictionary, p: Vector2) -> bool:
 	var r:=float(foe.stats.radius)
 	return p.distance_squared_to(g.position_xz)<pow(g.MAIN.HERO_BODY+r,2) or g._blocked(p,p,0.,r,"",false)
 
+# One-metre bins cover the interaction of the two widest ranks.
+static func _clearance(foe: Dictionary) -> float:
+	return clampf(float(foe.body_radius)+.09,.34,.50)
+
 static func _cell(at: Vector2) -> Vector2i:
 	return Vector2i((at/SPACING).round())
 
@@ -64,15 +69,46 @@ static func _cell(at: Vector2) -> Vector2i:
 # on a single tick. Expiry in siege time releases cells even after a kill.
 static func spread(raid: Node3D, taken: Dictionary[Vector2i,float]) -> void:
 	var now: float=raid.elapsed
+	# Formations on crossing paths can claim different goals while walking
+	# through each other. Sample one body per metre for local avoidance.
+	var ground: Dictionary[Vector2i,Vector3]={}
+	var air: Dictionary[Vector2i,Vector3]={}
 	for foe: Dictionary in raid.enemies:
-		if foe.hp>0: taken[_cell(foe.at)]=now+THINK
+		if foe.hp<=0: continue
+		taken[_cell(foe.at)]=now+THINK
+		var size:=_clearance(foe)
+		var at: Vector2=foe.at
+		var nearby:=air if foe.lift>=1.32 else ground
+		nearby[Vector2i(at.round())]=Vector3(at.x,at.y,size)
+		if foe.has("squad"):
+			for p: Vector2 in foe.formation:
+				nearby[Vector2i(p.round())]=Vector3(p.x,p.y,size)
 	for foe: Dictionary in raid.enemies:
 		if foe.hp>0 and foe.has("squad") and now>=foe.squad.next_order:
-			foe.squad._steer(raid.g,foe,taken,now)
+			foe.squad._steer(raid.g,foe,taken,now,air if foe.lift>=1.32 else ground)
 
-func _steer(g: Node3D, foe: Dictionary, taken: Dictionary[Vector2i,float], now: float) -> void:
+# Project the planned step away from occupied shoulders, keeping its
+# tangential motion. Correct only this marcher, within its normal budget.
+static func _avoid(p: Vector2, wish: Vector2, size: float, nearby: Dictionary[Vector2i,Vector3]) -> Vector2:
+	var center:=Vector2i(p.round())
+	var step:=wish.limit_length(MAX_CORRECTION)
+	for y in range(center.y-1,center.y+2):
+		for x in range(center.x-1,center.x+2):
+			var peer: Vector3=nearby.get(Vector2i(x,y),Vector3.ZERO)
+			if peer.z==0.: continue
+			var diff:=p-Vector2(peer.x,peer.y)
+			var d2:=diff.length_squared()
+			if d2<.00001 or d2>1.: continue
+			var d:=sqrt(d2)
+			var away:=diff/d
+			var minimum:=(size+peer.z-d)*.7
+			step+=away*maxf(0.,minimum-away.dot(step))
+	return step.limit_length(MAX_CORRECTION)
+
+func _steer(g: Node3D, foe: Dictionary, taken: Dictionary[Vector2i,float], now: float, nearby: Dictionary[Vector2i,Vector3]) -> void:
 	next_order=now+THINK
 	var positions: PackedVector2Array=foe.formation
+	var size:=_clearance(foe)
 	var side:=heading.orthogonal()
 	var at: Vector2=foe.at
 	var forward:=heading*minf(.55,float(foe.stats.speed)*THINK)
@@ -99,7 +135,7 @@ func _steer(g: Node3D, foe: Dictionary, taken: Dictionary[Vector2i,float], now: 
 		taken[cell]=next_order
 		# Approach the reserved place gradually. Fold back behind the
 		# point when a wall or a tree interrupts the direct path.
-		var correction:=(aim-p).limit_length(.52)
+		var correction:=_avoid(p,aim-p,size,nearby)
 		if blocked(g,foe,p+forward+correction):
 			correction=(at-p).limit_length(.4)
 			if blocked(g,foe,p+forward+correction):

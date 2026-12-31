@@ -14,17 +14,17 @@ const LOW_WATER:=.44
 const MAX_POCKETS:=13
 const TREE_REST:=120.0
 const BUILD_EDGE:=26.5
-const FOREST_MIN:=14.85
+const FOREST_MIN:=CLEARINGS.GLADE_RADIUS
 # Overlapping lobes create crowns of different ages and irregular outer edges,
 # not a belt of single silhouette trees around a square.
 const WOODLANDS: Array = [
-	[Vector2(-16,-13),Vector2(9.2,8.5),-.40,22],
+	[Vector2(-16,-13),Vector2(9.2,8.5),-.40,9],
 	[Vector2(-24,-21),Vector2(11.9,10.2),.34,17],
-	[Vector2(11,-19),Vector2(9.8,10.1),-.27,20],
+	[Vector2(11,-19),Vector2(9.8,10.1),-.27,9],
 	[Vector2(23,-22),Vector2(10.2,9.3),.40,13],
-	[Vector2(-17,15),Vector2(12.1,8.8),.54,20],
+	[Vector2(-17,15),Vector2(12.1,8.8),.54,8],
 	[Vector2(-24,24),Vector2(10.0,9.3),-.14,12],
-	[Vector2(7,22),Vector2(10.5,8.6),-.55,17],
+	[Vector2(7,22),Vector2(10.5,8.6),-.55,8],
 	[Vector2(18,26),Vector2(8.7,10.3),.37,13],
 ]
 var game: Node3D
@@ -181,7 +181,7 @@ func _supply_spot(rng: RandomNumberGenerator, section: int, reach: float, tries:
 	# slopes with more than one side open instead of rows lining the path.
 	for i in tries:
 		var angle:float=(float(section)+.5)*PI*.5+rng.randf_range(-.46,.46)
-		var at:=Vector2.from_angle(angle)*rng.randf_range(20.8,30.9)
+		var at:=Vector2.from_angle(angle)*rng.randf_range(FOREST_MIN,31.8)
 		if maxf(absf(at.x),absf(at.y))<17.3 or _in_approach(at) or not _clear(at,reach): continue
 		var y:float=game.ground(at)
 		if game._surface(at,game.data.wet)>.065 or absf(float(game.ground(at+Vector2(.86,.42)))-y)>.57: continue
@@ -215,16 +215,17 @@ func _fill_woodline(strikes: Array[Transform3D], wind_parts: Array, transforms: 
 		var lobe:Array=WOODLANDS[bank]
 		var rng:=RandomNumberGenerator.new()
 		rng.seed=12131+bank*8137+int(game.data.meta.limit)*191
+		# Keep building extensions where they are. Only the tree clusters
+		# move out, leaving uneven gaps between the four shoulders.
+		var center:Vector2=lobe[0]
+		if bank%2==0: center+=center.normalized()*7.5
 		var canopy:=0
 		for i in 235:
 			if canopy>=int(lobe[3]): break
 			var spin:=rng.randf_range(-PI,PI)
 			var radius:=sqrt(rng.randf())*(.94+.14*sin(spin*3.0+bank))
 			var scatter:=Vector2.from_angle(spin)*(lobe[1] as Vector2)*radius
-			var at:Vector2=lobe[0]+scatter.rotated(float(lobe[2]))
-			# The inner lobes have denser shade just beyond camp. Keep the
-			# outer lobes open enough near the edges to blend into the map.
-			if bank%2==0 and canopy<ceili(float(lobe[3])*.72) and at.length_squared()>BUILD_EDGE*BUILD_EDGE: continue
+			var at:=center+scatter.rotated(float(lobe[2]))
 			if at.length_squared()<FOREST_MIN*FOREST_MIN or _edge_reserved(at) or not _clear(at,1.39): continue
 			if game._surface(at,game.data.wet)>.065: continue
 			var y:float=game.ground(at)
@@ -242,25 +243,6 @@ func _fill_woodline(strikes: Array[Transform3D], wind_parts: Array, transforms: 
 			var stay_clear:=at.length_squared()<=BUILD_EDGE*BUILD_EDGE
 			_woodline_plant(id,at,y,index,rng,stay_clear,strikes,wind_parts,transforms)
 			canopy+=1
-	# Clumps of younger spruce fill the uneven inner shoulders. More
-	# open spaces remain on approach axes and in front of camp services.
-	var shoulders: Array[Vector2]=[Vector2(-12,-12),Vector2(11,-12),Vector2(-12,11),Vector2(15,9)]
-	for section in shoulders.size():
-		var rng:=RandomNumberGenerator.new()
-		rng.seed=401053+section*5903+int(game.data.meta.limit)*67
-		var spruces:=0
-		for i in 145:
-			if spruces>=7: break
-			var angle:=rng.randf_range(-PI,PI)
-			var radius:=sqrt(rng.randf())*6.4
-			var at:=shoulders[section]+Vector2.from_angle(angle)*radius
-			if at.length_squared()<FOREST_MIN*FOREST_MIN or not extension_allowed(at) or not _clear(at,1.16): continue
-			if game._surface(at,game.data.wet)>.065: continue
-			var y:float=game.ground(at)
-			if absf(float(game.ground(at+Vector2(.86,.43)))-y)>.57: continue
-			var id:="forest-shoulder-%d-%02d"%[section,spruces]
-			_woodline_plant(id,at,y,strikes.size(),rng,true,strikes,wind_parts,transforms)
-			spruces+=1
 
 func _woodline_plant(id: String,at: Vector2,y: float,index: int,rng: RandomNumberGenerator,stays: bool,
 		strikes: Array[Transform3D],wind_parts: Array,transforms: Array) -> void:
@@ -291,7 +273,7 @@ func _fill_groves() -> void:
 			var at:=center+outward*depth+right*lateral*side
 			if CLEARINGS.approach(at,game.data.meta.limit): continue
 			if not _clear(at,1.28) or game._surface(at,game.data.wet)>.065 or _reserved(at,group): continue
-			if at.length_squared()<24.0*24.0: continue
+			if at.length_squared()<FOREST_MIN*FOREST_MIN: continue
 			var y:float=game.ground(at)
 			if absf(float(game.ground(at+Vector2(.75,.35)))-y)>.61: continue
 			var i:=strikes.size()

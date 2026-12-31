@@ -22,7 +22,10 @@ func _perimeter(fort: Node3D,kind: String,price: int,free: bool) -> void:
 	check(not mode.reason(build.snap(kind,Vector2(1,-10),0)).is_empty(),tag+"reach limit")
 	g.position_xz=Vector2(-7,6)
 	check(mode.reason(build.snap(kind,Vector2(-3,12),0))=="",tag+"trunk has clearance")
-	check(mode.place(kind,Vector2(-11,2))=="",tag+"cannot build through a tree")
+	check(mode.reason(build.snap(kind,Vector2(-11,2),0))=="",tag+"old trunk still blocks the glade")
+	g.position_xz=Vector2(-16,13)
+	var tree: Dictionary=g.resources["tree-1"]
+	check(mode.place(kind,Vector2(tree.x,tree.z))=="" and g.message=="Мешает дерево",tag+"cannot build through a tree")
 	g.position_xz=Vector2(0,2)
 	check(mode.reason(build.snap(kind,Vector2(11,4),0))=="",tag+"removed rock still blocks construction")
 	check(mode.place(kind,Vector2(1,0))=="",tag+"camp protected")

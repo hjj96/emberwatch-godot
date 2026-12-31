@@ -116,13 +116,12 @@ func launch(row: Dictionary, foe: Dictionary, muzzle: Vector3, damage: int) -> v
 	var scale_at_launch: float=g.build.upgrades.projectile_scale(row)
 	serial+=1
 	var key: int=foe.node.get_instance_id()
-	var extra: String=row.get("forge_spares","")
 	# Keep the normal timeout but allow bolts from extended-range towers to arrive.
 	var lifetime:=maxf(1.0,muzzle.distance_to(initial)*1.3/speed)
 	promised[key]=int(promised.get(key,0))+damage
 	var next: Vector3=muzzle.move_toward(initial,0.12)
 	bolts.append({"id":1,"revision":row.get("revision",0),"slot":slot,"key":key,"from":from,"pos":next,"line":next,"arc":bolt_arc(muzzle,initial),"goal":initial,"foe":foe,"rig":row.id,
-		"mount":row.get("mount",""),"projectile_scale":scale_at_launch,"damage":damage,"extra":extra,"style":style,"tone":tone,
+		"mount":row.get("mount",""),"projectile_scale":scale_at_launch,"damage":damage,"style":style,"tone":tone,
 		"life":0.0,"lifetime":lifetime,"speed":speed,"branch":branch,"part":0 if branch=="power" else posmod(spin,3)})
 	_draw(slot,muzzle,next,tone,branch=="power",scale_at_launch)
 	g.battle_forge.combat.fx.standard_cast(muzzle,initial,"turret",branch)
@@ -193,8 +192,6 @@ func tick(dt: float) -> void:
 				for other in nearby:
 					if battle.tower_hit(other,roundi(shot.damage*.5),shot.from,false)>0: count+=1
 					if g.arcade_horde: g.arcade_horde.targets.fired(other,shot.rig)
-				if not shot.extra.is_empty() and g.battle_forge:
-					g.battle_forge.bolt_contact(shot.extra,foe,shot.from,shot.damage)
 				if g.arcade_horde: g.arcade_horde.record.hit(g,shot,foe.at,"hit",count)
 				g.events.append({"kind":"arcadeBoltHit","source":shot.rig,"target":foe.id,"at":foe.at,
 					"damage":dealt,"style":shot.style,"branch":shot.branch})

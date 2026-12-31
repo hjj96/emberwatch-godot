@@ -76,9 +76,6 @@ msgstr "LEVEL  %d"
 msgid "ОПЫТ    %d / %d"
 msgstr "XP    %d / %d"
 
-msgid "Журнал рецептов"
-msgstr "Recipe Journal"
-
 msgid "Герой"
 msgstr "Hero"
 
@@ -411,9 +408,6 @@ msgstr "DEFEND THE FLAME"
 
 msgid "Защити костёр и повергни вождя"
 msgstr "Defend the campfire and defeat the Chieftain"
-
-msgid "Все башни и последовательности слияния"
-msgstr "Browse towers and fusion recipes"
 
 msgid "Не удалось сохранить настройки графики (%s)"
 msgstr "Could not save graphics settings (%s)"
@@ -1147,23 +1141,11 @@ msgstr "Cannon"
 msgid "Яд"
 msgstr "Poison"
 
-msgid "Магия"
-msgstr "Magic"
-
 msgid "Молния"
 msgstr "Lightning"
 
 msgid "Огонь"
 msgstr "Fire"
-
-msgid "Заморозка"
-msgstr "Ice"
-
-msgid "Область удара"
-msgstr "Blast Radius"
-
-msgid "Прямой урон"
-msgstr "Direct Damage"
 
 msgid "Повтор"
 msgstr "Repeat"
@@ -1171,191 +1153,8 @@ msgstr "Repeat"
 msgid "Разряд"
 msgstr "Shock"
 
-msgid "Поджог"
-msgstr "Burn"
-
-msgid "Холод"
-msgstr "Chill"
-
-msgid "КУЗНИЦА"
-msgstr "FORGE"
-
-msgid "Книга башен"
-msgstr "Recipe Journal"
-
-msgid "КАРТЫ"
-msgstr "CARDS"
-
-msgid "ВЕРСТАК"
-msgstr "WORKBENCH"
-
-msgid "Новое орудие"
-msgstr "New Tower"
-
-msgid "Сменить основу"
-msgstr "Change Base"
-
-msgid "Очистить"
-msgstr "Clear"
-
-msgid "Показать атаку"
-msgstr "Preview Attack"
-
-msgid "Другая раскладка"
-msgstr "Switch Layout"
-
-msgid "КНИГА БАШЕН"
-msgstr "RECIPE JOURNAL"
-
-msgid "Показать все рецепты"
-msgstr "Show All Recipes"
-
-msgid "ЛЕГЕНДА   %02d"
-msgstr "LEGEND   %02d"
-
-msgid "Загадка №%d"
-msgstr "Mystery #%d"
-
-msgid "Пять карт"
-msgstr "Five Cards"
-
-msgid "Легенды   %d / %d"
-msgstr "Legends   %d / %d"
-
-msgid "Скрыть неоткрытые"
-msgstr "Hide Undiscovered"
-
-msgid "Выбери башню для сборки. За знаком вопроса спрятана подсказка."
-msgstr "Choose a tower to build. Select a question mark for a hint."
-
-msgid "Просмотр схем не открывает рецепты. Собери их самостоятельно, чтобы пополнить книгу."
-msgstr "Build a tower yourself to unlock its recipe. Viewing a pattern alone won't unlock it."
-
-msgid "К верстаку"
-msgstr "Workbench"
-
-msgid "Все карты «%s» уже на поле."
-msgstr "All %s cards are already on the board."
-
-msgid "В центр поставь орудие. Стихия подходит в любую из клеток вокруг."
-msgstr "Place a weapon in the center. Elements go in any surrounding slot."
-
-msgid "Сначала выбери карту слева."
-msgstr "Choose a card on the left first."
-
-msgid "Уже пять карт. Замени карту на поле или сними одну нажатием."
-msgstr "Five cards placed. Replace a card or click one to remove it."
-
-msgid "Не удалось записать открытия на диск."
-msgstr "Could not save your discoveries."
-
-msgid "Башни   %d / %d       ·       Схемы   %d / %d"
-msgstr "Towers   %d / %d       ·       Patterns   %d / %d"
-
-msgid "Карты   %d / %d"
-msgstr "Cards   %d / %d"
-
-msgid "Пустая клетка"
-msgstr "Empty slot"
-
-msgid "Завершает новую схему"
-msgstr "Completes a new pattern"
-
-msgid "Вороны перестанут ловить камни."
-msgstr "Ravens will stop catching rocks."
-
-msgid "Жуки больше не будут отмечать цель."
-msgstr "Beetles will stop marking targets."
-
-msgid "Метеориты сменятся ударом вокруг башни."
-msgstr "A blast around the tower replaces the meteors."
-
-msgid "Вместо превращения в овец появится луч."
-msgstr "A beam replaces the sheep spell."
-
-msgid "Выбери карту слева и укажи клетку. Чтобы снять карту, нажми на неё ещё раз."
-msgstr "Choose a card on the left, then a slot. Click a placed card to remove it."
-
-msgid "Загадка №%d   ·   %s"
-msgstr "Mystery #%d   ·   %s"
-
-msgid "Зелёные клетки сразу дадут новый рецепт. Другие клетки тоже доступны."
-msgstr "Green slots unlock a recipe immediately. You can still use other slots."
-
-msgid "Выбрана карта «%s». Можно заменить карту на поле."
-msgstr "%s selected. You can replace a card on the board."
-
-msgid "Выбери заморозку слева. Поставь один лёд над орудием, а второй под ним."
-msgstr "Choose Ice on the left. Place one Ice card above the weapon and one below."
-
-msgid "Просмотр"
-msgstr "Preview"
-
-msgid "Новое открытие!"
-msgstr "New discovery!"
-
-msgid "Рецепт открыт"
-msgstr "Recipe unlocked"
-
-msgid "Просмотр легенды"
-msgstr "Legend preview"
-
-msgid "Новая легенда!"
-msgstr "New legend!"
-
-msgid "Легенда"
-msgstr "Legend"
-
-msgid "Дополнительное усиление   ·   "
-msgstr "Bonus   ·   "
-
-msgid "Вторая форма   ·   "
-msgstr "Alternate attack   ·   "
-
-msgid "Есть ещё одна раскладка для тех же карт."
-msgstr "These cards also form another pattern."
-
-msgid "Переставь обе стихии на середины противоположных сторон."
-msgstr "Move the two elements to the middle slots on opposite sides."
-
-msgid "Переставь обе стихии в два угла на одной стороне поля."
-msgstr "Move both elements to the corners on the same side of the board."
-
-msgid "Схемы можно вращать и отражать. Приоритет у самой длинной. Остальные карты дают бонусы."
-msgstr "Rotate or mirror patterns. The largest match wins. Extra cards grant bonuses."
-
-msgid "Из тех же карт можно собрать второй вариант атаки."
-msgstr "Rearrange the same cards to unlock another attack."
-
-msgid "Подходит несколько схем. Выбери одну."
-msgstr "Several patterns match. Choose one."
-
-msgid "Открыть №%02d"
-msgstr "Unlock #%02d"
-
-msgid "Испытать этот рецепт"
-msgstr "Try this recipe"
-
 msgid "Земля и воздух"
 msgstr "Ground and Air"
-
-msgid "с усилением"
-msgstr "boosted"
-
-msgid "базовые параметры"
-msgstr "base stats"
-
-msgid "группа или летун"
-msgstr "group or flying target"
-
-msgid "от двух целей"
-msgstr "at least two targets"
-
-msgid "нужна цель на фланге"
-msgstr "needs a flanking target"
-
-msgid "засада по краям"
-msgstr "ambush on the flanks"
 
 msgid "метра"
 msgstr "meters"
@@ -1366,74 +1165,8 @@ msgstr "meter"
 msgid "метров"
 msgstr "meters"
 
-msgid "Выбери руну"
-msgstr "Choose a Rune"
-
-msgid "Руна попадёт на верстак. Карты орудий дают за повышение уровня."
-msgstr "Your rune goes to the workbench. Level up to earn tower cards."
-
-msgid "Отложить выбор"
-msgstr "Choose Later"
-
-msgid "ВЫБЕРИ РУНУ"
-msgstr "CHOOSE A RUNE"
-
-msgid "В запасе   ×%d"
-msgstr "In stock   ×%d"
-
-msgid "Выбор руны  (%d)"
-msgstr "Choose Rune  (%d)"
-
-msgid "Улучшить"
-msgstr "Upgrade"
-
-msgid "К установке"
-msgstr "Place Tower"
-
-msgid "Орудие · %s"
-msgstr "Weapon · %s"
-
-msgid "Карты и руны · верстак"
-msgstr "Cards and Runes · Workbench"
-
-msgid "БОЕВАЯ КУЗНИЦА  ·  %02d"
-msgstr "BATTLE FORGE  ·  %02d"
-
-msgid "Выбери карту и клетку. Нажми на занятую клетку, чтобы снять карту."
-msgstr "Choose a card, then a slot. Click an occupied slot to remove its card."
-
-msgid "Для этой схемы пока не хватает карт. Выбери другие карты или дождись следующего выбора."
-msgstr "You need more cards for this pattern. Try other cards or wait for the next pick."
-
-msgid "Нет карты основы. Выбери доступное орудие или получи его при повышении уровня."
-msgstr "No base card. Choose an available weapon or get one when you level up."
-
-msgid "При улучшении можно переставить карты орудия. Снятые карты вернутся в запас."
-msgstr "Rearrange cards as you upgrade. Removed cards return to your inventory."
-
-msgid "ОСНОВА  ·  %s  ·  %02d"
-msgstr "BASE  ·  %s  ·  %02d"
-
-msgid "Не удалось сохранить рецепт башни."
-msgstr "Could not save the tower recipe."
-
 msgid "Все"
 msgstr "All"
-
-msgid "Основы"
-msgstr "Bases"
-
-msgid "1 слияние"
-msgstr "1 Fusion"
-
-msgid "2 слияния"
-msgstr "2 Fusions"
-
-msgid "3 слияния"
-msgstr "3 Fusions"
-
-msgid "ЖУРНАЛ РЕЦЕПТОВ"
-msgstr "RECIPE JOURNAL"
 
 msgid "%d башен"
 msgstr "%d towers"
@@ -1468,44 +1201,20 @@ msgstr "Vulnerability"
 msgid " м"
 msgstr " m"
 
-msgid "КАК СОБРАТЬ"
-msgstr "HOW TO BUILD"
-
-msgid "На поле"
-msgstr "On the Field"
-
 msgid "Из инвентаря"
 msgstr "From Inventory"
-
-msgid "Результат"
-msgstr "Result"
 
 msgid "Наведи прицел на башню и нажми цифру подсвеченной карты."
 msgstr "Aim at the tower and press the number on the highlighted card."
 
-msgid "БАЗОВАЯ БАШНЯ"
-msgstr "BASE TOWER"
-
-msgid "Наведи прицел на землю и нажми цифру карты над шкалой опыта. Поверни силуэт колёсиком. Левая кнопка мыши ставит башню, правая отменяет установку."
-msgstr "Aim at the ground and press the number on a card above the XP bar. Scroll to rotate. Left-click to build or right-click to cancel."
-
-msgid "Рецепты с этой башней"
-msgstr "Recipes Using This Tower"
-
 msgid "Нет карты · Выбери это орудие при повышении уровня"
 msgstr "No card · Choose this tower when you level up"
-
-msgid "Такого слияния не существует"
-msgstr "These towers cannot be fused"
 
 msgid "Для поворота этого орудия не хватает места рядом с другой башней."
 msgstr "Too close to another tower to turn freely."
 
 msgid "Наведи прицел на башню"
 msgstr "Aim at a tower"
-
-msgid "Для улучшения нужна башня"
-msgstr "Choose a tower to upgrade"
 
 msgid "%s   ·   %s +%d%%   ·   Всего +%d%%"
 msgstr "%s   ·   %s +%d%%   ·   Total +%d%%"
@@ -1738,9 +1447,6 @@ msgstr "Single shot"
 msgid "Баллиста бьёт по ближайшему орку на линии огня. Увеличенный болт наносит половину урона соседним целям."
 msgstr "The ballista targets the nearest orc in its line of fire. Larger bolts also deal half damage to nearby enemies."
 
-msgid "Оставь линию огня открытой. Вторая карта баллисты даст Скорострел."
-msgstr "Keep the line of fire clear. Fuse a second Ballista card to get the Repeater."
-
 msgid "Удар по группе"
 msgstr "Group attack"
 
@@ -1771,9 +1477,6 @@ msgstr "Poison drains health for 2.18 s. The next bolt seeks out an enemy that h
 msgid "Поставь у входа. У яда будет время подействовать."
 msgstr "Place it near the entrance to give the poison time to work."
 
-msgid "Смочи кончик болта каплей из зелёной склянки."
-msgstr "Tip a bolt with a drop from the green vial."
-
 msgid "Баллиста с магией"
 msgstr "Magic Ballista"
 
@@ -1786,9 +1489,6 @@ msgstr "A second bow sometimes appears above the Ballista and repeats its shot a
 msgid "Силуэт лука выдаёт второй выстрел ещё до того, как появится болт."
 msgstr "Watch for the outline of a bow. It appears just before the second bolt flies."
 
-msgid "Что подарит тетиве волшебного двойника?"
-msgstr "What would give a bowstring a magical twin?"
-
 msgid "Баллиста с молнией"
 msgstr "Lightning Ballista"
 
@@ -1797,12 +1497,6 @@ msgstr "Side arc"
 
 msgid "От цели к ближайшему врагу перескакивает молния. Увеличенный болт задевает и других соседей, не сокращая цепь."
 msgstr "Lightning jumps from the target to the nearest enemy. Larger bolts graze bystanders without shortening the chain."
-
-msgid "Дальше второго врага искра не пойдёт. Вторая молния превратит лук в катушку, а выстрел уступит место разряду."
-msgstr "The spark stops at the second enemy. Add another Lightning card to turn the bow into a coil that fires electric arcs."
-
-msgid "Пусть по тетиве пробежит искра грозы."
-msgstr "Run a spark of lightning along the bowstring."
 
 msgid "Баллиста с огнём"
 msgstr "Fire Ballista"
@@ -1816,9 +1510,6 @@ msgstr "The bolt chars its target and nearby enemies. For 2.18 s they take %d%% 
 msgid "Ставь перед другими башнями, чтобы они успели ударить по обугленной цели."
 msgstr "Place it ahead of other towers so they can hit the target while it's charred."
 
-msgid "Чем поджечь фитиль на стреле?"
-msgstr "What could light the fuse on an arrow?"
-
 msgid "Катапульта с ядом"
 msgstr "Poison Catapult"
 
@@ -1827,12 +1518,6 @@ msgstr "Poison vial"
 
 msgid "Вместо камня летит склянка. При ударе яд попадает на всех, кого задели осколки. Земля остаётся чистой."
 msgstr "Launches a vial in place of a rock. Shards poison everyone they hit, leaving the ground clear."
-
-msgid "Целься в сомкнувшиеся ряды. Чтобы отравить землю, доведи яд до кипения."
-msgstr "Aim for tightly packed ranks. Bring the poison to a boil to taint the ground."
-
-msgid "Вместо камня положи в ковш зелёную склянку."
-msgstr "Put a green vial in the sling in place of a rock."
 
 msgid "Катапульта с магией"
 msgstr "Magic Catapult"
@@ -1846,9 +1531,6 @@ msgstr "The rock sometimes splits in midair. Its twin lands a little farther awa
 msgid "Особенно полезно против двух шеренг подряд."
 msgstr "Works best against two rows marching in quick succession."
 
-msgid "Какая руна раздвоит камень в полёте?"
-msgstr "Which rune can split a rock in flight?"
-
 msgid "Катапульта с молнией"
 msgstr "Lightning Catapult"
 
@@ -1861,9 +1543,6 @@ msgstr "When the rock hits, lightning strikes the nearest orc just outside the b
 msgid "Лови метателей, которые держатся в стороне от основной группы."
 msgstr "Pick off throwers who hang back from the main group."
 
-msgid "Притяни к ковшу грозовую тучу."
-msgstr "Draw a storm cloud to the sling."
-
 msgid "Катапульта с огнём"
 msgstr "Fire Catapult"
 
@@ -1872,12 +1551,6 @@ msgstr "Blazing rocks"
 
 msgid "Раскалённый камень обугливает всех задетых врагов. На 2,18 с они получают на %d%% больше урона от башен и героя."
 msgstr "A red-hot rock chars everyone it hits. For 2.18 s, they take %d%% more damage from towers and the hero."
-
-msgid "Второй огонь оставит воронку на земле для следующей группы."
-msgstr "A second Fire card leaves a crater for the next group."
-
-msgid "Раскали камень, пока он лежит в ковше."
-msgstr "Heat the rock while it's still in the sling."
 
 msgid "Пушка с ядом"
 msgstr "Poison Cannon"
@@ -1891,9 +1564,6 @@ msgstr "Only the first orc hit takes poison damage. The blast deals normal damag
 msgid "Хороший выбор, когда впереди идёт один тяжёлый враг."
 msgstr "A good choice against a single heavy enemy leading the charge."
 
-msgid "Какой настой оставит зелёный след на ядре?"
-msgstr "What brew would leave a green streak on a cannonball?"
-
 msgid "Пушка с магией"
 msgstr "Magic Cannon"
 
@@ -1902,12 +1572,6 @@ msgstr "Echoing shot"
 
 msgid "У среза ствола иногда возникает малое кольцо. Из него следом за первым вылетает призрачное ядро."
 msgstr "A small ring sometimes forms at the muzzle. A ghostly cannonball flies through it just behind the first shot."
-
-msgid "Добавь ещё одну руну, и второе кольцо откроется в тылу врага."
-msgstr "Add another rune to open a second ring behind enemy lines."
-
-msgid "Призови на помощь пушкарю одну волшебную руну."
-msgstr "Give the gunner a single magic rune."
 
 msgid "Пушка с молнией"
 msgstr "Lightning Cannon"
@@ -1921,9 +1585,6 @@ msgstr "After the blast, a spark seeks out the nearest surviving orc and strikes
 msgid "Парные контакты у дула вспыхивают перед разрядом."
 msgstr "The twin contacts at the muzzle flash just before the spark leaps out."
 
-msgid "Заряди пушку самой грозой."
-msgstr "Load the cannon with the power of a storm."
-
 msgid "Пушка с огнём"
 msgstr "Fire Cannon"
 
@@ -1933,12 +1594,6 @@ msgstr "Incendiary shot"
 msgid "Ядро обугливает врагов в радиусе попадания. На 2,18 с они получают на %d%% больше урона от башен и героя."
 msgstr "The cannonball chars enemies in the blast radius. For 2.18 s, they take %d%% more damage from towers and the hero."
 
-msgid "Ещё один огонь превратит отдельные выстрелы в полосу горящей смолы."
-msgstr "Another Fire card turns individual shots into a strip of burning tar."
-
-msgid "Одной искры хватит для пушечного фитиля."
-msgstr "A single spark will light the cannon fuse."
-
 msgid "Скорострел"
 msgstr "Repeater"
 
@@ -1947,12 +1602,6 @@ msgstr "Three-shot burst"
 
 msgid "Три направляющие срабатывают по очереди. Если перед башней три бегуна, каждому достанется по болту. Если один, все три полетят в него."
 msgstr "Three rails fire in sequence. Three runners each get a bolt. A lone runner takes all three."
-
-msgid "Хорошо прикрывает пролом. Молния объединит три выстрела в один тяжёлый болт."
-msgstr "Great for covering a breach. Lightning combines the three shots into one heavy bolt."
-
-msgid "К одной тетиве приставь ещё две. Кто выстрелит первым?"
-msgstr "Set two more bowstrings beside the first. Which will fire first?"
 
 msgid "Огненная мельница"
 msgstr "Fire Mill"
@@ -1966,9 +1615,6 @@ msgstr "With each full turn, every blade flings a crescent of fire in the direct
 msgid "Ставь между двумя подходами. Когда лопасти замедляются, скоро наступит пауза."
 msgstr "Place it between two lanes. When the blades slow down, a pause is coming."
 
-msgid "Две искры на одной оси приведут лопасти в движение."
-msgstr "Two sparks on one axle will set the blades spinning."
-
 msgid "Зубья гадюки"
 msgstr "Viper Fangs"
 
@@ -1978,20 +1624,11 @@ msgstr "Fan of blades"
 msgid "Три отравленных клинка летят веером. Промахнувшиеся лезвия застревают в земле и ранят первого, кто на них наступит."
 msgstr "Three poisoned blades fan out. Any that miss stick in the ground and wound the first enemy to step on them."
 
-msgid "На земле лежат до трёх ножей до нового залпа. Попробуй переставить обе склянки в углы."
-msgstr "Up to three blades lie in wait until the next volley. Try moving both vials to the corners."
-
-msgid "У гадюки два клыка. Оба хранят один и тот же яд."
-msgstr "A viper has two fangs. Both hold the same venom."
-
 msgid "Клыки у прохода"
 msgstr "Fang trap"
 
 msgid "Баллиста вгоняет два кинжала в землю по краям прохода. Каждый клинок ждёт своего врага и отравляет его при первом шаге."
 msgstr "The Ballista plants a dagger on each side of the lane. Each blade waits for an enemy and poisons the first one to step on it."
-
-msgid "Два угла на одной стороне готовят засаду. Верни яд на противоположные стороны для стрельбы веером."
-msgstr "Use two corners on the same side for an ambush. Move the poison back to opposite sides to fire a fan of blades."
 
 msgid "Башня Теслы"
 msgstr "Tesla Tower"
@@ -2005,9 +1642,6 @@ msgstr "The first orc in range charges a copper sphere. When a second arrives, l
 msgid "Ставь между двумя подходами. Если второй враг не придёт, шар разрядится в первого."
 msgstr "Place it between two lanes. If no second enemy arrives, the sphere discharges into the first."
 
-msgid "Две молнии тянут тетиву в разные стороны. Что останется от лука, когда они встретятся?"
-msgstr "Two bolts of lightning pull the string in opposite directions. What will become of the bow when they meet?"
-
 msgid "Вороны Одина"
 msgstr "Odin's Ravens"
 
@@ -2016,12 +1650,6 @@ msgstr "Interception"
 
 msgid "Хугин ловит камень в полёте. Мунин роняет его на метателя. Пока вороны заняты, сама баллиста продолжает стрелять."
 msgstr "Huginn catches a rock in flight. Muninn drops it on the thrower. The Ballista keeps firing while the ravens are away."
-
-msgid "Пустые насесты означают, что второй камень пройдёт. Третья руна сменит перехват на превращение врагов."
-msgstr "Empty perches mean the next rock will get through. A third rune trades interception for transformation."
-
-msgid "По краям лука зажги две одинаковые руны. На каждую сядет по птице."
-msgstr "Light a matching rune at each end of the bow. A bird will perch on each one."
 
 msgid "Скальный исполин"
 msgstr "Stone Giant"
@@ -2035,9 +1663,6 @@ msgstr "A heavy boulder stops the charge of the orc at the center of the impact 
 msgid "Пока противовес медленно опускается, прикрой проход быстрой баллистой."
 msgstr "Cover the lane with a fast Ballista while the counterweight drops back into place."
 
-msgid "Для одной скалы собери три одинаковых рычага."
-msgstr "Fit three matching levers to lift a single boulder."
-
 msgid "Метеорит"
 msgstr "Meteor"
 
@@ -2047,20 +1672,11 @@ msgstr "Meteor strike"
 msgid "Раскалённый камень падает отвесно и оставляет горящую воронку. Катапульта берёт на прицел даже одиночного вожака."
 msgstr "A blazing rock plunges straight down and leaves a burning crater. The Catapult will even target a lone leader."
 
-msgid "Растущая тень выдаёт место падения. Третий огонь даст больше воронок, но каждая ударит слабее."
-msgstr "Watch the growing shadow to see where it will hit. A third Fire card creates more craters, each with a weaker impact."
-
-msgid "Камню предстоит накалиться с двух сторон."
-msgstr "Heat the rock from both sides."
-
 msgid "Огненные клещи"
 msgstr "Fiery pincers"
 
 msgid "Расколотый метеорит падает двумя половинами по краям отряда. В центре остаётся свободный проход."
 msgstr "The meteor splits in two. One half strikes each flank of the squad, leaving a clear path down the middle."
-
-msgid "Два угла на одной стороне прикрывают фланги. Против одиночного вожака верни огонь по бокам ковша."
-msgstr "Two corners on the same side cover both flanks. For a lone leader, move the flames back to opposite sides of the sling."
 
 msgid "Болотный улей"
 msgstr "Swamp Hive"
@@ -2070,12 +1686,6 @@ msgstr "Swarm mark"
 
 msgid "Кокон лопается. Три жука вцепляются в орка с самым большим запасом здоровья. Соседние баллисты сосредотачивают огонь на их жертве."
 msgstr "A cocoon bursts open. Three beetles latch onto the orc with the most health. Nearby ballistas focus their fire on the marked target."
-
-msgid "После гибели цели рой ищет следующую. Ставь рядом со скорострелом. Ещё одна порция яда заменит рой лужей."
-msgstr "The swarm moves on when its target dies. Pair it with a Repeater. More poison turns the swarm into a puddle."
-
-msgid "Из двух капель яда вылупится целый выводок."
-msgstr "Two drops of poison will hatch a whole brood."
 
 msgid "Смерч"
 msgstr "Tornado"
@@ -2089,9 +1699,6 @@ msgstr "A tornado sweeps out from the Campfire toward the chosen squad, scatteri
 msgid "Нацелься на передний ряд. Вихрь пройдёт по всей колонне, даже если орки уже свернули к пролому."
 msgstr "Aim at the front rank. The tornado sweeps the whole column even if the orcs have turned toward a breach."
 
-msgid "Что будет, если колдовской ветер встретит молнию?"
-msgstr "What happens when a magic wind meets lightning?"
-
 msgid "Пороховая праща"
 msgstr "Powder Sling"
 
@@ -2103,9 +1710,6 @@ msgstr "The Catapult lobs an iron bomb over enemy shields. It bounces once, roll
 
 msgid "Пока горит фитиль, можно успеть стянуть к бомбе ещё несколько врагов."
 msgstr "You have time to pull more enemies toward the bomb while its fuse burns."
-
-msgid "Камень научится взрываться, если к жару прибавить порох."
-msgstr "Add gunpowder to the heat to make a rock explode."
 
 msgid "Пулемёт"
 msgstr "Machine Gun"
@@ -2119,9 +1723,6 @@ msgstr "Five barrels spin faster while enemies stay in the firing arc. A whole b
 msgid "При резком повороте пулемёт теряет разгон. Ставь вдоль длинного подхода."
 msgstr "A sharp turn costs the gun its momentum. Place it along a long, straight lane."
 
-msgid "Поставь рядом три одинаковых ствола."
-msgstr "Line up three matching barrels."
-
 msgid "Смоляная струя"
 msgstr "Tar Jet"
 
@@ -2130,12 +1731,6 @@ msgstr "Ground fire"
 
 msgid "Плоское сопло льёт горящую смолу под ноги оркам. После поворота орудия на земле остаётся узкая чёрная полоса с огненным краем."
 msgstr "A flat nozzle sprays burning tar at the orcs' feet. As it turns, it leaves a narrow black trail edged with fire."
-
-msgid "Третий огонь даст управляемую струю. Она бьёт сильнее, но полоса на земле исчезнет."
-msgstr "A third Fire card gives you a steerable jet. It hits harder but leaves no trail."
-
-msgid "Два факела расплавят даже самую густую смолу."
-msgstr "Two torches will melt even the thickest tar."
 
 msgid "Ядовитая мортира"
 msgstr "Poison Mortar"
@@ -2146,20 +1741,11 @@ msgstr "Rear airburst"
 msgid "Круто поднятый ствол перебрасывает капсулу через передний ряд. Она раскрывается в воздухе и отравляет метателей и их соседей."
 msgstr "The steep barrel fires a capsule over the front rank. It bursts in midair, poisoning throwers and nearby enemies."
 
-msgid "Земля остаётся чистой. Если переставить склянки в два угла, получится ловушка."
-msgstr "The ground stays clear. Move the vials to two corners to make a trap."
-
-msgid "Две склянки по бокам ствола взлетят вверх. Что изменится, если сдвинуть обе к углам?"
-msgstr "Two vials beside the barrel shoot skyward. What happens if you move them to the corners?"
-
 msgid "Ядовитая растяжка"
 msgstr "Poison tripwire"
 
 msgid "Две капсулы падают по краям пролома. Первый орк разрывает нить и выпускает облако яда поперёк прохода."
 msgstr "Two capsules land on opposite sides of the breach. The first orc snaps the wire, releasing a cloud of poison across the lane."
-
-msgid "Растяжка срабатывает один раз. Чтобы снова достать тыл, верни яд на противоположные стороны ствола."
-msgstr "The trap triggers once. Move the poison back to opposite sides of the barrel to reach the rear ranks again."
 
 msgid "Сигнальные ракеты"
 msgstr "Signal Rockets"
@@ -2173,9 +1759,6 @@ msgstr "The first rocket marks a thrower. The nearest Ballista aims its next vol
 msgid "Улей собирает огонь на самом живучем орке, а сигнальная ракета помогает снять конкретного стрелка."
 msgstr "The Swamp Hive marks the toughest orc. Signal Rockets let you single out a particular shooter."
 
-msgid "Тетива и огонь торчат над стволом, как два уха."
-msgstr "A bowstring and a flame stick up like ears above the barrel."
-
 msgid "Пушка разлома"
 msgstr "Rift Cannon"
 
@@ -2185,12 +1768,6 @@ msgstr "Behind cover"
 msgid "Снаряд уходит в рунное кольцо и появляется за спиной выбранного врага. Обратный удар прошивает строй с тыла."
 msgstr "The shot enters a ring of runes and emerges behind the target. It tears through the ranks from the rear."
 
-msgid "Портал помогает достать метателей в тылу. Третья руна стянет врагов в одну точку вместо обратного прострела."
-msgstr "Reach throwers in the back row. Add a third rune to pull enemies together in place of the reverse shot."
-
-msgid "Чтобы разорвать пространство, нужны два мага."
-msgstr "It takes two mages to tear a hole in space."
-
 msgid "Громовая стрела"
 msgstr "Thunderbolt"
 
@@ -2199,12 +1776,6 @@ msgstr "Piercing bolt"
 
 msgid "Три направляющие выпускают один тяжёлый болт. От каждой третьей пробитой цели уходит молния вбок."
 msgstr "Three rails launch a single heavy bolt. Lightning leaps sideways from every third target it pierces."
-
-msgid "Стреляй вдоль колонны. Прежняя очередь по трём разным целям исчезнет."
-msgstr "Fire down the length of a column. This bolt replaces the burst that split across three targets."
-
-msgid "Скорострелу не хватает грозы."
-msgstr "The Repeater needs a storm."
 
 msgid "Колесо Сурта"
 msgstr "Surtr's Wheel"
@@ -2218,9 +1789,6 @@ msgstr "The mill sheds a blazing rim. The wheel rolls across the ground and boun
 msgid "После броска видна пустая ступица. К следующему обороту колесо соберётся вновь."
 msgstr "Look for the empty hub after each launch. The wheel reforms in time for the next turn."
 
-msgid "Третья искра замкнёт лопасти мельницы в огненный круг."
-msgstr "A third spark joins the mill blades into a ring of fire."
-
 msgid "Змеиное гнездо"
 msgstr "Snake Pit"
 
@@ -2233,9 +1801,6 @@ msgstr "Three snakes carry daggers around corners. If a target falls, its snake 
 msgid "Враги могут разбежаться, но клинки их догонят. Ловушек на земле больше не остаётся."
 msgstr "The blades chase down scattered enemies. They leave no traps on the ground."
 
-msgid "Двух ядовитых клыков мало целому гнезду."
-msgstr "Two venomous fangs can hardly fill a whole pit."
-
 msgid "Башня вёльвы"
 msgstr "Seer's Tower"
 
@@ -2245,23 +1810,11 @@ msgstr "Sheep spell"
 msgid "Вёльва обращает передних орков в овец. Те бегут назад и мешают своим. У вожака вырастают рога, и он замедляется."
 msgstr "The seer turns the front ranks into sheep. They run back and block their allies. The leader grows horns and slows down."
 
-msgid "Если на стене нужны вороны, оставь вторую пару. Четвёртая руна откроет око и заменит превращение на луч."
-msgstr "Keep two runes if you want ravens on the wall. A fourth rune opens the eye and replaces the spell with a beam."
-
-msgid "Кто позвал воронов Одина? Третья руна выдаст её убежище."
-msgstr "Who called Odin's Ravens? A third rune will reveal her hiding place."
-
 msgid "Метеоритный дождь"
 msgstr "Meteor Shower"
 
 msgid "Три камня падают по очереди в голову, середину и хвост отряда. Воронки растягиваются вдоль его движения."
 msgstr "Three rocks strike the front, middle and rear of a squad in turn, leaving a row of craters along its path."
-
-msgid "Против вожака оставь один метеорит. Вторая катапульта превратит дождь в извержение у самой башни."
-msgstr "Keep a single Meteor for a leader. A second Catapult turns the shower into an eruption at the tower's base."
-
-msgid "Ещё один факел превратит одинокий метеорит в целый дождь."
-msgstr "One more torch turns a lone Meteor into a shower."
 
 msgid "Моровой котёл"
 msgstr "Plague Cauldron"
@@ -2272,12 +1825,6 @@ msgstr "Growing pool"
 msgid "Открытый котёл опрокидывается у стены. Каждый погибший в луже орк расширяет её на один шаг, до трёх раз за бросок."
 msgstr "An open cauldron tips over by the wall. Each orc that dies in the pool expands it by one step, up to three times per throw."
 
-msgid "Ставь у ворот, где враги задерживаются. Котёл не выпускает жуков. Для поддержки баллист оставь улей."
-msgstr "Place it by a gate where enemies linger. The cauldron has no beetles. Keep the Swamp Hive to support ballistas."
-
-msgid "Третья порция яда заставит котёл закипеть."
-msgstr "A third dose of poison will bring the cauldron to a boil."
-
 msgid "Бомба ярла"
 msgstr "Jarl's Bomb"
 
@@ -2286,12 +1833,6 @@ msgstr "Double impact"
 
 msgid "Плоский боёк вминает землю и оглушает передний ряд. Через миг оболочка раскрывается по швам и разлетается осколками."
 msgstr "A flat striker dents the ground and stuns the front rank. A moment later, the casing splits at the seams and sprays shrapnel."
-
-msgid "Бомба теперь останавливается при первом касании. Для удара с отскоком в тыл оставь пороховую пращу."
-msgstr "The bomb stops on first contact. Keep the Powder Sling to bounce bombs into the rear ranks."
-
-msgid "Для взрывного камня удвой запас пороха."
-msgstr "Double the gunpowder in your explosive rock."
 
 msgid "Межевой камень"
 msgstr "Boundary Stone"
@@ -2305,9 +1846,6 @@ msgstr "Runes set the launched monolith upright. Orcs spend a few seconds going 
 msgid "Новый монолит опрокидывает предыдущий. Навсегда запереть проход нельзя."
 msgstr "Each new monolith topples the last. You can only block a lane for so long."
 
-msgid "Исполина можно связать чарами."
-msgstr "Bind the Stone Giant with a spell."
-
 msgid "Грозовой пулемёт"
 msgstr "Storm Gun"
 
@@ -2319,9 +1857,6 @@ msgstr "Each bullet lights one of five notches. The fifth sends an arc through t
 
 msgid "Поворот сбрасывает скорость вращения. Накопленные искры сохраняются до разряда."
 msgstr "Turning resets the spin speed. Stored sparks last until the next discharge."
-
-msgid "Во время грозы три ствола стреляют громче."
-msgstr "Three barrels roar louder in a storm."
 
 msgid "Ядовитый пулемёт"
 msgstr "Venom Gun"
@@ -2335,9 +1870,6 @@ msgstr "The first two capsules hit one target and build up poison. The third bur
 msgid "Медленнее обычного пулемёта. Поставь на пути вожака и дай ему дойти до третьего попадания."
 msgstr "Slower than a Machine Gun. Place it in the leader's path and give it time to land that third hit."
 
-msgid "Окуни три ствола в один чан с ядом."
-msgstr "Dip three barrels in a vat of poison."
-
 msgid "Пасть дракона"
 msgstr "Dragon's Maw"
 
@@ -2349,9 +1881,6 @@ msgstr "A carved dragon head breathes a steady jet of fire, sweeping it slowly i
 
 msgid "Пламя движется вместе с пастью. После поворота на земле огня не останется."
 msgstr "The flames follow the head as it turns, leaving the ground clear."
-
-msgid "Три огня раскалят горло зверя."
-msgstr "Three flames will heat the beast's throat."
 
 msgid "Царь-отрава"
 msgstr "King Venom"
@@ -2365,9 +1894,6 @@ msgstr "Once the tank fills to the top mark, the gate opens. A wide wave sweeps 
 msgid "Ставь напротив пролома. Между выбросами орудие ждёт заполнения бака."
 msgstr "Place it across from a breach. The tank must refill between waves."
 
-msgid "Третий алхимик поднимет уровень яда до края бака."
-msgstr "A third alchemist can fill the tank to the brim."
-
 msgid "Змей Мидгарда"
 msgstr "Midgard Serpent"
 
@@ -2376,12 +1902,6 @@ msgstr "Serpent's coil"
 
 msgid "Змей связывает двух орков и кусает обоих, когда петля натягивается. Увеличенный змей при захвате задевает соседей у обоих концов петли."
 msgstr "The serpent binds two orcs and bites both when the coil tightens. A larger serpent grazes nearby enemies at either end when it first strikes."
-
-msgid "Лови бегуна рядом с медленным громилой. Двое, идущие в ногу, ещё долго не натянут петлю."
-msgstr "Catch a runner beside a slow brute. Two orcs marching in step take a long time to pull the coil tight."
-
-msgid "Чем запустить целое змеиное гнездо через стену?"
-msgstr "How would you launch a whole Snake Pit over the wall?"
 
 msgid "Врата Биврёста"
 msgstr "Bifrost Gates"
@@ -2395,9 +1915,6 @@ msgstr "The gates send up to three orcs that broke through back along their squa
 msgid "Вожака и последнего орка волны врата только задержат. Ждать, пока они вернутся через всю карту, не придётся."
 msgstr "The gates briefly delay the leader and the last orc of a wave. You won't have to wait for them to cross the map again."
 
-msgid "Три мага ждут удара молнии."
-msgstr "Three mages await a lightning strike."
-
 msgid "Бумнарёк"
 msgstr "Boomnarok"
 
@@ -2409,9 +1926,6 @@ msgstr "For one second, a bomb in a horned helmet draws orcs in. A soft pop. Eye
 
 msgid "Целься в вожака. Его с места не сдвинешь, зато всю свиту притянет прямо к нему."
 msgstr "Aim at the leader. The blast won't budge the leader, but the whole escort will be pulled right in."
-
-msgid "Бомба ярла уже умеет взрываться. Какие чары заставят её моргать?"
-msgstr "The Jarl's Bomb already knows how to explode. What spell could make it blink?"
 
 msgid "Око бури"
 msgstr "Eye of the Storm"
@@ -2425,9 +1939,6 @@ msgstr "Two tornadoes close in from opposite sides. Lightning hits everyone betw
 msgid "Даже одиночный враг окажется между вихрями. Чем шире строй, тем длиннее дуга."
 msgstr "Even a lone enemy gets caught between the tornadoes. The wider the ranks, the longer the arc."
 
-msgid "Два мага встанут плечом к плечу у ковша. Напротив каждого сверкнёт молния."
-msgstr "Stand two mages side by side at the sling. Put a lightning bolt opposite each one."
-
 msgid "Три пасти"
 msgstr "Triple Maw"
 
@@ -2439,9 +1950,6 @@ msgstr "A second barrel splits the flow between three dragon heads. They sweep a
 
 msgid "Пока головы заняты вожаком, боковые проходы открыты."
 msgstr "While the heads focus on the leader, the side lanes are open."
-
-msgid "Дай огненной пасти второй ствол."
-msgstr "Give the Dragon's Maw a second barrel."
 
 msgid "Зелёный гром"
 msgstr "Green Thunder"
@@ -2455,9 +1963,6 @@ msgstr "The electrodes flash. An arc instantly deals all remaining poison damage
 msgid "Поставь рядом с моровым котлом. После разряда дай луже снова отравить врагов."
 msgstr "Pair it with a Plague Cauldron. Give the pool time to poison enemies again after each discharge."
 
-msgid "Шипение яда и раскаты грома должны звучать по разные стороны пулемёта."
-msgstr "Put the hiss of poison on one side of the Machine Gun and the roll of thunder on the other."
-
 msgid "Дозорная ель"
 msgstr "Sentry Fir"
 
@@ -2469,9 +1974,6 @@ msgstr "Roots catch nearby enemies by the feet. Farther away, cones burst on the
 
 msgid "Ель выдаёт дрогнувшая перед броском верхушка. При выборе подсвечиваются корни."
 msgstr "The treetop quivers just before each shot. Select the fir to highlight its roots."
-
-msgid "Зелёные иглы тянутся в разные стороны. Дерево держат рычаг и чары."
-msgstr "Green needles point in different directions. A lever and a spell hold the tree in place."
 
 msgid "Огни Асгарда"
 msgstr "Lights of Asgard"
@@ -2485,9 +1987,6 @@ msgstr "Five rails launch fireworks over different paths. The first rocket lifts
 msgid "Вожак остаётся на земле. В небо вместо него улетает шлем."
 msgstr "The leader stays on the ground. Only the helmet takes flight."
 
-msgid "Все углы должны загореться. Два разных орудия поддержат огонь и молнию."
-msgstr "Light up all four corners. Two different weapons support fire and lightning."
-
 msgid "Баллиста с заморозкой"
 msgstr "Ice Ballista"
 
@@ -2499,9 +1998,6 @@ msgstr "Frost slows the target by %d%% without damaging or stunning it. The Ball
 
 msgid "Ставь на длинном простреле, чтобы другие башни успели дать ещё один залп."
 msgstr "Give it a long line of fire so nearby towers have time for another volley."
-
-msgid "Что покроет наконечник болта инеем?"
-msgstr "What could frost the tip of a bolt?"
 
 msgid "Катапульта с заморозкой"
 msgstr "Ice Catapult"
@@ -2515,9 +2011,6 @@ msgstr "A block of ice leaves a slippery patch. Enemies slow down without losing
 msgid "Бросай к стене, когда враги занесли оружие. Вожак удержится на ногах."
 msgstr "Aim near the wall as enemies raise their weapons. The leader stays upright."
 
-msgid "Чем застелить землю, чтобы орки поехали, как на коньках?"
-msgstr "What could turn the ground into a skating rink for orcs?"
-
 msgid "Пушка с заморозкой"
 msgstr "Ice Cannon"
 
@@ -2529,9 +2022,6 @@ msgstr "Slows the main target for 2.6 s and nearby enemies for 1.85 s. The ice i
 
 msgid "Целься в голову колонны, чтобы задние ряды догнали замедлившегося вожака."
 msgstr "Aim at the head of the column so the back ranks catch up with the slowed leader."
-
-msgid "В каком холоде ядро покроется ледяной коркой?"
-msgstr "How cold must it get to coat a cannonball in ice?"
 
 msgid "Клыки зимы"
 msgstr "Winter's Fangs"
@@ -2545,9 +2035,6 @@ msgstr "An icicle slows the first enemy and shatters behind it. Three shards fan
 msgid "Стреляй через громилу, чтобы задержать его свиту."
 msgstr "Fire through a brute to slow the escort behind it."
 
-msgid "Пусть на обоих концах лука вырастет по сосульке."
-msgstr "Grow an icicle at each end of the bow."
-
 msgid "Ледяной хребет"
 msgstr "Ice Ridge"
 
@@ -2559,9 +2046,6 @@ msgstr "Three spikes rise in sequence along the column. They slow enemies and to
 
 msgid "Ставь вдоль подхода. Пики появляются от ближнего к дальнему и сразу рассыпаются."
 msgstr "Place it along a lane. The spikes rise from nearest to farthest and shatter at once."
-
-msgid "Зажми ковш между двумя льдинами на одной оси."
-msgstr "Line up two blocks of ice with the sling between them."
 
 msgid "Снежный ком"
 msgstr "Snowball"
@@ -2575,9 +2059,6 @@ msgstr "A snowball slows enemies without dealing damage and rolls the first orc 
 msgid "Запускай навстречу бегунам. Вожака ком собьёт с шага, но унести не сможет."
 msgstr "Roll it toward runners. The leader stumbles but stays on the ground."
 
-msgid "Две порции снега по бокам ствола. Как думаешь, кто окажется внутри?"
-msgstr "Pack snow on both sides of the barrel. Who do you think will end up inside?"
-
 msgid "Вулкан"
 msgstr "Volcano"
 
@@ -2590,9 +2071,6 @@ msgstr "Two levers raise a crater under the tower. It erupts three times, sendin
 msgid "Поставь там, где сходятся враги. Метеориты бьют вдаль, а вулкан защищает землю у самого основания."
 msgstr "Place it where enemies converge. Meteors strike at a distance, while the Volcano protects its own base."
 
-msgid "Кто поднимет целую гору? У метеоритного дождя осталось место для второго рычага."
-msgstr "Who could raise a mountain? The Meteor Shower has room for a second lever."
-
 msgid "Башня Одина"
 msgstr "Odin's Tower"
 
@@ -2601,12 +2079,6 @@ msgstr "All-seeing eye"
 
 msgid "Гримуар раскрывается. Око находит самого живучего врага и ведёт за ним луч с неба. Каждая следующая руна усиливает луч."
 msgstr "A spellbook opens. The eye opens in the sky. Its beam tracks the enemy with the most health. Each rune makes the beam stronger."
-
-msgid "Против вожака дай книге дочитать заклинание. При смене цели страницы перелистываются к началу. Превращение в овец исчезает."
-msgstr "Let the book finish its spell against a leader. Switching targets resets the pages. The beam replaces the sheep spell."
-
-msgid "На башне вёльвы уже три руны. Заполни четвёртую сторону, и откроется око."
-msgstr "The Seer's Tower has three runes. Fill the fourth side to open the eye."
 
 msgid "Чёрная дыра"
 msgstr "Black Hole"
@@ -2620,9 +2092,6 @@ msgstr "A cannonball opens into a black hole. It draws in orcs from both sides, 
 msgid "Поставь рядом с катапультой. Пока орки сбиты в кучу, накрой их камнем. Вожака воронка лишь притормаживает."
 msgstr "Put it by a Catapult and drop a rock on the packed orcs. The vortex only slows the leader."
 
-msgid "У пушки разлома два портала. Третья руна свернёт их в одну воронку."
-msgstr "The Rift Cannon has two portals. A third rune joins them into a single vortex."
-
 msgid "Похититель времени"
 msgstr "Time Thief"
 
@@ -2634,9 +2103,6 @@ msgstr "An hourglass flips. Inside the golden circle, orcs run and swing more sl
 
 msgid "Ставь у метателей. Свои стрелы летят как обычно. Когда песок закончится, камни продолжат полёт."
 msgstr "Place it near throwers. Your arrows fly as usual. When the sand runs out, the rocks resume their flight."
-
-msgid "Песок течёт из одного угла в противоположный. Заморозь один конец диагонали, а на другом зажги руну магии."
-msgstr "Sand flows between opposite corners. Freeze one end of the diagonal and light a magic rune at the other."
 
 msgid "Мьёльнир"
 msgstr "Mjolnir"
@@ -2650,9 +2116,6 @@ msgstr "The hammer unleashes a storm and strikes twice. On its way back it pulls
 msgid "Ставь в конце длинного прохода. Молот бьёт по всему строю на пути туда и обратно, а молнии достают орков по бокам."
 msgstr "Place it at the end of a long lane. The hammer hits every rank on both passes, while lightning catches orcs on the flanks."
 
-msgid "Собери Межевой камень. На другой конец рукояти позови грозу."
-msgstr "Build a Boundary Stone. Call a storm to the far end of the handle."
-
 msgid "Ледяной драккар"
 msgstr "Ice Longship"
 
@@ -2661,12 +2124,6 @@ msgstr "Broadside"
 
 msgid "Ледяной след замедляет без урона. Драккар бьёт огнём по дальнему ряду. Повторные попадания в ту же цель за один залп наносят половину базового урона."
 msgstr "The icy wake slows without dealing damage. A fiery broadside hits the back row. Repeat hits on the same enemy in one volley deal half base damage."
-
-msgid "Выбирай прямой подход. Нос корабля разводит толпу, а три ядра накрывают дальний ряд. После залпа лёд трескается."
-msgstr "Choose a straight lane. The bow parts the crowd and three cannonballs hit the back row. The ice cracks after the volley."
-
-msgid "Положи Ледяной хребет набок. Над концами полозьев поставь пушку и огонь."
-msgstr "Turn the Ice Ridge on its side. Place a cannon and a flame above the ends of the runners."
 
 msgid "Рог Хеймдалля"
 msgstr "Heimdall's Horn"
@@ -2680,9 +2137,6 @@ msgstr "The horn sounds. A shock wave cracks the ground from the tower to the ed
 msgid "Веди трещину через центр колонны. Первая волна задевает ближних врагов, а второй удар взрывает землю сразу по всей длине."
 msgstr "Aim through the center of the column. The first wave hits nearby enemies. The second blast erupts along the whole crack at once."
 
-msgid "К Чёрной дыре добавь катапульту в углу со стороны, где у портала нет руны."
-msgstr "Add a Catapult to a corner of the Black Hole on the side where the portal has no rune."
-
 msgid "Кракен"
 msgstr "Kraken"
 
@@ -2694,9 +2148,6 @@ msgstr "A giant tentacle rises from a pool and slams down on the column. Orcs fl
 
 msgid "Положи лужу поперёк подхода. Удар достанет до заднего ряда, а ядовитые брызги накроют соседние тропы."
 msgstr "Lay the pool across a lane. The strike reaches the rear ranks and poison splashes onto nearby paths."
-
-msgid "Поверни Моровой котёл так, чтобы сверху было пусто. Брось заклинание в один из верхних углов."
-msgstr "Turn the Plague Cauldron so the space above it is clear. Cast a spell in either top corner."
 
 msgid "Фенрир"
 msgstr "Fenrir"
@@ -2710,17 +2161,11 @@ msgstr "Fenrir swallows the sun, turning day to night. A broad beam of sunlight 
 msgid "Чем длиннее колонна, тем сильнее залп. Луч проходит сквозь всех врагов. Через миг выжженная полоса вспыхивает второй раз."
 msgstr "The longer the column, the stronger the blast. The beam pierces every enemy. A moment later, the scorched strip flares up again."
 
-msgid "У Воронов Одина и Огненной мельницы одна основа. Совмести обе схемы крестом."
-msgstr "Odin's Ravens and the Fire Mill share a base. Overlap the two patterns to form a cross."
-
 msgid "Шире зона попадания"
 msgstr "Wider hit area"
 
 msgid "Усиление одной башни"
 msgstr "Boost for one tower"
-
-msgid "Поставь отдельно"
-msgstr "Build separately"
 
 msgid "Выбери две карты"
 msgstr "Choose two cards"
@@ -2730,9 +2175,6 @@ msgstr "Choose one more"
 
 msgid "В запасе"
 msgstr "In hand"
-
-msgid "Готовая башня"
-msgstr "Ready to build"
 
 msgid "УР. %d"
 msgstr "LV. %d"
@@ -2761,12 +2203,6 @@ msgstr "Makes enemies take more damage"
 msgid "После взрыва бьёт молния"
 msgstr "Lightning strikes after the blast"
 
-msgid "Замедляет врага вдвое"
-msgstr "Halves enemy speed"
-
-msgid "Поставь дискомёт в центр."
-msgstr "Place a disc thrower in the centre."
-
 msgid "Дискомёт"
 msgstr "Disc Thrower"
 
@@ -2778,9 +2214,6 @@ msgstr "The disc cuts through two enemies in a line and strikes them again on it
 
 msgid "Направь диск вдоль узкой тропы."
 msgstr "Aim down a narrow path."
-
-msgid "Поставь боевой колокол в центр."
-msgstr "Place a war bell in the centre."
 
 msgid "Боевой колокол"
 msgstr "War Bell"
@@ -2794,9 +2227,6 @@ msgstr "A narrow sound wave hits the two nearest enemies. It deals double damage
 msgid "Следи за внешним краем волны."
 msgstr "Watch the outer rim of the wave."
 
-msgid "Положи баллисту сверху."
-msgstr "Place a ballista at the top."
-
 msgid "Гарпун"
 msgstr "Harpoon"
 
@@ -2808,9 +2238,6 @@ msgstr "The harpoon pierces the first enemy and lodges in the ground. The winch 
 
 msgid "Прострели длинную колонну вдоль."
 msgstr "Aim along a long column."
-
-msgid "Положи катапульту сверху."
-msgstr "Place a catapult at the top."
 
 msgid "Жёрнов"
 msgstr "Millstone"
@@ -2824,9 +2251,6 @@ msgstr "The stone lands flat and spins in place. Each turn deals more damage to 
 msgid "Задержи врагов у стены."
 msgstr "Hold enemies against a wall."
 
-msgid "Положи пушку сверху."
-msgstr "Place a cannon at the top."
-
 msgid "Шипастая мина"
 msgstr "Spiked Mine"
 
@@ -2838,9 +2262,6 @@ msgstr "The mine latches onto the first enemy. Its spikes hit the carrier and tw
 
 msgid "Целься в плотную группу."
 msgstr "Aim at a tight group."
-
-msgid "Положи яд сверху."
-msgstr "Place poison at the top."
 
 msgid "Мухоловка"
 msgstr "Flytrap"
@@ -2854,9 +2275,6 @@ msgstr "The jaws bite a target and spit poisonous seeds at two enemies behind it
 msgid "Подпускай к пасти раненых врагов."
 msgstr "Let wounded enemies reach the jaws."
 
-msgid "Положи магию сверху."
-msgstr "Place magic at the top."
-
 msgid "Лунный серп"
 msgstr "Moon Sickle"
 
@@ -2868,9 +2286,6 @@ msgstr "The blade sweeps across the formation in an arc. Every hit adds damage t
 
 msgid "Чем шире строй, тем сильнее последний удар."
 msgstr "A wide formation makes for a powerful final hit."
-
-msgid "Положи огонь сверху."
-msgstr "Place fire at the top."
 
 msgid "Литейный ковш"
 msgstr "Foundry Ladle"
@@ -2884,9 +2299,6 @@ msgstr "Molten metal splashes in a fan and hardens on enemies. The crust cracks 
 msgid "Ставь там, где враги ещё бегут."
 msgstr "Place it where enemies are still running."
 
-msgid "Положи молнию сверху."
-msgstr "Place lightning at the top."
-
 msgid "Магнит"
 msgstr "Magnet"
 
@@ -2898,9 +2310,6 @@ msgstr "The magnet scatters iron filings. A magnetic mark draws them back throug
 
 msgid "Окружи цель осколками."
 msgstr "Surround the target with shards."
-
-msgid "Положи лёд сверху."
-msgstr "Place ice at the top."
 
 msgid "Ледорез"
 msgstr "Ice Cutter"
@@ -2914,9 +2323,6 @@ msgstr "A steel star zigzags through the ranks. It sticks in a frosted enemy for
 msgid "Поставь рядом ледяную башню."
 msgstr "Place an ice tower nearby."
 
-msgid "Положи дискомёт сверху."
-msgstr "Place a disc thrower at the top."
-
 msgid "Двойная пила"
 msgstr "Twin Saw"
 
@@ -2928,9 +2334,6 @@ msgstr "Two saws approach from opposite sides. The target caught between them ta
 
 msgid "Оба диска сходятся на одной цели."
 msgstr "Both discs converge on one enemy."
-
-msgid "Положи боевой колокол сверху."
-msgstr "Place a war bell at the top."
 
 msgid "Медный гонг"
 msgstr "Copper Gong"
@@ -3052,9 +2455,6 @@ msgstr "The small bell marks enemies inside a circle. The large bell strikes aft
 msgid "Задержи врагов в круге."
 msgstr "Keep enemies in the circle."
 
-msgid "Положи молнию снизу."
-msgstr "Place lightning at the bottom."
-
 msgid "Грозовой якорь"
 msgstr "Storm Anchor"
 
@@ -3066,9 +2466,6 @@ msgstr "The anchor drops three chains across the road. Lightning runs along them
 
 msgid "Перекрой путь к воротам."
 msgstr "Block the approach to the gate."
-
-msgid "Положи магию снизу."
-msgstr "Place magic at the bottom."
 
 msgid "Око терновника"
 msgstr "Briar Eye"
@@ -3082,9 +2479,6 @@ msgstr "The eye burns its target. Thorny vines fan out beneath the group, then c
 msgid "Собери врагов под зрачком."
 msgstr "Gather enemies beneath the pupil."
 
-msgid "Положи баллисту снизу."
-msgstr "Place a ballista at the bottom."
-
 msgid "Звёздный лук"
 msgstr "Star Bow"
 
@@ -3096,9 +2490,6 @@ msgstr "Three arrows trace a triangle. Its edges flare, then starlight burns the
 
 msgid "Против одиночной цели работают все три стрелы."
 msgstr "All three arrows hit a lone target."
-
-msgid "Положи пушку снизу."
-msgstr "Place a cannon at the bottom."
 
 msgid "Железная комета"
 msgstr "Iron Comet"
@@ -3112,9 +2503,6 @@ msgstr "The magnet launches a spiked cannonball through the column. Each enemy p
 msgid "Направь ядро по центральному ряду."
 msgstr "Aim down the middle row."
 
-msgid "Положи огонь снизу."
-msgstr "Place fire at the bottom."
-
 msgid "Маска берсерка"
 msgstr "Berserker Mask"
 
@@ -3126,9 +2514,6 @@ msgstr "Three drumbeats ignite the left flank, right flank and centre. If the he
 
 msgid "Защищайся рядом с маской."
 msgstr "Fight near the mask."
-
-msgid "Положи лёд снизу."
-msgstr "Place ice at the bottom."
 
 msgid "Конунг мёртвых"
 msgstr "King of the Dead"
@@ -3154,9 +2539,6 @@ msgstr "A fan of strings links enemies in pairs. The next hit on one hurts the o
 msgid "Своди сильных врагов попарно."
 msgstr "Pair up the toughest enemies."
 
-msgid "Положи магию справа."
-msgstr "Place magic on the right."
-
 msgid "Кит прилива"
 msgstr "Tide Whale"
 
@@ -3168,9 +2550,6 @@ msgstr "The whale pulls chains beneath the column and tosses the front ranks ont
 
 msgid "Поймай целую колонну над цепями."
 msgstr "Catch a whole column above the chains."
-
-msgid "Положи огонь справа."
-msgstr "Place fire on the right."
 
 msgid "Феникс"
 msgstr "Phoenix"
@@ -3670,9 +3049,6 @@ msgstr "Z Power · X Control"
 msgid "Башня"
 msgstr "Tower"
 
-msgid "В следующий раз · %s"
-msgstr "Next run · %s"
-
 msgid "Веди ЛКМ вдоль стены · 1 с, под угрозой 3 с"
 msgstr "Drag LMB along a wall · 1s, 3s under threat"
 
@@ -3711,9 +3087,6 @@ msgstr "Enemy in the way"
 
 msgid "Врагов на поле · %d"
 msgstr "Enemies left · %d"
-
-msgid "Выбери карту · ЛКМ или повтор цифры"
-msgstr "Pick a card · Click or repeat the key"
 
 msgid "Герой · готов"
 msgstr "Hero · ready"
@@ -3775,9 +3148,6 @@ msgstr "Hold LMB 3s · Under threat · RMB cancel"
 msgid "ЛКМ · Поставить   ПКМ · Отменить"
 msgstr "LMB · Build   RMB · Cancel"
 
-msgid "ЛКМ · Слить   ПКМ · Отменить"
-msgstr "LMB · Fuse   RMB · Cancel"
-
 msgid "ЛКМ · Усилить   ПКМ · Отменить"
 msgstr "LMB · Boost   RMB · Cancel"
 
@@ -3828,9 +3198,6 @@ msgstr "Sapper"
 
 msgid "Север"
 msgstr "North"
-
-msgid "Слить"
-msgstr "Fuse"
 
 msgid "Слишком близко"
 msgstr "Too close"
@@ -4135,146 +3502,119 @@ msgstr "Minimum bonus to allied hits +%d → +%d"
 msgid "Раскол +%d%%, минимум +%d"
 msgstr "Shatter +%d%%, minimum +%d"
 
-msgid "Выбрать цель IV"
-msgstr "Choose Tier IV Goal"
-
-msgid "Цель · %s"
-msgstr "Goal · %s"
-
-msgid "Путь %d / %d"
-msgstr "Path %d / %d"
-
-msgid "Убрать цель"
-msgstr "Clear Goal"
-
-msgid "Хочу собрать"
-msgstr "Pin This Path"
-
-msgid "Закрепи путь, чтобы чаще получать нужные карты."
-msgstr "Pin a path to see the cards you need more often."
-
-msgid "Цель закреплена для следующего забега"
-msgstr "Goal pinned for your next run"
-
-msgid "Следующее слияние"
-msgstr "Next fusion"
-
-msgid "Цель · %s · %d/4"
-msgstr "Goal · %s · %d/4"
-
-msgid "Собрано"
-msgstr "Complete"
-
-msgid "Все компоненты есть"
-msgstr "All parts ready"
-
-msgid "Нужна карта · %s"
-msgstr "Card needed · %s"
-
-msgid "Для цели"
-msgstr "For goal"
-
-msgid "Сразу готова к выстрелу"
-msgstr "Ready to fire immediately"
-
-msgid "Первый залп · +50% к длительности"
-msgstr "First volley · +50% duration"
-
-msgid "Первый залп · +50% к урону"
-msgstr "First volley · +50% damage"
-
-msgid "Огненное кольцо обжигает отряд"
-msgstr "A ring of fire scorches the squad"
-
-msgid "Ядовитые петли замедляют врагов"
-msgstr "Venomous coils slow enemies"
-
-msgid "Взрыв разбрасывает врагов"
-msgstr "A blast scatters enemies"
-
-msgid "Вихрь стягивает врагов к центру"
-msgstr "A vortex pulls enemies inward"
-
-msgid "Тройное пламя ослабляет и замедляет"
-msgstr "Triple flames weaken and slow enemies"
-
-msgid "Разряд отравляет, яд удваивает удар"
-msgstr "Poison bolt · double damage to poisoned foes"
-
-msgid "Корни удерживают отряд на месте"
-msgstr "Roots pin the squad in place"
-
-msgid "Извержение оглушает и ослабляет"
-msgstr "An eruption stuns and weakens enemies"
-
-msgid "Молнии оглушают отряд"
-msgstr "Lightning stuns the squad"
-
-msgid "Ледяной след замораживает врагов"
-msgstr "An icy wake freezes enemies"
-
-msgid "Ударная волна рассекает строй"
-msgstr "A shockwave splits the ranks"
-
-msgid "Щупальца хватают и держат врагов"
-msgstr "Tentacles grab and hold enemies"
-
-msgid "Затмение бьёт вдвое сильнее по раненым"
-msgstr "Eclipse deals double damage to wounded foes"
-
-msgid "Прилив отбрасывает отряд"
-msgstr "The tide knocks the squad back"
-
-msgid "Огненная волна накрывает дорогу"
-msgstr "A wave of fire sweeps down the road"
-
-msgid "СЛИЯНИЕ БАШЕН"
-msgstr "TOWER FUSION"
-
-msgid "Слияние башен"
-msgstr "Tower fusion"
-
-msgid "Башня уже достигла IV уровня"
-msgstr "This tower is already at tier IV"
-
-msgid "Состав изменился · выбери слияние заново"
-msgstr "The ingredients changed · select a fusion again"
-
-msgid "C · Слияние"
-msgstr "C · Fuse"
-
-msgid "Выбери источник · %d"
-msgstr "Choose a source · %d"
-
-msgid "↑ ↓  Результат    ·    ← →  Источник"
-msgstr "↑ ↓  Result    ·    ← →  Source"
-
-msgid "Слить   ·   Enter"
-msgstr "Fuse   ·   Enter"
-
-msgid "Нужно · %s"
-msgstr "Needed · %s"
-
-msgid "С поля · %s"
-msgstr "On the field · %s"
-
-msgid "Карта · %s"
-msgstr "Card · %s"
-
 msgid "Прочность   %d / %d"
 msgstr "Health   %d / %d"
 
-msgid "Выбери эту карту при повышении уровня"
-msgstr "Pick this card when you level up"
+msgid "Башни и уровни"
+msgstr "Tower levels"
 
-msgid "Исчезнет башня на позиции (%d, %d)"
-msgstr "The tower at (%d, %d) will be consumed"
+msgid "%d основ · %d уровней"
+msgstr "%d base towers · %d levels"
 
-msgid "Будет потрачена одна карта"
-msgstr "Uses one card"
+msgid "Развитие башни"
+msgstr "Tower progression"
 
-msgid "Останется"
-msgstr "Stays"
+msgid "Следующий уровень"
+msgstr "Next level"
 
-msgid "Исчезнет"
-msgstr "Consumed"
+msgid "Максимальный уровень"
+msgstr "Maximum level"
+
+msgid "Усиливай характеристики этой башни или повышай уровень других башен."
+msgstr "Boost this tower’s stats or level up your other towers."
+
+msgid "Уровень башни"
+msgstr "Tower level"
+
+msgid "Для любой башни I–IV"
+msgstr "Any tower at levels I–IV"
+
+msgid "Башня уже достигла V уровня"
+msgstr "This tower is already at level V"
+
+msgid "Построй башню"
+msgstr "Build a tower"
+
+msgid "ЛКМ · Повысить уровень   ПКМ · Отменить"
+msgstr "LMB · Level up   RMB · Cancel"
+
+msgid "Карта +1 или усиление · ЛКМ или повтор цифры"
+msgstr "+1 or boost card · LMB or press the key again"
+
+msgid "Все башни и их развитие от I до V уровня"
+msgstr "All towers and their progression from level I to V"
+
+msgid "Карта башни нужна для постройки · Для повышения нужна карта уровня"
+msgstr "Use this card to build · Use a Tower level card to upgrade"
+
+msgid "Оставь линию огня открытой. На втором уровне Скорострел выпускает три болта подряд."
+msgstr "Keep the line of fire clear. At level II, the Repeater fires three bolts in succession."
+
+msgid "Дальше второго врага искра не пойдёт. Ищи пары противников на одной дороге."
+msgstr "The spark stops at the second enemy. Look for pairs on the same road."
+
+msgid "Целься в сомкнувшиеся ряды. Осколки отравят сразу нескольких врагов."
+msgstr "Aim for close ranks. The shards poison several enemies at once."
+
+msgid "Второе ядро идёт следом за первым. Задержи врагов у стены."
+msgstr "A second cannonball follows the first. Hold enemies at a wall."
+
+msgid "Прикрой подход к воротам и дай соседним башням время на выстрел."
+msgstr "Cover the approach to the gate and give nearby towers time to fire."
+
+msgid "Хорошо прикрывает пролом. Каждый болт может выбрать свою цель."
+msgstr "Covers breaches well. Each bolt can pick a separate target."
+
+msgid "На земле лежат до трёх ножей до нового залпа."
+msgstr "Up to three knives stay on the ground until the next volley."
+
+msgid "Пустые насесты означают, что второй камень пройдёт."
+msgstr "Empty perches mean a second stone will get through."
+
+msgid "Растущая тень выдаёт место падения. Прикрой воронку огнём других башен."
+msgstr "A growing shadow marks the impact zone. Cover the crater with fire from other towers."
+
+msgid "После гибели цели рой ищет следующую. Ставь рядом со скорострелом."
+msgstr "When the target dies, the swarm seeks another. Place next to a Repeater."
+
+msgid "Положи полосу поперёк подхода, чтобы по ней прошли несколько отрядов."
+msgstr "Lay the strip across a route so multiple groups pass through it."
+
+msgid "Земля остаётся чистой. Ставь там, где орки подолгу стоят в тылу."
+msgstr "The ground stays clear. Place where enemies linger in the rear."
+
+msgid "Портал помогает достать метателей в тылу."
+msgstr "The portal helps reach throwers in the rear."
+
+msgid "Стреляй вдоль колонны, чтобы разряд достал соседнюю дорогу."
+msgstr "Fire along a column to let lightning reach the next road."
+
+msgid "Овцы бегут навстречу своим. Лови отряд в узком проходе."
+msgstr "Sheep run back into their own ranks. Catch a group in a narrow gap."
+
+msgid "Ставь вдоль подхода. Так вражеский отряд пройдёт через несколько воронок."
+msgstr "Place along a route to make enemies pass through several craters."
+
+msgid "Ставь у ворот, где враги задерживаются. Каждая гибель в луже расширяет её."
+msgstr "Place at the gate where enemies linger. Each death in the pool makes it spread."
+
+msgid "Лови врагов в узком месте. Тогда осколки заденут весь отряд."
+msgstr "Catch enemies at a choke point so the shards reach the whole group."
+
+msgid "Лови бегуна рядом с медленным громилой. Одиночного врага змей кусает без петли."
+msgstr "Catch a runner beside a slow brute. The serpent bites a lone enemy without a loop."
+
+msgid "Против вожака дай книге дочитать заклинание. При смене цели страницы перелистываются к началу."
+msgstr "Against the chief, let the book finish the spell. Switching targets resets the pages."
+
+msgid "Боковые ядра накрывают тыл. Центральное ядро бьёт по более плотному ряду."
+msgstr "The side guns cover the rear. The centre gun targets the denser rank."
+
+msgid "Ловушки перекрывают проход с двух сторон."
+msgstr "Traps cover both sides of the passage."
+
+msgid "Камни прикрывают оба фланга."
+msgstr "The rocks cover both flanks."
+
+msgid "Растяжка срабатывает один раз."
+msgstr "The tripwire triggers once."

@@ -1,6 +1,6 @@
 extends RefCounted
 ## Reactions use the siege clock and the placed rig's identity. A rig keeps its
-## identity across fusions, so it cannot consume its own marks after an upgrade.
+## identity across levels, so it cannot consume its own marks after an upgrade.
 const BALANCE = preload("res://scenes/forge_balance.gd")
 const FROST_SECONDS := 1.85
 const WET_SECONDS := 4.0

@@ -145,7 +145,7 @@ func exercise() -> void:
 	g.position_xz=Vector2(4,2)
 	g.arcade_horde.sections=250
 	var forge: Node=g.battle_forge
-	forge.grant_card(1,2)
+	forge.grant_card(1)
 	var rig: String=forge.place_card(1,AT)
 	if not check(rig!="","ballista"): return
 	headings(b.records[rig])
@@ -164,8 +164,12 @@ func exercise() -> void:
 	if not next.is_empty(): check(b._at(next).distance_to(b._at(wall))==2.0,"continuous chain")
 	place("wall",Vector2(6,2),1)
 	place("wall",Vector2(6,6),3)
-	check(forge.fuse(rig,1) and b.records[rig].forge_id==16,"fusion with all sides occupied")
-	await capture("fusion")
+	var card := {"stat":"level"}
+	forge.grant_boost(card)
+	check(forge.apply_boost(rig,card) and b.records[rig].forge_id==forge.LEVELS.next(1),"level up with all sides occupied")
+	seam(wall,Vector2.LEFT)
+	seam(other_wall,Vector2.RIGHT)
+	await capture("level-up")
 	check(g.siege.dismantle(b.records[rig]),"tower removal")
 	forge.grant_card(2)
 	var replacement: String=forge.place_card(2,AT)

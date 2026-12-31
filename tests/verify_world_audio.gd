@@ -80,13 +80,13 @@ func _tower() -> void:
 	if not _check(not id.is_empty(),"place ballista"): return
 	_expect("build_rig",at)
 	_look(at)
-	_check(forge.fuse(id,1),"fusion")
-	_expect("fuse",at)
-	_check(not forge.fuse(id,1),"invalid fusion")
+	_check(preload("res://tests/tower_fixture.gd").upgrade(forge,id),"level")
+	_expect("tower_level",at)
+	_check(not forge.apply_boost(id,{"stat":"level"}),"invalid level")
 	_expect()
 	for stat: String in ["damage","rate","range","size"]:
 		var card := {"stat":stat,"percent":30 if stat=="size" else 50}
-		g.experience.boosts.append(card)
+		g.battle_forge.grant_boost(card)
 		_check(forge.apply_boost(id,card),"apply "+stat)
 		_expect("boost_range" if stat=="size" else "boost_"+stat,at)
 		_check(not forge.apply_boost(id,card),"reuse "+stat)
@@ -95,8 +95,8 @@ func _tower() -> void:
 	_expect("boost_rate",at)
 	_check(g.siege.dismantle(g.build.records[id]),"dismantle")
 	_expect("dismantle",at)
-	# Direct placement has one build cue, even for a ready-made tier IV tower.
-	for base: int in forge.RECIPES.BASES + [65]:
+	# Each base has one build cue.
+	for base: int in forge.LEVELS.BASES:
 		if base==1: continue
 		forge.grant_card(base)
 		id = forge.place_card(base,at)

@@ -26,19 +26,19 @@ static func artillery() -> Dictionary:
 			config[chassis][path].merge(STARTERS[chassis][path],true)
 	return config
 
-# Mixed attacks keep their regular mark. Pure support gives up a weapon
-# slot to cover more enemies and amplify the rest of the line.
-const FIRE := {11:25, 7:70,15:70, 17:130,27:130,41:130, 47:250,57:250}
-const ICE := {51:30, 52:50,53:50,54:50, 55:65,56:65}
-const SHATTER := {51:30, 52:70,53:70,54:70, 55:130,56:130}
-# A percentage alone made it a loss to merge in front of a starter cannon.
-# Key by the active percentage. Only fused support can help a small hit.
-const FIRE_MIN := {FIRE[7]:50, FIRE[17]:120, FIRE[47]:250}
-const SHATTER_MIN := {SHATTER[52]:60, SHATTER[55]:140}
+# Fire and ice marks grow with the tower. Meteors retain the vulnerability
+# of the fire mill while adding a direct impact.
+const FIRE := {11:25,7:70,17:130, 15:25,27:70,41:130,47:185,57:250}
+const METEOR_FIRE := {22:130,35:150}
+const ICE_STAR_SECONDS := .7
+const ICE_STAR_SLOW := 40
+const ICE := {51:30,54:40,52:50,55:65,56:75, 53:30}
+const SHATTER := {51:30,54:50,52:80,55:130,56:180, 53:30}
+const FIRE_MIN := {70:50,130:120,150:140,185:180,250:250}
+const SHATTER_MIN := {50:40,80:80,130:140,180:200}
 
-# Longer uptime alone cannot compensate for giving up an upgraded weapon.
 # Keep the installed damage and rate cards on the guaranteed part of a hit.
-# Stop at double so a lower tier can never eclipse the next one's minimum.
+# Cap the extra benefit when several damage and rate cards are installed.
 static func support_minimum(id: int, boosts: Dictionary) -> int:
 	var base: int = FIRE_MIN.get(FIRE.get(id,0),0) if id in FIRE else SHATTER_MIN.get(SHATTER.get(id,0),0)
 	if not base or boosts.is_empty(): return base

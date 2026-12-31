@@ -1,7 +1,7 @@
 extends RefCounted
 ## Traverse, release and reload are sampled on the siege clock. No wall-clock
 ## tweens or combat timers here. A placed model owns the pose, the shared
-## geometry is immutable. A fusion carries over only the weapon bearing.
+## geometry is immutable. A level change carries over only the weapon bearing.
 
 const PARTS = preload("res://scenes/forge_parts.gd")
 const TRIM = preload("res://scenes/forge_trim.gd")

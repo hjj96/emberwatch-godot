@@ -50,16 +50,16 @@ godot --headless --path . --script res://tests/verify_arcade_horde.gd
 | --- | --- |
 | Запуск и игровой процесс | `verify_mode_parity.gd`, `verify_arcade_horde.gd` |
 | Панель карт, клавиши 2–0, меню паузы и полные подписи | `verify_field_ui.gd` |
-| Инженерная панель F3, автоматические волны, верстак по Tab и бой с вождём и переход к бесконечным волнам | `verify_engineering_panel.gd`, `verify_arcade_endless.gd` |
+| Инженерная панель F3, автоматические волны, каталог башен по Tab и бой с вождём и переход к бесконечным волнам | `verify_engineering_panel.gd`, `verify_arcade_endless.gd` |
 | Враги, выбор целей и прорыв стен | `verify_mob_combat.gd`, `verify_arcade_targets.gd`, `verify_arcade_walls.gd`, `verify_arcade_fronts.gd` |
 | Строительство, секции, ремонт и разборка | `verify_arcade_economy.gd`, `verify_building_focus.gd` |
 | Старт, маршруты, карты и тактические сигналы | `verify_frontier_openings.gd`, `verify_frontier_routes.gd`, `verify_frontier_choices.gd`, `verify_hearth_call.gd` |
 | Камера, прицел и масштаб | `verify_frontier_camera.gd` |
 | Оружие героя, рывок и мастерство | [Сценарии проверки](docs/hero-arsenal.md), `verify_hero_arsenal.gd`, `verify_hero_panel.gd` с окном для трёхмерного просмотра |
 | Опыт, карточки и усиления | `verify_hero_experience.gd`, `verify_projectile_cards.gd`, `verify_reward_motion.gd`, `verify_xp_workbench.gd`, `verify_xp_towers.gd` |
-| Кузница и огонь орудий | `verify_tower_forge.gd`, `verify_battle_forge.gd`, `verify_arcade_volley.gd` |
+| Уровни башен и огонь орудий | `verify_tower_levels.gd`, `verify_tower_balance.gd`, `verify_level_fx.gd`, `verify_tower_forge.gd`, `verify_battle_forge.gd`, `verify_arcade_volley.gd` |
 
-Для изменения картинки, управления или производительности дополнительно запусти игру с графикой. В меню нажми «Основной режим». Игра должна сразу открыть Frontier, без выбора карты. Отдельно проверь доступность кузницы и настроек графики. Для нового ресурса проверь регистр букв в путях и добавь связанные файлы импорта и UID.
+Для изменения картинки, управления или производительности дополнительно запусти игру с графикой. В меню нажми «Основной режим». Игра должна сразу открыть Frontier, без выбора карты. Отдельно проверь доступность раздела «Башни и уровни» и настроек графики. Для нового ресурса проверь регистр букв в путях и добавь связанные файлы импорта и UID.
 
 При изменении управления пройди короткий сценарий на Frontier.
 

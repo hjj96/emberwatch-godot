@@ -1,7 +1,7 @@
 extends SceneTree
 ## Exercise the actual warning and impact batches. To see the overlap and
 ## the three materials set EMBERWATCH_CAPTURE_DIR and run with graphics.
-const FIXTURE = preload("res://tests/fusion_fixture.gd")
+const FIXTURE = preload("res://tests/tower_fixture.gd")
 const ZONE = preload("res://scenes/danger_zone.gd")
 var errors: Array[String]=[]
 var battle: Node3D

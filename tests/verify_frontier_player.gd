@@ -43,8 +43,10 @@ func run() -> void:
 			g.arcade_horde.grant_sections(Plan.WALLS.size()+1-g.arcade_horde.sections)
 			var f: Node = g.battle_forge
 			# Leave enough boosts in the first page to force page switching.
-			var towers_needed: int = Plan.TOWERS.size()-plan.tower_count-f.cards.size()
-			for i in 8: f.grant_boost({"stat":"damage","percent":10})
+			var held: int = f.cards.filter(func(card): return card is int).size()
+			var towers_needed: int = Plan.TOWERS.size()-plan.tower_count-held
+			f.grant_boost({"stat":"level"})
+			for i in 7: f.grant_boost({"stat":"damage","percent":10})
 			f.grant_card(3,towers_needed)
 			supplies = true
 		elif plan.core_count == Plan.CORE.size() and breach == "":
@@ -53,12 +55,14 @@ func run() -> void:
 			breach = row.id
 			g.siege._structure_hit(row,{"id":"test"},row.hp)
 		elif builder.job.is_empty() and plan.wall_count == Plan.WALLS.size() and plan.tower_count == Plan.TOWERS.size():
-			break
+			if not xp.boosts.any(func(card): return card.stat=="level"): break
 	report()
 	check(interrupted and supplies,"Both drafts resolved")
 	check(breach != "" and plan.occupied.get(opening,{}).get("id",breach) != breach,"Rebuild the breach")
 	check(builder.built == 19 and g.arcade_horde.sections == 0,"One charge per finished wall")
 	check(plan.wall_count == 18 and plan.tower_count == 8,"Two wings and inner fort")
+	var improved := plan.occupied.values().any(func(row): return xp.LEVELS.level(row.get("forge_id",0))>=2)
+	check(improved and not xp.boosts.any(func(card): return card.stat=="level"),"Spend the level card on a built tower")
 	for site: Vector2 in Plan.WALLS:
 		var piece: Dictionary = plan.occupied.get(site,{})
 		check(piece.get("type","") == "wall" and roundi(absf(sin(piece.yaw))) == Plan.turns(site),"Wall orientation at %s" % site)

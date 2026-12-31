@@ -3,6 +3,8 @@ extends RefCounted
 ## persistent, transferable hive focus (#23). Marks never add raw damage.
 const MOTION = preload("res://scenes/forge_motion.gd")
 const FIELDS = preload("res://scenes/forge_fields.gd")
+# Trajectory belongs to the current model, independent of the original chassis.
+const LOBBED := [8,9,10,11,21,22,25,28,35,36,37,38,45,46,49,50,52,61]
 var c: Node3D
 var marks := {}
 const RESONANCE = preload("res://scenes/forge_resonance.gd")
@@ -27,7 +29,7 @@ func _visible(row: Dictionary, foe: Dictionary, id: int) -> bool:
 	if id in c.INDIRECT: return true
 	var heading: Vector2 = c._point(row).direction_to(foe.at)
 	var source := MOTION.muzzle(row,heading) if id > 3 else c.battle._muzzle(row,c.battle.BOLT_LIFT) as Vector3
-	var arc := 2.8 if row.type == "catapult" or id in [25,28,50] else 0.0
+	var arc := 2.8 if id in LOBBED else 0.0
 	if id in RESONANCE.LOBBED: arc = 2.0
 	# Non-projectile effects still require their original line of sight.
 	var round_in_flight := id not in [17,24,27,31,41,42,43,47]
@@ -61,7 +63,6 @@ func choose(row: Dictionary,id: int, lock: Dictionary={}) -> Dictionary:
 	# priority mark supersedes it or the shot has become invalid.
 	if not lock.is_empty() and in_range(row,lock,id) and _visible(row,lock,id):
 		var valid: bool=not split or _covers_flank(origin,lock.at,cells)
-		if id==43: valid=_partner(lock,float(c.ATTACKS[id][4]))
 		if id==18 and row.forge_alternate: valid=not _already_armed(row,lock.at)
 		if valid: return lock
 	var best := {}
@@ -96,9 +97,6 @@ func choose(row: Dictionary,id: int, lock: Dictionary={}) -> Dictionary:
 				if foe.get("forge_ice",0.0) > c.battle.elapsed: score -= 30
 		if score <= best_score or not _visible(row,foe,id): continue
 		if split and not _covers_flank(origin,foe.at,cells): continue
-		# A lone orc cannot stretch the snake's loop. Reserve the charge
-		# until there is an actual pair within the lasso's reach.
-		if id == 43 and not _partner(foe,float(c.ATTACKS[id][4])): continue
 		best_score = score
 		best = foe
 	if id == 18 and row.forge_alternate and not best.is_empty() and _already_armed(row,best.at): return {}
@@ -127,12 +125,6 @@ func _already_armed(row: Dictionary,center: Vector2) -> bool:
 		midpoint += strike.aim
 	return planted == 2 and center.distance_squared_to(midpoint*.5) <= .78*.78
 
-func _partner(target:Dictionary,radius:float) -> bool:
-	for other in c.battle.enemies:
-		if other.hp <= 0 or other.id == target.id: continue
-		if target.at.distance_squared_to(other.at) <= radius*radius: return true
-	return false
-
 func marked_target(row: Dictionary,distance: float) -> Dictionary:
 	var best := {}
 	var gap := INF
@@ -142,7 +134,6 @@ func marked_target(row: Dictionary,distance: float) -> Dictionary:
 		if order.expires <= c.battle.elapsed or foe.hp <= 0: continue
 		if c.battle.arcade_volley.covered(foe): continue
 		if order.single and order.recipient != row.id: continue
-		if row.get("forge_id",0)==43 and not _partner(foe,float(c.ATTACKS[43][4])): continue
 		var span := at.distance_to(foe.at)
 		if span > distance or span < .35 or not _visible(row,foe,int(row.get("forge_id",1))): continue
 		if order.single: return foe
@@ -171,7 +162,7 @@ func mark(s: Dictionary, foe: Dictionary) -> void:
 	if single:
 		var gap := INF
 		for row in c.g.build.records.values():
-			if row.type != "turret" or row.hp <= 0: continue
+			if row.type != "turret" or row.hp <= 0 or row.id == s.source: continue
 			if row.ammo <= 0 and not c.g.arcade_horde: continue
 			var id := int(row.get("forge_id",1))
 			var span: float = c._point(row).distance_to(foe.at)

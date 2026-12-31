@@ -54,14 +54,14 @@ func tower_cards(fort:Node3D)->void:
 	await process_frame
 	click(p.tower_cards)
 	ok(paused and p.opened and p.lab.edited and not g.arcade_horde.infinite_sections,"grant preserves pause and reserve mode")
-	ok(forge.hand.size()==10,"all ten deployable towers")
-	ok(forge.cards.size()==102 and forge.cards.slice(2,12)==forge.RECIPES.BASES,"F3 delivers complete sets in order")
-	for id in forge.RECIPES.BASES:
+	ok(forge.hand.size()==19,"all 19 deployable towers")
+	ok(forge.cards.size()==192 and forge.cards.slice(2,21)==forge.LEVELS.BASES,"F3 delivers complete sets in order")
+	for id in forge.LEVELS.BASES:
 		ok(forge.card_count(id)==(12 if id==11 else 10),"all bases +10, preserve prior cards")
 	ok(g.build_slot_price(3)=="Карта ×10","tower grant updates HUD")
 	await capture("engineering-cards")
 	click(p.tower_cards)
-	for id in forge.RECIPES.BASES:
+	for id in forge.LEVELS.BASES:
 		ok(forge.card_count(id)==(22 if id==11 else 20),"repeat grant is additive")
 	press(KEY_F3)
 	for slot in [3,2,1]:
@@ -83,7 +83,7 @@ func tower_cards(fort:Node3D)->void:
 			g.select_build_slot(1+count%3)
 			forge.place(at,0)
 	ok(g.build.records.size()==30 and g.arcade_horde.sections==0,"30 rigs without a quantity cap or extra payment")
-	for id in forge.RECIPES.BASES:
+	for id in forge.LEVELS.BASES:
 		ok(forge.card_count(id)==(10 if id<=3 else 22 if id==11 else 20),"spent only the 30 selected cards")
 	fort._leave_live()
 	await process_frame
@@ -205,6 +205,13 @@ func run()->void:
 	p.sliders.orc_mass[0].value=2.;p.sliders.hero_mass[0].value=3.;p.sliders.knockback[0].value=3.
 	ok(lab.hero_speed==2. and lab.mass(1,{})==3.,id+" hero speed/mass")
 	var queue_cursor:int=g.siege.spawn_index
+	var first_level_card: int=g.battle_forge.cards.size()
+	p.picks.supply.select(lab.supply_keys().find("tower_level"))
+	p.amount.value=4
+	p.supply()
+	var cards: Array=g.battle_forge.cards.slice(first_level_card)
+	ok(cards.size()==4 and cards.all(func(card): return card=={"stat":"level"})
+		and not is_same(cards[0],cards[1]),id+" four independent level cards")
 	var old_sections:int=g.arcade_horde.sections;var kinds:=0
 	for i in lab.FOES.size(): kinds+=lab.spawn(i,i%6,1)
 	ok(kinds==7 and g.siege.phase=="wave" and g.siege.spawn_index==queue_cursor,id+" all seven real types; no queue consumed")

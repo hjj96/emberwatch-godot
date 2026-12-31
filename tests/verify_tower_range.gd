@@ -38,7 +38,7 @@ func _field() -> void:
 	var ring: Node3D=b.tower_range
 	f.clear_hand()
 	_view(3)
-	for id in f.RECIPES.BASES:
+	for id in f.LEVELS.BASES:
 		f.grant_card(id)
 		f.select_card(id)
 		b.preview()
@@ -92,15 +92,19 @@ func _field() -> void:
 	check(f.apply_boost(key,card),"apply range modifier")
 	g._update_hud()
 	check(ring.visible and is_equal_approx(ring.reach,15.75),"in-place upgrade")
-	_clear_scenery("tree")
 	rig.eclipse_until=raid.elapsed+1.
 	g._update_hud()
 	check(is_equal_approx(ring.reach,11.8125),"temporary eclipse")
 	rig.erase("eclipse_until")
-	f.grant_card(1)
-	check(f.fuse(key,1),"fusion")
+	check(preload("res://tests/tower_fixture.gd").upgrade(f,key),"level")
 	g._update_hud()
-	check(ring.visible and is_equal_approx(ring.reach,c.reach(b.records[key],16)),"fusion keeps bonus")
+	check(ring.visible and is_equal_approx(ring.reach,c.reach(b.records[key],16)),"level keeps bonus")
+	# The nearest tree lies outside the starter's 15.75 m boosted radius.
+	var extra:={"stat":"range","percent":100}
+	f.grant_boost(extra)
+	check(f.apply_boost(key,extra),"extend coverage to the forest")
+	g._update_hud()
+	_clear_scenery("tree")
 
 func _all() -> void:
 	var ring: Node3D=g.build.tower_range

@@ -14,7 +14,7 @@ const ARM_MS := 180
 var game: Node3D
 var track: Node
 var cards: Array[Button] = []
-var fusion := preload("res://scenes/fusion_preview.gd").new()
+var level_preview := preload("res://scenes/level_preview.gd").new()
 var opened := false
 var _selected := -1
 var _armed_at := 0
@@ -29,7 +29,6 @@ var _latest_cue := -1
 var _feedback_line := ""
 var _explained_pages := false
 var _first_reward := ""
-var _next_tower := ""
 var _feedback: Tween
 var _last_gain := 0
 var _gain_tail := 0.0
@@ -44,8 +43,8 @@ func setup(live: Node3D, experience: Node) -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_process_input(false)
 	set_process(false)
-	add_child(fusion)
-	fusion.size=fusion.DRAFT
+	add_child(level_preview)
+	level_preview.size=level_preview.DRAFT
 	for i in track.CARD_COUNT:
 		var b := CARD.new()
 		b.name = "Reward%d" % (i+1)
@@ -94,13 +93,10 @@ func present() -> void:
 func _deal() -> void:
 	_armed_at = Time.get_ticks_msec() + ARM_MS
 	_selected = -1
-	fusion.hide()
+	level_preview.hide()
 	_animating_pick = false
 	_pick_time = 0.0
 	_first_reward = ""
-	_next_tower=""
-	if not track.path.goal() and track.level-track.pending+1>=30:
-		_next_tower=preload("res://scenes/reward_advice.gd").closest_iv(track._forge,track.choices)
 	# Give a hit that coincided with a level-up time to register. No
 	# delayed pause and no repeat on subsequent drafts in the same batch.
 	_feedback_line=""
@@ -116,20 +112,12 @@ func _deal() -> void:
 			_first_reward = _reward_name(track.choices[i])
 			cards[i].mark_taken()
 		cards[i].show()
-	_mark_goal()
 	queue_redraw()
-
-func _mark_goal() -> void:
-	if not track.path.goal(): return
-	_next_tower = track.path.summary(track._forge)
-	var needed: int = track.path.needed(track._forge)
-	for i in cards.size():
-		cards[i].mark_goal(needed!=0 and i not in track.picked and track.choices[i].get("tower",0)==needed)
 
 func _layout() -> void:
 	_draft_scale = minf(1.0,minf(size.x/(WINDOW_SIZE.x+32),size.y/(WINDOW_SIZE.y+32)))
-	fusion.position=(size*.5+Vector2(52.,-WINDOW_SIZE.y*.5+12.)*_draft_scale).round()
-	fusion.scale=Vector2.ONE*_draft_scale
+	level_preview.position=(size*.5+Vector2(52.,-WINDOW_SIZE.y*.5+12.)*_draft_scale).round()
+	level_preview.scale=Vector2.ONE*_draft_scale
 	for i in cards.size():
 		var offset := Vector2((i-(cards.size()-1)*.5)*CARD.STRIDE, CARD_OFFSET)
 		cards[i].scale = Vector2.ONE*_draft_scale
@@ -149,8 +137,8 @@ func _select(slot: int, pointer := Vector2.ZERO) -> void:
 	if _animating_pick or not opened: return
 	if slot in track.picked: slot = -1
 	if _selected!=slot:
-		if slot<0: fusion.hide()
-		else: fusion.present(track._forge.combat.rules.catalog,cards[slot].advice)
+		if slot<0: level_preview.hide()
+		else: level_preview.present(track._forge.combat.rules.catalog,cards[slot].advice)
 	_selected = slot
 	for i in cards.size(): cards[i].select(i == slot,pointer if i==slot else Vector2.ZERO)
 
@@ -182,6 +170,7 @@ func _process(dt: float) -> void:
 	queue_redraw()
 
 func _reward_name(item: Dictionary) -> String:
+	if item.stat == "level": return LANG.t(CARD.TRAIT.level)+" +1"
 	if item.stat == "walls": return LANG.t("Секции  ×%s") % str(item.count)
 	if item.stat == "base": return game.battle_forge.combat.rules.catalog[item.tower].name
 	return "%s +%d%%" % [LANG.t(CARD.TRAIT[item.stat]), item.percent]
@@ -194,14 +183,13 @@ func after_choice(item: Dictionary) -> void:
 		# Leave the other three targets in place, including their hover animations.
 		_first_reward = _reward_name(item)
 		cards[track.picked.front()].mark_taken()
-		_mark_goal()
 		_select(-1)
 		queue_redraw()
 		return
 	if track.pending:
 		_deal()
 		return
-	fusion.hide()
+	level_preview.hide()
 	for card in cards: card.hide()
 	opened = false
 	set_process_input(false)
@@ -314,7 +302,7 @@ func _draw_draft() -> void:
 	var second: bool = not track.picked.is_empty()
 	var exit_progress := progress if second else 0.0
 	var alpha := smoothstep(0,.15,_age)*(1.0-smoothstep(.45,1.0,exit_progress))
-	fusion.modulate.a=alpha
+	level_preview.modulate.a=alpha
 	var veil := _backdrop if track.pending>1 else _backdrop*(1.0-smoothstep(.57,1.0,exit_progress))
 	draw_rect(Rect2(Vector2.ZERO,size),Color(Color("#060e1a"),.76*veil))
 	draw_set_transform(mid*(1.0-_draft_scale),0.0,Vector2.ONE*_draft_scale)
@@ -338,7 +326,7 @@ func _draw_draft() -> void:
 		draw_polyline(diamond,Color(UI.MINT if lit else UI.LINE,alpha),2,true)
 	_text(LANG.t("УРОВЕНЬ  %d") % earning,top+Vector2(WINDOW_SIZE.x-136,0),172,23,Color(UI.TEXT,alpha),UI.heading())
 	draw_line(frame.position+Vector2(25,72),frame.position+Vector2(WINDOW_SIZE.x-25,72),Color(UI.LINE,veil),1)
-	var hint:=_next_tower if not _next_tower.is_empty() else LANG.t("Нажми на карту или используй клавиши 1–4")
+	var hint:=LANG.t("Нажми на карту или используй клавиши 1–4")
 	if _selected>=0 and not cards[_selected].advice.is_empty():
 		hint=cards[_selected].advice.note
 	_text(hint,mid+Vector2(0,WINDOW_SIZE.y*.5-32),WINDOW_SIZE.x-100,18,Color(UI.MUTED,alpha))

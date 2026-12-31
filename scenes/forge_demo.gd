@@ -1,5 +1,5 @@
 extends Control
-## A short, repeatable illustration of a recipe, isolated from the combat world.
+## A short, repeatable tower attack, isolated from the combat world.
 const LANG = preload("res://scenes/language.gd")
 signal closed
 const UI = preload("res://scenes/ember_ui.gd")

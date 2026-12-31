@@ -2,17 +2,18 @@ extends Button
 ## Input stays on a stable button. Only the painted face moves during a deal.
 const LANG = preload("res://scenes/language.gd")
 const UI = preload("res://scenes/ember_ui.gd")
-const RECIPES = preload("res://scenes/fusion_recipes.gd")
-const TIER_TONES := {1:UI.MUTED,2:Color("#98dcff"),3:Color("#ddafff"),4:UI.GOLD}
+const LEVELS = preload("res://scenes/tower_levels.gd")
+const TIER_TONES := {1:UI.MUTED,2:Color("#98dcff"),3:Color("#ddafff"),4:Color("#ff9579"),5:UI.GOLD}
 const ICONS := {
+	"level":preload("res://assets/rewards/level.svg"),
 	"size":preload("res://assets/rewards/projectile.svg"),
 	"walls":preload("res://assets/rewards/sections.svg"),
 	"damage":preload("res://assets/rewards/axe.svg"),
 	"rate":preload("res://assets/rewards/rate.svg"),
 	"range":preload("res://assets/rewards/range.svg"),
 }
-const TRAIT := {"size":"Размер снаряда", "walls":"Секции стен", "damage":"Урон", "rate":"Скорострельность", "range":"Дальность выстрела"}
-const TONES := {"size":Color("#6dcaff"), "walls":Color("#ffd29c"), "base":UI.GOLD, "damage":Color("#ff7247"), "rate":Color("#4effc8"), "range":Color("#c795ff")}
+const TRAIT := {"level":"Уровень башни", "size":"Размер снаряда", "walls":"Секции стен", "damage":"Урон", "rate":"Скорострельность", "range":"Дальность выстрела"}
+const TONES := {"level":UI.GOLD, "size":Color("#6dcaff"), "walls":Color("#ffd29c"), "base":UI.GOLD, "damage":Color("#ff7247"), "rate":Color("#4effc8"), "range":Color("#c795ff")}
 const ELEMENTS := {4:Color("#b0fd4b"), 5:Color("#e995ff"), 11:Color("#ff963a"),
 	14:Color("#52cfff"), 51:Color("#89faff"), 66:Color("#62e9ff"), 67:Color("#ffd464")}
 const FACE := Vector2(304,376)
@@ -27,7 +28,6 @@ const ATTACK := {
 	5:"Иногда стреляет дважды",
 	11:"Усиливает урон по врагам",
 	14:"После взрыва бьёт молния",
-	51:"Замедляет врага вдвое",
 	66:"Возвратный диск",
 	67:"Удар по кромке",
 }
@@ -40,7 +40,6 @@ var _focus := UI.box(Color.TRANSPARENT,UI.GOLD,10,0,0,3)
 var _shadow := UI.box(Color("#180c0999"),Color.TRANSPARENT,10,0,0,0)
 
 var highlight := false
-var for_goal := false
 var focus_amount := 0.0
 var slot_number := 0
 var kind: String
@@ -84,7 +83,6 @@ func _ready() -> void:
 		add_theme_stylebox_override(state, StyleBoxEmpty.new())
 
 func configure(slot: int, track: Node) -> void:
-	for_goal = false
 	slot_number = slot + 1
 	_side = slot-(track.CARD_COUNT-1)*.5
 	disabled = false
@@ -95,28 +93,34 @@ func configure(slot: int, track: Node) -> void:
 	tone = TONES[stat]
 	if stat == "base":
 		_tower = item.tower
-		_tier = RECIPES.chain(_tower).size()
+		_tier = LEVELS.level(_tower)
 		var row: Dictionary = track._forge.combat.rules.catalog[_tower]
 		title = row.name
 		art = load("res://assets/forge/%d.webp" % _tower)
 		reward = LANG.t(ATTACK.get(_tower,row.role))
-		_usage = LANG.t("Поставь отдельно") if _tier==1 else LANG.t("Готовая башня")
+		_usage = LANG.t("Построй башню")
 		tone = ELEMENTS.get(_tower, UI.GOLD)
 	else:
 		art = null
 		_tier = 0
 		title = LANG.t(TRAIT[stat])
-		reward = "×%d" % item.count if stat == "walls" else "+%d%%" % item.percent
 		match stat:
-			"walls": _usage = LANG.t("В бою · 2 для строительства")
-			"size": _usage = LANG.t("Шире зона попадания")
-			_: _usage = LANG.t("Усиление одной башни")
+			"level":
+				reward = "+1"
+				_usage = LANG.t("Наведи прицел на башню")
+			"walls":
+				reward = "×%d" % item.count
+				_usage = LANG.t("В бою · 2 для строительства")
+			_:
+				reward = "+%d%%" % item.percent
+				_usage = LANG.t("Шире зона попадания") if stat=="size" else LANG.t("Усиление одной башни")
 	badge=LANG.t("УР. %d")%_tier if art else reward
 	advice=preload("res://scenes/reward_advice.gd").describe(track._forge,item)
 	_stamp=0.0
 	if not advice.is_empty(): _usage=advice.usage
 	accessibility_name = "%d. %s. %s. %s" % [slot_number, title, reward, _usage]
 	if not advice.is_empty(): accessibility_name+=". "+advice.effect+". "+advice.note
+	if stat=="level": accessibility_name += ". " + LANG.t("Для любой башни I–IV")
 	if art: accessibility_name += ". " + LANG.t("УРОВЕНЬ  %d") % _tier
 	_age = -.065*slot
 	_choice = 0.0
@@ -126,16 +130,7 @@ func configure(slot: int, track: Node) -> void:
 	select(false)
 	animate(0.0,-1,0.0,false)
 
-func mark_goal(wanted: bool) -> void:
-	if for_goal==wanted: return
-	var tag := " · "+LANG.t("Для цели")
-	for_goal=wanted
-	if wanted: accessibility_name+=tag
-	else: accessibility_name=accessibility_name.trim_suffix(tag)
-	queue_redraw()
-
 func mark_taken() -> void:
-	mark_goal(false)
 	disabled = true
 	_stamp=.26
 	mouse_default_cursor_shape = Control.CURSOR_ARROW
@@ -206,8 +201,8 @@ func _face(t: float, lift: float) -> void:
 	# recessed icon treatment. Only the object carries the element's colour.
 	draw_style_box(_shadow,Rect2(Vector2(0,5+5*lift),size))
 	UI.plank(self,outer,12.0,false)
-	if lift>.01 or for_goal:
-		_focus.border_color = Color(UI.GOLD,1.0 if for_goal else lift)
+	if lift>.01:
+		_focus.border_color = Color(UI.GOLD,lift)
 		_focus.bg_color = Color(UI.GOLD,.1*lift)
 		draw_style_box(_focus,outer.grow(1.0))
 	var well := Rect2(12,12,size.x-24,220)
@@ -230,6 +225,7 @@ func _face(t: float, lift: float) -> void:
 	UI.divider(self,Vector2(size.x*.5,232),86,tone)
 	_line(title,261,27,UI.TEXT,size.x-35)
 	if art: _line(reward,302,20,UI.MINT,size.x-36,true)
+	elif stat=="level": _line(LANG.t("Для любой башни I–IV"),302,20,UI.GOLD,size.x-36,true)
 	elif stat=="walls": _line(reward,302,35,UI.GOLD)
 	else: _line(LANG.t("Усиление").to_upper(),302,21,tone.lightened(.22))
 	if disabled:
@@ -258,11 +254,6 @@ func _badges() -> void:
 		var y := key.get_center().y+(font.get_ascent(22)-font.get_descent(22))*.5
 		draw_string(font,Vector2(key.position.x,y),str(slot_number),HORIZONTAL_ALIGNMENT_CENTER,key.size.x,22,UI.INK if highlight else UI.TEXT)
 	if stat=="walls": return
-	if for_goal:
-		var target := Rect2(69,20,126,32)
-		draw_style_box(_key_on,target)
-		var base_y := target.get_center().y+(font.get_ascent(16)-font.get_descent(16))*.5
-		draw_string(font,Vector2(target.position.x,base_y),LANG.t("Для цели"),HORIZONTAL_ALIGNMENT_CENTER,target.size.x,16,UI.INK)
 	# A framed tier belongs to a tower. Filled seals denote consumable boosts.
 	var width:=72. if art else 85.
 	var box:=Rect2(size.x-width-20.,20,width,32)
@@ -293,6 +284,13 @@ func _power(center: Vector2, lift: float) -> void:
 					draw_arc(center,90,end-.16,end,6,Color(tone,hot*f),14*f,true)
 					draw_arc(center,93,end-.16,end,6,Color(UI.MINT,hot*f),5*f,true)
 				star(self,center+Vector2.from_angle(tip)*92,13*hot,Color.WHITE)
+		"level":
+			for i in 3:
+				var k := fposmod(t+i/3.,1.)
+				for side in [-1.,1.]:
+					var point := center+Vector2(side*88.,58.-k*128.)
+					var arrow := PackedVector2Array([point+Vector2(-10,7),point,point+Vector2(10,7)])
+					draw_polyline(arrow,Color(bright,lift*sin(k*PI)),4,true)
 		"size", "walls", "range":
 			var r := 114.0-27.0*smoothstep(0,.27,t)+sin(t*5)*3
 			for i in 4:

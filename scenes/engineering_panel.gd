@@ -242,8 +242,8 @@ func supply()->void:
 func _grant_tower_cards()->void:
 	var forge:Node=g.battle_forge
 	for _pack in BASE_CARD_GRANT:
-		for id in forge.RECIPES.BASES: forge.grant_card(id)
-	status.text=LANG.t("Получено по %d карт каждой из %d башен   ·   Страницы карт — колёсиком") % [BASE_CARD_GRANT, forge.RECIPES.BASES.size()]
+		for id in forge.LEVELS.BASES: forge.grant_card(id)
+	status.text=LANG.t("Получено по %d карт каждой из %d башен   ·   Страницы карт — колёсиком") % [BASE_CARD_GRANT, forge.LEVELS.BASES.size()]
 	g.build.preview()
 	_refresh_settings()
 

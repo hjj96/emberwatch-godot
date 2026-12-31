@@ -2,9 +2,8 @@ extends RefCounted
 ## Per-run results outlive individual structures and the bounded combat log.
 ## Contact counts include support applications. They are never labelled DPS.
 const LANG = preload("res://scenes/language.gd")
-const RECIPES = preload("res://scenes/fusion_recipes.gd")
+const LEVELS = preload("res://scenes/tower_levels.gd")
 const SIGNALS = preload("res://scenes/field_signals.gd")
-const ADVICE = preload("res://scenes/reward_advice.gd")
 const QUIET := 2.5
 const LIFE := 1.05
 var towers := 0
@@ -12,10 +11,6 @@ var walls := 0
 var breaches := [0,0,0,0]
 var _recent_losses := [[],[],[],[]]
 var hits := {}
-var combined := {}
-var built := {}
-var missed := {}
-var _sources := {}
 var cue := {}
 var _serial := 0
 var _cue_targets := {}
@@ -32,25 +27,11 @@ func breach(row: Dictionary, now: float) -> String:
 	if recent.size()>1: return LANG.t("%s · Потери за 15 с · %d")%[road,recent.size()]
 	return LANG.t("%s · Пролом в стене")%road if row.type=="wall" else LANG.t("%s · Башня разрушена")%road
 
-func changed(row: Dictionary, reason: String, previous_id := 0) -> void:
+func changed(row: Dictionary) -> void:
 	_serial+=1
 	row.revision=_serial
 	row.reveal=true
 	row.erase("show_shatter")
-	var id: int=row.get("forge_id",0)
-	if reason=="fusion":
-		row.combined=true
-		if previous_id: _sources[id]=previous_id
-	if id: built[id]=true
-
-func declined(forge: Node, choices: Array[Dictionary], picked: Array[int]) -> void:
-	for i in choices.size():
-		if i in picked or choices[i].stat!="base" or choices[i].tower not in RECIPES.BASES: continue
-		if forge.card_count(choices[i].tower)>0: continue
-		var idea:=ADVICE.describe(forge,choices[i])
-		if idea.is_empty() or idea.blocked or built.has(idea.result): continue
-		missed[idea.result]=true
-		_sources[idea.result]=idea.installed
 
 # Track by the launch identity, including shells still in flight when a
 # different weapon takes over the emplacement. Only the current revision
@@ -60,7 +41,6 @@ func hit(g: Node3D, shot: Dictionary, at: Vector2, effect := "hit", count := 1, 
 	var id: int=shot.get("id",0)
 	if not id: return
 	hits[id]=int(hits.get(id,0))+count
-	if shot.get("combined",false): combined[id]=int(combined.get(id,0))+count
 	var revision: int=shot.revision
 	if not cue.is_empty() and cue.revision==revision and cue.time==g.now:
 		# A lightning cannon can arc back into its original blast. Count
@@ -102,24 +82,14 @@ func _signal(g: Node3D, row: Dictionary, at: Vector2, effect: String, count: int
 		"tower":row.forge_id,"revision":row.revision,"time":g.now,"at":at,"effect":effect,"count":count}
 	g.events.append(cue)
 
-func recipe(catalog: Dictionary, result: int) -> String:
-	var source: int=_sources.get(result,RECIPES.PAIRS[result][0])
-	var component:=RECIPES.ingredient(source,result)
-	return "%s + %s → %s"%[catalog[source].name,catalog[component].name,catalog[result].name]
-
 func highlight(catalog: Dictionary) -> String:
-	var pool:=combined if not combined.is_empty() else hits
-	if pool.is_empty(): return ""
-	var leader: int=pool.keys().front()
-	for id in pool:
-		if pool[id]>pool[leader]: leader=id
-	var title: String=recipe(catalog,leader) if combined.has(leader) else catalog[leader].name
-	return title+"   ·   "+LANG.t("Попаданий · %d")%pool[leader]
+	if hits.is_empty(): return ""
+	var leader: int=hits.keys().front()
+	for id in hits:
+		if hits[id]>hits[leader]: leader=id
+	return "%s · %s   ·   %s"%[catalog[leader].name,LANG.t("УР. %d")%LEVELS.level(leader),LANG.t("Попаданий · %d")%hits[leader]]
 
-func next_run(catalog: Dictionary) -> String:
-	for result in missed:
-		if not built.has(result):
-			return LANG.t("В следующий раз · %s")%recipe(catalog,result)
+func next_run() -> String:
 	var most: int=breaches.max()
 	if most>0: return LANG.t("Укрепи фланг · %s · Потеряно построек · %d")%[SIGNALS.road(breaches.find(most)),most]
 	return ""

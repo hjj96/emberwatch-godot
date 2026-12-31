@@ -158,16 +158,16 @@ func _exercise(g: Node3D) -> void:
 	xp.xp = xp.required() - xp.XP_PER_KILL
 	xp.award_kill()
 	# Exercise the artwork, level indicators and accessible names together.
-	var tiers := [1,16,31,65]
-	for i in 4:
-		var id: int = tiers[i]
-		xp.choices[i] = {"stat":"base","kind":xp.RECIPES.family(id),"tower":id}
+	xp.choices.assign([xp.tower_card(1),xp.tower_card(2),xp.tower_card(3),{"stat":"level"}])
 	g._offer_level_reward()
 	await create_timer(.55).timeout
-	for i in 4:
+	for i in 3:
 		var b: Button = hud.cards[i]
-		var rank: String = b.LANG.t("УРОВЕНЬ  %d") % (i+1)
-		_check(b._tier==i+1 and b.art!=null and b.accessibility_name.ends_with(rank), "tower tier")
+		var rank: String = b.LANG.t("УРОВЕНЬ  %d") % 1
+		_check(b._tier==1 and b.art!=null and b.accessibility_name.ends_with(rank), "tower tier")
+	var upgrade: Button=hud.cards[3]
+	_check(upgrade.badge=="+1" and upgrade.ICONS.level!=null and upgrade.accessibility_name.contains("+1"),"tower level card and badge")
+	_move(Vector2(30,40))
 	var before: int = hud._selected
 	_pad(JOY_BUTTON_DPAD_LEFT)
 	var next := posmod(before-1,4) if before>=0 else 3
@@ -176,7 +176,7 @@ func _exercise(g: Node3D) -> void:
 	g._set_play_focus(true)
 	_pad(JOY_BUTTON_A)
 	await create_timer(.55).timeout
-	_check(paused and xp.picked==[next] and g.battle_forge.cards==expected, "gamepad first reward")
+	_check(paused and xp.picked==[3] and g.battle_forge.cards==expected and xp.boosts.back()=={"stat":"level"}, "gamepad level reward")
 	_pad(JOY_BUTTON_DPAD_RIGHT)
 	_expect(expected,xp.choices[(next+1)%4])
 	_pad(JOY_BUTTON_A)

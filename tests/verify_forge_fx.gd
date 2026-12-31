@@ -49,7 +49,7 @@ func _run() -> void:
 			var id := int(recipe.row.id)
 			cam.size = 12.5 if id>=94 else 9.0
 			var key := str(id)+("a" if recipe.alternate else "")
-			_check(preload("res://tests/fusion_fixture.gd").deploy(f,id,base,recipe.alternate)!="", "fusion "+key)
+			_check(preload("res://tests/tower_fixture.gd").deploy(f,id,base,recipe.alternate)!="", "tower "+key)
 			_check(not g.build.records.is_empty(),"place "+key+" "+map)
 			if g.build.records.is_empty(): continue
 			var rig: Dictionary = g.build.records.values()[0]
@@ -202,12 +202,12 @@ func _run() -> void:
 # Every advanced weapon has a directional release. Under load the
 # silhouette gives way to the shared flash without dropping the cast.
 func _test_release_shapes(b: Node3D,fx: Node3D) -> void:
-	var recipes = preload("res://scenes/fusion_recipes.gd")
+	const LEVELS = preload("res://scenes/tower_levels.gd")
 	var p: Vector3 = b._world(Vector2(-4,4),2.3)
 	var target := p+Vector3.RIGHT*6.
-	var groups := [0,0,0,0,0]
-	for id in recipes.PAIRS:
-		var tier: int = recipes.chain(id).size()
+	var groups := [0,0,0,0,0,0]
+	for id in range(1,96):
+		var tier: int = LEVELS.level(id)
 		if tier<3: continue
 		groups[tier]+=1
 		fx._release(p,target,id,fx.GOLD)
@@ -222,13 +222,13 @@ func _test_release_shapes(b: Node3D,fx: Node3D) -> void:
 		fx._process(.09)
 		_check(fx.count!=detail,"missing launch silhouette "+str(id))
 		fx.clear()
-	_check(groups[3]==30 and groups[4]==15,"unexpected high-tier coverage")
-	for id in recipes.PAIRS:
-		if recipes.chain(id).size()>=3: fx._release(p,target,id,fx.GOLD)
+	_check(groups.slice(3)==[19,19,19],"unexpected high-tier coverage")
+	for id in range(1,96):
+		if LEVELS.level(id)>=3: fx._release(p,target,id,fx.GOLD)
 	b.elapsed+=.09
 	fx._process(.09)
 	_check(fx.crowded and fx.skipped==0,"saturated release battery")
-	_check(fx.clips[fx.Layer.DEBRIS].size()==45,"lost high-tier release")
+	_check(fx.clips[fx.Layer.DEBRIS].size()==57,"lost high-tier release")
 	b.elapsed+=.5
 	fx._process(.5)
 	_check(not fx.is_processing(),"stale muzzle strokes")

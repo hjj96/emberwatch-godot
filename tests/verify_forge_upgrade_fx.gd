@@ -80,15 +80,15 @@ func _run() -> void:
 		quit(1)
 		return
 	rig = game.build.records[tower]
-	_check(not fx.is_processing(),"ordinary placement triggered a fusion")
-	_check(not forge.fuse(tower,3) and not fx.is_processing(),"failed recipe flashed")
-	_check(forge.fuse(tower,1),"valid fusion rejected")
-	await _check_pulse("fusion")
+	_check(not fx.is_processing(),"ordinary placement triggered a level")
+	_check(not forge.apply_boost(tower,{"stat":"level"}) and not fx.is_processing(),"unowned card flashed")
+	_check(preload("res://tests/tower_fixture.gd").upgrade(forge,tower),"valid level rejected")
+	await _check_pulse("level")
 	var model: Node3D = rig.node
 	var material: Material = model.find_children("*","MeshInstance3D",true,false)[0].get_active_material(0)
 	for stat: String in ["damage","rate","range","size"]:
 		var card := {"stat":stat,"percent":100 if stat in ["range","size"] else 25}
-		game.experience.boosts.append(card)
+		forge.grant_boost(card)
 		_check(not forge.apply_boost(tower,card.duplicate()) and not fx.is_processing(),"stale card flashed")
 		_check(forge.apply_boost(tower,card),"valid boost rejected")
 		await _check_pulse(stat)
@@ -96,16 +96,16 @@ func _run() -> void:
 	# still deserves a pulse, including the one that reaches x3.
 	for total in [150,175,200]:
 		var more:={"stat":"range","percent":100}
-		game.experience.boosts.append(more)
+		forge.grant_boost(more)
 		_check(forge.apply_boost(tower,more) and rig.boosts.range==total,"range step %d"%total)
 		await _check_pulse("range")
 	var capped := {"stat":"range","percent":55}
-	game.experience.boosts.append(capped)
+	forge.grant_boost(capped)
 	_check(not forge.apply_boost(tower,capped) and not fx.is_processing(),"capped stat flashed")
 	_check(model==rig.node and material==model.find_children("*","MeshInstance3D",true,false)[0].get_active_material(0),"boost changed model material")
 	for i in 12:
 		var card := {"stat":"damage","percent":10}
-		game.experience.boosts.append(card)
+		forge.grant_boost(card)
 		_check(forge.apply_boost(tower,card),"repeated boost failed")
 		_advance(.025)
 	_check(fx.solids==solids and fx.glows==glows and fx.get_child_count()==2,"repeated use allocated another batch")

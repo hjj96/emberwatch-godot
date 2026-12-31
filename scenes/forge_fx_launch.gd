@@ -1,13 +1,13 @@
 extends "res://scenes/forge_fx_lines.gd"
-## Short release silhouettes for the last two fusion steps. These strokes
+## Short release silhouettes for the last three levels. These strokes
 ## share the muzzle's lifetime and never trace a second damage path.
-const FUSIONS = preload("res://scenes/fusion_recipes.gd")
+const LEVELS = preload("res://scenes/tower_levels.gd")
 
-# Resolve the recipe tree once for all batteries, not for every bolt.
+# Resolve the tower level once for all batteries, not for every bolt.
 static var _tiers := {}
 
 static func _launch_tier(id: int) -> int:
-	if not _tiers.has(id): _tiers[id] = FUSIONS.chain(id).size()
+	if not _tiers.has(id): _tiers[id] = LEVELS.level(id)
 	return _tiers[id]
 
 func _launch_crest(c: Dictionary,t: float,across: Vector3) -> void:
@@ -15,7 +15,7 @@ func _launch_crest(c: Dictionary,t: float,across: Vector3) -> void:
 	var d: Vector3 = c.d
 	var p: Vector3 = c.p
 	var tone: Color = c.tone
-	var high: bool = c.tier==4
+	var high: bool = c.tier>=4
 	var fade := 1.-smoothstep(.4,1.,t)
 	var u := 1.-(1.-t)*(1.-t)
 	var radius := (.22+.83*u)*(1.28 if high else 1.)
@@ -57,7 +57,7 @@ func _launch_crest(c: Dictionary,t: float,across: Vector3) -> void:
 				_rod(a,b,.19*fade,tone,Shape.GEM)
 				_streak(a,b,.096,PEARL,fade)
 		_:
-			# Two interlocking arcs break apart on a fourth-tier release.
+			# Two interlocking arcs break apart on release.
 			_runes(center,radius,tone,fade,u*1.14,d)
 			for i in spokes:
 				var ray := across.rotated(d,TAU*i/spokes-u*1.14)

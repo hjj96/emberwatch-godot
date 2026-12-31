@@ -1,6 +1,6 @@
 extends SceneTree
-## --script res://tests/verify_tower_fusion.gd
-## Set EMBERWATCH_CAPTURE_DIR to save the in-game placement and fusion views.
+## --script res://tests/verify_tower_levels.gd
+## Set EMBERWATCH_CAPTURE_DIR to save the in-game placement and levels views.
 const AT := Vector2(-4, 4)
 const AIM := AT + Vector2.DOWN*2
 const OTHER := Vector2(0, 6)
@@ -13,7 +13,7 @@ func _initialize() -> void:
 func _check(ok: bool, message: String) -> bool:
 	if not ok:
 		errors += 1
-		push_error("Tower fusion / " + message)
+		push_error("Tower levels / " + message)
 	return ok
 
 func _key(code: Key) -> void:
@@ -44,7 +44,7 @@ func _capture(tag: String) -> void:
 	g.set_process_unhandled_input(false)
 	await process_frame
 	await RenderingServer.frame_post_draw
-	_check(root.get_texture().get_image().save_png(dir.path_join("fusion-"+tag+".png")) == OK, "save "+tag)
+	_check(root.get_texture().get_image().save_png(dir.path_join("levels-"+tag+".png")) == OK, "save "+tag)
 	g.set_process_unhandled_input(true)
 
 func _check_icons(gray: Array, context: String) -> void:
@@ -135,99 +135,81 @@ func _cancel(row: Dictionary) -> void:
 	_view(AT + Vector2.DOWN*6)
 	_check(g.build.focused_id=="" and not g.field_hud.matches.has(true),"walking out of range")
 	_key(KEY_3)
-	_check(g.build.selected=="catapult" and forge.cards==hand,"distant tower triggered fusion")
+	_check(g.build.selected=="catapult" and forge.cards==hand,"distant tower triggered levels")
 	_mouse(MOUSE_BUTTON_RIGHT)
 
-func _merge(row: Dictionary) -> void:
-	var forge: Node = g.battle_forge
-	forge.grant_base("turret",2)
-	forge.grant_card(14)
-	var hand: Dictionary = forge.hand.duplicate()
-	var sections: float = g.arcade_horde.sections
-	var model: Node3D = row.node
-	row.hp -= 7
-	var hp: int = row.hp
-	g.message_until = g.now
+func _upgrade(row: Dictionary) -> void:
+	var f: Node = g.battle_forge
+	f.grant_card(1)
+	for count in 5: f.grant_boost({"stat":"level"})
+	# A harp and a ballista would fit diagonally today, but a Phoenix
+	# at that site would overlap the ballista later. Reserve room now.
+	var diagonal:={"type":"cannon","x":row.x-2,"z":row.z-2}
+	_check(not f.swing_clear(diagonal,78),"reserve clearance up to V")
+	diagonal.x=row.x-4
+	_check(f.swing_clear(diagonal,78),"do not reserve another full cell")
+	var hand: Dictionary=f.hand.duplicate()
+	var stock: Array=g.experience.boosts
+	var model: Node3D=row.node
+	row.hp-=7
+	var hp: int=row.hp
 	_view(AIM)
-	_check(g.build.focused_id==row.id and g.crosshair.hint.visible,"tower prompt")
-	_check(forge.cards==[2,3,1,1,14] and g.field_hud.matches==[false,false,true,true,true],"highlight all valid recipes on first encounter")
-	_check_icons([0,1],"mixed recipes")
-	await _capture("compatible")
-	g.build.blueprints["blocked"] = {"id":"blocked","type":"turret","x":row.x+1,"z":row.z}
-	g.field_hud.refresh()
+	_key(KEY_C)
+	_check(not paused and not is_instance_valid(f.workbench),"old combination key should do nothing")
+	_check(g.build.focused_id==row.id and g.field_hud.matches==[false,false,false,true,true,true,true,true],"only level cards highlighted")
+	_check_icons([0,1,2],"base cards disabled")
+	_key(KEY_5)
+	_check(f.armed.is_empty() and row.forge_id==1 and f.hand==hand and g.build.selected=="","cannot upgrade with a second ballista")
 	_key(KEY_6)
-	_check(g.message==forge.NO_ROOM and not g.field_hud.matches.has(true) and forge.hand==hand and row.node==model,
-		"blocked upgrade highlighted or consumed")
-	_check_icons([0,1,2,3,4],"blocked rotation")
-	await _capture("blocked")
-	g.build.blueprints.erase("blocked")
-	g.field_hud.refresh()
-	_check_icons([0,1],"rotation clear")
-	var time: float = g.siege.elapsed
-	g.tick(.05, Vector2.ZERO)
-	_view(AIM)
-	_check(g.siege.elapsed>time and not paused,"highlight paused simulation")
-	_key(KEY_3)
-	_check(g.message==forge.NO_FUSION and forge.hand==hand and row.node==model and row.forge_id==1 and
-		row.hp==hp and g.build.selected=="" and forge.cards==[2,3,1,1,14],"invalid recipe changed state")
-	await _capture("error")
-	_key(KEY_6)
-	_check(forge.armed.get("target","")==row.id and forge.hand==hand and row.forge_id==1,"fusion waits for a click")
-	var preview:Control=g.field_hud.fusion
+	var preview:Control=g.field_hud.level_preview
 	_check(preview.visible and preview.result==16 and preview.tier==2 and preview.art==load("res://assets/forge/16.webp")
-		and preview.recipe=="Баллиста  +  Баллиста" and preview.title=="Скорострел","directed recipe, tier and result thumbnail")
-	_check(preview.accessibility_name.contains("3 × 120") and preview.accessibility_name.contains("12,6")
-		and not preview._effect.contains("УР. 2"),"burst and range without a duplicate tier on the preview")
+		and preview.source=="Баллиста" and preview.title=="Скорострел","next level and thumbnail")
 	_view(AIM,.53,PI*.5)
 	_check(not preview.visible and g.prompt.self_modulate.a==1.,"lost target restores prompt")
 	_view(AIM)
-	_check(preview.visible and forge.hand==hand and preview.mouse_filter==Control.MOUSE_FILTER_IGNORE,"aim reacquired without spending")
+	_check(preview.visible and stock.size()==5 and preview.mouse_filter==Control.MOUSE_FILTER_IGNORE,"aim reacquired without spending")
 	await _capture("preview")
+	_mouse(MOUSE_BUTTON_RIGHT)
+	_check(not preview.visible and f.armed.is_empty() and stock.size()==5,"cancel preserves the upgrade")
+	g.build.blueprints["blocked"]={"id":"blocked","type":"turret","x":row.x+1,"z":row.z}
+	g.field_hud.refresh()
+	_key(KEY_6)
+	_check(not g.field_hud.matches.has(true) and stock.size()==5 and f.armed.is_empty(),"blocked upgrade preserved")
+	g.build.blueprints.erase("blocked")
+	var first:Dictionary=stock[0]
+	var spent:Dictionary=stock[1]
+	_key(KEY_7)
 	_mouse(MOUSE_BUTTON_LEFT)
 	_check(not preview.visible and g.prompt.self_modulate.a==1.,"commit clears preview")
-	hand.B -= 1
+	_check(f.hand==hand and stock.size()==4 and is_same(stock[0],first) and not f.apply_boost(row.id,spent)
+		and row.forge_id==16 and row.node!=model and row.hp==hp,"exact level card consumed once")
+	for tier in range(3,6):
+		_view(AIM)
+		_key(KEY_6)
+		_check(preview.visible and preview.tier==tier,"next level preview "+str(tier))
+		_key(KEY_6)
+		_check(f.LEVELS.level(row.forge_id)==tier and row.hp==hp and f.hand==hand and stock.size()==6-tier,"repeat digit")
 	_view(AIM)
-	_check(forge.hand==hand and row.forge_id==16 and row.node!=model and row.hp==hp and
-		g.build_slot_price(1)=="Карта ×1" and forge.cards==[2,3,1,14] and
-		g.field_hud.matches==[false,false,false,true],"first fusion and hotkey shift")
-	_check_icons([0,1,2],"after fusion")
-	await _capture("done")
-	model = row.node
 	_key(KEY_6)
-	_check(preview.visible and preview.result==31 and preview.tier==3,"third tier preview")
-	_mouse(MOUSE_BUTTON_RIGHT)
-	_check(not preview.visible and forge.hand==hand,"cancel hides preview without spending")
-	_key(KEY_6)
-	_key(KEY_6)
-	_check(forge.card_count(14)==0 and forge.hand.B==hand.B and forge.hand.K==hand.K and
-		forge.hand.P==hand.P and row.forge_id==31 and row.node!=model and row.hp==hp and
-		g.arcade_horde.sections==sections and g.build.selected=="" and forge.cards==[2,3,1],"repeat fusion consumed the wrong card")
+	_check(not g.field_hud.matches.has(true) and stock.size()==1 and f.armed.is_empty()
+		and g.message==f.LANG.t(f.ADVICE.MAX_HINT),"no sixth level")
+	_key(KEY_TAB)
+	_check(paused and f.workbench.active==row.forge_id,"journal opens at current tower")
+	_key(KEY_TAB)
+	_check(not paused and stock.size()==1,"journal spent a card")
 
 func _target_lock(row: Dictionary, other: Dictionary) -> void:
-	var forge: Node = g.battle_forge
-	_view(AIM)
-	_check(g.build.focused_id==row.id and not g.field_hud.matches.has(true),"unavailable pair highlighted")
-	_check_icons([0,1,2],"no matching recipes")
-	# Only the aim changes, not the hand or the compatibility flags.
-	_view(AIM,.53,PI*.5)
-	_check(g.build.focused_id=="","expected open ground")
-	_check_icons([],"aim off tower")
-	_view(AIM)
-	_check_icons([0,1,2],"aim back on tower")
-	_key(KEY_TAB)
-	_check(paused and is_instance_valid(forge.workbench) and forge.workbench.active==row.forge_id, "journal must focus the fused tower")
-	_key(KEY_TAB)
-	_check(not paused and not is_instance_valid(forge.workbench) and forge.cards==[2,3,1],"journal spent a card")
-	# Move between a rendered frame and a key event.
-	g.position_xz = OTHER + Vector2.DOWN*2
-	g._update_view(.016,true)
-	_key(KEY_5)
-	_check(other.forge_id==1 and forge.base_count("turret")==1 and g.build.selected=="","stale input redirected to a neighbor")
+	var f: Node=g.battle_forge
 	_view(OTHER + Vector2.DOWN*2)
-	_check(g.field_hud.matches==[false,false,true],"reacquired target")
-	_key(KEY_5)
+	_key(KEY_6)
+	_check(f.armed.get("target","")==other.id,"second tower selected")
+	_view(AIM)
 	_mouse(MOUSE_BUTTON_LEFT)
-	_check(other.forge_id==16 and forge.card_count(1)==0 and not g.field_hud.matches.has(true),"repeat recipe consumed final card")
+	_check(f.armed.is_empty() and row.forge_id==89 and other.forge_id==1 and g.experience.boosts.size()==1,"changed aim redirected the card")
+	_view(OTHER + Vector2.DOWN*2)
+	_key(KEY_6)
+	_mouse(MOUSE_BUTTON_LEFT)
+	_check(other.forge_id==16 and g.experience.boosts.is_empty() and f.cards==[2,3,1],"use saved card on second tower")
 
 func _run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
@@ -247,7 +229,7 @@ func _run() -> void:
 		var other := await _ground()
 		if not other.is_empty():
 			_cancel(row)
-			await _merge(row)
+			await _upgrade(row)
 			_target_lock(row, other)
 	fort._leave_live()
 	await process_frame
@@ -256,5 +238,5 @@ func _run() -> void:
 	fort._leave_live()
 	fort.queue_free()
 	await process_frame
-	print("TOWER FUSION Frontier errors=", errors)
+	print("TOWER LEVELS Frontier errors=", errors)
 	quit(1 if errors else 0)

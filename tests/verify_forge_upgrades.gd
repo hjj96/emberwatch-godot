@@ -1,6 +1,6 @@
 extends SceneTree
-## Both branches across all catalogue models and field fusions.
-const AIM = preload("res://tests/aim_fixture.gd")
+## Both branches across all catalogue models and tower levels.
+const FIXTURE = preload("res://tests/tower_fixture.gd")
 const MAIN = preload("res://scenes/main_mode.gd")
 const PATTERNS := 98 # 95 towers and three alternate attacks
 const BRANCHES := ["control","power"]
@@ -38,33 +38,28 @@ func _run() -> void:
 			g.progress.camp_level=3
 			g.stock.merge({"wood":10000,"stone":10000,"shard":10000},true)
 			var start:=count
-			_check(forge.combat.rules.patterns.size()==PATTERNS,"incomplete recipe catalogue")
+			_check(forge.combat.rules.patterns.size()==PATTERNS,"incomplete tower catalogue")
 			for pattern in forge.combat.rules.patterns:
-				var layout:String=pattern.row.grid.replace("*","P")
 				for branch in BRANCHES:
-					_try_branch(layout,pattern.row.id,pattern.alternate,branch)
+					_try_branch(pattern.row.id,pattern.alternate,branch)
 				if count%16==0:await process_frame
 			_check(count-start==PATTERNS*BRANCHES.size(),"missing upgrade branches")
 			_spacing()
 			_adjacent_upgrades(game)
-			_base_cards()
 			contexts+=1
 			game._leave_live()
 			await process_frame
 	print("FORGE ECONOMY contexts=",contexts," upgrades=",count," errors=",errors.size())
 	quit(0 if errors.is_empty() and contexts==1 else 1)
 
-func _deploy(layout:String,id:int,alt:=false) -> bool:
-	var key := preload("res://tests/fusion_fixture.gd").deploy(forge,id,location,alt)
+func _deploy(id:int,alt:=false) -> bool:
+	var key := FIXTURE.deploy(forge,id,location,alt)
 	if key.is_empty():
-		_check(false,"fusion "+str(id))
+		_check(false,"tower "+str(id))
 		return false
 	_check(not g.build.records.is_empty(),"placement")
 	if g.build.records.is_empty():return false
 	rig=g.build.records.values()[0]
-	if layout == "...PB....":
-		rig.forge_board = layout
-		rig.forge_spares = forge.combat._spares(rig)
 	_check(rig.forge_id==id and rig.forge_alternate==alt,"scheme")
 	return true
 
@@ -85,8 +80,8 @@ func _aim(at:Vector2,yaw:=0.0,pitch:=.68) -> void:
 	g._update_view(.025,true)
 	g._update_hud()
 
-func _try_branch(layout:String,id:int,alt:bool,branch:String) -> void:
-	if not _deploy(layout,id,alt):return
+func _try_branch(id:int,alt:bool,branch:String) -> void:
+	if not _deploy(id,alt):return
 	var info:Dictionary=g.build.upgrades.offer(rig,branch)
 	var original:Dictionary=g.stock.duplicate()
 	g.arcade_horde.sections=0
@@ -108,14 +103,13 @@ func _try_branch(layout:String,id:int,alt:bool,branch:String) -> void:
 		var cycle:float=forge.combat.ATTACKS[id][2] / 4.0
 		_check(is_equal_approx(forge.combat._cooldown(rig,id),cycle*(.89 if branch=="control" else 1.0)),"interval")
 	if id==4:
-		forge.grant_card(1)
-		_check(forge.fuse(rig.id,1) and rig.forge_id==18 and rig.branch==branch and rig.node.find_child("Upgrade_"+branch+"*",true,false).visible,"fusion keeps upgrades")
+		_check(FIXTURE.upgrade(forge,rig.id) and rig.forge_id==18 and rig.branch==branch and rig.node.find_child("Upgrade_"+branch+"*",true,false).visible,"level change keeps upgrades")
 		_check(g.arcade_horde.sections==0 and g.stock==applied,"refit consumed material")
 	count+=1
 	_retire()
 
 func _spacing() -> void:
-	if not _deploy(".Y..B....",4):return
+	if not _deploy(4):return
 	forge.grant_card(4)
 	var before: Dictionary = forge.hand.duplicate()
 	var key: String = forge.place_card(4,Vector2(6,4))
@@ -159,21 +153,4 @@ func _adjacent_upgrades(game:Node3D) -> void:
 			g.arcade_horde.sections==before,"wrong targeted upgrade or charge")
 	_check(g.build.records[left].get("branch","")=="power" and g.build.records[right].get("branch","")=="control",
 		"adjacent upgrades did not remain independent")
-	_retire()
-
-func _base_cards() -> void:
-	if not _deploy("...PB....",1):return
-	_check(rig.forge_spares=="P","spare missing")
-	g.siege.begin()
-	g.siege._spawn({"portal":0,"type":"orc","x":9.0,"z":4.0,"hp":1000})
-	var foe:Dictionary=g.siege.enemies.back()
-	_check(AIM.face(rig,foe),"aim before spare shot")
-	g.siege._shot(rig,foe,false)
-	if g.arcade_horde:
-		for i in 16:g.siege.arcade_volley.tick(.025)
-	_check(foe.hp==920,"expected 80 damage from a bolt with a spare cannon")
-	g.siege._spawn({"portal":0,"type":"orc","x":9.7,"z":4.0,"hp":1000})
-	var secondary:Dictionary=g.siege.enemies.back()
-	forge.bolt_contact("K",foe,location,36)
-	_check(secondary.hp<1000,"K splash missing")
 	_retire()

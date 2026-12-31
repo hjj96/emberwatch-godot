@@ -4,7 +4,7 @@ const LANG = preload("res://scenes/language.gd")
 const FOES:=["Рядовой","Вожак","Метатель","Маг","Скелет","Паук","Летучая мышь"]
 const POINTS:=["Вокруг героя","Перед героем","Из северного леса","Из западного леса","Из восточного леса","Из южного леса"]
 const LIMIT:=preload("res://scenes/arcade_pressure.gd").MAX_ENEMIES
-const NAMES:={"sections":"Секции стен","wood":"Дерево","stone":"Камень","shard":"Осколки","bolts":"Болты","firebolts":"Огненные болты","repair":"Набор для ремонта","upgradeTurret":"Комплект усиления","slingstones":"Снаряды","acorns":"Жёлуди","deck":"Настил","stairs":"Лестница","spring":"Пружина","lobber":"Метатель","cannonballs":"Ядра","boulders":"Валуны","support":"Опора"}
+const NAMES:={"tower_level":"Уровень башни","sections":"Секции стен","wood":"Дерево","stone":"Камень","shard":"Осколки","bolts":"Болты","firebolts":"Огненные болты","repair":"Набор для ремонта","upgradeTurret":"Комплект усиления","slingstones":"Снаряды","acorns":"Жёлуди","deck":"Настил","stairs":"Лестница","spring":"Пружина","lobber":"Метатель","cannonballs":"Ядра","boulders":"Валуны","support":"Опора"}
 var g:Node3D
 var sequence:=0
 var hero_speed:=1.0
@@ -56,7 +56,7 @@ func impact(foe:Dictionary)->float:
 	return clampf(knockback/(orc_mass if is_orc(foe) else 1.),0.,6.)
 
 func supply_keys()->Array:
-	var keys:Array=["sections"]
+	var keys:Array=["sections","tower_level"]
 	for k in g.stock: keys.append("stock:"+str(k))
 	for k in g.bag: keys.append("bag:"+str(k))
 	for k in g.build.items: keys.append("item:"+str(k))
@@ -70,6 +70,11 @@ func supply_name(key:String)->String:
 
 func grant(key:String,count:int)->int:
 	if count<=0 or not key in supply_keys(): return 0
+	if key=="tower_level":
+		var cards:=mini(count,9999)
+		for i in cards: g.battle_forge.grant_boost({"stat":"level"})
+		edited=true
+		return cards
 	var old:int
 	if key=="sections":
 		var credit:=mini(clampi(count,1,9999),maxi(0,99999-g.arcade_horde.sections))

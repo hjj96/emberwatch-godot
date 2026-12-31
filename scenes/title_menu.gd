@@ -1,5 +1,5 @@
 extends Control
-## A single run, plus the recipe journal and shared settings.
+## A single run, plus the tower catalogue and shared settings.
 signal launch_requested(map_id: String, mode: String)
 const SETTINGS = preload("res://scenes/settings_menu.gd")
 const MAIN = preload("res://scenes/main_mode.gd")
@@ -108,11 +108,11 @@ func setup(graphics_path: String = SETTINGS.GRAPHICS_PATH) -> void:
 	stack.add_child(start)
 	mode_buttons[MAIN.ID]=start
 
-	var forge:=_button("Журнал рецептов",false,19)
+	var forge:=_button("Башни и уровни",false,19)
 	forge.name="TowerForge"
 	forge.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
 	forge.custom_minimum_size.x=318
-	forge.tooltip_text="Все башни и последовательности слияния"
+	forge.tooltip_text="Все башни и их развитие от I до V уровня"
 	forge.pressed.connect(_open_forge.bind(forge))
 	stack.add_child(forge)
 
@@ -254,7 +254,7 @@ func _close_settings() -> void:
 	_settings_button.grab_focus()
 
 func _open_forge(button: Button) -> void:
-	var forge := preload("res://scenes/recipe_book.gd").new()
+	var forge := preload("res://scenes/tower_gallery.gd").new()
 	forge.name = "Workshop"
 	get_parent().add_child(forge)
 	_book_open = true

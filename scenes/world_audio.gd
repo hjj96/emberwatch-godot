@@ -34,7 +34,7 @@ static func cue(ev: Dictionary, g: Node3D) -> Array:
 				return ["tree_fall",ev.at,4,1.0,0.0] if ev.hp<=0 else ["wood_hit",ev.at,2,1.09,-1.0]
 			return ["rock_break",ev.at,4,1.0,0.0] if ev.hp<=0 else ["stone_hit",ev.at,2,1.13,-1.0]
 		"forgeInstalled":
-			if ev.fusion: return _building(g,ev.source,"fuse")
+			if ev.level>1: return _building(g,ev.source,"tower_level")
 		"towerBoost":
 			if ev.stat=="size": return _building(g,ev.source,"boost_range",.82)
 			if ev.stat in ["damage","rate","range"]: return _building(g,ev.source,"boost_"+ev.stat)

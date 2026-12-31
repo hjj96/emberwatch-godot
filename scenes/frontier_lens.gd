@@ -100,10 +100,7 @@ func _process(dt: float) -> void:
 			_air.set_shader_parameter("power",power)
 	visible=quality!=Quality.OFF
 	if not visible: return
-	# The fusion picker identifies real emplacements through the gap
-	# between its panels. Keep those towers sharp during the pause.
-	var show_field: bool = g.battle_forge and g.battle_forge.fusion_open()
-	var target:=1.0 if cinematic and get_tree().paused and not show_field else 0.0
+	var target:=1.0 if cinematic and get_tree().paused else 0.0
 	focus=move_toward(focus,target,dt*6.8) if cinematic else 0.0
 	var pulse:=0.0
 	var centre:=Vector2(.5,.5)

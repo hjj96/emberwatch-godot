@@ -360,7 +360,9 @@ func impact(s:Dictionary) -> void:
 			for i in range(1,n): _hit(s,i,1.5 if first.hp<=0 else 1.0,"Y")
 		72,75:
 			_hit(s,step,1.0)
-			if s.id==75 and s.pack[step].get("forge_ice",0.0)>c.battle.elapsed: _hit(s,step,.5)
+			if s.id==75:
+				if s.pack[step].get("forge_ice",0.0)>c.battle.elapsed: _hit(s,step,.5)
+				c._ice(s.pack[step],c.BALANCE.ICE_STAR_SECONDS,c.BALANCE.ICE_STAR_SLOW)
 			if step+1<n: _again(s,.105)
 			elif s.id==72 and step>0: _hit(s,step,.24*step)
 		73:

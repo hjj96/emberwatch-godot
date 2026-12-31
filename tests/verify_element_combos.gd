@@ -94,15 +94,15 @@ func invested_support() -> void:
 	raid._damage(foe,10,HOME,false)
 	check(HP-foe.hp==248,"weaker copy extended invested fire")
 
-	reset(53)
+	reset(52)
 	foe=enemy(5)
 	rig.boosts={"damage":40,"rate":80}
 	fire(foe)
 	advance(.8)
-	plain.id=53
+	plain.id=52
 	c._hurt(plain,foe,0,"I",true)
 	check(foe.hp==HP,"a boosted freeze cannot cause direct damage")
-	check(c.COMBOS.shatter(c,foe,"cannon",16)==136,"shatter minimum caps at double")
+	check(c.COMBOS.shatter(c,foe,"cannon",16)==176,"shatter minimum caps at double")
 	check(c.COMBOS.shatter(c,foe,"other",16)==16 and not foe.has("shatter_minimum"),"guarantee was not consumed")
 	check(c.BALANCE.support_minimum(51,rig.boosts)==0,"basic frost has no guaranteed bonus")
 	check(c.BALANCE.support_minimum(57,{"damage":500,"rate":300})==500,"volcano minimum at cap")
@@ -151,7 +151,7 @@ func ice() -> void:
 	rig = tower(point(0,3),12)
 	fire(foe)
 	advance(.27)
-	var venom := roundi(44*EXPECTED_DAMAGE_SCALE)
+	var venom := roundi(24*EXPECTED_DAMAGE_SCALE)
 	check(before-foe.hp == roundi(venom*1.3) and reactions(&"shatter") == 1,"forged shot shatters")
 	before = foe.hp
 	advance(2.4)
@@ -170,7 +170,7 @@ func ice() -> void:
 	before = foe.hp
 	rig = tower(point(0,3),3)
 	cannon(foe)
-	check(foe.ice_hp == 0 and before-foe.hp == base+60-25,"enemy ice armor is independent")
+	check(foe.ice_hp == 0 and before-foe.hp == roundi(base*1.3)-25,"enemy ice armor is independent")
 
 func steam() -> void:
 	reset(51)

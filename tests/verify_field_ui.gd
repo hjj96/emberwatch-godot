@@ -63,7 +63,7 @@ func _hud_layout() -> void:
 	var journal: Button = hud.journal
 	var frame := journal.get_global_rect()
 	_check(hud.find_children("*","Button",true,false)==[journal,g.hero_hud] and journal.is_visible_in_tree() and
-		journal.text=="Журнал рецептов", "journal and armory are the only field buttons")
+		journal.text=="Башни и уровни", "journal and armory are the only field buttons")
 	var arsenal:Rect2=g.hero_hud.get_global_rect()
 	_check(g.hero_hud.is_visible_in_tree() and bounds.encloses(arsenal) and arsenal.position.y>100 and
 		arsenal.end.x<=UI.EDGE+280 and not arsenal.intersects(frame), "armory below hero health and clear of journal")
@@ -122,7 +122,7 @@ func _slots() -> void:
 			"empty inventory hotkey "+str(key))
 	await _capture("no-card")
 	_key(KEY_C)
-	_check(not paused and g.build.selected=="" and g.battle_forge.pending.is_empty(),"C requires a focused tower")
+	_check(not paused and g.build.selected=="" and g.battle_forge.pending.is_empty(),"C should be inactive")
 	g.experience._rng.seed = 430
 	for i in 200:
 		g.experience.xp = g.experience.required() - g.experience.XP_PER_KILL
@@ -188,7 +188,7 @@ func _journal() -> void:
 		_key(key)
 		_check(paused and forge.workbench==book and not g.engineering.opened and g.build.selected=="", "journal modal isolation")
 	_key(KEY_END)
-	_check(book.active==95, "navigate to final recipe")
+	_check(book.active==book.LEVELS.LINES.back().back(), "navigate to final tower")
 	await _capture("journal")
 	_key(KEY_ESCAPE)
 	_check(not paused and not is_instance_valid(forge.workbench) and not g.pause_menu.opened and
@@ -337,7 +337,7 @@ func _run() -> void:
 	_hud_layout()
 	await _capture("hud")
 	_key(KEY_F1)
-	_check(g.preview.visible and g.preview.text.contains("Журнал рецептов") and
+	_check(g.preview.visible and g.preview.text.contains("Башни и уровни") and
 		g.preview.text.contains("Shift + колесо   Страницы карт") and not g.preview.text.contains("Колесо строительства") and
 		g.preview.text.contains("У (E)") and g.preview.text.contains("ремонта") and g.preview.text.contains("20%") and
 		g.preview.text.contains("Й (Q)   Разобрать · держать 0,5 с") and g.preview.text.contains("Пауза"), "F1 help")
@@ -349,10 +349,10 @@ func _run() -> void:
 	_key(KEY_F1)
 	_check(not g.preview.visible, "close help")
 	_key(KEY_TAB)
-	_check(paused and is_instance_valid(g.battle_forge.workbench), "open recipe book")
+	_check(paused and is_instance_valid(g.battle_forge.workbench), "open tower gallery")
 	await _capture("book")
 	_key(KEY_TAB)
-	_check(not paused and not is_instance_valid(g.battle_forge.workbench), "close recipe book")
+	_check(not paused and not is_instance_valid(g.battle_forge.workbench), "close tower gallery")
 	await _slots()
 	await _journal()
 	if failures.is_empty(): await _pause()

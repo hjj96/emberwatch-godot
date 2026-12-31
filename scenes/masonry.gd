@@ -23,7 +23,7 @@ static func wall(row: Dictionary) -> bool:
 	return row.type=="wall" or row.type=="edge_wall"
 
 static func bond(row: Dictionary) -> int:
-	# Position stays fixed through fusion and repair. Adjacent two-metre
+	# Position stays fixed through upgrades and repairs. Adjacent two-metre
 	# sections, including offsets from angled sockets, vary independently.
 	return posmod(roundi(row.x*2.)+roundi(row.z*4.)+int(row.get("story",0)),BONDS)
 

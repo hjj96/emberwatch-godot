@@ -101,7 +101,7 @@ func _axe_rewards() -> void:
 	g.position_xz = SITE + Vector2.DOWN*2
 	var xp: Node = g.experience
 	# Three orbs cross level 2 with a remainder from the opening group.
-	xp._rng.seed = 7
+	xp._rng.seed = 2
 	# Keep all three orcs on the ordinary skin so none becomes a Crest archer.
 	var expected_gain := 0
 	for i in 3:
@@ -118,7 +118,7 @@ func _axe_rewards() -> void:
 	g._physics_process(STEP)
 	if not _check(paused and xp.overlay.opened,"level draft"): return
 	await _frozen("XP")
-	# Seed 7 exercises a hand with the single guaranteed tower and a wall pack.
+	# Seed 2 exercises a hand with the single guaranteed tower and a wall pack.
 	var towers: Array[int] = []
 	var boosts: Array[int] = []
 	for i in xp.choices.size():
@@ -282,7 +282,7 @@ func _barrier_chain(map_id: String, kind: String, key: Key, price: int) -> void:
 	_check(fort.session==g and not paused and b.selected=="" and is_equal_approx(g.distance,distance),"right click cancels and restores zoom")
 
 func _forge() -> void:
-	# Fuse a ballista with lightning for a lethal hit. Fire only marks.
+	# Develop a ballista into its lightning form for a lethal hit.
 	var forge: Node = g.battle_forge
 	forge.clear_hand()
 	forge.grant_card(1)
@@ -308,9 +308,10 @@ func _forge() -> void:
 	g.pitch = .68
 	g._update_view(STEP,true)
 	g._update_hud()
-	if not _check(forge.fuse(row.id,14) and row.forge_id==6 and forge.card_count(14)==0
-		and g.arcade_horde.sections==4 and row.fusion_depth==1,"fusion spends only the lightning cannon"): return
-	_check(is_zero_approx(angle_difference(facing, PI*.5)) and is_zero_approx(angle_difference(row.node.rotation.y, facing)), "fusion kept preview yaw")
+	for level in [2,3]:
+		if not _check(preload("res://tests/tower_fixture.gd").upgrade(forge,row.id) and forge.LEVELS.level(row.forge_id)==level
+			and g.arcade_horde.sections==4 and forge.card_count(14)==1,"only spend a level card"): return
+	_check(is_zero_approx(angle_difference(facing, PI*.5)) and is_zero_approx(angle_difference(row.node.rotation.y, facing)), "upgrade kept preview yaw")
 	# Seed funds only after testing the ordinary kill / wall / repair balance.
 	g.arcade_horde.sections = 100
 	g._update_hud()
@@ -321,7 +322,7 @@ func _forge() -> void:
 	var hand: Dictionary = forge.hand.duplicate()
 	var boosts: Array = g.experience.boosts.duplicate(true)
 	await _repair(row,"forge")
-	_check(row.forge_id==6 and row.fusion_depth==1 and row.branch=="power" and
+	_check(row.forge_id==6 and forge.LEVELS.level(row.forge_id)==3 and row.branch=="power" and
 		not row.forge_alternate and hand==forge.hand and boosts==g.experience.boosts,"forge loadout changed")
 	var balance: float = g.arcade_horde.sections
 	g.experience._rng.seed = 7
@@ -473,11 +474,11 @@ func _reward_towers(map_id: String) -> void:
 		g.select_build_slot(build_slot)
 		g.build.preview()
 		_check(forge.pending.is_empty() and g.build.selected=="" and g.message==forge.NO_CARD,"spent card reused")
-		# Looking at a recipe must not supply a card or change the next preview.
+		# Looking at a tower must not supply a card or change the next preview.
 		_key(KEY_TAB)
 		forge.workbench.select_tower(forge.CHASSIS[kind])
 		_key(KEY_TAB)
-		_check(forge.base_count(kind)==0,"recipe book issued "+kind)
+		_check(forge.base_count(kind)==0,"tower book issued "+kind)
 		forge.grant_base(kind)
 		g.select_build_slot(build_slot)
 		_mouse(MOUSE_BUTTON_LEFT)

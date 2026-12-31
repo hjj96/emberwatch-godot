@@ -1,4 +1,4 @@
-extends "res://tests/verify_tower_fusion.gd"
+extends "res://tests/verify_tower_levels.gd"
 ## Hotbar previews, opening guidance, elemental placement and the wall key.
 const TOWERS := [1,2,3,4,5,11,14,51]
 const START := Vector2(4,9.3)
@@ -42,11 +42,11 @@ func _starter_hint() -> void:
 	_mouse(MOUSE_BUTTON_LEFT)
 	g._update_hud()
 	_check(g.build.records.size()==1 and g.prompt.text.contains("Катапульта") and
-		g.prompt.text.contains("4,7 м") and g.prompt.text.contains("топором"),"starter explains minimum range and lone ground targets")
+		g.prompt.text.contains("4,7 м") and g.prompt.text.contains("от двух бойцов"),"starter explains minimum range and lone ground targets")
 	await _capture("starter-catapult")
 	for tick in 184: g.tick(.025,Vector2.ZERO)
 	g._update_hud()
-	_check(not g.prompt.text.contains("топором"),"starter hint expired")
+	_check(not g.prompt.text.contains("от двух бойцов"),"starter hint expired")
 
 func _preview_all() -> void:
 	var forge: Node = g.battle_forge

@@ -50,12 +50,11 @@ func reward(g: Node3D) -> int:
 				score = 200.0
 		elif card.stat == "base":
 			var rank := OPENING.find(card.tower)
-			score = 96.0-rank*3.5 if rank >= 0 else 93.0+xp.RECIPES.chain(card.tower).size()*5
-			if tower_count >= CORNERS.size():
-				for row: Dictionary in occupied.values():
-					if row.has("forge_id") and xp.RECIPES.result(row.forge_id,card.tower) and g.battle_forge.compatible(row,card.tower):
-						score = maxf(score,110.0 + row.fusion_depth*12)
-				if tower_count >= TOWERS.size() and score < 110: score = 5.0
+			score = 96.0-rank*3.5 if rank >= 0 else 90.0
+			if tower_count >= TOWERS.size(): score = 5.0
+		elif card.stat == "level":
+			# Complete the four corners first, then prefer an extra level.
+			score = 110.0 if tower_count >= CORNERS.size() else 55.0
 		elif tower_count >= CORNERS.size():
 			score = 76.0 + card.percent*.1 + (6.0 if card.stat in ["rate","damage"] else 0.0)
 			if tower_count >= TOWERS.size() and not xp.picked.is_empty(): score += 60
@@ -129,10 +128,10 @@ func service_job(g: Node3D, failed: Dictionary) -> Dictionary:
 		for i in f.cards.size():
 			var card = f.cards[i]
 			if not f.compatible(row,card): continue
-			if card is int and tower_count<CORNERS.size(): continue
-			var score: float = distance - row.fusion_depth*2.0
+			var score: float = distance - g.experience.LEVELS.level(row.forge_id)*2.0
+			if card.stat=="level": score -= 10.0
 			if score < best:
-				chosen = {"kind":"fuse" if card is int else "boost","site":site,"id":row.id,"slot":i}
+				chosen = {"kind":"level" if card.stat=="level" else "boost","site":site,"id":row.id,"slot":i}
 				best = score
 	return chosen
 

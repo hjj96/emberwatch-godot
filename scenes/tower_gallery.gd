@@ -1,17 +1,15 @@
 extends Control
-## Browsing and pinning a route never spends the player’s cards.
+## Read-only tower gallery, shared by the main menu and the paused battle.
 const LANG = preload("res://scenes/language.gd")
 signal closed
 
 const UI = preload("res://scenes/ember_ui.gd")
-const PATH = preload("res://scenes/reward_path.gd")
-const RECIPES = preload("res://scenes/fusion_recipes.gd")
-const RULES = preload("res://scenes/tower_recipes.gd")
+const LEVELS = preload("res://scenes/tower_levels.gd")
+const RULES = preload("res://scenes/tower_catalog.gd")
 const COMBAT = preload("res://scenes/forge_combat.gd")
 const UPGRADES = preload("res://scenes/rig_upgrades.gd")
 const DEMO = preload("res://scenes/forge_demo.gd")
 const DESIGN := Vector2(1440,810)
-const FILTERS := ["Все", "Основы", "1 слияние", "2 слияния", "3 слияния"]
 const BRASS := Color("#384754")
 
 var game: Node3D
@@ -27,10 +25,8 @@ var _scroll: ScrollContainer
 var _page: Panel
 var _preview: Button
 var _stage: Control
-var _goal: Button
-var _route: Array = []
-var _routes: Array = []
-var _path := PATH.new()
+var _steps: Array[Button] = []
+var _next: Label
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -49,29 +45,15 @@ func _ready() -> void:
 	_place(self,_window,Rect2(0,0,1360,750))
 	resized.connect(_fit)
 	_fit()
-	_label(_window, Rect2(34,12,312,52), LANG.t("ЖУРНАЛ РЕЦЕПТОВ"), 31, UI.GOLD, false, true)
+	_label(_window, Rect2(34,12,312,52), LANG.t("Башни и уровни").to_upper(), 31, UI.GOLD, false, true)
 	_label(_window, Rect2(362,14,158,50), LANG.t("%d башен") % _catalog.size(), 19, UI.MUTED)
-	_goal = _button(_window, Rect2(534,16,360,42),"",_show_goal)
-	_goal.clip_text = true
+	_label(_window, Rect2(516,14,376,50), LANG.t("%d основ · %d уровней") % [LEVELS.BASES.size(), LEVELS.MAX_LEVEL], 19, UI.MINT)
 	_preview = _button(_window, Rect2(908,16,222,42), LANG.t("Посмотреть атаку"), _play)
 	UI.button(_preview,true,17,true)
 	_button(_window, Rect2(1140,16,188,42), LANG.t("Закрыть   ·   Esc"), func(): closed.emit())
 	_rule(_window,Rect2(24,68,1312,1),UI.LINE)
 	_build_catalogue()
-	_filter(-1)
-
-func _show_goal() -> void:
-	if _path.goal():
-		select_tower(_path.goal())
-	else:
-		_filter(3)
-
-func _pin() -> void:
-	PATH.pinned = [] if _route==PATH.pinned else _route.duplicate()
-	select_tower(active,_route)
-
-func _cycle(step: int) -> void:
-	select_tower(active, _routes[posmod(_routes.find(_route)+step,_routes.size())])
+	_filter(0)
 
 func _fit() -> void:
 	var ratio := minf(size.x/DESIGN.x, size.y/DESIGN.y)
@@ -147,24 +129,30 @@ func _button(parent: Control, rect: Rect2, value: String, action: Callable) -> B
 	_place(parent,button,rect)
 	return button
 
-func _icon(parent: Control, rect: Rect2, id: int) -> void:
+func _icon(parent: Control, rect: Rect2, texture: Texture2D) -> void:
 	var icon := TextureRect.new()
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.texture = _icons[id]
+	icon.texture = texture
 	_place(parent,icon,rect)
 
-func _tile(parent: Control, rect: Rect2, id: int, accent := false, route := []) -> Button:
-	var button := _button(parent,rect,"",select_tower.bind(id,route))
-	var width := rect.size.x
-	var height := rect.size.y
-	var side := minf(height - 6, 62)
+func _tile(parent: Control, rect: Rect2, id: int, step := false) -> Button:
+	var button := _button(parent,rect,"",select_tower.bind(id))
 	var title: String = _catalog[id].name
-	button.tooltip_text = title
-	_icon(button,Rect2(4,(height-side)*.5,side,side),id)
-	_label(button,Rect2(side+10,1,width-side-16,height-2),title,16,UI.GOLD if accent else UI.TEXT)
-	button.add_theme_stylebox_override("normal",UI.box(BRASS if accent else UI.PANEL, UI.GOLD if accent else UI.LINE,7))
+	var tier := LANG.t("УР. %d") % LEVELS.level(id)
+	button.tooltip_text = "%s · %s" % [title,tier]
+	button.accessibility_name = button.tooltip_text
+	if step:
+		_label(button,Rect2(4,4,134,24),tier,16,UI.MINT,true)
+		_icon(button,Rect2(25,28,92,92),_icons[id])
+		_label(button,Rect2(6,121,130,48),title,16,UI.TEXT,true)
+	else:
+		_icon(button,Rect2(4,3,60,60),_icons[id])
+		_label(button,Rect2(72,2,164,21),tier,14,UI.MUTED)
+		_label(button,Rect2(72,22,164,42),title,16,UI.TEXT)
+	var accent := step and id == active
+	button.add_theme_stylebox_override("normal",UI.box(BRASS if accent else UI.PANEL, UI.GOLD if accent else UI.LINE,7,0,0,2 if accent else 1))
 	button.add_theme_stylebox_override("hover",UI.box(UI.RAISED,UI.GOLD,7,0,0,2))
 	button.add_theme_stylebox_override("pressed",UI.box(UI.INK,UI.MINT,7,0,0,2))
 	return button
@@ -180,14 +168,11 @@ func _shelf() -> ScrollContainer:
 	return scroll
 
 func _build_catalogue() -> void:
-	var x := 24
-	for index in FILTERS.size():
-		var width: int = [68,91,109,109,109][index]
-		var tab := _button(_window,Rect2(x,82,width,40),LANG.t(FILTERS[index]),_filter.bind(index-1))
-		tab.add_theme_font_override("font",UI.body())
-		tab.add_theme_font_size_override("font_size",15)
+	for level in LEVELS.MAX_LEVEL+1:
+		var caption := LANG.t("Все") if level == 0 else LANG.t("УР. %d") % level
+		var tab := _button(_window,Rect2(24+level*87,82,81,40),caption,_filter.bind(level))
+		tab.add_theme_constant_override("outline_size",0)
 		_filters.append(tab)
-		x += width + 6
 	_scroll = _shelf()
 	_place(_window,_scroll,Rect2(24,136,516,590))
 	var grid := GridContainer.new()
@@ -195,79 +180,63 @@ func _build_catalogue() -> void:
 	grid.add_theme_constant_override("h_separation",8)
 	grid.add_theme_constant_override("v_separation",8)
 	_scroll.add_child(grid)
-	for id in _catalog:
-		var tile := _tile(grid,Rect2(0,0,242,66),id)
-		tile.custom_minimum_size = Vector2(242,66)
-		_tiles[id] = tile
+	# Keep the same row order across all level filters.
+	for line in LEVELS.LINES:
+		for id in line:
+			var tile := _tile(grid,Rect2(0,0,242,66),id)
+			tile.custom_minimum_size = Vector2(242,66)
+			_tiles[id] = tile
 
-func _filter(depth: int, preferred := []) -> void:
+func _filter(level: int) -> void:
 	_visible_ids.clear()
-	for id in _catalog:
-		var show_id := depth < 0 or RECIPES.chain(id).size()-1 == depth
+	for id in _tiles:
+		var show_id := level == 0 or LEVELS.level(id) == level
 		_tiles[id].visible = show_id
 		if show_id: _visible_ids.append(id)
 	for i in _filters.size():
-		var chosen := i == depth+1
+		var chosen := i == level
 		var tab := _filters[i]
 		tab.add_theme_stylebox_override("normal",UI.box(UI.GOLD if chosen else UI.INK,UI.MINT if chosen else UI.LINE,7,4,0))
 		tab.add_theme_color_override("font_color",UI.INK if chosen else UI.TEXT)
 		tab.add_theme_stylebox_override("hover",UI.box(UI.RAISED,UI.GOLD,7,4,0))
 		tab.add_theme_color_override("font_hover_color",UI.MINT)
-	_scroll.scroll_vertical = 0
-	if not _visible_ids.is_empty():
-		select_tower(active if active in _visible_ids else _visible_ids[0],preferred)
+	select_tower(active if level == 0 else LEVELS.line(active)[level-1])
 
-func select_tower(id: int, preferred := []) -> void:
+func select_tower(id: int) -> void:
 	if not _catalog.has(id): return
 	_tiles[active].add_theme_stylebox_override("normal",UI.box(UI.PANEL,UI.LINE,7))
 	active = id
 	_preview.visible = DEMO.supports(id)
 	if id not in _visible_ids:
-		_filter(-1,preferred)
+		_filter(LEVELS.level(id))
 		return
-	_goal.text = LANG.t("Выбрать цель IV") if not _path.goal() else LANG.t("Цель · %s") % _catalog[_path.goal()].name
 	_tiles[id].add_theme_stylebox_override("normal",UI.box(BRASS,UI.GOLD,7,0,0,2))
-	_reveal_active.call_deferred(id)
 	if is_instance_valid(_page):
 		_page.hide()
 		_page.queue_free()
 	_page = _panel(_window,Rect2(554,82,782,644),Color(UI.PANEL,.90),UI.LINE)
 	var data: Dictionary = _catalog[id]
 	var art := _panel(_page,Rect2(20,18,176,168),UI.INK,UI.LINE)
-	_icon(art,Rect2(4,0,168,168),id)
-	var tier:=LANG.t("УР. %d")%RECIPES.chain(id).size()
+	_icon(art,Rect2(4,0,168,168),_icons[id])
+	var tier:=LANG.t("УР. %d")%LEVELS.level(id)
 	var role := "№ %02d  ·  %s  ·  %s" % [id,tier,data.role]
 	if COMBAT.RESONANCE.LIMIT.has(id):
 		role += "  ·  " + LANG.t("до %d целей за атаку") % COMBAT.RESONANCE.LIMIT[id]
 	_label(_page,Rect2(216,14,548,28),role,17,UI.MINT)
 	_label(_page,Rect2(216,40,548,44),data.name.to_upper(),31,UI.GOLD,false,true)
-	_label(_page,Rect2(216,83,546,104),data.effect,17,UI.TEXT)
+	var description: String = data.effect
+	if id in COMBAT.BALANCE.METEOR_FIRE:
+		description += "\n%s +%d%% · %s%s" % [LANG.t("Уязвимость"),COMBAT.BALANCE.METEOR_FIRE[id],_number(COMBAT.BURN_SECONDS),LANG.t(" с")]
+	elif id == 75:
+		description += "\n%s %d%% · %s%s" % [LANG.t("Замедление"),COMBAT.BALANCE.ICE_STAR_SLOW,_number(COMBAT.BALANCE.ICE_STAR_SECONDS),LANG.t(" с")]
+	_label(_page,Rect2(216,83,546,104),description,17,UI.TEXT)
 	_draw_stats(id)
-	if id in RECIPES.BASES:
-		_draw_base(id)
-	else:
-		_routes = RECIPES.routes(id)
-		_route = _default_route(preferred)
-		_draw_steps(id)
-
-func _default_route(preferred: Array) -> Array:
-	if preferred in _routes: return preferred
-	if PATH.pinned in _routes: return PATH.pinned
-	var best: Array = _routes.front()
-	if not game or _routes.size()==1: return best
-	var tier := 0
-	for rig: Dictionary in game.build.records.values():
-		if rig.get("hp",0)<=0: continue
-		for route: Array in _routes:
-			var step := route.find(rig.get("forge_id",0))+1
-			if step>tier and step<route.size():
-				tier = step
-				best = route
-	return best
-
-func _reveal_active(id: int) -> void:
-	# Several key events can arrive before the grid has finished laying out.
-	if is_visible_in_tree() and id == active: _scroll.ensure_control_visible(_tiles[id])
+	_draw_steps(id)
+	# Filtering resizes the grid. Reveal only the latest selection once
+	# the scroll range and the tile positions have both been updated.
+	await get_tree().process_frame
+	if _window.is_visible_in_tree() and id == active:
+		_scroll.ensure_control_visible(_tiles[active])
 
 func _number(value: float) -> String:
 	return LANG.decimal(str(snappedf(value,.01)))
@@ -314,63 +283,24 @@ func _draw_stats(id: int) -> void:
 		_label(strip,Rect2(i*185,29,185,32),stats[i],20,UI.TEXT,true)
 
 func _draw_steps(id: int) -> void:
-	_label(_page,Rect2(20,278,194,36),LANG.t("КАК СОБРАТЬ"),23,UI.GOLD,false,true)
-	if _routes.size()>1:
-		_button(_page,Rect2(225,278,42,36),"‹",_cycle.bind(-1))
-		_label(_page,Rect2(269,278,148,36),LANG.t("Путь %d / %d")%[_routes.find(_route)+1,_routes.size()],17,UI.TEXT,true)
-		_button(_page,Rect2(420,278,42,36),"›",_cycle.bind(1))
-	var final := _route.size()==4
-	if final:
-		var chosen := _route==PATH.pinned
-		var pin := _button(_page,Rect2(536,278,226,36),LANG.t("Убрать цель") if chosen else LANG.t("Хочу собрать"),_pin)
-		UI.button(pin,not chosen,16,true)
-	var heads := [LANG.t("На поле"),LANG.t("Добавить"),LANG.t("Результат")]
-	for i in heads.size():
-		_label(_page,Rect2(20+i*258,317,226,28),heads[i],16,UI.MUTED,true)
-	var state := PATH.progress(game.battle_forge if game else null,_route)
-	for step in range(1,_route.size()):
-		var result: int = _route[step]
-		var source: int = _route[step-1]
-		var card := RECIPES.ingredient(source,result)
-		var y := 352+(step-1)*80
-		_tile(_page,Rect2(20,y,226,70),source,state.step==step,_route.slice(0,step))
-		_label(_page,Rect2(246,y,32,70),"+",25,UI.GOLD,true)
-		_tile(_page,Rect2(278,y,226,70),card,card==state.need and step>=state.step)
-		_label(_page,Rect2(504,y,32,70),"=",25,UI.GOLD,true)
-		_tile(_page,Rect2(536,y,226,70),result,result==id,_route.slice(0,step+1))
-		if step<state.step: _rule(_page,Rect2(13,y+2,4,66),UI.MINT)
-	if final:
-		var hint := LANG.t("Закрепи путь, чтобы чаще получать нужные карты.")
-		if _route==PATH.pinned:
-			hint = _path.summary(game.battle_forge) if game else LANG.t("Цель закреплена для следующего забега")
-		_label(_page,Rect2(20,590,742,40),hint,17,UI.MINT,true)
-	else:
-		_label(_page,Rect2(20,516,742,32),LANG.t("Следующее слияние"),18,UI.MINT)
-		var x := 20
-		for card in RECIPES.BASES:
-			var output := RECIPES.result(id,card)
-			if not output: continue
-			_tile(_page,Rect2(x,554,238,66),output,false,_route+[output])
-			x+=250
-
-func _draw_base(id: int) -> void:
-	_label(_page,Rect2(20,278,742,36),LANG.t("БАЗОВАЯ БАШНЯ"),23,UI.GOLD,false,true)
-	_label(_page,Rect2(20,321,742,60),LANG.t("Наведи прицел на землю и нажми цифру карты над шкалой опыта. Поверни силуэт колёсиком. Левая кнопка мыши ставит башню, правая отменяет установку."),17,UI.TEXT)
-	_label(_page,Rect2(20,392,742,34),LANG.t("Рецепты с этой башней"),19,UI.MINT)
-	var scroll := _shelf()
-	_place(_page,scroll,Rect2(20,438,742,188))
-	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation",8)
-	grid.add_theme_constant_override("v_separation",8)
-	scroll.add_child(grid)
-	for result in RECIPES.PAIRS:
-		for route: Array in RECIPES.routes(result):
-			var source: int=route[-2]
-			if id!=source and id!=RECIPES.ingredient(source,result): continue
-			var tile := _tile(grid,Rect2(0,0,234,84),result,false,route)
-			tile.custom_minimum_size = Vector2(234,84)
-			break
+	_label(_page,Rect2(20,280,742,36),LANG.t("Развитие башни").to_upper(),23,UI.GOLD,false,true)
+	_steps.clear()
+	for tower in LEVELS.line(id):
+		var x := 20 + _steps.size()*150
+		_steps.append(_tile(_page,Rect2(x,324,142,174),tower,true))
+	var following := LEVELS.next(id)
+	var title := LANG.t("Максимальный уровень")
+	if following:
+		var data: Dictionary = _catalog[following]
+		title = "%s  ·  %s" % [LANG.t("Следующий уровень"),data.name]
+		if data.role != data.name: title += "  ·  " + data.role
+	_next = _label(_page,Rect2(20,509,742,50),title,19,UI.MINT)
+	if not following:
+		_label(_page,Rect2(20,562,742,62),LANG.t("Усиливай характеристики этой башни или повышай уровень других башен."),18,UI.TEXT)
+		return
+	_icon(_page,Rect2(20,562,62,62),preload("res://assets/rewards/level.svg"))
+	_label(_page,Rect2(94,562,668,30),LANG.t("Наведи прицел на башню и нажми цифру подсвеченной карты."),17,UI.TEXT)
+	_label(_page,Rect2(94,594,668,30),LANG.t("Уровень башни")+" +1   ·   "+LANG.t("ЛКМ · Повысить уровень   ПКМ · Отменить"),17,UI.GOLD)
 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event is InputEventKey or not event.pressed: return

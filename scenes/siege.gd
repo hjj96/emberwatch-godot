@@ -1770,8 +1770,7 @@ func _target(row: Dictionary) -> Dictionary:
 	return target
 
 func _bolt_cycle(row: Dictionary, cycle: Dictionary) -> float:
-	var interval:=float(cycle.interval)*(1.0-.09*String(row.get("forge_spares","")).count("B"))
-	return g.build.upgrades.firing_interval(row,interval)
+	return g.build.upgrades.firing_interval(row,cycle.interval)
 
 func _shot(row: Dictionary, target: Dictionary, _manual: bool) -> void:
 	var from := _point(row)
@@ -1782,9 +1781,8 @@ func _shot(row: Dictionary, target: Dictionary, _manual: bool) -> void:
 	row.last_shot=elapsed
 	row.erase("bolt_tracking")
 	if g.battle_forge: g.battle_forge.combat.consume_mark(row,target)
-	var extra: String=row.get("forge_spares","")
 	var base: int = g.build.upgrades.starter_impact(target,cycle.damage)
-	var damage:=roundi((base+7*extra.count("P"))*g.build.upgrades.damage_multiplier(row))
+	var damage:=roundi(base*g.build.upgrades.damage_multiplier(row))
 	g.arcade_horde.targets.fired(target,row.id)
 	arcade_volley.launch(row,target,muzzle,damage)
 

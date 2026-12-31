@@ -67,7 +67,7 @@ func artillery() -> void:
 	for shot in raid.heavy.in_flight:
 		if shot.start!=raid.elapsed: continue
 		var radius:float=mode.g.build.upgrades.profile(shot.type,shot.branch).radius
-		radius=(radius+.32*String(shot.extra).count("K"))*shot.get("area_scale",1.0)
+		radius*=shot.get("area_scale",1.0)
 		for foe in raid.enemies:
 			if foe.at.distance_squared_to(shot.aim)<=radius*radius: fired(foe,shot.rig)
 

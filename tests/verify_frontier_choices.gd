@@ -1,10 +1,9 @@
-extends "res://tests/verify_tower_fusion.gd"
+extends "res://tests/verify_tower_levels.gd"
 ## Combat uses real input for placement/confirmation. Exercise draft boundaries
 ## and late projectiles separately, without requiring a 30-minute playthrough.
 const MAIN=preload("res://scenes/main_mode.gd")
 const ADVICE=preload("res://scenes/reward_advice.gd")
-const PATH=preload("res://scenes/reward_path.gd")
-const RECIPES=preload("res://scenes/fusion_recipes.gd")
+const PROFILE=preload("res://scenes/forge_balance.gd")
 const RECORD=preload("res://scenes/defense_record.gd")
 const SIGNALS=preload("res://scenes/field_signals.gd")
 var forge: Node
@@ -34,10 +33,10 @@ func _run() -> void:
 	var rig:=_placement()
 	if not rig.is_empty():
 		_previews(rig)
-		_guide(rig)
+		_breaches()
 		_contacts(rig)
 		_threats(rig)
-		_final_fusion(rig)
+		_final_level(rig)
 	_milestone()
 	fort._leave_live()
 	await process_frame
@@ -75,9 +74,14 @@ func _placement() -> Dictionary:
 
 func _previews(row: Dictionary) -> void:
 	forge.clear_hand()
-	check(ADVICE.closest_iv(forge).ends_with(" IV"),"show a real path from the first tower")
-	# A second copy can be too close to a neighbour. Keep the first,
-	# actually usable site when looking for a route to tier IV.
+	var level_card:={"stat":"level"}
+	var next_id:int=forge.LEVELS.next(1)
+	var names:Dictionary=forge.combat.rules.catalog
+	check(ADVICE.describe(forge,xp.tower_card(1)).is_empty(),"base cards only place new towers")
+	var clear:=ADVICE.describe(forge,level_card)
+	check(clear.result==next_id and clear.usage==names[1].name+" → "+names[next_id].name and clear.effect.contains("УР. 2"),"next level and target")
+	# A second copy can be too close to a neighbour. Keep one actually
+	# attainable choice on the draft without redirecting a locked card.
 	var cramped:=row.duplicate()
 	cramped.id="cramped"
 	cramped.x+=10
@@ -86,41 +90,34 @@ func _previews(row: Dictionary) -> void:
 	neighbour.x+=.3
 	g.build.records[cramped.id]=cramped
 	g.build.records[neighbour.id]=neighbour
-	check(not forge.swing_clear(cramped,7) and ADVICE.closest_iv(forge).ends_with(" IV"),"one viable copy among blocked towers")
+	var blocked:=ADVICE.describe(forge,level_card,cramped)
+	check(blocked.blocked and blocked.result==next_id and blocked.warning,"no room can block one upgrade")
+	check(ADVICE.describe(forge,level_card).source==row.id,"one viable copy among blocked towers")
 	g.build.records.erase(cramped.id)
 	g.build.records.erase(neighbour.id)
-	var names: Dictionary=forge.combat.rules.catalog
-	var artillery:=row.duplicate()
-	artillery.id="artillery"
-	artillery.x+=10
-	artillery.type="catapult"
-	artillery.forge_id=2
-	g.build.records[artillery.id]=artillery
-	check(ADVICE.closest_iv(forge,[PATH.tower_card(51)]).begins_with(names[2].name+" + "+names[51].name),"a reachable ingredient on offer wins a tie")
-	g.build.records.erase(artillery.id)
-	var support:=ADVICE.describe(forge,PATH.tower_card(11))
-	check(support.result==7 and support.warning,"fire removes direct damage")
-	check(support.effect.contains("УР. 2") and support.effect.contains("+70%"),"result tier and actual vulnerability")
-	check(support.note.contains("+50"),"direct hit minimum")
-	check(support.stats=="0,26 с · 12,6 м","support shows the control cycle and reach without a damage stat")
-	var volley:=ADVICE.describe(forge,PATH.tower_card(1),row)
-	check(volley.stats.contains("3 × 120") and volley.stats.contains("0,42"),"burst and control interval")
 	var charged:=row.duplicate()
 	charged.branch="power"
 	charged.boosts={"damage":50}
-	volley=ADVICE.describe(forge,PATH.tower_card(1),charged)
-	check(volley.stats.contains("3 × 210") and volley.stats.contains("0,48"),"preview keeps power and damage card")
+	var volley:=ADVICE.describe(forge,level_card,charged)
+	var damage:int=roundi(forge.COMBAT.shot_power(next_id,"power")*g.build.upgrades.damage_multiplier(charged))
+	check(volley.stats.contains("3 × %d"%damage) and volley.stats!=clear.stats,"burst preview keeps branch and damage card")
+	charged.type="catapult"
+	charged.forge_id=11
 	charged.boosts={"range":50,"rate":50}
-	support=ADVICE.describe(forge,PATH.tower_card(11),charged)
-	check(support.stats=="0,19 с · 18,9 м" and support.warning,"support inherits rate and range without losing the warning")
-	check(support.note.contains("+75"),"rate scales the guaranteed fire bonus on fusion")
-	var ice:=ADVICE.describe(forge,PATH.tower_card(51),artillery)
-	check(ice.result==52 and ice.effect.contains("50%") and ice.note.contains("+70%"),"slow and shatter are distinct")
-	charged.forge_id=7
+	var fire:=ADVICE.describe(forge,level_card,charged)
+	var floor_hit:=PROFILE.support_minimum(fire.result,charged.boosts)
+	check(fire.effect.contains("+%d%%"%PROFILE.FIRE[fire.result]) and not fire.stats.contains("Урон"),"support shows vulnerability without direct damage")
+	check(floor_hit>0 and fire.note.contains("+%d"%floor_hit),"rate scales the guaranteed fire bonus")
+	charged.type="turret"
+	charged.forge_id=51
+	var ice:=ADVICE.describe(forge,level_card,charged)
+	check(ice.effect.contains("%d%%"%PROFILE.ICE[ice.result]) and ice.note.contains("+%d%%"%PROFILE.SHATTER[ice.result]),"slow and shatter are distinct")
+	charged.forge_id=fire.result
 	charged.boosts={"damage":20}
 	var advice:=ADVICE.describe(forge,{"stat":"rate","percent":40},charged)
-	check(advice.note.contains("+60 → +84"),"direct bonus preview when upgrading fire support")
-	check(ADVICE.describe(forge,PATH.tower_card(2)).is_empty(),"incompatible tower is not a recipe")
+	var before_hit:=PROFILE.support_minimum(fire.result,charged.boosts)
+	var after_hit:=PROFILE.support_minimum(fire.result,{"damage":20,"rate":40})
+	check(advice.note.contains("+%d → +%d"%[before_hit,after_hit]),"direct bonus preview when upgrading fire support")
 	var boost:={"stat":"range","percent":40}
 	row.boosts={"range":190}
 	forge.grant_boost(boost)
@@ -148,61 +145,24 @@ func _previews(row: Dictionary) -> void:
 	check(ring.footprints.x==0 and is_equal_approx(ring.footprints.y,g.siege.arcade_volley.graze_radius(1.6)),"size adds a real graze to a single-target bolt")
 	_mouse(MOUSE_BUTTON_RIGHT)
 	forge.clear_hand()
-	forge.grant_card(14)
+	# The chosen card is stored in the hand. No upgrade happens in the draft.
+	xp.pending=1
+	xp.choices.assign([level_card,xp.tower_card(1),xp.tower_card(2),xp.tower_card(3)])
+	check(xp.choose(0) and xp.choose(1) and row.forge_id==1 and forge.cards==[level_card,1],"pick and hold a level card")
 	_key(KEY_3)
 	var before: int=row.revision
-	check(forge.armed.get("target","")==row.id and row.forge_id==1 and forge.card_count(14)==1,"aimed fusion preview")
-	check(forge.action_hint().contains("37,8") and forge.action_hint().contains("Урон 170"),"preview keeps range boost and shows the new hit")
+	check(forge.armed.get("target","")==row.id and row.forge_id==1 and xp.boosts.size()==1,"aimed preview without spending")
+	check(forge.action_hint().contains(ADVICE.stats(forge,row,next_id)),"preview keeps range boost and shows the new hit")
 	_key(KEY_3)
-	check(row.forge_id==6 and row.revision!=before and row.combined and xp.path.target==row.id,"explicit fusion starts guidance")
+	check(row.forge_id==next_id and row.revision!=before and row.boosts.range==200,"confirm one level with upgrades retained")
+	check(xp.boosts.is_empty() and forge.cards==[1],"base card stays in hand")
+	forge.clear_hand()
 
-func _guide(row: Dictionary) -> void:
-	var path: RefCounted=xp.path
-	var offer: Array[Dictionary]=[PATH.tower_card(34),{"stat":"walls","count":10},{"stat":"range","percent":35},PATH.tower_card(4)]
-	var before:=offer.duplicate(true)
-	path.guide(forge,offer,29)
-	check(path.misses==0 and path.component==14,"no early guidance")
-	path.guide(forge,offer,30)
-	path.guide(forge,offer,31)
-	check(offer==before and path.misses==2,"two unmodified rolls")
-	var rare:=offer.duplicate(true)
-	rare[3]=PATH.tower_card(6)
-	path.guide(forge,rare,32)
-	check(rare[3].tower==6 and path.component==14,"do not replace an advanced tower")
-	path.guide(forge,offer,33)
-	check(offer.slice(0,3)==before.slice(0,3) and offer[3].tower==14 and path.target.is_empty(),"only one base slot replaced")
-	path.watch(row)
-	path.guide(forge,offer,34)
-	check(path.target.is_empty(),"natural offer consumes the hint")
-	path.watch(row)
-	forge.grant_card(14)
-	path.guide(forge,before,35)
-	check(path.target.is_empty() and before[3].tower==4,"component in hand cancels help")
-	forge.clear_hand()
-	path.watch(row)
-	var hp: int=row.hp
-	row.hp=0
-	path.guide(forge,before,36)
-	row.hp=hp
-	check(path.target.is_empty(),"destroyed tower cancels help")
-	path.watch({"id":"fork","forge_id":8})
-	check(path.target.is_empty(),"no forced decision at fork")
-	var choices: Array[Dictionary]=[PATH.tower_card(14),PATH.tower_card(2),{"stat":"walls","count":10},{"stat":"rate","percent":20}]
-	var picked: Array[int]=[1,2]
+func _breaches() -> void:
 	var record: RefCounted=mode.record
-	var catalog: Dictionary=forge.combat.rules.catalog
-	forge.grant_card(14)
-	record.declined(forge,choices,picked)
-	check(record.missed.is_empty(),"not declined if the ingredient is already owned")
-	forge.clear_hand()
-	record.declined(forge,choices,picked)
-	check(record.missed.has(19) and record.next_run(catalog).contains(catalog[19].name),"only an available declined recipe")
-	check(ADVICE.closest_iv(forge).contains(catalog[94].name),"lightning route continues from Tesla to Tide Whale")
-	forge.grant_card(14)
-	check(forge.fuse(row.id,14) and record.next_run(catalog).is_empty(),"suppress alternative once built")
 	var wall:={"type":"wall","x":6,"z":0}
 	record.breach(wall,1.0)
-	check(record.walls==1 and record.towers==0 and record.next_run(catalog).contains(SIGNALS.road(2)),"real loss fallback")
+	check(record.walls==1 and record.towers==0 and record.next_run().contains(SIGNALS.road(2)),"real loss fallback")
 	check(record.breach(wall,14.0).ends_with("2"),"warn about a collapsing flank")
 	check(not record.breach(wall,30.0).ends_with("3"),"old losses expire")
 
@@ -210,7 +170,7 @@ func _contacts(row: Dictionary) -> void:
 	var record:=RECORD.new()
 	var catalog: Dictionary=forge.combat.rules.catalog
 	var target:=Vector2(1,-4)
-	var shot:={"source":row.id,"revision":row.revision,"id":row.forge_id,"combined":true}
+	var shot:={"source":row.id,"revision":row.revision,"id":row.forge_id}
 	record.hit(g,shot,target,"hit",0)
 	check(record.cue.is_empty() and record.hits.is_empty(),"miss does not light the tower")
 	var stale:=shot.duplicate()
@@ -225,7 +185,7 @@ func _contacts(row: Dictionary) -> void:
 	check(record.highlight(catalog).contains(catalog[row.forge_id].name) and record.hits[row.forge_id]==4,"launch attribution survives an upgrade")
 	var previous: int=row.revision
 	g.now+=.3
-	record.changed(row,"damage")
+	record.changed(row)
 	shot.revision=row.revision
 	record.hit(g,shot,target)
 	check(record.cue.revision==previous and row.reveal,"a quiet period protects other combat cues")
@@ -233,7 +193,7 @@ func _contacts(row: Dictionary) -> void:
 	record.hit(g,shot,target)
 	check(record.cue.revision==row.revision and not row.reveal,"next actual hit gets a deferred signal")
 	g.now+=record.QUIET
-	record.changed(row,"branch")
+	record.changed(row)
 	shot.revision=row.revision
 	record.hit(g,shot,target,"ice")
 	var frost:={"combo_frost_source":row.id,"frost_revision":previous,"at":target}
@@ -243,7 +203,7 @@ func _contacts(row: Dictionary) -> void:
 	record.shatter(g,frost)
 	check(record.cue.effect=="shatter" and not row.has("show_shatter"),"one actual frost reaction")
 	g.now+=record.QUIET
-	record.changed(row,"damage")
+	record.changed(row)
 	shot.revision=row.revision
 	var hp: int=row.hp
 	row.hp=0
@@ -297,39 +257,24 @@ func _threats(row: Dictionary) -> void:
 	for i in 5: signaler.record(2,g.now)
 	check(signaler.pulse.is_empty(),"other directions obey the shared cooldown")
 
-func _final_fusion(row: Dictionary) -> void:
-	# Fire Ballista -> Fire Mill -> Surtr's Wheel. The level-80 hint
-	# supplies a missing ingredient, never the finished weapon.
-	forge.clear_hand()
-	forge._install(row,forge._kit(7))
-	forge.grant_card(1)
-	check(forge.fuse(row.id,1) and row.forge_id==17,"prepare a tier III tower")
-	check(xp.path.component==11 and xp.path.target==row.id,"guide the final merge")
-	var offer: Array[Dictionary]=[PATH.tower_card(2),PATH.tower_card(19),{"stat":"walls","count":20},{"stat":"range","percent":35}]
-	for level in [78,79,80]:
-		xp.path.guide(forge,offer,level)
-	check(offer[0].tower==11 and offer[1].tower==19,"level 80 keeps the ingredient hint")
-	# The only tower slot can still offer a recipe. Do not consume an
-	# enhancement or the walls to provide a second weapon.
-	xp.path.watch(row)
-	offer=[PATH.tower_card(2),{"stat":"damage","percent":40},{"stat":"walls","count":20},{"stat":"range","percent":75}]
-	var rest:=offer.slice(1).duplicate(true)
-	for level in [78,79,80]:
-		xp.path.guide(forge,offer,level)
-	check(offer[0].tower==11 and offer.slice(1)==rest,"single slot recipe preserves all other rewards")
-	var names: Dictionary=forge.combat.rules.catalog
-	var route: String=ADVICE.closest_iv(forge,offer)
-	check(route==names[17].name+" + "+names[11].name+" → "+names[32].name+" IV","show final recipe on the draft")
-	forge.grant_card(offer[0].tower)
-	check(forge.fuse(row.id,11) and row.forge_id==32 and row.fusion_depth==3,"tier IV earned by fusion")
-	check(forge.card_count(11)==0 and xp.path.target.is_empty(),"final merge consumes the ingredient and ends guidance")
+func _final_level(row: Dictionary) -> void:
+	var path:Array=forge.LEVELS.line(1)
+	for i in range(2,path.size()):
+		var card:={"stat":"level"}
+		forge.grant_boost(card)
+		check(forge.apply_boost(row.id,card) and row.forge_id==path[i],"each card grants exactly one level")
+	var spare:={"stat":"level"}
+	forge.grant_boost(spare)
+	var limit:=ADVICE.describe(forge,spare,row)
+	check(limit.blocked and limit.warning and not limit.result and limit.effect==ADVICE.MAX_HINT,"level V cap distinct from no room")
+	check(not forge.apply_boost(row.id,spare) and forge.cards==[spare] and xp.boosts==[spare],"no charge past the cap")
+	check(ADVICE.describe(forge,spare).is_empty(),"no target suggested when all towers are capped")
 
 func _milestone() -> void:
-	var pool: Array=xp.tower_pool(1000)
-	for id in RECIPES.PAIRS:
-		if RECIPES.chain(id).size()!=4: continue
-		var ingredients: Array=RECIPES.PAIRS[id]
-		check(id not in pool and ingredients[0] in pool and ingredients[1] in pool and RECIPES.result(ingredients[0],ingredients[1])==id,"tier IV by recipe only: "+str(id))
+	# A hand-edited draft cannot bypass the level progression.
+	xp.pending=1
+	xp.choices.assign([xp.tower_card(forge.LEVELS.next(1)),{"stat":"level","percent":2}])
+	check(not xp.choose(0) and not xp.choose(1) and xp.picked.is_empty(),"no direct advanced tower or multi-level reward")
 	var outcomes:={}
 	var tower_counts:={}
 	for run_seed in 240:
@@ -343,10 +288,9 @@ func _milestone() -> void:
 			if card.stat!="base": continue
 			check(not distinct.has(card.tower),"distinct towers")
 			distinct[card.tower]=true
-			var tier:=RECIPES.chain(card.tower).size()
-			check(tier<=3,"tier IV granted without fusion")
-			if tier==3: outcomes[card.tower]=true
+			check(forge.LEVELS.level(card.tower)==1,"only new towers can be drawn")
+			outcomes[card.tower]=true
 		check(xp.choices.size()==4 and distinct.size()>=1,"at least one tower per hand")
 		tower_counts[distinct.size()]=true
 	check(tower_counts.has_all([1,2,3,4]),"one through four towers even at high levels")
-	check(outcomes.size()>4,"advanced ingredients still available")
+	check(outcomes.size()==19 and outcomes.has_all(forge.LEVELS.BASES),"all 19 bases remain possible")

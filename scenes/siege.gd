@@ -1900,15 +1900,18 @@ func _damage(foe: Dictionary, amount: int, from: Vector2, shove := true, axe_sty
 	if foe.get("arcade_elite",false):
 		g.arcade_horde.warlord.check_fury(g)
 		g.arcade_horde.updated=-10.0
+	var promoted: bool=slot==Infantry.POINT and contact!=foe.at
 	if is_instance_valid(g.damage_type):
-		if not poison_tick and slot<0: g.hit_flash.strike(foe,g.now)
+		if not poison_tick and slot<0 and not promoted: g.hit_flash.strike(foe,g.now)
 		var lift: float=foe.lift
 		var height:=DamageType.crown(foe)
 		var kind:=number_kind if axe_style==&"" else DamageType.HEAVY if axe_style==&"overhead" and axe_part==0 else DamageType.STRIKE
-		g.show_damage(StringName(foe.id),_world(contact,lift+height),dealt,kind)
+		# Two contacts in the same squad should show two numbers.
+		var target:=StringName("%s/%d"%[foe.id,slot]) if slot>=0 else StringName(foe.id)
+		g.show_damage(target,_world(contact,lift+height),dealt,kind)
 	# A hit on a follower must not throw or interrupt the squad leader.
 	if slot>=0: return dealt
-	if slot==Infantry.POINT and contact!=foe.at: shove=false
+	if promoted: shove=false
 	# Frequent venom ticks must not repeatedly cancel attacks or replay a hit.
 	# Lethal ticks still follow the normal death, rewards and cleanup path.
 	if poison_tick and foe.hp>0: return dealt

@@ -110,8 +110,12 @@ func _run() -> void:
 	var light: Dictionary=swing.duplicate()
 	light.damage=[7,3]
 	light.power=1.
+	g.enable_damage_type()
+	g.damage_type.clear()
+	g._update_view(.025,true)
 	check(raid.axe(0.,&"side",light)==2 and c.hp==8*hp-10,"no scaling by formation size")
 	check(c.squad.body_hp(c,-1)==hp-7 and c.squad.health[1]==hp-3 and c.squad.health[3]==hp,"wounds follow actual contact")
+	check(g.damage_type.by_target.size()==2,"two separate damage numbers in one squad")
 	light.damage=[hp]
 	check(raid.axe(0.,&"side",light)==1 and c.at==shoulder and c.squad.body_hp(c,-1)==hp-3,"wounded soldier takes point")
 	check(c.hp==7*hp-3 and raid.last_axe_impacts[0].actual_damage==hp-7,"remaining damage discarded")
@@ -121,6 +125,23 @@ func _run() -> void:
 	kills=raid.kills
 	check(raid.axe(0.,&"side",swing)==2 and raid.kills==kills+2,"global limit across overlapping squads")
 	check(raid.last_axe_impacts[0].id==b.id and raid.last_axe_impacts[1].id==c.id,"nearest bodies across squads")
+	# The second player and the rune hammer also strike a body, even
+	# when the only soldier within reach is outside the front rank.
+	b.at=Vector2(10,1)
+	c.at=Vector2(4,1)
+	for i in c.formation.size(): c.formation[i]=Vector2(6+i,1)
+	c.formation[0]=point
+	g.crew.at=g.position_xz
+	g.crew.local_heading=Vector2.UP
+	before=c.hp
+	g.crew._local_hit()
+	check(c.hp==before-23 and c.squad.health[0]==hp-23,"local hit on a follower")
+	c.formation[1]=point
+	c.formation[0]=Vector2(6,1)
+	before=c.hp
+	g.rune_hammer.equipped=true
+	check(g.rune_hammer.melee(0.)==1 and c.hp==before-mini(hp,47),"rune hammer contact")
+	g.rune_hammer.equipped=false
 	# A lone boss absorbs the same sustained artillery pressure as before.
 	var boss:={"threat":6}
 	var sum:=0

@@ -3,6 +3,9 @@ extends Node
 const ADVICE = preload("res://scenes/reward_advice.gd")
 const LANG = preload("res://scenes/language.gd")
 const BOOK = preload("res://scenes/recipe_book.gd")
+const MENU = preload("res://scenes/fusion_menu.gd")
+const FIELD = preload("res://scenes/field_fusion.gd")
+const BURST = preload("res://scenes/fusion_burst.gd")
 const RECIPES = preload("res://scenes/fusion_recipes.gd")
 const BEVELS = preload("res://scenes/structure_bevels.gd")
 const COMBAT = preload("res://scenes/forge_combat.gd")
@@ -91,7 +94,45 @@ func open() -> void:
 	if is_instance_valid(workbench) or get_tree().paused or game.hp <= 0 or game.siege.phase not in ["prep","wave"]:
 		return
 	var rig: Dictionary = game.build._selected_target()
+	var book := BOOK.new()
+	book.name = "RecipeBook"
+	_begin_menu(book)
+	if rig.has("forge_id"): book.select_tower(rig.forge_id)
+
+func fusion_open() -> bool:
+	return workbench is MENU
+
+func open_fusion() -> void:
+	if get_tree().paused or is_instance_valid(workbench) or game.build.selected!="": return
+	var rig: Dictionary = game.build._selected_target()
+	if not FIELD.live_rig(self,rig) or not game.updating or game.experience.pending>0: return
+	if rig.fusion_depth>=RECIPES.MAX_STEPS:
+		game._say(LANG.t("Башня уже достигла IV уровня"))
+		return
+	var menu := MENU.new()
+	menu.target = rig
+	menu.submitted.connect(_confirm_fusion)
+	_begin_menu(menu)
+
+func _confirm_fusion(choice: Dictionary) -> void:
+	close()
+	# Reacquire after unpausing. Never redirect a click to a different
+	# ingredient, another tower under the cursor or a replacement model.
+	var rig: Dictionary = game.build._center_target()
+	if not FIELD.live_rig(self,rig) or choice not in FIELD.options(self,rig):
+		game._say(LANG.t("Состав изменился · выбери слияние заново"))
+		return
+	if choice.donor=="": fuse(rig.id,choice.component,choice.slot)
+	else: fuse_rigs(rig.id,choice.donor)
+	game._update_hud()
+	game.field_hud.refresh()
+
+func _begin_menu(panel: Control) -> void:
 	game.build.hide_selection()
+	game.build.cancel_repair()
+	game.build.crew_repair.stop(game)
+	game.build.cancel_dismantle()
+	game.jump_buffer = 0.0
 	game.cancel_melee_input()
 	old_mouse = Input.mouse_mode
 	if game.engineering and game.engineering.alt_cursor:
@@ -100,13 +141,11 @@ func open() -> void:
 	get_viewport().gui_release_focus()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().paused = true
-	workbench = BOOK.new()
-	workbench.name = "RecipeBook"
+	workbench = panel
 	workbench.process_mode = Node.PROCESS_MODE_ALWAYS
 	workbench.game = game
 	workbench.closed.connect(close)
 	game.canvas.add_child(workbench)
-	if rig.has("forge_id"): workbench.select_tower(rig.forge_id)
 
 func card_key(id: int) -> String:
 	return "BKP"[id-1] if id in [1,2,3] else str(id)
@@ -266,6 +305,7 @@ func close() -> void:
 	if not is_instance_valid(workbench):
 		return
 	workbench.hide()
+	workbench.set_process_input(false)
 	workbench.queue_free()
 	workbench = null
 	get_tree().paused = false
@@ -336,17 +376,54 @@ func fuse(target: String, card: int, index := -1) -> bool:
 	if not swing_clear(rig, id):
 		game._say(NO_ROOM)
 		return false
-	_install(rig, _kit(id), true)
-	game.experience.path.watch(rig)
 	_spend_tower(card,index)
-	upgrade_fx.play(rig,"fusion")
+	_finish_fusion(rig,id,rig.forge_id)
 	return true
 
-func swing_clear(row: Dictionary, id: int) -> bool:
+func can_merge_rigs(primary: Dictionary, donor: Dictionary) -> bool:
+	var result := FIELD.pair(self,primary,donor)
+	return result!=0 and swing_clear(primary,result,donor.id)
+
+func fuse_rigs(target: String, donor_id: String) -> bool:
+	var rig := _upgrade_target(target)
+	var donor: Dictionary = game.build.records.get(donor_id,{})
+	var result := FIELD.pair(self,rig,donor)
+	if not result: return false
+	var combined := FIELD.option(self,rig,result,donor.forge_id,donor)
+	if combined.blocked:
+		game._say(NO_ROOM)
+		return false
+	var source: int = rig.forge_id if RECIPES.ingredient(rig.forge_id,result) else donor.forge_id
+	rig.type = RECIPES.family(result)
+	rig.hp = combined.hp
+	rig.max_hp = combined.max_hp
+	rig.boosts = combined.boosts
+	_finish_fusion(rig,result,source,donor)
+	return true
+
+func _finish_fusion(rig: Dictionary, result: int, source: int, donor := {}) -> void:
+	_install(rig,_kit(result),true,source)
+	upgrade_fx.play_fusion(rig,donor)
+	if not donor.is_empty():
+		# Release sockets and hostile reservations without a breach or refund.
+		donor.hp = 0
+		donor.node.hide()
+		if donor.node.is_in_group(&"emberwatch_towers"):
+			donor.node.remove_from_group(&"emberwatch_towers")
+		game.arcade_horde.retire(donor.id)
+		combat.fields.blades.erase(donor.id)
+		game.build.last_grid = ""
+		game.events.append({"kind":"towerAbsorbed","source":rig.id,"donor":donor.id,"tower":result})
+		game.arcade_horde.updated = -10.0
+	game.build.invalidate_index()
+	game.experience.path.watch(rig)
+	BURST.trigger(game,rig)
+
+func swing_clear(row: Dictionary, id: int, consumed := "") -> bool:
 	var at := Vector2(row.x,row.z)
 	var y: float = game.build.mounts.datum(row)
 	for other in game.build.records.values()+game.build.blueprints.values():
-		if other.get("hp",1)<=0 or other.id==row.get("id","") or not CHASSIS.has(other.type): continue
+		if other.get("hp",1)<=0 or other.id==consumed or other.id==row.get("id","") or not CHASSIS.has(other.type): continue
 		if absf(y-game.build.mounts.datum(other))>3.0: continue
 		var neighbor := int(other.get("forge_id", CHASSIS[other.type]))
 		var clearance := (int(SWEEP_CM[id])+int(SWEEP_CM[neighbor])+3)*.01
@@ -423,9 +500,9 @@ func _deploy(kit: Dictionary, at: Vector2, turns: float) -> String:
 		if kit.has("branch"): game.arcade_horde.apply_branch(game.build.records[id],kit.branch)
 	return id
 
-func _install(rig: Dictionary, kit: Dictionary, fusion := false) -> void:
+func _install(rig: Dictionary, kit: Dictionary, fusion := false, previous_id := 0) -> void:
 	rig.forge_id = kit.id
-	game.arcade_horde.record.changed(rig,"fusion" if fusion else "install")
+	game.arcade_horde.record.changed(rig,"fusion" if fusion else "install",previous_id)
 	rig.fusion_depth = RECIPES.chain(kit.id).size() - 1
 	rig.forge_board = kit.layout
 	rig.forge_alternate = kit.alternate

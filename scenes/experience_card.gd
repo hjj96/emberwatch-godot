@@ -40,6 +40,7 @@ var _focus := UI.box(Color.TRANSPARENT,UI.GOLD,10,0,0,3)
 var _shadow := UI.box(Color("#180c0999"),Color.TRANSPARENT,10,0,0,0)
 
 var highlight := false
+var for_goal := false
 var focus_amount := 0.0
 var slot_number := 0
 var kind: String
@@ -83,6 +84,7 @@ func _ready() -> void:
 		add_theme_stylebox_override(state, StyleBoxEmpty.new())
 
 func configure(slot: int, track: Node) -> void:
+	for_goal = false
 	slot_number = slot + 1
 	_side = slot-(track.CARD_COUNT-1)*.5
 	disabled = false
@@ -124,7 +126,16 @@ func configure(slot: int, track: Node) -> void:
 	select(false)
 	animate(0.0,-1,0.0,false)
 
+func mark_goal(wanted: bool) -> void:
+	if for_goal==wanted: return
+	var tag := " · "+LANG.t("Для цели")
+	for_goal=wanted
+	if wanted: accessibility_name+=tag
+	else: accessibility_name=accessibility_name.trim_suffix(tag)
+	queue_redraw()
+
 func mark_taken() -> void:
+	mark_goal(false)
 	disabled = true
 	_stamp=.26
 	mouse_default_cursor_shape = Control.CURSOR_ARROW
@@ -195,8 +206,8 @@ func _face(t: float, lift: float) -> void:
 	# recessed icon treatment. Only the object carries the element's colour.
 	draw_style_box(_shadow,Rect2(Vector2(0,5+5*lift),size))
 	UI.plank(self,outer,12.0,false)
-	if lift>.01:
-		_focus.border_color = Color(UI.GOLD,lift)
+	if lift>.01 or for_goal:
+		_focus.border_color = Color(UI.GOLD,1.0 if for_goal else lift)
 		_focus.bg_color = Color(UI.GOLD,.1*lift)
 		draw_style_box(_focus,outer.grow(1.0))
 	var well := Rect2(12,12,size.x-24,220)
@@ -247,6 +258,11 @@ func _badges() -> void:
 		var y := key.get_center().y+(font.get_ascent(22)-font.get_descent(22))*.5
 		draw_string(font,Vector2(key.position.x,y),str(slot_number),HORIZONTAL_ALIGNMENT_CENTER,key.size.x,22,UI.INK if highlight else UI.TEXT)
 	if stat=="walls": return
+	if for_goal:
+		var target := Rect2(69,20,126,32)
+		draw_style_box(_key_on,target)
+		var base_y := target.get_center().y+(font.get_ascent(16)-font.get_descent(16))*.5
+		draw_string(font,Vector2(target.position.x,base_y),LANG.t("Для цели"),HORIZONTAL_ALIGNMENT_CENTER,target.size.x,16,UI.INK)
 	# A framed tier belongs to a tower. Filled seals denote consumable boosts.
 	var width:=72. if art else 85.
 	var box:=Rect2(size.x-width-20.,20,width,32)

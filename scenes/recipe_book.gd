@@ -1,9 +1,10 @@
 extends Control
-## Read-only catalogue. The run owns the pause, mouse and inventory.
+## Browsing and pinning a route never spends the player’s cards.
 const LANG = preload("res://scenes/language.gd")
 signal closed
 
 const UI = preload("res://scenes/ember_ui.gd")
+const PATH = preload("res://scenes/reward_path.gd")
 const RECIPES = preload("res://scenes/fusion_recipes.gd")
 const RULES = preload("res://scenes/tower_recipes.gd")
 const COMBAT = preload("res://scenes/forge_combat.gd")
@@ -26,6 +27,10 @@ var _scroll: ScrollContainer
 var _page: Panel
 var _preview: Button
 var _stage: Control
+var _goal: Button
+var _route: Array = []
+var _routes: Array = []
+var _path := PATH.new()
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -46,12 +51,27 @@ func _ready() -> void:
 	_fit()
 	_label(_window, Rect2(34,12,312,52), LANG.t("ЖУРНАЛ РЕЦЕПТОВ"), 31, UI.GOLD, false, true)
 	_label(_window, Rect2(362,14,158,50), LANG.t("%d башен") % _catalog.size(), 19, UI.MUTED)
+	_goal = _button(_window, Rect2(534,16,360,42),"",_show_goal)
+	_goal.clip_text = true
 	_preview = _button(_window, Rect2(908,16,222,42), LANG.t("Посмотреть атаку"), _play)
 	UI.button(_preview,true,17,true)
 	_button(_window, Rect2(1140,16,188,42), LANG.t("Закрыть   ·   Esc"), func(): closed.emit())
 	_rule(_window,Rect2(24,68,1312,1),UI.LINE)
 	_build_catalogue()
 	_filter(-1)
+
+func _show_goal() -> void:
+	if _path.goal():
+		select_tower(_path.goal())
+	else:
+		_filter(3)
+
+func _pin() -> void:
+	PATH.pinned = [] if _route==PATH.pinned else _route.duplicate()
+	select_tower(active,_route)
+
+func _cycle(step: int) -> void:
+	select_tower(active, _routes[posmod(_routes.find(_route)+step,_routes.size())])
 
 func _fit() -> void:
 	var ratio := minf(size.x/DESIGN.x, size.y/DESIGN.y)
@@ -135,8 +155,8 @@ func _icon(parent: Control, rect: Rect2, id: int) -> void:
 	icon.texture = _icons[id]
 	_place(parent,icon,rect)
 
-func _tile(parent: Control, rect: Rect2, id: int, accent := false) -> Button:
-	var button := _button(parent,rect,"",select_tower.bind(id))
+func _tile(parent: Control, rect: Rect2, id: int, accent := false, route := []) -> Button:
+	var button := _button(parent,rect,"",select_tower.bind(id,route))
 	var width := rect.size.x
 	var height := rect.size.y
 	var side := minf(height - 6, 62)
@@ -180,7 +200,7 @@ func _build_catalogue() -> void:
 		tile.custom_minimum_size = Vector2(242,66)
 		_tiles[id] = tile
 
-func _filter(depth: int) -> void:
+func _filter(depth: int, preferred := []) -> void:
 	_visible_ids.clear()
 	for id in _catalog:
 		var show_id := depth < 0 or RECIPES.chain(id).size()-1 == depth
@@ -195,16 +215,17 @@ func _filter(depth: int) -> void:
 		tab.add_theme_color_override("font_hover_color",UI.MINT)
 	_scroll.scroll_vertical = 0
 	if not _visible_ids.is_empty():
-		select_tower(active if active in _visible_ids else _visible_ids[0])
+		select_tower(active if active in _visible_ids else _visible_ids[0],preferred)
 
-func select_tower(id: int) -> void:
+func select_tower(id: int, preferred := []) -> void:
 	if not _catalog.has(id): return
 	_tiles[active].add_theme_stylebox_override("normal",UI.box(UI.PANEL,UI.LINE,7))
 	active = id
 	_preview.visible = DEMO.supports(id)
 	if id not in _visible_ids:
-		_filter(-1)
+		_filter(-1,preferred)
 		return
+	_goal.text = LANG.t("Выбрать цель IV") if not _path.goal() else LANG.t("Цель · %s") % _catalog[_path.goal()].name
 	_tiles[id].add_theme_stylebox_override("normal",UI.box(BRASS,UI.GOLD,7,0,0,2))
 	_reveal_active.call_deferred(id)
 	if is_instance_valid(_page):
@@ -225,7 +246,24 @@ func select_tower(id: int) -> void:
 	if id in RECIPES.BASES:
 		_draw_base(id)
 	else:
+		_routes = RECIPES.routes(id)
+		_route = _default_route(preferred)
 		_draw_steps(id)
+
+func _default_route(preferred: Array) -> Array:
+	if preferred in _routes: return preferred
+	if PATH.pinned in _routes: return PATH.pinned
+	var best: Array = _routes.front()
+	if not game or _routes.size()==1: return best
+	var tier := 0
+	for rig: Dictionary in game.build.records.values():
+		if rig.get("hp",0)<=0: continue
+		for route: Array in _routes:
+			var step := route.find(rig.get("forge_id",0))+1
+			if step>tier and step<route.size():
+				tier = step
+				best = route
+	return best
 
 func _reveal_active(id: int) -> void:
 	# Several key events can arrive before the grid has finished laying out.
@@ -276,21 +314,44 @@ func _draw_stats(id: int) -> void:
 		_label(strip,Rect2(i*185,29,185,32),stats[i],20,UI.TEXT,true)
 
 func _draw_steps(id: int) -> void:
-	var chain := RECIPES.chain(id)
-	_label(_page,Rect2(20,278,742,36),LANG.t("КАК СОБРАТЬ"),23,UI.GOLD,false,true)
-	var heads := [LANG.t("На поле"),LANG.t("Из инвентаря"),LANG.t("Результат")]
+	_label(_page,Rect2(20,278,194,36),LANG.t("КАК СОБРАТЬ"),23,UI.GOLD,false,true)
+	if _routes.size()>1:
+		_button(_page,Rect2(225,278,42,36),"‹",_cycle.bind(-1))
+		_label(_page,Rect2(269,278,148,36),LANG.t("Путь %d / %d")%[_routes.find(_route)+1,_routes.size()],17,UI.TEXT,true)
+		_button(_page,Rect2(420,278,42,36),"›",_cycle.bind(1))
+	var final := _route.size()==4
+	if final:
+		var chosen := _route==PATH.pinned
+		var pin := _button(_page,Rect2(536,278,226,36),LANG.t("Убрать цель") if chosen else LANG.t("Хочу собрать"),_pin)
+		UI.button(pin,not chosen,16,true)
+	var heads := [LANG.t("На поле"),LANG.t("Добавить"),LANG.t("Результат")]
 	for i in heads.size():
 		_label(_page,Rect2(20+i*258,317,226,28),heads[i],16,UI.MUTED,true)
-	for step in range(1,chain.size()):
-		var result: int = chain[step]
-		var pair: Array = RECIPES.PAIRS[result]
+	var state := PATH.progress(game.battle_forge if game else null,_route)
+	for step in range(1,_route.size()):
+		var result: int = _route[step]
+		var source: int = _route[step-1]
+		var card := RECIPES.ingredient(source,result)
 		var y := 352+(step-1)*80
-		_tile(_page,Rect2(20,y,226,70),pair[0])
+		_tile(_page,Rect2(20,y,226,70),source,state.step==step,_route.slice(0,step))
 		_label(_page,Rect2(246,y,32,70),"+",25,UI.GOLD,true)
-		_tile(_page,Rect2(278,y,226,70),pair[1])
+		_tile(_page,Rect2(278,y,226,70),card,card==state.need and step>=state.step)
 		_label(_page,Rect2(504,y,32,70),"=",25,UI.GOLD,true)
-		_tile(_page,Rect2(536,y,226,70),result,result == id)
-	_label(_page,Rect2(20,590,742,40),LANG.t("Наведи прицел на башню и нажми цифру подсвеченной карты."),17,UI.MINT,true)
+		_tile(_page,Rect2(536,y,226,70),result,result==id,_route.slice(0,step+1))
+		if step<state.step: _rule(_page,Rect2(13,y+2,4,66),UI.MINT)
+	if final:
+		var hint := LANG.t("Закрепи путь, чтобы чаще получать нужные карты.")
+		if _route==PATH.pinned:
+			hint = _path.summary(game.battle_forge) if game else LANG.t("Цель закреплена для следующего забега")
+		_label(_page,Rect2(20,590,742,40),hint,17,UI.MINT,true)
+	else:
+		_label(_page,Rect2(20,516,742,32),LANG.t("Следующее слияние"),18,UI.MINT)
+		var x := 20
+		for card in RECIPES.BASES:
+			var output := RECIPES.result(id,card)
+			if not output: continue
+			_tile(_page,Rect2(x,554,238,66),output,false,_route+[output])
+			x+=250
 
 func _draw_base(id: int) -> void:
 	_label(_page,Rect2(20,278,742,36),LANG.t("БАЗОВАЯ БАШНЯ"),23,UI.GOLD,false,true)
@@ -304,9 +365,12 @@ func _draw_base(id: int) -> void:
 	grid.add_theme_constant_override("v_separation",8)
 	scroll.add_child(grid)
 	for result in RECIPES.PAIRS:
-		if id not in RECIPES.PAIRS[result]: continue
-		var tile := _tile(grid,Rect2(0,0,234,84),result)
-		tile.custom_minimum_size = Vector2(234,84)
+		for route: Array in RECIPES.routes(result):
+			var source: int=route[-2]
+			if id!=source and id!=RECIPES.ingredient(source,result): continue
+			var tile := _tile(grid,Rect2(0,0,234,84),result,false,route)
+			tile.custom_minimum_size = Vector2(234,84)
+			break
 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event is InputEventKey or not event.pressed: return

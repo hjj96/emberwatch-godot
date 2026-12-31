@@ -4,6 +4,7 @@ extends Node3D
 const RULES = preload("res://scenes/tower_recipes.gd")
 const BALANCE = preload("res://scenes/forge_balance.gd")
 const FX = preload("res://scenes/forge_combat_fx.gd")
+const FUSION_BURST = preload("res://scenes/fusion_burst.gd")
 const MOTION = preload("res://scenes/forge_motion.gd")
 const AIM = preload("res://scenes/forge_targeting.gd")
 const LANES = preload("res://scenes/forge_lanes.gd")
@@ -99,6 +100,9 @@ func setup(siege: Node3D, live: Node3D) -> void:
 
 func fit_model(row: Dictionary) -> void:
 	var id := int(row.forge_id)
+	# A charge belongs to the fused weapon, not to its site or the wave.
+	row.erase("fusion_volley")
+	row.erase("fusion_burst")
 	if row.has("id"): fields.blades.erase(row.id)
 	row.forge_spares = "" if row.has("fusion_depth") else _spares(row)
 	_clear_cycle(row)
@@ -221,6 +225,12 @@ func tick() -> void:
 			row.forge_tracking=lock
 		if lock.is_empty():
 			MOTION.idle(row)
+			continue
+		if ready and scan and row.erase("fusion_burst"):
+			FUSION_BURST.release(self,row,lock)
+			# The free cast can kill the target or move it out of range.
+			row.erase("forge_tracking")
+			row.erase("forge_probe")
 			continue
 		if MOTION.track(row,lock.at-_point(row),dt) and ready and scan: launch(row,lock)
 
@@ -361,6 +371,10 @@ func launch(row: Dictionary, target: Dictionary) -> void:
 		s.damage = 0
 		s.support_minimum = BALANCE.support_minimum(id,row.get("boosts",{}))
 		s.duration_bonus = STATUS_POWER_SECONDS if row.get("branch","") == "power" else 0.0
+	# Every round or delayed hit inherits this snapshot, exactly once.
+	if row.erase("fusion_volley"):
+		s.damage_scale *= FUSION_BURST.VOLLEY_MULTIPLIER
+		if s.has("duration_bonus"): s.duration_bonus *= FUSION_BURST.VOLLEY_MULTIPLIER
 	row.forge_cycle = int(row.get("forge_cycle",0))+1
 	if id in [26,39]:
 		var aligned := heading.dot(row.get("forge_axis",Vector2.ZERO)) > .84

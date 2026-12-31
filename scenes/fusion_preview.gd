@@ -9,6 +9,7 @@ const FIELD := Vector2(458,94)
 const DRAFT := Vector2(416,54)
 var result := 0
 var tier := 0
+var _installed := 0
 var title := ""
 var recipe := ""
 var art: Texture2D
@@ -42,13 +43,15 @@ func present(catalog:Dictionary,info:Dictionary) -> void:
 		return
 	var effect:String=info.get("field_effect",info.effect)
 	var stats:String=info.get("stats","")
-	if result!=id or _language!=LANG.current or _warning!=info.warning or _effect!=effect or _stats!=stats:
+	var source: int=info.get("installed",RECIPES.PAIRS[id][0])
+	if result!=id or _installed!=source or _language!=LANG.current or _warning!=info.warning or _effect!=effect or _stats!=stats:
 		_language=LANG.current
 		result=id
-		var pair:Array=RECIPES.PAIRS[id]
+		_installed=source
+		var component:=RECIPES.ingredient(source,id)
 		tier=RECIPES.chain(id).size()
 		title=catalog[id].name
-		recipe="%s  +  %s"%[catalog[pair[0]].name,catalog[pair[1]].name]
+		recipe="%s  +  %s"%[catalog[source].name,catalog[component].name]
 		art=load("res://assets/forge/%d.webp"%id)
 		_warning=info.warning
 		_effect=effect

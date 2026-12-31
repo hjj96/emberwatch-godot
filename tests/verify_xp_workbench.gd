@@ -2,6 +2,7 @@ extends SceneTree
 ## Exhaust the complete field recipe graph. The book, live hand and models
 ## must agree, including invalid pairings and terminal towers.
 const RECIPES = preload("res://scenes/fusion_recipes.gd")
+const PATH = preload("res://scenes/reward_path.gd")
 const SITE := Vector2(-4,4)
 var errors := 0
 var g: Node3D
@@ -59,6 +60,53 @@ func _book() -> void:
 	_check(not paused and not is_instance_valid(forge.workbench) and forge.hand==opening and not g.pause_menu.opened,"close book without spending")
 	await process_frame
 
+func _pinned_route() -> void:
+	var xp: Node = g.experience
+	forge.clear_hand()
+	var book := preload("res://scenes/recipe_book.gd").new()
+	root.add_child(book)
+	book.select_tower(95)
+	book._cycle(1)
+	_check(book._route==[67,84,93,95],"alternate Phoenix route")
+	book._pin()
+	book.queue_free()
+	await process_frame
+	_key(KEY_TAB)
+	forge.workbench._goal.pressed.emit()
+	_check(forge.workbench._route==PATH.pinned and xp.path.goal()==95,"main menu wish visible in the run")
+	_key(KEY_TAB)
+	var offer: Array[Dictionary]=[PATH.tower_card(1),PATH.tower_card(19),{"stat":"walls","count":20},{"stat":"range","percent":35}]
+	var others := offer.slice(1).duplicate(true)
+	for i in 4: xp.path.guide(forge,offer,50)
+	_check(offer[0].tower==67 and offer.slice(1)==others,"wish replaces only a basic slot")
+	xp.pending=1
+	xp.choices.assign([PATH.tower_card(67),PATH.tower_card(14),PATH.tower_card(5),PATH.tower_card(11)])
+	xp.overlay.present()
+	var cards: Array=xp.overlay.cards
+	_check(cards[0].for_goal and not cards[1].for_goal,"highlight the starting tower")
+	xp.choose(0)
+	_check(not cards[0].for_goal and cards[1].for_goal,"first pick updates the next ingredient")
+	xp.choose(1)
+	_check(not paused and xp.path.needed(forge)==5,"second pick advances the route")
+	var token: String=forge.place_card(67,SITE)
+	if _check(token!="" and forge.fuse(token,14),"install the tuning fork"):
+		forge.grant_card(5)
+		forge.grant_card(11)
+		_check(xp.path.needed(forge)==0 and forge.fuse(token,5) and forge.fuse(token,11),"finish a pinned alternate route")
+		_check(xp.path.summary(forge).contains("4/4"),"show completed wish")
+		g.build.records[token].node.queue_free()
+		g.build.records.erase(token)
+		g.build.invalidate_index()
+	_key(KEY_TAB)
+	forge.workbench._goal.pressed.emit()
+	forge.workbench._pin()
+	_check(xp.path.goal()==0,"unpin route")
+	_key(KEY_TAB)
+	forge.clear_hand()
+	forge.grant_card(1)
+	_check(PATH.progress(forge,[1,16,31,65]).need==1,"a single card cannot pay for two steps")
+	await process_frame
+
 func _all_pairs() -> void:
 	var accepted := 0
 	var rejected := 0
@@ -86,18 +134,31 @@ func _all_pairs() -> void:
 			if result:
 				accepted += 1
 				counts[id] = counts.get(id,0)+1
-				_check(RECIPES.PAIRS[result]==[id,card] and path.size()<4,"bad transition")
+				_check(RECIPES.ingredient(id,result)==card and path.size()<4 and RECIPES.chain(result).size()==path.size()+1 and RECIPES.family(result)==RECIPES.family(id),"bad transition")
 				continue
 			var before: Dictionary = forge.hand.duplicate()
 			var model: Node3D = rig.node
 			_check(not forge.fuse(token,card) and g.message=="Такого слияния не существует" and forge.hand==before and rig.node==model and rig.forge_id==id and rig.hp==hp, "rejected %d + %d" % [id,card])
 			rejected += 1
+		if id in RECIPES.EXTRA:
+			var preview: Control = g.experience.overlay.fusion
+			var catalog: Dictionary = forge.combat.rules.catalog
+			var ingredient: int = RECIPES.EXTRA[id][0]
+			var output: int = RECIPES.EXTRA[id][1]
+			var info := {"result":output,"warning":false,"effect":catalog[output].role}
+			preview.present(catalog,info)
+			info.installed=id
+			preview.present(catalog,info)
+			_check(preview.recipe=="%s  +  %s"%[catalog[id].name,catalog[ingredient].name],"alternative preview %d" % id)
+			preview.hide()
+			_check(forge.fuse(token,ingredient) and rig.forge_id==output,"live alternative %d" % id)
+			_check(g.arcade_horde.record.recipe(catalog,output).begins_with(catalog[id].name+" + "),"alternative report %d" % id)
 		g.build.records.erase(token)
 		g.build.invalidate_index()
 		rig.node.queue_free()
 		if id%8==0: await process_frame
-	for id in RECIPES.BASES: _check(counts.has(id),"unusable base %d" % id)
-	_check(accepted==85 and rejected==8940 and g.arcade_horde.sections==sections,"pair coverage or stock changed")
+	for id in range(1,96): _check(counts.has(id)==(RECIPES.chain(id).size()<4),"missing or extra continuation %d" % id)
+	_check(accepted==116 and rejected==8909 and g.arcade_horde.sections==sections,"pair coverage or stock changed")
 	print("RECIPES live results=95 allowed=",accepted," denied=",rejected)
 
 func _run() -> void:
@@ -117,6 +178,7 @@ func _run() -> void:
 	g._update_view(.016,true)
 	g._update_hud()
 	await _book()
+	await _pinned_route()
 	forge.clear_hand()
 	for id in range(1,96): forge.grant_card(id,100)
 	_check(g.build_slot_price(1)=="Карта ×99+" and forge.base_count("turret")==100,"large hand")

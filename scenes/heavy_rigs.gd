@@ -26,7 +26,9 @@ func closest_target(row: Dictionary) -> Dictionary:
 	var from := Vector2(row.x,row.z)
 	var profile: Dictionary=CONFIG[row.type]
 	var reach: float=g.build.upgrades.firing_range(row,profile.range)
+	var area: bool=row.type=="catapult"
 	var points: Array[Vector2]=[]
+	var squads: Array[Vector2]=[]
 	# A flyer is a single moving target, never a point in the ground cluster.
 	# Keep the closest clear air shot as a fallback for both ranking paths.
 	var air_shot := {}
@@ -51,26 +53,39 @@ func closest_target(row: Dictionary) -> Dictionary:
 			continue
 		ground_gap=minf(ground_gap,gap)
 		points.append(point)
+		if area and foe.get("units",1)>=2: squads.append(point)
 	if points.is_empty() or air_gap<=ground_gap:
 		if air_shot.is_empty(): row.idle_reason="Слишком близко" if close else "Нет цели в зоне"
 		return air_shot
-	var area: bool=row.type=="catapult"
+	# A whole infantry squad contributes one point. Prefer a clear cluster,
+	# then try a single formation that still has at least two fighters.
 	if air_shot.is_empty(): row.idle_reason="Жду группу" if area else "Линия огня закрыта"
+	var best := _ground_target(row,points,area)
+	if best.is_empty() and not squads.is_empty():
+		best=_ground_target(row,squads,false)
+		if not best.is_empty(): best.squad=true
+	if not best.is_empty() or not air_shot.is_empty(): row.idle_reason=""
+	return air_shot if best.is_empty() or air_gap<from.distance_to(best.aim) else best
+
+func _ground_target(row: Dictionary,points: Array[Vector2],area: bool) -> Dictionary:
+	if area and points.size()<2: return {}
+	var from := Vector2(row.x,row.z)
+	var profile: Dictionary=CONFIG[row.type]
 	var radius_squared:=pow(_cluster_radius(row),2) if area else 0.0
 	if battle.horde_kernel:
 		var ranked: PackedVector2Array=battle.horde_kernel.ranked_aims(PackedVector2Array(points),from,profile.min,radius_squared,area)
 		for aim in ranked:
-			if air_shot.is_empty(): row.idle_reason="Линия огня закрыта"
 			var shot := plan(row,aim)
 			if battle.tower_clear(shot.src,shot.dst,row.id,row.get("mount",""),profile.arc,true):
-				return air_shot if air_gap<from.distance_to(aim) else shot
-		return air_shot
-	var best := air_shot
+				return shot
+			row.idle_reason="Линия огня закрыта"
+		return {}
+	var best := {}
 	var score := -INF
 	for point in points:
 		var aim := point
 		var weight := -point.distance_to(from)
-		if row.type=="catapult":
+		if area:
 			var count := 0
 			aim=Vector2.ZERO
 			for candidate in points:
@@ -82,12 +97,13 @@ func closest_target(row: Dictionary) -> Dictionary:
 			if aim.distance_to(from)<float(profile.min): continue
 			weight=count-aim.distance_to(from)*.006
 		if weight<=score: continue
-		if air_shot.is_empty(): row.idle_reason="Линия огня закрыта"
 		var shot := plan(row,aim)
-		if not battle.tower_clear(shot.src,shot.dst,row.id,row.get("mount",""),profile.arc,true): continue
+		if not battle.tower_clear(shot.src,shot.dst,row.id,row.get("mount",""),profile.arc,true):
+			row.idle_reason="Линия огня закрыта"
+			continue
 		score=weight
 		best=shot
-	return air_shot if not best.is_empty() and air_gap<from.distance_to(best.aim) else best
+	return best
 
 func plan(row: Dictionary,aim: Vector2,flyer := {}) -> Dictionary:
 	var src := ForgeMotion.muzzle(row,aim-Vector2(row.x,row.z))
@@ -199,15 +215,16 @@ func _pose(row: Dictionary,dt: float) -> bool:
 func _watch(row: Dictionary,shot: Dictionary) -> Array:
 	if shot.is_empty(): return []
 	if shot.has("flyer"): return [shot.flyer]
+	if row.type=="cannon" or shot.get("squad",false):
+		for foe in battle.enemies:
+			if foe.hp>0 and foe.family!="flyer" and foe.at==shot.aim: return [foe]
+		return []
 	var group := []
 	var from := Vector2(row.x,row.z)
 	var reach: float=g.build.upgrades.firing_range(row,CONFIG[row.type].range)
-	var radius:=_cluster_radius(row) if row.type=="catapult" else 0.0
+	var radius:=_cluster_radius(row)
 	for foe in battle.enemies:
 		if foe.hp<=0 or foe.family=="flyer": continue
-		if row.type=="cannon":
-			if foe.at==shot.aim: return [foe]
-			continue
 		var gap:=from.distance_to(foe.at)
 		if gap>=CONFIG[row.type].min and gap<=reach and shot.aim.distance_squared_to(foe.at)<=radius*radius:
 			group.append(foe)
@@ -219,6 +236,7 @@ func _follow(row: Dictionary,group: Array) -> Vector2:
 	var reach: float=g.build.upgrades.firing_range(row,CONFIG[row.type].range)
 	for foe in group:
 		if foe.hp<=0 or not is_instance_valid(foe.node): return Vector2.INF
+		if row.type=="catapult" and group.size()==1 and foe.family!="flyer" and foe.get("units",1)<2: return Vector2.INF
 		if foe.family=="flyer" and battle.arcade_volley.covered(foe): return Vector2.INF
 		var gap:=from.distance_to(foe.at)
 		if gap<CONFIG[row.type].min or gap>reach: return Vector2.INF
@@ -227,7 +245,7 @@ func _follow(row: Dictionary,group: Array) -> Vector2:
 	if group.size()>1:
 		if center.distance_to(from)<CONFIG[row.type].min: return Vector2.INF
 		var radius:=_cluster_radius(row)
-		# Reject a dispersed pack. A stone must never be spent on a lone orc.
+		# Reacquire when a tracked pack disperses.
 		var anchor: Vector2=group[0].at
 		for foe in group:
 			if center.distance_squared_to(foe.at)<center.distance_squared_to(anchor): anchor=foe.at
@@ -248,8 +266,9 @@ func tick(dt: float) -> void:
 			scan=scan or (ready and ForgeMotion.near_heading(row,point-origin,dt))
 		elif not group.is_empty(): scan=true
 		if scan:
-			# Check cover again before releasing even when the lock survives.
-			if row.ammo>0 and point.is_finite():
+			# A cluster may have formed while we tracked one formation.
+			var seek_pack: bool=ready and row.type=="catapult" and group.size()==1 and group[0].family!="flyer"
+			if row.ammo>0 and point.is_finite() and not seek_pack:
 				shot=plan(row,point,group[0] if group[0].family=="flyer" else {})
 				if not battle.tower_clear(shot.src,shot.dst,row.id,row.get("mount",""),CONFIG[row.type].arc,true):
 					shot={}

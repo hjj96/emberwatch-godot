@@ -45,7 +45,7 @@ func test(fort: Node3D, map_id: String) -> void:
 		check(point.x<=limit.x+.001 or point.y>=limit.y-.001,"front clear of minimap alert")
 		check(middle.direction_to(rim).is_equal_approx(middle.direction_to(point)),"portal bearing preserved")
 	check(is_instance_valid(sign_node) and sign_node.mouse_filter==Control.MOUSE_FILTER_IGNORE,map_id+" interactive HUD path")
-	check(b.opening.queue.size()==68,map_id+" prep plan matches Arcade")
+	check(b.opening.queue.size()==40,map_id+" prep plan matches Arcade")
 	check(g.raid_forest.gates.size()==20,map_id+" five gates per side")
 	var edge: float=g.data.meta.limit-7.5
 	for gate in g.raid_forest.gates.size():

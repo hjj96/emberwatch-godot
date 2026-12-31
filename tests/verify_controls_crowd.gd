@@ -1,5 +1,6 @@
 extends SceneTree
 # Drive the real input dispatcher, Frontier scene and movement at fixed time steps.
+const PACE_SCALE:=.70
 var failures:=0
 var g: Node3D
 var seen: Array[float]=[]
@@ -79,7 +80,7 @@ func bodies() -> void:
 	g.crew.pace=Vector2.ZERO
 	g.position_xz=Vector2(0,4)
 	g.crew.at=Vector2(.25,5)
-	steps(8,Vector2.DOWN)
+	steps(ceili(8./PACE_SCALE),Vector2.DOWN)
 	check(g.crew.at.y>5.1 and g.crew.at.x>.25,"side push")
 	g.crew.at=Vector2(10,8)
 	g.position_xz=Vector2(0,6)
@@ -125,7 +126,7 @@ func speed_test() -> void:
 				distance+=previous.distance_to(e.at)
 			distances.append(distance)
 		print("TRAVEL ",role," ",distances)
-		check(absf(distances[0]*.5-distances[1])<.001 and distances[1]>.8,"actual speed "+role)
+		check(absf(distances[0]*.5*PACE_SCALE-distances[1])<.001 and distances[1]>.8*PACE_SCALE,"actual speed "+role)
 
 func passage() -> void:
 	var raid: Node3D=g.siege
@@ -133,7 +134,7 @@ func passage() -> void:
 	for family in base.stats:
 		var old:Dictionary=base.stats[family]
 		var current:Dictionary=raid.db.stats[family]
-		check(current.speed==old.speed*.5 and current.interval==old.interval,"speed "+family)
+		check(is_equal_approx(current.speed,old.speed*.5*PACE_SCALE) and current.interval==old.interval,"speed "+family)
 		print("SPEED ",family," ",old.speed," -> ",current.speed)
 	g.position_xz=Vector2(14,3)
 	g.buckets.clear()
@@ -159,7 +160,7 @@ func passage() -> void:
 	var crossed:=false
 	var nearest:=INF
 	var largest:=0.0
-	for frame in 1350:
+	for frame in ceili(1350./PACE_SCALE):
 		var before:=PackedVector2Array()
 		for e in raid.enemies: before.append(e.at)
 		g.tick(.025,Vector2.ZERO)

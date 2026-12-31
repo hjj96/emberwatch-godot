@@ -35,9 +35,15 @@ func opening(hz: int) -> void:
 	var step:=1.0/hz
 	var source: Dictionary={}
 	var scouts:=0
+	var roads: Array[int]=[]
 	for entry: Dictionary in raid.opening.queue:
 		if entry.has("opening_rush"): scouts+=1
-	check(scouts==6 and raid.opening.queue.size()==68,"opening vanguard and count")
+		if entry.get("vanguard",false):
+			var road: Dictionary=g.raid_forest.departure(entry)
+			check(road.start.length()>g.MAIN.HERO_RADIUS and road.start.length()<30.,"scouts on a clear approach")
+			roads.append(entry.portal)
+	check(roads.count(0)==2 and roads.count(1)==2 and roads.size()==4,"two pairs on the approach roads")
+	check(scouts==6 and raid.opening.queue.size()==40,"opening vanguard and count")
 	for wave in [2,3]:
 		var patrol: Array=mode.plan(wave).queue.filter(func(r): return r.has("opening_rush"))
 		check(patrol.size()==2 and patrol[0].portal==patrol[1].portal,"paired scouts %d"%wave)
@@ -69,7 +75,7 @@ func opening(hz: int) -> void:
 				follow_up=g.now-hit
 				break
 	check(start>=1.0 and start<=1.6,"first spawn")
-	check(near>7.0 and near<13.0,"approach")
+	check(near>6.0 and near<9.0,"approach")
 	check(absf(hit-20.0)<.00001,"expected an actual strike at 20 s, got %.4f"%hit)
 	check(not source.is_empty() and absf(follow_up-source.stats.interval)<=step+.00001,"attack interval")
 	print("FIRST CONTACT Frontier %d Hz native=%s spawn=%.3f near=%.3f hit=%.3f next=%.3f"%[hz,raid.horde_kernel!=null,start,near,hit,follow_up])

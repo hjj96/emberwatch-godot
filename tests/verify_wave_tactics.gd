@@ -77,7 +77,7 @@ func rosters() -> void:
 			var count:=fighters(plan.queue.filter(func(r): return r.portal==side))
 			check(data.fronts[side]==count+int(wave==24 and side==0),"front %d of %d"%[side,wave])
 		check(data.bats==fighters(plan.queue.filter(func(r): return r.type=="flyer")),"bats")
-		if wave==3: check(data.bats>=100,"small swarm")
+		if wave==3: check(data.bats>=10*PRESSURE.formation_size(wave),"fewer than ten flying squads")
 		if wave in kinds and wave!=3: check(data.special>=100,"specialists %d"%wave)
 		if wave in [6,14,22]:
 			var engines:=fighters(plan.queue.filter(func(r): return PRESSURE.THREATS.UNITS.get(r.get("bestiary",""),{}).has("siege")))

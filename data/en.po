@@ -1744,11 +1744,11 @@ msgstr "Keep the line of fire clear. Fuse a second Ballista card to get the Repe
 msgid "Удар по группе"
 msgstr "Group attack"
 
-msgid "На земле катапульта бьёт по группам от двух врагов. В воздухе хватает одной летучей мыши. Минимальная дальность — 4,7 м. В центре взрыва урон выше."
-msgstr "Targets groups of at least two ground enemies or a single bat. Minimum range is 4.7 m. The blast deals more damage at the center."
+msgid "Катапульта стреляет по двум и более наземным врагам, даже если они из одного отряда. В воздухе достаточно одной цели. Минимальная дальность — 4,7 м. В центре взрыва урон выше."
+msgstr "Fires at two or more ground enemies, even in a single squad, or one flying target. Minimum range is 4.7 m. The blast deals more damage at the center."
 
-msgid "Бьёт по группам с 4,7 м. Одиночных орков встречай топором."
-msgstr "Hits groups at least 4.7 m away. Use your axe on lone orcs."
+msgid "Бьёт с 4,7 м по группе от двух бойцов или по летающей цели."
+msgstr "Hits two or more ground enemies or a single flyer at 4.7 m or more."
 
 msgid "Прямой огонь"
 msgstr "Direct fire"
@@ -3502,8 +3502,8 @@ msgstr "+8% weapon damage"
 msgid "Вернуться в бой  ·  Esc"
 msgstr "Back to battle  ·  Esc"
 
-msgid "Два быстрых разреза и круговой удар по шести врагам."
-msgstr "Two quick cuts and a whirlwind that hits up to six foes."
+msgid "Два разреза и круговой удар по трём врагам."
+msgstr "Two quick cuts and a spin that hits up to three foes."
 
 msgid "Две рубки и удар сверху. Держи врагов перед собой."
 msgstr "Two chops and a heavy blow. Keep foes in front of you."
@@ -3583,8 +3583,8 @@ msgstr "Tempo"
 msgid "Топор"
 msgstr "Axe"
 
-msgid "Три выпада сквозь строй. Последний достаёт на 5 метров."
-msgstr "Three piercing thrusts. The last reaches 5 metres."
+msgid "Три выпада сквозь строй. Последний достаёт на 3,2 м."
+msgstr "Three piercing thrusts. The last reaches 3.2 metres."
 
 msgid "Удерживай ЛКМ для серии ударов"
 msgstr "Hold LMB to chain attacks"

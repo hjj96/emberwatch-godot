@@ -100,6 +100,15 @@ func _lost_cluster() -> void:
 	second.at=point(10)
 	for i in 65: _step()
 	check(rig.last_shot<0 and raid.heavy.in_flight.is_empty(),"catapult fired at dispersed pack")
+	# A single formation also stops qualifying if only one fighter survives.
+	_arm(2)
+	var formation := enemy(6)
+	formation.units=2
+	for i in 14: _step()
+	check(rig.get("heavy_tracking",[])==[formation],"did not track a two-fighter squad")
+	formation.units=1
+	for i in 65: _step()
+	check(rig.last_shot<0 and raid.heavy.in_flight.is_empty(),"catapult fired at the last survivor")
 
 func _seam() -> void:
 	var model := _arm(1)

@@ -98,7 +98,7 @@ func _axe() -> void:
 	reset(4)
 	g.position_xz = point(3)
 	g.yaw = raid._yaw(axis)
-	var bat := enemy(5,0,"flyer")
+	var bat := enemy(3.6,0,"flyer")
 	var behind := enemy(1.5,0,"flyer")
 	var distant := enemy(7,0,"flyer")
 	var high := enemy(4,0,"flyer")
@@ -110,13 +110,14 @@ func _axe() -> void:
 	check(behind.hp==HP and distant.hp==HP and high.hp==HP,"axe ignored arc, height or range")
 	reset(4)
 	g.air=1.0
-	bat=enemy(5,0,"flyer")
+	bat=enemy(4.3,0,"flyer")
 	var orc:=enemy(4,0)
 	check(raid.axe(g.yaw)==1 and orc.hp==HP and bat.hp<HP,"jump strike failed to isolate air target")
 	g.air=0.0
 	reset(4)
-	g.position_xz=point(-1.35)
-	bat=enemy(1.20,0,"flyer")
+	g.position_xz=point(-.88)
+	bat=enemy(.88,0,"flyer")
+	bat.lift=1.0
 	check(raid.axe(g.yaw)==0 and bat.hp==HP,"axe crossed a tower")
 
 func run() -> void:

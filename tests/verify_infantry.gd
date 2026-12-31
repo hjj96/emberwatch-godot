@@ -32,7 +32,8 @@ func _run() -> void:
 	var raid: Node3D=g.siege
 	raid.begin()
 	g.arcade_horde.auto_spawn=false
-	var row: Dictionary=raid.opening.queue.front()
+	var row: Dictionary=raid.opening.queue.front().duplicate()
+	row.units=10 # Exercise full ranks independently of the smaller opening squads.
 	check(raid._spawn(row),"deployment")
 	var a: Dictionary=raid.enemies.front()
 	check(a.hp==row.hp*10 and a.units==10 and a.formation.size()==9,"ten separate bodies")
@@ -74,11 +75,52 @@ func _run() -> void:
 	g.position_xz=Vector2(4,6)
 	b.at=Vector2(4,1)
 	var positions:=PackedVector2Array()
-	for i in 9: positions.append(Vector2(4.+i,4.))
+	for i in b.formation.size(): positions.append(Vector2(4.+i,4.))
 	b.formation=positions
 	var before:=int(b.hp)
 	raid.axe(0.)
 	check(b.hp<before and raid.last_axe_impacts.front().at==Vector2(4,4),"rear rank in melee")
+	# Overkill must stop at the edge of the individual body, even on a
+	# fully upgraded weapon. Include positions behind and beside the hero.
+	const Forms = preload("res://scenes/hero/techniques.gd")
+	raid.spawn_index+=1
+	raid._spawn(row)
+	var c: Dictionary=raid.enemies.back()
+	var hp: int=c.squad.member_hp
+	var point:=Vector2(4,5)
+	var shoulder:=Vector2(4.6,4.9)
+	c.at=point
+	c.formation=PackedVector2Array([shoulder,Vector2(5.5,5.4),Vector2(4,6.7),Vector2(4,3.9),
+		Vector2(5,2),Vector2(6,2),Vector2(7,2),Vector2(8,2),Vector2(9,2)])
+	b.at=Vector2(10,1)
+	for i in b.formation.size(): b.formation[i]=Vector2(11+i,1)
+	var kills: int=raid.kills
+	var orbs: int=g.experience.orbs.flights.size()
+	var swing: Dictionary=Forms.STEPS[Forms.AXE][0].duplicate()
+	swing.power=100.
+	check(raid.axe(0.,&"side",swing)==2,"one contact per soldier, two in the arc")
+	check(c.hp==8*hp and c.units==8 and c.squad.health.size()==7,"no spill after killing point and shoulder")
+	check(raid.kills==kills+2 and g.experience.orbs.flights.size()==orbs+2,"one orb per struck body")
+	check(raid.last_axe_impacts[0].at==point and raid.last_axe_impacts[1].at==shoulder,"positions before promotion")
+	check(raid.axe(0.,&"side",swing)==0 and c.hp==8*hp,"outside arc, behind or out of reach")
+	# A surviving point fighter and a wounded follower keep distinct HP.
+	c.at=point
+	c.formation[1]=shoulder
+	c.formation[3]=Vector2(3.3,4.7)
+	var light: Dictionary=swing.duplicate()
+	light.damage=[7,3]
+	light.power=1.
+	check(raid.axe(0.,&"side",light)==2 and c.hp==8*hp-10,"no scaling by formation size")
+	check(c.squad.body_hp(c,-1)==hp-7 and c.squad.health[1]==hp-3 and c.squad.health[3]==hp,"wounds follow actual contact")
+	light.damage=[hp]
+	check(raid.axe(0.,&"side",light)==1 and c.at==shoulder and c.squad.body_hp(c,-1)==hp-3,"wounded soldier takes point")
+	check(c.hp==7*hp-3 and raid.last_axe_impacts[0].actual_damage==hp-7,"remaining damage discarded")
+	# Two ranks and a second squad share the same swing budget.
+	b.at=point
+	c.formation[2]=Vector2(4,4.4)
+	kills=raid.kills
+	check(raid.axe(0.,&"side",swing)==2 and raid.kills==kills+2,"global limit across overlapping squads")
+	check(raid.last_axe_impacts[0].id==b.id and raid.last_axe_impacts[1].id==c.id,"nearest bodies across squads")
 	# A lone boss absorbs the same sustained artillery pressure as before.
 	var boss:={"threat":6}
 	var sum:=0

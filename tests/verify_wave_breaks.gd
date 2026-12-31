@@ -75,7 +75,7 @@ func first_wave() -> void:
 	var watch: Control=g.field_hud.get_node("HearthHUD")
 	check(watch._dispatch_left()==0,"no dispatch countdown in prep")
 	raid.begin()
-	check(watch._dispatch_left()==680 and is_equal_approx(watch._seconds_left(),75.),"dispatch and wave clocks are distinct")
+	check(watch._dispatch_left()==200 and is_equal_approx(watch._seconds_left(),75.),"dispatch and wave clocks are distinct")
 	raid.fire=300
 	raid.elapsed=PRESSURE.ACTIVE_SECONDS-2*STEP
 	g.now+=raid.elapsed
@@ -86,7 +86,7 @@ func first_wave() -> void:
 	raid.opening.cap=1
 	g.tick(STEP,Vector2.ZERO)
 	check(mode.break_left==0 and raid.spawn_index==1 and raid.departure_delay==0,"cap before break")
-	check(watch._dispatch_left()==670,"670 waiting after the first dispatch")
+	check(watch._dispatch_left()==195,"195 waiting after the first dispatch")
 	raid.opening.cap=30
 	g.tick(STEP,Vector2.ZERO)
 	g._update_hud()
@@ -138,7 +138,7 @@ func first_wave() -> void:
 	g.tick(STEP,Vector2.ZERO)
 	g._update_hud()
 	check(raid.wave==2 and raid.spawn_index>0 and raid.enemies.size()>1 and raid.enemies.has(survivor),"new wave with survivor")
-	check(watch._dispatch_left()==880-raid.spawn_index*10,"fresh dispatch count ignores survivor")
+	check(watch._dispatch_left()==260-raid.spawn_index*5,"fresh dispatch count ignores survivor")
 	check(mode.break_left==0 and not mode.scout.visible and mode.scout.report.is_empty(),"stale forecast")
 	check(g.arcade_horde.sections==balance and raid.fire==348,"double payout at start")
 	check(g.events.filter(func(e): return e.kind=="arcadeBreak").size()==1,"duplicated rest event")

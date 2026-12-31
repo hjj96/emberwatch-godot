@@ -32,7 +32,7 @@ func progression(mode: Node) -> void:
 	var previous_mean:=0.0
 	var previous_fives:=0
 	var previous_sides := []
-	var counts := [68,88,108,128,148,164,180,192,208,224,240,256,272,288,304,320,332,348,364,380,392,400,400,399]
+	var counts := [40,52,68,84,104,120,140,160,184,207,230,256,272,288,304,320,332,348,364,380,392,400,400,399]
 	var initial_bosses := ["B01-gorr","B02-matriarch","B05-elder","B01-gorr","B02-matriarch",
 			"B05-elder","B08-minotaur","B05-elder","B08-minotaur"]
 	check("08-reaver" in FOREST and "39-oak" in FOREST, "missing woodland signature creatures")
@@ -65,7 +65,7 @@ func progression(mode: Node) -> void:
 			if row.get("warlord",false): leaders += 1
 			if row.threat == 6: bosses.append(row.bestiary)
 			var single: bool=row.threat==6 or row.get("warlord",false)
-			check(row.units==(1 if single else 10),"formation size %d"%wave)
+			check(row.units==(1 if single else clampi(wave+1,5,10)),"formation size %d"%wave)
 			population+=row.units
 			if ROSTER.shoots(row): ranged += 1
 			if row.threat >= 4: heavy += row.units
@@ -111,7 +111,8 @@ func progression(mode: Node) -> void:
 		previous_count = heavy
 		previous_share = share
 		check(plan.queue.size() == counts[wave-1], "formation count %d" % wave)
-		check(population==plan.population and population==counts[wave-1]*10-9*(bosses.size()+leaders),"population %d"%wave)
+		var group_size:=clampi(wave+1,5,10)
+		check(population==plan.population and population==counts[wave-1]*group_size-(group_size-1)*(bosses.size()+leaders),"population %d"%wave)
 		check(sides.size() == (2 if wave < 3 else 3 if wave < 5 else 4) and sides == plan.routes, "active fronts %d" % wave)
 		for side in previous_sides: check(side in sides, "closed an active front")
 		previous_sides = sides
@@ -129,7 +130,7 @@ func progression(mode: Node) -> void:
 				wave, population, count, heavy, share * 100.0, total_hp, reward])
 	for i in 5:
 		check(max_hp[i]>0 and min_hp[i+1]>=2*max_hp[i],"adjacent tiers overlap at %d"%(i+1))
-	check(round_enemies==61932,"round population including twelve single leaders")
+	check(round_enemies==55909,"round population including twelve single leaders")
 	# Check the actual XP table against the scheduled mix, including bosses.
 	# Leave room for kills which have not reached the hearth at 30:00.
 	check(available_xp==877703, "total xp including the Warlord")
@@ -177,7 +178,7 @@ func settle(raid: Node3D, xp: Node, foe: Dictionary) -> void:
 		check(foe.node.player.current_animation == "Death", "death " + foe.bestiary)
 	check(xp.xp == before and xp.level == level and xp.orbs.flights.size()==row.units, "one pending orb per death")
 	xp.tick(1.0)
-	check(xp.xp == (before + reward) % cost and xp.level == level + int(before + reward >= cost),
+	check(xp.xp == before + reward - (cost if before + reward >= cost else 0) and xp.level == level + int(before + reward >= cost),
 			"kill reward " + str(foe.id))
 
 func attack(g: Node3D, foe: Dictionary) -> void:

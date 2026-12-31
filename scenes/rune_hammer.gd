@@ -185,12 +185,14 @@ func throw_key() -> bool:
 	g.events.append({"kind":"runeLaunch","at":g.position_xz})
 	return true
 
-func _hit(foe: Dictionary, damage: int, from: Vector2, gain: bool, tag: String) -> int:
+func _hit(foe: Dictionary, damage: int, from: Vector2, gain: bool, tag: String, hit: Dictionary={}) -> int:
 	if foe.hp<=0: return 0
 	var dealt: int=roundi(float(damage)*float(cfg.thunder.damage)) if empowered() and tag!="arc" else damage
 	var mark:=&"heavy" if tag=="melee" or (empowered() and tag=="out") else &"support" if tag=="arc" else &"strike"
 	if tag!="arc" and dealt>0: g.siege.boss_combat.disrupt(g.siege,foe)
-	var actual: int=g.siege._damage(foe,dealt*foe.get("initial_units",1),from,true,&"",0,mark)
+	var actual: int
+	if not hit.is_empty(): actual=g.siege.melee_hit(hit,dealt,from,mark)
+	else: actual=g.siege._damage(foe,dealt*foe.get("initial_units",1),from,true,&"",0,mark)
 	if rune and gain and not empowered() and g.siege.phase=="wave" and actual>0:
 		charge=mini(int(cfg.thunder.max),charge+mini(int(cfg.thunder.maxPerHit),roundi(float(actual)*float(cfg.thunder.chargeRate))))
 	g.events.append({"kind":"runeHit","tag":tag,"target":foe.id,"amount":actual,"requested":dealt,"charge":charge})
@@ -223,26 +225,22 @@ func melee(heading: float) -> int:
 	if not equipped or not flight.is_empty() or g.siege.phase!="wave": return 0
 	var from: Vector2=g.position_xz
 	var dir := Vector2.UP.rotated(-heading)
-	var top := {}
-	var nearest := float(cfg.melee.range)
-	for foe in g.siege.enemies:
-		if foe.hp<=0 or (foe.family=="flyer" and foe.lift>.58+g.air): continue
-		var delta: Vector2=foe.at-from
-		var distance := delta.length()
-		if distance<=nearest and delta.normalized().dot(dir)>.50 and g.siege._line_clear(from,foe.at,"",.78+float(g.air)):
-			top=foe
-			nearest=distance
-	if top.is_empty(): return 0
+	var shape:={"reach":float(cfg.melee.range)*g.MAIN.ACTOR_SCALE,"cone":cos(PI/4.)}
+	var hits: Array=g.siege.melee_contacts(from,dir,shape,g.air)
+	if hits.is_empty(): return 0
+	var first: Dictionary=hits.front()
+	var top: Dictionary=first.foe
 	var caught := [top.id]
-	_hit(top,int(cfg.melee.damage)+4,from,true,"melee")
-	for other in g.siege.enemies:
-		if caught.size()>=3: break
-		if other.hp<=0 or other.family=="flyer" or caught.has(other.id): continue
-		if top.at.distance_to(other.at)<=float(cfg.melee.splash) and g.siege._line_clear(top.at,other.at,"",.75):
+	_hit(top,int(cfg.melee.damage)+4,from,true,"melee",first)
+	for hit: Dictionary in hits:
+		if caught.size()>=2: break
+		var other: Dictionary=hit.foe
+		if other.family=="flyer" or caught.has(other.id): continue
+		if first.at.distance_to(hit.at)<=float(cfg.melee.splash)*g.MAIN.ACTOR_SCALE and g.siege._line_clear(first.at,hit.at,"",.75):
 			caught.append(other.id)
-			_hit(other,int(cfg.melee.side),from,false,"splash")
+			_hit(other,int(cfg.melee.side),from,false,"splash",hit)
 	_conduct(top,caught)
-	var point := _world(top.at,.76)
+	var point := _world(first.at,.76)
 	feedback.cue("melee",point,Vector3(dir.x,0,dir.y),g.now)
 	if rune: _arc_vfx(_world(from,1.05),point,.12)
 	return caught.size()

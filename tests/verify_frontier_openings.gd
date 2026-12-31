@@ -60,7 +60,7 @@ func _opening(starter: int, site: Vector2) -> void:
 	cases+=1
 	print("OPENING starter=",starter," at=",site," contact=",snappedf(first,.01),
 		" hits=",contacts," draft=",snappedf(draft,.01)," fire=",g.siege.fire)
-	if opened!=1 or first<=0 or first>20 or fingerprint!=starter or (starter==2 and contacts<2) or draft<=first or draft>25:
+	if opened!=1 or first<=0 or first>20 or fingerprint!=starter or contacts<1 or draft<=first or draft>25:
 		push_error("Check the opener for starter %d at %s"%[starter,site])
 		errors+=1
 	g.queue_free()

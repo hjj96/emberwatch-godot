@@ -47,7 +47,7 @@ static func verify(fort: Node3D) -> void:
 	for i in 270: prior.tick(.025,Vector2.ZERO)
 	prior._update_view(.025,true)
 	prior._update_hud()
-	if prior.siege.phase!="wave" or prior.siege.enemies.is_empty() or prior.siege.opening.queue.size()!=68:
+	if prior.siege.phase!="wave" or prior.siege.enemies.is_empty() or prior.siege.opening.queue.size()!=40 or prior.siege.opening.population!=200:
 		failures.append("First wave")
 	await _capture(fort,"frontier")
 	fort._open_live("compact")

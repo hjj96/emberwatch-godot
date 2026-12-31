@@ -386,6 +386,16 @@ func departure(entry: Dictionary) -> Dictionary:
 	var index:=int(entry.portal)
 	var gate:=int(entry.get("gate",-1))
 	if gate>=0 and gate<gates.size() and gate%SIDES.size()==index:
+		# The first scouts are already on the road when the run begins.
+		# Fall back to a normal gate if the shorter section is obstructed.
+		if entry.get("vanguard",false):
+			var axis: Vector2=SIDES[index]
+			var road:=axis*(BUILD_EDGE+2.5*float(entry.rank))
+			var leave:=road-axis*5.2
+			for offset in [0.,2.4,-2.4,4.8,-4.8]:
+				var start:=road+axis.orthogonal()*float(offset)
+				if _link(start,leave,WIDTH):
+					return {"gate":gate,"start":start,"neck":leave,"leave":leave,"path":PackedVector2Array([leave])}
 		# A blocked mouth may switch to another mouth on the same side.
 		# Reserve the nearby grove pockets for entries without an edge gate.
 		for mouth in OFFSETS.size():

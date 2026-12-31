@@ -71,11 +71,13 @@ func _guard(dt: float) -> void:
 func _approach(p: Vector2, early: bool) -> Vector2:
 	var origin: Vector2 = g.position_xz
 	var back := p.direction_to(origin)
-	var goal := (p+back*2.2).limit_length(10.8 if early else 8.8)
+	# Stay inside reach even when the controller stops .42 m short.
+	var gap:=float(Forms.STEPS[g.hero_kit.weapon][0].reach)-.55
+	var goal := (p+back*gap).limit_length(10.8 if early else 8.8)
 	if p.distance_to(origin) > 8: return goal
 	var best := INF
 	for turn in [0,1,-1,2,-2,3,-3,4]:
-		var candidate := p+back.rotated(turn*PI*.25)*2.2
+		var candidate := p+back.rotated(turn*PI*.25)*gap
 		if candidate.length_squared() > 11*11 or g._blocked(candidate,candidate,0,.39,"",false): continue
 		if not g.siege._line_clear(candidate,p,"",.78): continue
 		var cost := origin.distance_to(candidate)

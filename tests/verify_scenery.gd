@@ -90,13 +90,14 @@ func tower(id: String, kind: String, forge := false) -> void:
 		siege.elapsed += 4.0
 		check(AIM.wait_for_shot(siege,row,STEP),kind+" failed to target enemy")
 		check(int(cover.hp)==hp-i,kind+" damage at launch")
-		# Resolve one projectile. The fire ballista reloads in 0.575 s,
-		# while the catapult needs 0.72 s to finish its arc.
-		for j in (30 if forge else 46):
+		# Resolve only the shot under test. A fire ballista can reload
+		# before the catapult's 0.72 s flight window has elapsed.
+		for j in 46:
 			siege.elapsed += STEP
 			siege.arcade_volley.tick(STEP)
 			siege.heavy.tick(STEP)
 			combat.tick()
+			if forge and combat.pending.is_empty(): break
 		check(int(cover.hp)==maxi(0,hp-i-1),kind+" cover damage")
 		# The fire ballista marks its target, while ordinary shots take HP.
 		var contact: bool=foe.get("forge_burn",0.0)>siege.elapsed if forge else foe.hp<1000

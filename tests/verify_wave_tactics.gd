@@ -63,7 +63,7 @@ func fighters(rows: Array) -> int:
 	return n
 
 func rosters() -> void:
-	var kinds:={3:"bats",5:"rush",6:"siege",8:"armor",12:"rush",14:"siege",16:"armor",18:"wings",20:"rush",22:"siege"}
+	var kinds:={3:"bats",5:"rush",6:"siege",8:"armor",12:"rush",14:"siege",16:"armor",18:"grove",20:"rush",22:"siege"}
 	for wave in range(1,25):
 		var plan: Dictionary=mode.plan(wave)
 		var data:=SCOUT.summarize(plan,wave)
@@ -82,17 +82,20 @@ func rosters() -> void:
 		if wave in [6,14,22]:
 			var engines:=fighters(plan.queue.filter(func(r): return PRESSURE.THREATS.UNITS.get(r.get("bestiary",""),{}).has("siege")))
 			check(data.special==engines,"siege forecast")
-		if wave==18: check(data.bats==0 and data.special>200,"winged assault without retired bats")
+		if wave==18:
+			var oaks:=fighters(plan.queue.filter(func(r): return r.get("bestiary","")=="39-oak"))
+			check(data.bats==0 and data.special==oaks and oaks>200,"oak assault without retired bats")
+			check(data.heading.contains("дубовых") and data.tags[0][1]=="Стражи ×%d"%oaks,"oak guard forecast")
 		if wave in kinds: print("Wave ",wave," ",data.heading," ",data.tags," fronts=",data.fronts)
 	for step in 20:
 		var plan:=PRESSURE.plan(25+step,g.data.meta.portals,true,25)
-		check(plan.event==["wings","","rush","","siege","","armor",""][step%8],"endless %d"%step)
+		check(plan.event==["grove","","rush","","siege","","armor",""][step%8],"endless %d"%step)
 		check(plan.queue.any(func(r): return r.threat==6)==(step%2==1),"endless boss %d"%step)
 		if step%2==1:
 			check(SCOUT.summarize(plan,25+step).chief in SCOUT.BOSS.values(),"named warning %d"%step)
 
 func spawned_modifiers() -> void:
-	var rush: Dictionary=mode.plan(5).queue.filter(func(r): return r.get("haste",false) and not r.has("bestiary")).front()
+	var rush: Dictionary=mode.plan(5).queue.filter(func(r): return r.type=="runner" and r.get("haste",false) and not r.has("bestiary")).front()
 	var speed: float=raid.db.stats.runner.speed
 	raid._spawn(rush)
 	raid.spawn_index+=1
@@ -185,7 +188,7 @@ func finale() -> void:
 	g.tick(STEP,Vector2.ZERO)
 	check(raid.phase=="victory","earned victory")
 	mode.continue_endless()
-	check(raid.wave==25 and raid.opening.endless and raid.opening.event=="wings","endless from results")
+	check(raid.wave==25 and raid.opening.endless and raid.opening.event=="grove","endless from results")
 	check(g.events.filter(func(e): return e.kind=="arcadeBoss").size()==1,"unique boss")
 
 func run() -> void:

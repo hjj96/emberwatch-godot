@@ -2,12 +2,12 @@ extends RefCounted
 ## Events may change the species, but never its threat band or ranged quota.
 const THREATS = preload("res://scenes/bestiary/threat_roster.gd")
 const ROSTER = preload("res://scenes/enemy_roster.gd")
-const INTRO := {3:"bats",5:"rush",6:"siege",8:"armor",12:"rush",14:"siege",16:"armor",18:"wings",20:"rush",22:"siege"}
-const ROTATION := ["wings","rush","siege","armor"]
-const TITLES := {"bats":"Стая летучих мышей","wings":"Налёт горгулий и виверн","rush":"Быстрый натиск","siege":"Осадный отряд","armor":"Железная гвардия"}
+const INTRO := {3:"bats",5:"rush",6:"siege",8:"armor",12:"rush",14:"siege",16:"armor",18:"grove",20:"rush",22:"siege"}
+const ROTATION := ["grove","rush","siege","armor"]
+const TITLES := {"bats":"Стая летучих мышей","grove":"Наступление дубовых стражей","rush":"Быстрый натиск","siege":"Осадный отряд","armor":"Железная гвардия"}
 const HASTE := 1.28
-const SIEGE := {2:"03-sapper",3:"55-grinder",4:"30-kiln",5:"29-ram"}
-const WINGS := ["20-gargoyle","21-wyvern"]
+const SIEGE := {2:"03-sapper",3:"05-cook",5:"29-ram"}
+const GROVE := "39-oak"
 
 static func kind(wave: int, endless: bool, step: int) -> String:
 	if not endless: return INTRO.get(wave,"")
@@ -32,9 +32,9 @@ static func apply(actors: Array[Dictionary], event: String) -> void:
 				if actor.threat!=1 or ranged or i<4: continue
 				if eligible%2==0: actors[i]=_specialist(ROSTER.FLYER.duplicate())
 				eligible+=1
-			"wings":
-				if actor.threat!=4: continue
-				if eligible%2==0: actors[i]=_skin(WINGS[int(ranged)])
+			"grove":
+				if actor.threat!=4 or ranged: continue
+				if eligible%2==0: actors[i]=_skin(GROVE)
 				eligible+=1
 			"siege":
 				if ranged or not SIEGE.has(actor.threat): continue

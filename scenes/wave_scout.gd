@@ -36,7 +36,7 @@ static func summarize(plan: Dictionary, wave: int) -> Dictionary:
 		if PRESSURE.THREATS.shoots(row): shooters+=units
 		var skin: String=row.get("bestiary","")
 		var siege: bool=plan.event=="siege" and PRESSURE.THREATS.UNITS.get(skin,{}).has("siege")
-		if row.has("plate") or row.get("haste",false) or siege or (plan.event=="wings" and skin in PRESSURE.EVENTS.WINGS):
+		if row.has("plate") or row.get("haste",false) or siege or (plan.event=="grove" and skin==PRESSURE.EVENTS.GROVE):
 			special+=units
 	if wave==PRESSURE.BOSS_WAVE and not fronts.is_empty():
 		# The Warlord is dispatched separately from his escort.
@@ -54,7 +54,7 @@ static func summarize(plan: Dictionary, wave: int) -> Dictionary:
 	if bats: tags.append(["bat",LANG.t("Летающие ×%d")%bats,SKY])
 	match plan.event:
 		"armor": tags.append(["shield",LANG.t("Броня ×%d")%special,SKY])
-		"wings": tags.append(["bat",LANG.t("Крылатые ×%d")%special,SKY])
+		"grove": tags.append(["shield",LANG.t("Стражи ×%d")%special,UI.MINT])
 		"rush": tags.append(["rush",LANG.t("Быстрые ×%d")%special,UI.MINT])
 		"siege": tags.append(["siege",LANG.t("Осадные ×%d")%special,UI.GOLD])
 	if heavy and tags.size()<3: tags.append(["shield",LANG.t("Тяжёлые ×%d")%heavy,UI.MINT])

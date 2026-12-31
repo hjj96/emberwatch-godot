@@ -11,7 +11,18 @@ func check(ok: bool, message: String) -> void:
 		push_error(message)
 		errors+=1
 
+func _crossing() -> void:
+	const Infantry = preload("res://scenes/infantry.gd")
+	var nearby: Dictionary[Vector2i,Vector3]={Vector2i(1,0):Vector3(.85,0.,.50)}
+	var wish:=Vector2(.21,.15)
+	var small:=Infantry._avoid(Vector2.ZERO,wish,.34,nearby)
+	var heavy:=Infantry._avoid(Vector2.ZERO,wish,.50,nearby)
+	check(heavy.x<small.x and small.x<.01 and is_equal_approx(heavy.y,wish.y),"guard the occupied shoulder, keep sidestepping")
+	check(Infantry._avoid(Vector2.ZERO,-wish,.50,nearby).is_equal_approx(-wish),"free exit")
+	check(Infantry._avoid(Vector2.ZERO,Vector2.ONE,.50,nearby).length()<=Infantry.MAX_CORRECTION+.00001,"no jump across ranks")
+
 func _run() -> void:
+	_crossing()
 	var fort: Node3D=load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
 	await process_frame
@@ -28,7 +39,7 @@ func _run() -> void:
 	# The first shoulder of dispatch zero has no lateral jitter. Check
 	# its intended slot even when a tree temporarily blocks that place.
 	var pitch: float=a.squad.slots[0].x
-	check(pitch>=1.27 and pitch<=1.40,"marching file interval")
+	check(pitch>=1.51 and pitch<=1.57,"marching file interval")
 	# The body shrank by 20%, but the lead fighter keeps its old spacing.
 	check(is_equal_approx(a.crowd_radius*.80/a.silhouette_radius,pitch/1.15),"matching leader clearance")
 	var taken: Dictionary[Vector2i,float]={}

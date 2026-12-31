@@ -112,7 +112,11 @@ static func assign(row: Dictionary, skin: String) -> void:
 
 static func reinforcement(entry: Dictionary) -> Dictionary:
 	var other := entry.duplicate()
-	assign(other, "10-troll" if entry.bestiary == "B01-gorr" else "12-hexer")
+	match entry.bestiary:
+		"B01-gorr": assign(other,"10-troll")
+		"B02-matriarch": assign(other,"14-toad")
+		"B08-minotaur": assign(other,"29-ram")
+		_: assign(other,"39-oak")
 	other.threat = level(other)
 	return other
 

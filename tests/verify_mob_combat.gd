@@ -3,7 +3,7 @@ extends SceneTree
 const STEP := .025
 const MAIN := preload("res://scenes/main_mode.gd")
 const MAP_ID := MAIN.MAP_ID
-const ROLES := ["orc","runner","archer","thrower","mage","brute","flyer","bone","guardian","champion","warlord"]
+const ROLES := ["orc","runner","archer","thrower","mage","brute","flyer","guardian","champion","warlord"]
 var errors: Array[String] = []
 var fort: Node3D
 var g: Node3D
@@ -47,6 +47,7 @@ func _roster(wave: int, expected: Array, sides: int) -> void:
 			fronts[foe.raid.portal]=true
 		if seen.has_all(expected) and fronts.size()==sides: break
 	for role in expected: _check(seen.has(role),"missing wave %d role "%wave + role)
+	_check(not seen.has("bone"),"undead outside forest roster")
 	if wave==1: _check(not seen.has("warlord") and not seen.has("champion"),"premature heavy")
 	_check(fronts.size()==sides and raid.wave==wave and raid.assault_time()-(wave-1)*g.arcade_horde.PRESSURE.STAGE_SECONDS<15.0,"mixed groups missed the start")
 	_check(g.arcade_horde.warlord.boss.is_empty(),"premature timed boss")
@@ -186,8 +187,8 @@ func _throw(lane: Array[Vector2], palette: String) -> void:
 
 func _heavy(lane: Array[Vector2]) -> void:
 	var at := lane[0]
-	var hero := at+Vector2.RIGHT*1.65
 	var spider := _spawn({"type":"brute"},at)
+	var hero: Vector2=at+Vector2.RIGHT*float(spider.melee_reach)
 	g.position_xz=hero
 	raid.elapsed=18.0
 	var hp: int=g.hp
@@ -206,7 +207,7 @@ func _heavy(lane: Array[Vector2]) -> void:
 	_clear_actors()
 
 	var guardian := _spawn({"type":"guardian"},at)
-	g.position_xz=hero
+	g.position_xz=at+Vector2.RIGHT*float(guardian.melee_reach)
 	raid.elapsed=27.0
 	hp=g.hp
 	raid._enemy(guardian,STEP)
@@ -254,7 +255,7 @@ func _run() -> void:
 	root.add_child(fort)
 	await process_frame
 	_open()
-	_roster(1, ["runner","bone","orc","archer"], 2)
+	_roster(1, ["runner","orc","archer"], 2)
 	var lane:=_find_lane()
 	_check(not lane.is_empty(),"open combat lane "+MAP_ID)
 	if not lane.is_empty():

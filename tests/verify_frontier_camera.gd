@@ -1,6 +1,6 @@
 extends SceneTree
 ## Exercise the same movement, camera and placement paths as a live run.
-const EXPECTED_SCALE := .70
+const EXPECTED_SCALE := .56
 var errors := 0
 
 func _initialize() -> void:

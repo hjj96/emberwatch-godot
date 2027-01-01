@@ -81,7 +81,7 @@ func launch(s:Dictionary,mode:String,muzzle:Vector3) -> void:
 			if s.id == 63: finish = _edge(start,axis)
 			var rune := "F" if s.id == 65 else "Y" if s.id == 64 else ""
 			var wave_end := start.move_toward(finish,s.range*.52) if s.id == 63 else finish
-			var scale: float = s.get("eclipse_scale",1.0)
+			var scale: float = s.salvo_scale
 			var primary := _ray(s,start,wave_end,.58*scale,mode,rune)
 			c.fx.warning(start,finish,s.tone,.58*scale,s.id,primary)
 			var after := _ray(s,start,finish,1.06*scale,"aftershock",rune)
@@ -222,10 +222,11 @@ func barrage(s:Dictionary,muzzle:Vector3) -> void:
 	var id:int = s.id
 	var axis:Vector2 = s.direction
 	var aim:Vector2 = s.aim
-	var count := 5 if id == 50 else 2 if id in [37,46] else 3
+	var count: int = 2 if id in [37,46] else 3 if id == 57 else c.projectile_count(id)
 	var side := axis.orthogonal()
 	var width := 1.6
 	var paths: Array[Dictionary] = []
+	if id == 50: s.centres = {}
 	if id in [35,46,50]:
 		paths = c._circle(s,aim,6.0 if id != 50 else 13.0)
 		if id == 35:
@@ -242,10 +243,12 @@ func barrage(s:Dictionary,muzzle:Vector3) -> void:
 		if id == 46: at = aim+side*(i*2-1)*width
 		if id == 57: at = s.origin
 		var delay := .45+i*.36
+		if id == 50: delay = .44+(c.MOTION.FIREWORK_LEAD+i*c.MOTION.FIREWORK_STEP)*s.salvo_scale
 		var hit: Dictionary = c._queue(s,"meteor" if id == 35 else "area",delay,at)
 		hit.rune = "L" if id == 46 else "" if id == 37 else "F"
 		if id == 57: hit.radius = volcano_radius(s.range,i)*s.get("area_scale",1.0)
 		if id == 50:
+			hit.rail = i
 			hit.tone = Color.from_hsv(.03+i*.16,.63,1.0)
 			hit.lift_first = i == 0
 		if id == 37 and i == 0: hit.stun = .65

@@ -4,8 +4,9 @@ extends "res://tests/verify_forge_abilities.gd"
 
 # A native arc rounds its base damage first. Conduction applies 35% to
 # the unrounded direct hit and cannot itself trigger a second reaction.
-const ARC_DAMAGE := roundi(roundi(34*.55)*EXPECTED_DAMAGE_SCALE)
-const CONDUCTION_DAMAGE := roundi(34*EXPECTED_DAMAGE_SCALE*.35)
+const LIGHTNING_DAMAGE: int = preload("res://scenes/forge_combat.gd").ATTACKS[6][1]
+const ARC_DAMAGE := roundi(roundi(LIGHTNING_DAMAGE*.55)*EXPECTED_DAMAGE_SCALE)
+const CONDUCTION_DAMAGE := roundi(LIGHTNING_DAMAGE*EXPECTED_DAMAGE_SCALE*.35)
 
 func reactions(kind: StringName) -> int:
 	var total := 0
@@ -107,6 +108,86 @@ func invested_support() -> void:
 	check(c.BALANCE.support_minimum(51,rig.boosts)==0,"basic frost has no guaranteed bonus")
 	check(c.BALANCE.support_minimum(57,{"damage":500,"rate":300})==500,"volcano minimum at cap")
 
+func meteor_support() -> void:
+	for id in [22,35]:
+		reset(id)
+		var bonus := 145 if id == 22 else 165
+		var minimum := roundi((140 if id == 22 else 160)*1.2*1.4)
+		rig.boosts={"damage":20,"rate":40}
+		rig.branch="power"
+		var target:=enemy(5)
+		fire(target)
+		rig.erase("boosts")
+		rig.erase("branch")
+		advance(.65)
+		check(target.hp<HP and raid.tower_hit(target,10,HOME,false)==10+minimum,"meteor impact lost invested fire")
+		# Enter after the last impact, then leave the crater. Only allied
+		# attacks deal damage here. Their minimum recovers once per second.
+		advance(.7)
+		var late:=enemy(5,.4)
+		advance(.2)
+		late.at=point(10)
+		check(late.hp==HP and raid.tower_hit(late,10,HOME,false)==10+minimum,"crater did not transfer the mark")
+		check(raid.tower_hit(late,100,HOME,false)==100+bonus,"wrong percentage while minimum recovers")
+		advance(1.05)
+		check(raid.tower_hit(late,10,HOME,false)==10+minimum,"minimum did not recover")
+		# 2.18 × 1.2 + .35 s, independent of Frontier's physical multiplier.
+		advance(1.65)
+		check(raid.tower_hit(late,10,HOME,false)==10+minimum,"lost card or power duration")
+		advance(.4)
+		check(raid.tower_hit(late,100,HOME,false)==100,"meteor burn lasted too long")
+
+func ice_cannon_levels() -> void:
+	# The cannon keeps an area slow and primes a partner's round at every
+	# level. Direct attacks may have fewer victims than the frost itself.
+	var slows := [30,40,50,56,65]
+	var shatters := [30,35,40,45,50]
+	var path: Array = g.battle_forge.LEVELS.line(53)
+	for i in path.size():
+		reset(path[i])
+		var main := enemy(5)
+		enemy(5.4)
+		enemy(5.6)
+		enemy(5,.7)
+		var flank := enemy(5,2.5)
+		fire(main)
+		advance(1.35)
+		for foe in raid.enemies:
+			check(is_equal_approx(raid._ice_speed(foe),1.-.01*slows[i]),"ice cannon lost coverage or slow")
+			check(foe.get("combo_frost_source","")==rig.id,"missing cannon frost mark")
+			check(c.COMBOS.shatter(c,foe,rig.id,20)==20,"ice cannon consumed its own frost")
+			check(c.COMBOS.shatter(c,foe,"ally",20)==20+shatters[i]/5,"wrong allied shatter or support floor")
+			check(c.COMBOS.shatter(c,foe,"other",20)==20,"duplicated shatter")
+		if path[i] in [75,85]: check(flank.hp==HP,"slow exceeded direct damage target cap")
+		if path[i]==60: check(main.get("forge_time",0)>raid.elapsed,"lost attack delay")
+		if path[i]==62: check(reactions(&"steam")==0,"own broadside consumed the landing frost")
+
+	# A promoted rig snapshots cards at launch. The physical hit's global
+	# multiplier must not leak into the duration or the shatter window.
+	reset(75)
+	rig.boosts={"damage":50}
+	rig.branch="power"
+	var target:=enemy(5)
+	var nearby:=enemy(5,.6)
+	fire(target)
+	rig.erase("boosts")
+	rig.erase("branch")
+	advance(3.8)
+	check(is_equal_approx(raid._ice_speed(target),.6) and raid._ice_speed(nearby)==1.,"primary frost duration")
+	check(c.COMBOS.shatter(c,target,"ally",20)==20,"cards extended the reaction window")
+	advance(1.)
+	check(raid._ice_speed(target)==1.,"fivefold duration from damage scaling")
+
+	reset(62)
+	target=enemy(5)
+	c._hurt({"source":"ridge","origin":HOME,"id":55,"mode":"line"},target,0,"I",true)
+	fire(target)
+	advance(.7)
+	check(target.get("combo_wet_source","")==rig.id,"stronger ice blocked soaking from a wave")
+	check(target.get("combo_frost_source","")=="ridge","drakkar displaced a stronger shatter")
+	target.erase("forge_ice")
+	check(c.COMBOS.shatter(c,target,"ally",20)==20,"cleansed frost triggered shatter")
+
 func ice() -> void:
 	for id in [52,54,55,56,62,64]:
 		reset(id)
@@ -151,7 +232,7 @@ func ice() -> void:
 	rig = tower(point(0,3),12)
 	fire(foe)
 	advance(.27)
-	var venom := roundi(24*EXPECTED_DAMAGE_SCALE)
+	var venom := roundi(c.ATTACKS[12][1]*EXPECTED_DAMAGE_SCALE)
 	check(before-foe.hp == roundi(venom*1.3) and reactions(&"shatter") == 1,"forged shot shatters")
 	before = foe.hp
 	advance(2.4)
@@ -214,7 +295,7 @@ func lightning() -> void:
 	rig = tower(point(0,3),6)
 	fire(foe)
 	advance(.3)
-	check(before-foe.hp == roundi(34*EXPECTED_DAMAGE_SCALE) and first.hp == HP-ARC_DAMAGE,"original hit and native arc each resolve once")
+	check(before-foe.hp == roundi(LIGHTNING_DAMAGE*EXPECTED_DAMAGE_SCALE) and first.hp == HP-ARC_DAMAGE,"original hit and native arc each resolve once")
 	check(a.hp == HP-CONDUCTION_DAMAGE and b.hp == HP-CONDUCTION_DAMAGE and spare.hp == HP and far.hp == HP,"nearest two new targets only")
 	check(reactions(&"conduction") == 1,"one discharge per strike")
 	c.fx._process(0.0)
@@ -310,6 +391,8 @@ func run() -> void:
 	axis = Vector2(1,1).normalized()
 	overlap()
 	invested_support()
+	meteor_support()
+	ice_cannon_levels()
 	ice()
 	await process_frame
 	steam()

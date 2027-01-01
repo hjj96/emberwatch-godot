@@ -71,8 +71,8 @@ func _charge(c: Dictionary,t: float,sec: float) -> void:
 		var towards := p.direction_to(combat.battle.arcade_volley.aim_point(s.target,.8))
 		if towards.is_zero_approx(): return
 		var heat := int(s.get("heat",0))
-		var rounds := 3 if c.id == 40 else 5
-		var step := .16 if c.id == 40 else .12-.02*heat
+		var rounds: int = combat.MOTION.BURSTS[c.id]
+		var step: float = s.burst_step
 		var color := VENOM if c.id == 40 else ICE if c.id == 39 else GOLD.lerp(EMBER,heat/3.0)
 		var side := towards.cross(UP).normalized()
 		if c.id == 26: _ring(p,.35,Color(color,fade),towards,2.3+heat)
@@ -114,7 +114,7 @@ func hit(s: Dictionary,aim: Vector2,victims: Array[Dictionary]) -> void:
 		for i in mini(victims.size(),4):
 			var a: Vector3 = combat.battle.arcade_volley.aim_point(victims[i],1.04)
 			var b: Vector3 = s.get("muzzle",_at(s.origin,1.92))
-			_cue(Layer.DEBRIS,_axe,.61,{"a":a,"b":b,"i":i})
+			_cue(Layer.DEBRIS,_axe,.61*s.salvo_scale,{"a":a,"b":b,"i":i,"duration":s.return_time})
 	if s.id == 48:
 		var contact: Vector3 = s.get("air_contact",_at(aim,.74))
 		for i in mini(victims.size(),5):
@@ -156,7 +156,7 @@ func _axe(c: Dictionary,t: float,sec: float) -> void:
 	var a: Vector3 = c.a
 	var b: Vector3 = c.b
 	var offset := _dir(c.i*2.39)*.58
-	var p := a.lerp(b,minf(1,sec/.48))+offset+UP*(sin(t*PI)*.93)
+	var p := a.lerp(b,minf(1,sec/c.duration))+offset+UP*(sin(t*PI)*.93)
 	p = p.lerp(_ground(b+offset,.15),smoothstep(.77,1,t))
 	var axis := UP.rotated(view.z,t*TAU+c.i*.71)
 	var edge := axis.cross(view.z)

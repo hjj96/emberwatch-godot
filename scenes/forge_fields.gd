@@ -4,7 +4,7 @@ extends RefCounted
 var c: Node3D
 var plague := {}
 var blades := {}
-const TESLA_HALF_WIDTH := 1.0
+const TESLA_HALF_WIDTH := 1.1
 const FLANK := 1.62
 const SPLIT_RADIUS := 1.12
 
@@ -119,9 +119,9 @@ func ground(s:Dictionary) -> Array[Dictionary]:
 		var foe: Dictionary = victims[i]
 		var first: bool = not s.seen.has(foe.id)
 		s.seen[foe.id] = true
-		if s.id == 60:
+		if s.id == 60 and foe.get("tide_until",0.0) <= c.battle.elapsed:
 			foe.forge_time = float(c.battle.elapsed)+.17
-			c._slow(foe,.17)
+			if first or pulse: c.chill(s,foe)
 		# Champions keep their footing but still slow on the ice.
 		if s.id == 52 and first and foe.family != "champion":
 			foe.forge_skip = float(c.battle.elapsed)+3.0

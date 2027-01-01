@@ -38,6 +38,7 @@ func _run() -> void:
 			check(active.x-inert.x==14,"tether must pass one wound without recursion")
 		else:
 			check(active.x>inert.x,"did not react to trigger")
+	_test_crossing()
 	_test_spikes()
 	_test_rebirth()
 	_reset()
@@ -45,6 +46,29 @@ func _run() -> void:
 	await process_frame
 	print("RESONANCE towers=30 volleys=",tested," reactions=12, flank spikes and rebirth failures=",failures.size())
 	quit(0 if failures.is_empty() and tested==60 else 1)
+
+func _test_crossing() -> void:
+	_equip(91)
+	_reset()
+	combat.fit_model(rig)
+	for side in [0,1,-1]: _spawn(AT+Vector2(6,side),HEALTH)
+	var focus: Dictionary = siege.enemies[0]
+	check(AIM.face(rig,focus),"turn the mask toward the centre")
+	combat.launch(rig,focus)
+	rig.forge_probe = INF
+	var crossed := false
+	for frame in roundi(1.6/STEP):
+		siege.elapsed += STEP
+		combat.tick()
+		# Switch flanks after the first beat. Locking the victims to their
+		# first sector prevents both a missed hit and a second hit.
+		if not crossed and siege.enemies.any(func(foe): return foe.hp<HEALTH):
+			var first: Vector2 = siege.enemies[1].at
+			siege.enemies[1].at = siege.enemies[2].at
+			siege.enemies[2].at = first
+			crossed = true
+	check(crossed and siege.enemies[1].hp<HEALTH and siege.enemies[1].hp==siege.enemies[2].hp,
+		"each crossing enemy receives exactly one drum beat")
 
 func _volley(id: int, count: int) -> void:
 	_reset()

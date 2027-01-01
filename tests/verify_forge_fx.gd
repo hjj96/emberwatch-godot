@@ -177,6 +177,8 @@ func _run() -> void:
 					combat.tick()
 					fx._process(.05)
 				_check(fx.skipped==0 and not fx.is_processing(),"overlapping meteor fields")
+			if id in MOTION.BURSTS or id in MOTION.HOLD_BEARING or id==43:
+				_fast_reload(combat,rig,base)
 			combat.reset()
 			g.hit_flash.advance(INF)
 			_check(not fx.shade or not fx.shade.visible,"stale eclipse")
@@ -198,6 +200,49 @@ func _run() -> void:
 	await game.menu.stop_music_for_exit()
 	print("FORGE FX checked=",checked," peak=",peak," failures=",errors.size())
 	quit(0 if errors.is_empty() else 1)
+
+# Check the real second launch, not just the interval reported by the card.
+# A locked bearing, a stale target scan or an unscaled return used to skip it.
+func _fast_reload(combat: Node3D, rig: Dictionary, base: Vector2) -> void:
+	var b: Node3D = combat.battle
+	var fx: Node3D = combat.fx
+	var id: int = rig.forge_id
+	var key := " at +200% rate, #"+str(id)
+	combat.reset()
+	for foe in b.enemies: foe.node.queue_free()
+	b.enemies.clear()
+	b._spawn({"portal":0,"type":"orc","x":base.x+6,"z":base.y,"hp":100000})
+	var target: Dictionary = b.enemies[0]
+	rig.boosts = {"rate":200}
+	rig.last_shot = -100.0
+	_check(AIM.face(rig,target),"failed initial turn"+key)
+	var start: float = b.elapsed
+	combat.tick()
+	_check(rig.last_shot==start,"missing first cast"+key)
+	if rig.last_shot!=start: return
+	var cycle: float = combat._cooldown(rig,id)
+	var flight: Array = fx.clips[fx.Layer.FLIGHT]
+	if id in MOTION.BURSTS or id in [29,50]:
+		var count: int = MOTION.BURSTS.get(id,2 if id==29 else 5)
+		_check(combat.pending.size()==count and flight.size()==count,"lost rounds"+key)
+		for i in mini(count,mini(combat.pending.size(),flight.size())):
+			var release: float = combat.pending[i].flight[0].start
+			_check(release<=start+cycle+.00001,"round after reload"+key)
+			_check(is_equal_approx(release,flight[i].start),"model and hit out of sync"+key)
+			if id==50:
+				_check(flight[i].model.mesh==MOTION.fit(rig)["Rocket%d"%i].mesh,"wrong rocket"+key)
+	elif id==61:
+		_check(is_equal_approx(flight[0].life,cycle),"hammer still returning"+key)
+	elif id in [63,64,65]:
+		var delay: float = flight[0].delay
+		_check(delay<=cycle and is_equal_approx(combat.pending[0].at-start,delay),"late warning"+key)
+		_check(is_equal_approx(combat.pending[1].at-start,delay*1.06/.58),"late aftershock"+key)
+	for step in range(1,21):
+		b.elapsed = start+cycle*step/20.+.000001
+		combat.tick()
+		fx._process(cycle/20.)
+		if step<20: _check(rig.last_shot==start,"early second cast"+key)
+	_check(rig.last_shot==b.elapsed,"reload lost to motion or scan"+key)
 
 # Every advanced weapon has a directional release. Under load the
 # silhouette gives way to the shared flash without dropping the cast.

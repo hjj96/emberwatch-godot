@@ -1558,11 +1558,11 @@ msgstr "Poison Cannon"
 msgid "Ядовитое ядро"
 msgstr "Poison shot"
 
-msgid "Яд получает только первый орк. По соседям бьёт обычный взрыв."
-msgstr "Only the first orc hit takes poison damage. The blast deals normal damage to nearby enemies."
+msgid "Ядро взрывается и отравляет всех врагов в радиусе взрыва."
+msgstr "The shell explodes and poisons every enemy caught in the blast."
 
-msgid "Хороший выбор, когда впереди идёт один тяжёлый враг."
-msgstr "A good choice against a single heavy enemy leading the charge."
+msgid "Целься в плотный строй. Пока враги идут к стене, яд продолжает действовать."
+msgstr "Aim into a tight formation. Poison keeps working as enemies approach the wall."
 
 msgid "Пушка с магией"
 msgstr "Magic Cannon"
@@ -1684,8 +1684,8 @@ msgstr "Swamp Hive"
 msgid "Метка роя"
 msgstr "Swarm mark"
 
-msgid "Кокон лопается. Три жука вцепляются в орка с самым большим запасом здоровья. Соседние баллисты сосредотачивают огонь на их жертве."
-msgstr "A cocoon bursts open. Three beetles latch onto the orc with the most health. Nearby ballistas focus their fire on the marked target."
+msgid "Три жука метят самого живучего врага для соседних баллист. Последний укус разносит яд ещё на три цели рядом."
+msgstr "Three beetles mark the toughest enemy for nearby ballistas. The last bite spreads venom to up to three more enemies."
 
 msgid "Смерч"
 msgstr "Tornado"
@@ -1717,8 +1717,8 @@ msgstr "Machine Gun"
 msgid "Разгон очереди"
 msgstr "Spin-up"
 
-msgid "Пять стволов набирают скорость, пока враги остаются в секторе. Один заряд уходит на всю очередь. Раскалённые ободы предупреждают о перегреве."
-msgstr "Five barrels spin faster while enemies stay in the firing arc. A whole burst costs one charge. Glowing rims warn of overheating."
+msgid "Пять пуль за один заряд. Пятая взрывается и задевает до трёх соседей. Пока враги остаются в секторе, очередь ускоряется."
+msgstr "Five rounds for one charge. The fifth explodes and hits up to three more enemies. Bursts speed up while targets stay in the firing arc."
 
 msgid "При резком повороте пулемёт теряет разгон. Ставь вдоль длинного подхода."
 msgstr "A sharp turn costs the gun its momentum. Place it along a long, straight lane."
@@ -1792,11 +1792,11 @@ msgstr "Look for the empty hub after each launch. The wheel reforms in time for 
 msgid "Змеиное гнездо"
 msgstr "Snake Pit"
 
-msgid "Охота за бегунами"
-msgstr "Runner hunt"
+msgid "Змеи с кинжалами"
+msgstr "Dagger serpents"
 
-msgid "Три змеи уносят кинжалы за поворот. Если орк уже пал, змея поворачивает за новой добычей."
-msgstr "Three snakes carry daggers around corners. If a target falls, its snake turns to hunt fresh prey."
+msgid "Три змеи расходятся по целям или вместе атакуют одного врага. Последний кинжал отравляет ещё до трёх врагов рядом."
+msgstr "Three serpents split up or attack a lone enemy together. The last dagger poisons up to three more nearby enemies."
 
 msgid "Враги могут разбежаться, но клинки их догонят. Ловушек на земле больше не остаётся."
 msgstr "The blades chase down scattered enemies. They leave no traps on the ground."
@@ -1900,8 +1900,8 @@ msgstr "Midgard Serpent"
 msgid "Змеиная петля"
 msgstr "Serpent's coil"
 
-msgid "Змей связывает двух орков и кусает обоих, когда петля натягивается. Увеличенный змей при захвате задевает соседей у обоих концов петли."
-msgstr "The serpent binds two orcs and bites both when the coil tightens. A larger serpent grazes nearby enemies at either end when it first strikes."
+msgid "Змей кусает двух врагов и связывает их. При захвате петля один раз бьёт и замедляет соседей. Рывок в разные стороны натягивает петлю."
+msgstr "The serpent bites and links two foes. The loop hits and slows nearby enemies once as it closes. Pulling apart tightens the loop."
 
 msgid "Врата Биврёста"
 msgstr "Bifrost Gates"
@@ -1981,11 +1981,11 @@ msgstr "Lights of Asgard"
 msgid "Фейерверк"
 msgstr "Fireworks"
 
-msgid "Пять направляющих запускают салют над разными тропами. Первая ракета подхватывает переднего орка, остальные разрываются по очереди и рассыпают горящие искры."
-msgstr "Five rails launch fireworks over different paths. The first rocket lifts the lead orc into the sky. The rest burst in sequence, scattering fiery sparks."
+msgid "Первая из пяти ракет бьёт по площади, подбрасывает до трёх врагов и связывает пару. Следующий удар по одному ранит второго. Остальные ракеты поджигают строй."
+msgstr "The first of five rockets blasts the group, lifts up to three foes and links a pair. The next hit on one hurts the other. The rest set the formation ablaze."
 
-msgid "Вожак остаётся на земле. В небо вместо него улетает шлем."
-msgstr "The leader stays on the ground. Only the helmet takes flight."
+msgid "Вожака нельзя подбросить, но взрыв и связь действуют и на него."
+msgstr "The blast and tether work on a chief even though he cannot be lifted."
 
 msgid "Баллиста с заморозкой"
 msgstr "Ice Ballista"
@@ -2077,8 +2077,8 @@ msgstr "Odin's Tower"
 msgid "Всевидящее око"
 msgstr "All-seeing eye"
 
-msgid "Гримуар раскрывается. Око находит самого живучего врага и ведёт за ним луч с неба. Каждая следующая руна усиливает луч."
-msgstr "A spellbook opens. The eye opens in the sky. Its beam tracks the enemy with the most health. Each rune makes the beam stronger."
+msgid "Око следит за самым живучим врагом. Три удара луча набирают силу и каждый раз задевают до четырёх соседей."
+msgstr "The eye tracks the toughest enemy. Three pulses grow stronger, each also hitting up to four nearby foes."
 
 msgid "Чёрная дыра"
 msgstr "Black Hole"
@@ -2098,8 +2098,8 @@ msgstr "Time Thief"
 msgid "Пушка замедления"
 msgstr "Time field"
 
-msgid "Песочные часы переворачиваются. В золотом круге орки медленнее бегут и замахиваются, а брошенные ими камни зависают в воздухе."
-msgstr "An hourglass flips. Inside the golden circle, orcs run and swing more slowly. Rocks they throw hang in midair."
+msgid "В круге замедляются бег и замах врагов. Брошенные камни зависают в воздухе. Поле обновляет иней."
+msgstr "The field renews frost, slows enemy movement and attacks and suspends thrown rocks in midair."
 
 msgid "Ставь у метателей. Свои стрелы летят как обычно. Когда песок закончится, камни продолжат полёт."
 msgstr "Place it near throwers. Your arrows fly as usual. When the sand runs out, the rocks resume their flight."
@@ -2122,8 +2122,8 @@ msgstr "Ice Longship"
 msgid "Бортовой залп"
 msgstr "Broadside"
 
-msgid "Ледяной след замедляет без урона. Драккар бьёт огнём по дальнему ряду. Повторные попадания в ту же цель за один залп наносят половину базового урона."
-msgstr "The icy wake slows without dealing damage. A fiery broadside hits the back row. Repeat hits on the same enemy in one volley deal half base damage."
+msgid "Ледяная волна замедляет строй. Три огненных ядра бьют по тылу. Повторные попадания за залп наносят половину базового урона."
+msgstr "A freezing wave slows the formation. Three flaming shells hit the rear. Repeat hits in one volley deal half base damage."
 
 msgid "Рог Хеймдалля"
 msgstr "Heimdall's Horn"
@@ -2317,8 +2317,8 @@ msgstr "Ice Cutter"
 msgid "Стальной зигзаг"
 msgstr "Steel zigzag"
 
-msgid "Стальная звезда режет строй зигзагом. В покрытом инеем враге она застревает на один оборот и наносит ещё один удар."
-msgstr "A steel star zigzags through the ranks. It sticks in a frosted enemy for one turn, striking again."
+msgid "Ледорез покрывает отряд инеем и режет строй зигзагом. Если цель уже была покрыта инеем, звезда застревает и бьёт ещё раз."
+msgstr "The blade chills the group and zigzags through the formation. It catches on a previously chilled target and strikes again."
 
 msgid "Поставь рядом ледяную башню."
 msgstr "Place an ice tower nearby."
@@ -2437,8 +2437,8 @@ msgstr "Frost Chimes"
 msgid "Падающий лёд"
 msgstr "Falling ice"
 
-msgid "Над отрядом звенят четыре льдинки. Они по очереди падают, ранят и замедляют врагов. Каждый шаг цели срывает следующую льдинку досрочно."
-msgstr "Four ice shards fall in sequence, hurting and slowing enemies. Each step the target takes brings the next shard down early."
+msgid "Перезвон замедляет весь отряд. Четыре льдинки падают по очереди. Каждый шаг цели срывает следующую льдинку досрочно."
+msgstr "Chimes slow the group. Four icicles fall in turn. Each step knocks the next one loose early."
 
 msgid "Движущаяся цель быстрее сбрасывает лёд."
 msgstr "Moving targets release the ice faster."
@@ -2509,8 +2509,8 @@ msgstr "Berserker Mask"
 msgid "Огненный ритм"
 msgstr "Fiery rhythm"
 
-msgid "Три удара барабана поджигают левый фланг, правый фланг и центр отряда. Если герой потерял здоровье, маска повторяет все три удара разом."
-msgstr "Three drumbeats ignite the left flank, right flank and centre. If the hero loses health, the mask repeats all three beats at once."
+msgid "Три удара поджигают левый фланг, правый и центр. Смена фланга не спасёт от удара. Если герой ранен, маска повторяет ритм одним залпом."
+msgstr "Three beats ignite the left flank, the right and the centre. Switching sides cannot dodge the strike. If the hero takes damage, the mask repeats all three at once."
 
 msgid "Защищайся рядом с маской."
 msgstr "Fight near the mask."
@@ -3618,3 +3618,12 @@ msgstr "The rocks cover both flanks."
 
 msgid "Растяжка срабатывает один раз."
 msgstr "The tripwire triggers once."
+
+msgid "урон по %d целям"
+msgstr "damages up to %d targets"
+
+msgid "Замедление %d%% на %s с у цели и на %s с у соседей. Раскол +%d%%."
+msgstr "Slows the target by %d%% for %s s and nearby foes for %s s. Shatter +%d%%."
+
+msgid "Уязвимость +%d%% на %s с. Раз в секунду от +%d к удару."
+msgstr "Vulnerability +%d%% for %s s. At least +%d to one hit per second."

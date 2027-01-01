@@ -26,7 +26,8 @@ static func stats(forge: Node, rig: Dictionary, id: int) -> String:
 	if support(forge,id): return cycle
 	var raw: int=forge.COMBAT.shot_power(id,profile.branch)
 	var damage:=str(roundi(raw*forge.game.build.upgrades.damage_multiplier(profile)))
-	if id in combat.MOTION.BURSTS: damage="%d × %s"%[combat.MOTION.BURSTS[id],damage]
+	var count: int=forge.COMBAT.projectile_count(id)
+	if count>1: damage="%d × %s"%[count,damage]
 	return LANG.t("Урон")+" "+damage+" · "+cycle
 
 static func _candidate(forge: Node, rig: Dictionary, card: Dictionary) -> Dictionary:
@@ -83,6 +84,7 @@ static func describe(forge: Node, card: Dictionary, locked := {}) -> Dictionary:
 		var next: Dictionary=names[best.result]
 		best.usage="%s → %s"%[source,next.name]
 		var tier:=LANG.t("УР. %d")%LEVELS.level(best.result)
+		var detail: String=next.role if next.effect.length()>56 else next.effect
 		best.field_effect=role(forge,best.result)
 		if support(forge,best.result):
 			best.warning=not support(forge,best.installed)
@@ -100,7 +102,17 @@ static func describe(forge: Node, card: Dictionary, locked := {}) -> Dictionary:
 			best.effect=tier+" · "+best.field_effect
 			best.stats=stats(forge,chosen,best.result)
 			notes.append(best.stats)
-		notes.append(next.role if next.effect.length()>56 else next.effect)
+			# The draft splits attack and status between card and footer.
+			# On the field, keep both visible above the numbers.
+			if best.result in BALANCE.METEOR_FIRE:
+				detail=LANG.t("Уязвимость")+" +%d%%"%BALANCE.METEOR_FIRE[best.result]
+				best.field_effect+=" · "+detail
+			elif best.result in BALANCE.MIXED_ICE:
+				detail=LANG.t("Замедление")+" %d%%"%BALANCE.MIXED_ICE[best.result]
+				best.field_effect+=" · "+detail
+			elif support(forge,best.result):
+				best.field_effect=next.role+" · "+best.field_effect
+		notes.append(detail)
 	else:
 		best.usage=source
 		best.effect=LANG.t("Прирост +%d%% · Итог +%d%%")%[best.gain,best.total]

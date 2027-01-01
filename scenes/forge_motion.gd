@@ -15,7 +15,13 @@ const PHOENIX_BURST := .65
 const ECLIPSE_SECONDS := 1.60 # warning, ray and fading aftershock
 const AIM_EPSILON := .000002 # only absorb the Node3D float round trip
 const ROTATING := [17,19,32,34,44,57]
-const HOLD_BEARING := {29:.4,50:1.45,61:1.06,63:.58,64:.58,65:1.58}
+const SIGNAL_GAP := .4
+const FIREWORK_LEAD := .01
+const FIREWORK_STEP := .36
+const HAMMER_OUT := .58
+const HAMMER_BACK := .48
+const HOLD_BEARING := {29:SIGNAL_GAP,50:FIREWORK_LEAD+4*FIREWORK_STEP,
+	61:HAMMER_OUT+HAMMER_BACK,63:.58,64:.58,65:1.58}
 const WHEEL_AXIS := Vector3(.535,.19,-.823)
 const MILL_AXIS := Vector3(.54,.15,-.82)
 const PORTAL_AXIS := Vector3(.58,.11,-.81)
@@ -65,6 +71,7 @@ static func fit(row: Dictionary) -> Dictionary:
 	rig.shot = -100.0
 	rig.step = .12
 	rig.cycle = 1.0
+	rig.salvo_scale = 1.0
 	rig.loaded = true
 	rig.done = false
 	rig.volley = false
@@ -145,10 +152,15 @@ static func muzzle(row: Dictionary, heading: Vector2) -> Vector3:
 	var model: Node3D = row.node
 	return model.to_global(Basis(Vector3.UP,_yaw(model,rig,heading)) * rig.port)
 
-# A speed card must shorten the eclipse and its bearing lock together.
-# Otherwise the original 1.58 s lock swallows most of the faster reload.
-static func eclipse_scale(cooldown: float) -> float:
-	return minf(1.0,maxf(.2,cooldown)/ECLIPSE_SECONDS)
+# Preserve the original cadence until a volley would hold the bearing past
+# reload. Combat and the rig sample the same clock once, at launch.
+static func salvo_scale(id: int, cooldown: float) -> float:
+	var hold: float = ECLIPSE_SECONDS if id==65 else HOLD_BEARING.get(id,0.0)
+	return minf(1.0,cooldown/hold) if hold>0.0 else 1.0
+
+static func burst_step(id: int, heat: int, cooldown: float) -> float:
+	var step := .16 if id==40 else .12-.02*heat
+	return minf(step,cooldown/BURSTS[id])
 
 static func fire(row: Dictionary, heading: Vector2, now: float, cooldown: float) -> Vector3:
 	if not aligned(row,heading): return Vector3.INF
@@ -158,8 +170,10 @@ static func fire(row: Dictionary, heading: Vector2, now: float, cooldown: float)
 	if rig.id == 94: rig.flight = MYTHIC_FLIGHT + WHALE_DIVE
 	if rig.id == 95: rig.flight = MYTHIC_FLIGHT + PHOENIX_BURST*2
 	rig.turn_rate = 0.0
-	rig.step = .16 if rig.id == 40 else .12 - .02*int(row.get("forge_heat",0))
-	rig.cycle = maxf(.2,cooldown)
+	if BURSTS.has(rig.id):
+		rig.step = burst_step(rig.id,int(row.get("forge_heat",0)),cooldown)
+	rig.salvo_scale = salvo_scale(rig.id,cooldown)
+	rig.cycle = cooldown if BURSTS.has(rig.id) or rig.id==43 else maxf(.2,cooldown)
 	rig.done = false
 	tick(row,now)
 	return source
@@ -177,9 +191,8 @@ static func tick(row: Dictionary, now: float) -> void:
 	if r.done and not r.volley and r.loaded == loaded and id not in ROTATING: return
 	var u := minf(1,age / r.cycle)
 	# Delayed shots use the launch bearing captured by the same salvo.
-	var hold:=float(HOLD_BEARING.get(id,0.0))
-	if id==65: hold*=eclipse_scale(r.cycle)
-	r.volley = age<hold or (BURSTS.has(id) and age<(BURSTS[id]-1)*r.step)
+	var hold: float = HOLD_BEARING.get(id,0.0)*r.salvo_scale
+	r.volley = age+.000001<hold or (BURSTS.has(id) and age<(BURSTS[id]-1)*r.step)
 	r.loaded = loaded
 	r.done = u >= 1.0
 	TRIM.charge(r,age,u)
@@ -226,13 +239,14 @@ static func _bow(r: Dictionary, age: float, u: float) -> void:
 	var peak := minf(.067,r.cycle*.16)
 	var draw := smoothstep(0,peak,age)*(1.0-smoothstep(.22,.80,u))
 	if id == 16:
-		draw -= .35*(_pulse(age-.12,.1)+_pulse(age-.24,.1))
+		var pulse := minf(.1,r.step)
+		draw -= .35*(_pulse(age-r.step,pulse)+_pulse(age-2*r.step,pulse))
 	var hinge := Vector3(0,1.52-height,-.36*dims.y)
 	var tip := Vector3(1.35*dims.x,1.65-height,.23*dims.y)
 	var nock := Vector3(0,1.55-height,.55*dims.y)
 	_limb(r.Left,r.CordL,-1,hinge,tip,nock,draw)
 	_limb(r.Right,r.CordR,1,hinge,tip,nock,draw)
-	r.Stock.position.z = .056*_pulse(age,.21)
+	r.Stock.position.z = .056*_pulse(age,minf(.21,r.cycle))
 	if id==33:
 		for j in 3:
 			var snake: Node3D = r[["SnakeR","Snake","SnakeL"][j]]
@@ -242,7 +256,7 @@ static func _bow(r: Dictionary, age: float, u: float) -> void:
 		for j in 3:
 			var bolt: Node3D = r[["RoundL","Round","RoundR"][j]]
 			var load_at := .51+.1*j
-			bolt.visible = age<.12*j or (u>load_at and r.loaded)
+			bolt.visible = age<r.step*j or (u>load_at and r.loaded)
 			bolt.position.z = .33*(1.0-smoothstep(load_at,load_at+.16,u)) if u>load_at else 0.0
 		return
 	# Seat a real, full-sized bolt down into the rail as the bow cocks.
@@ -271,26 +285,27 @@ static func _cannon(r: Dictionary, age: float, u: float) -> void:
 	if BURSTS.has(id):
 		recoil = 0
 		for i in BURSTS[id]:
-			recoil += _pulse(age-i*r.step,r.step*1.25)
+			recoil += _pulse(age-i*r.step,minf(r.step*1.25,r.cycle-i*r.step))
 	var shift := Vector3.BACK*(.23*recoil)
 	if id == 28: shift = Vector3(0,-.17,.052)*recoil
 	if id == 29:
-		shift = Vector3(0,-.085,.08)*(recoil+_pulse(age-.4,.31))
-		r.RoundL.visible = age<.4 or (r.loaded and u>.74)
+		var second: float = SIGNAL_GAP*r.salvo_scale
+		shift = Vector3(0,-.085,.08)*(recoil+_pulse(age-second,minf(.31,r.cycle-second)))
+		r.RoundL.visible = age<second or (r.loaded and u>.74)
 		r.RoundL.position = shift
-		if u>.74: r.RoundL.position += Vector3(.06,-.41,.46)*(1.0-smoothstep(.74,.97,u))
+		if u>.74 and age>=second: r.RoundL.position += Vector3(.06,-.41,.46)*(1.0-smoothstep(.74,.97,u))
 	if id == 50:
 		# Stagger the five rockets with the barrage, then feed them from
 		# their own tubes in the same order during the cooldown.
 		var kick := 0.0
 		for i in 5:
 			var rocket: Node3D = r["Rocket%d" % i]
-			var launch := .01+.36*i
+			var launch: float = (FIREWORK_LEAD+FIREWORK_STEP*i)*r.salvo_scale
 			var rearm := .63+.047*i
-			kick += _pulse(age-launch,.29)
+			kick += _pulse(age-launch,minf(.29*r.salvo_scale,r.cycle-launch))
 			rocket.visible = age<launch or (r.loaded and u>rearm)
 			var rail := Vector3(.768-.385*i,1,.66-.432*i).normalized()
-			rocket.position = -rail*(.39*(1.0-smoothstep(rearm,rearm+.13,u))) if u>rearm else Vector3.ZERO
+			rocket.position = -rail*(.39*(1.0-smoothstep(rearm,rearm+.13,u))) if u>rearm and age>=launch else Vector3.ZERO
 		shift = Vector3(0,-.09,.03)*kick
 		for i in 5: r["Rocket%d" % i].position += shift
 	if id == 3:
@@ -312,7 +327,7 @@ static func _cannon(r: Dictionary, age: float, u: float) -> void:
 			r.Round.position += insert * feed
 	match id:
 		26,39,40:
-			var phase := smoothstep(0,BURSTS[id]*r.step+.13,age)
+			var phase := smoothstep(0,minf(r.cycle,BURSTS[id]*r.step+.13),age)
 			r.Rotor.transform = _pivot(Vector3(0,1.39,-.63),Vector3(0,.06,-1),TAU*phase)
 			r.Rotor.position += shift
 		30:
@@ -334,7 +349,7 @@ static func _cannon(r: Dictionary, age: float, u: float) -> void:
 			r.Glass.position += shift
 
 static func _special(r: Dictionary, age: float, u: float, now: float) -> void:
-	var lift := _pulse(age,.7*eclipse_scale(r.cycle) if r.id==65 else .7)
+	var lift := _pulse(age,minf(r.cycle,.7*r.salvo_scale))
 	match r.id:
 		17,32,44:
 			var axis := MILL_AXIS if r.id==17 else (WHEEL_AXIS if r.id==32 else PORTAL_AXIS)
@@ -358,15 +373,15 @@ static func _special(r: Dictionary, age: float, u: float, now: float) -> void:
 		61,62,64:
 			r.Cradle.position.y = -.086*lift
 			r.Spark.position.y = .23*lift
-			var return_time := 1.06 if r.id==61 else minf(1.31,r.cycle*.71)
-			r.Round.visible = r.loaded and age>=return_time
+			var return_time: float = HOLD_BEARING[61]*r.salvo_scale if r.id==61 else minf(1.31,r.cycle*.71)
+			r.Round.visible = r.loaded and age+.000001>=return_time
 			r.Round.transform = r.rest
 			if r.Round.visible:
 				if r.id!=61:
-					var grow := smoothstep(return_time,return_time+.39,age)
+					var grow := smoothstep(return_time,minf(r.cycle,return_time+.39),age)
 					r.Round.scale *= maxf(.01,grow)
 					r.Round.position.y -= (1.0-grow)*1.12
-				var bounce := _pulse(age-return_time,.29)
+				var bounce := _pulse(age-return_time,minf(.29,r.cycle-return_time))
 				r.Round.position.y -= .13*bounce
 				r.Cradle.position.y -= .085*bounce
 		65:

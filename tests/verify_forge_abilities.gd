@@ -308,6 +308,42 @@ func basics() -> void:
 	advance(.5)
 	check(outer.hp == HP,"no second trigger")
 
+func group_contacts() -> void:
+	for id in [12,23,26,58]:
+		reset(id)
+		var focus := enemy(5)
+		var flank := enemy(5,1.25)
+		var beyond := enemy(5,4.8)
+		fire(focus)
+		advance(1.4)
+		check(focus.hp<HP and flank.hp<HP and beyond.hp==HP,"bounded area hit")
+		if id in [12,23]:
+			check(flank.get("forge_poison",0.)>raid.elapsed,"poison on secondary target")
+		if id==58:
+			check(impacts("odin")==3 and focus.hp<flank.hp,"all three pulses favour the focus")
+	reset(33)
+	var lead := enemy(5)
+	enemy(5,.4)
+	enemy(5,.9)
+	var fourth := enemy(5,1.4)
+	fire(lead)
+	advance(.7)
+	check(fourth.hp==HP,"no splash on the first two daggers")
+	advance(.3)
+	check(fourth.hp<HP and fourth.get("forge_poison",0.)>raid.elapsed,"last dagger retains the hive splash")
+	reset(50)
+	var pack := [enemy(5),enemy(5,.5),enemy(5,-.65),enemy(5,1.4)]
+	var boss := enemy(5,-1.6,"champion")
+	fire(pack[0])
+	advance(.6)
+	check(pack.all(func(foe): return foe.hp<HP),"first rocket hits the whole group")
+	check(pack.filter(func(foe): return foe.has("gust")).size()==3,"lift only the front three")
+	check(boss.hp<HP and not boss.has("gust"),"champion takes damage without lift")
+	var before: int = pack[1].hp
+	raid.tower_hit(pack[0],20,HOME,false)
+	advance(.1)
+	check(before-pack[1].hp==45 and c.resonance.links.is_empty(),"one tethered wound after the first rocket burns the pair")
+
 func enlarged_contacts() -> void:
 	for id in [6,43]:
 		for size in [0,100]:
@@ -323,9 +359,13 @@ func enlarged_contacts() -> void:
 			var linked_raw:=raw if id==43 else roundi(raw*.55)
 			check(HP-focus.hp==g.build.upgrades.base_damage(raw),"one impact on the first endpoint")
 			check(HP-linked.hp==g.build.upgrades.base_damage(linked_raw),"preserve the second endpoint")
-			var grazed: int=g.build.upgrades.base_damage(roundi(raw*.5)) if size else 0
-			check(HP-adjacent.hp==grazed,"single graze without a second link or a repeated tick")
-			check(HP==distant.hp and c.dots.is_empty(),"no spread of venom or distant graze")
+			var sweep: int=g.build.upgrades.base_damage(roundi(raw*.20)) if id==43 else 0
+			var grazed: int=g.build.upgrades.base_damage(roundi(raw*.5)) if size else sweep
+			check(HP-adjacent.hp==grazed,"one contact, no overlap between graze and sweep")
+			check(HP-distant.hp==(sweep if size else 0) and c.dots.is_empty(),"only an enlarged coil reaches the far flank")
+			if id==43:
+				check(adjacent.get("slow_until",0.)>raid.elapsed,"coil slows nearby attackers")
+				check(impacts("coil")==1,"only one sweep per link")
 	reset(54)
 	rig.boosts={"size":100}
 	var pack:=[enemy(6),enemy(5.2,.25),enemy(6.6,-.65),enemy(6.25,1.1)]
@@ -486,7 +526,7 @@ func frost() -> void:
 	var rear := enemy(8)
 	fire(target)
 	advance(.7)
-	check(target.hp==HP and raid._ice_speed(target)==.5 and rear.hp==HP,"drakkar path only slows")
+	check(target.hp==HP and is_equal_approx(raid._ice_speed(target),.35) and rear.hp==HP,"drakkar path only slows")
 	advance(.5)
 	check(target.hp==HP and rear.hp<HP and rear.get("forge_burn",0.0)>raid.elapsed,"independent fire volley")
 
@@ -704,6 +744,7 @@ func run() -> void:
 		axis = Vector2(1,1).normalized()
 		damage_over_time()
 		basics()
+		group_contacts()
 		enlarged_contacts()
 		await process_frame
 		cooperation()

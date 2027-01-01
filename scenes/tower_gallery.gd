@@ -220,15 +220,20 @@ func select_tower(id: int) -> void:
 	_icon(art,Rect2(4,0,168,168),_icons[id])
 	var tier:=LANG.t("УР. %d")%LEVELS.level(id)
 	var role := "№ %02d  ·  %s  ·  %s" % [id,tier,data.role]
-	if COMBAT.RESONANCE.LIMIT.has(id):
+	if id in [75,85]:
+		role += "  ·  " + LANG.t("урон по %d целям") % COMBAT.RESONANCE.LIMIT[id]
+	elif COMBAT.RESONANCE.LIMIT.has(id):
 		role += "  ·  " + LANG.t("до %d целей за атаку") % COMBAT.RESONANCE.LIMIT[id]
 	_label(_page,Rect2(216,14,548,28),role,17,UI.MINT)
 	_label(_page,Rect2(216,40,548,44),data.name.to_upper(),31,UI.GOLD,false,true)
 	var description: String = data.effect
 	if id in COMBAT.BALANCE.METEOR_FIRE:
-		description += "\n%s +%d%% · %s%s" % [LANG.t("Уязвимость"),COMBAT.BALANCE.METEOR_FIRE[id],_number(COMBAT.BURN_SECONDS),LANG.t(" с")]
-	elif id == 75:
-		description += "\n%s %d%% · %s%s" % [LANG.t("Замедление"),COMBAT.BALANCE.ICE_STAR_SLOW,_number(COMBAT.BALANCE.ICE_STAR_SECONDS),LANG.t(" с")]
+		description += "\n" + LANG.t("Уязвимость +%d%% на %s с. Раз в секунду от +%d к удару.") % [
+			COMBAT.BALANCE.METEOR_FIRE[id],_number(COMBAT.BURN_SECONDS),COMBAT.BALANCE.support_minimum(id,{})]
+	elif id in COMBAT.BALANCE.MIXED_ICE:
+		description += "\n" + LANG.t("Замедление %d%% на %s с у цели и на %s с у соседей. Раскол +%d%%.") % [
+			COMBAT.BALANCE.MIXED_ICE[id],_number(COMBAT.SHELL_SECONDS),
+			_number(COMBAT.ICE_SECONDS),COMBAT.BALANCE.MIXED_SHATTER[id]]
 	_label(_page,Rect2(216,83,546,104),description,17,UI.TEXT)
 	_draw_stats(id)
 	_draw_steps(id)
@@ -261,8 +266,8 @@ func _draw_stats(id: int) -> void:
 	else:
 		var attack: Array = COMBAT.ATTACKS[id]
 		damage = str(UPGRADES.base_damage(attack[1]))
-		if id in COMBAT.MOTION.BURSTS:
-			damage="%d × %s"%[COMBAT.MOTION.BURSTS[id],damage]
+		var count := COMBAT.projectile_count(id)
+		if count>1: damage="%d × %s"%[count,damage]
 		interval = UPGRADES.base_interval(attack[2])
 		reach = attack[3]
 	reach = UPGRADES.base_range(reach)

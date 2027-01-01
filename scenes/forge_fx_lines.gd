@@ -9,8 +9,8 @@ func warning(from: Vector2,to: Vector2,tone: Color,age: float,id: int,s: Diction
 	if not visible_fx or from.is_equal_approx(to) or age <= 0.0: return
 	var a := _at(from,.11)
 	var b := _at(to,.11)
-	var eclipse_scale: float = s.get("eclipse_scale",1.0)
-	var extra := 1.02*eclipse_scale if id == 65 else .74
+	var salvo_scale: float = s.get("salvo_scale",1.0)
+	var extra := (1.02 if id==65 else .74)*salvo_scale
 	var fault := PackedVector3Array()
 	if id == 63:
 		# Sample the path once. The second part of the fissure can cross
@@ -25,7 +25,7 @@ func warning(from: Vector2,to: Vector2,tone: Color,age: float,id: int,s: Diction
 			var offset := side*(sin(i*3.47)*.46+cos(i*1.72)*.23) if i < n else Vector2.ZERO
 			var u := split*i/detail if i<=detail else lerpf(split,1.0,float(i-detail)/(n-detail))
 			fault.append(_at(from.lerp(to,u)+offset,.11))
-	_cue(Layer.FLIGHT,_legend,age+extra,{"a":a,"b":b,"delay":age,"id":id,"tone":tone,"eclipse_scale":eclipse_scale,
+	_cue(Layer.FLIGHT,_legend,age+extra,{"a":a,"b":b,"delay":age,"id":id,"tone":tone,"salvo_scale":salvo_scale,
 		"muzzle":s.get("muzzle",a+UP*1.72),"wave_end":_at(s.get("aim",to),.68),"fault":fault,
 		"radius":float(s.get("radius",2.0))})
 
@@ -33,7 +33,7 @@ func _legend(c: Dictionary,_t: float,sec: float) -> void:
 	var a: Vector3 = c.a
 	var b: Vector3 = c.b
 	var warm := clampf(sec/float(c.delay),0,1)
-	var age := sec-float(c.delay)
+	var age := (sec-float(c.delay))/float(c.salvo_scale)
 	var dir := a.direction_to(b)
 	var side := dir.cross(UP).normalized()
 	var muzzle: Vector3 = c.muzzle
@@ -72,11 +72,10 @@ func _legend(c: Dictionary,_t: float,sec: float) -> void:
 		64:
 			_kraken(a.lerp(b,.13),b,dir,side,warm,age,c.radius)
 		65:
-			age /= float(c.eclipse_scale)
 			var k := smoothstep(.08,.91,warm)*(1.0-smoothstep(.57,1.02,age))
 			# Quicker casts dim the whole screen less. Keep the local beam bright.
-			night = maxf(night,k*float(c.eclipse_scale))
-			_eclipsed_sun(muzzle+UP*2.17+dir*1.92,muzzle,warm,sec/float(c.eclipse_scale),k)
+			night = maxf(night,k*float(c.salvo_scale))
+			_eclipsed_sun(muzzle+UP*2.17+dir*1.92,muzzle,warm,sec/float(c.salvo_scale),k)
 			if age >= 0:
 				_solar_ray(muzzle,b+UP*.53,dir,side,age)
 
@@ -323,7 +322,7 @@ func line_attack(s: Dictionary) -> void:
 	if kind == "hydra":
 		muzzle += a.direction_to(muzzle).cross(UP).normalized()*.51*(index-1)-UP*.41*absi(index-1)
 	_cue(Layer.AREA,_line,life,{"a":a,"b":b,"muzzle":muzzle,"kind":kind,
-		"tone":s.tone,"radius":s.radius,"id":s.id,"head":index})
+		"tone":s.tone,"radius":s.radius,"id":s.id,"head":index,"arc":s.get("mill_arc",0.0)})
 
 func _snow(c: Dictionary,t: float,_sec: float) -> void:
 	var p: Vector3 = c.p
@@ -362,7 +361,7 @@ func _line(c: Dictionary,t: float,sec: float) -> void:
 		"dragon","hydra":
 			_breath(c,a,b,muzzle,sec,fade)
 		"mill":
-			_crescent(muzzle.lerp(b+UP*.61,t),dir,side,fade,sec)
+			_crescent(muzzle.lerp(b+UP*.61,t)+UP*(4.0*t*(1.0-t)*c.arc),dir,side,fade,sec)
 		"ridge":
 			_ridge(a,b,dir,side,t,fade)
 		"rift":

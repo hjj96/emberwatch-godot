@@ -144,9 +144,9 @@ static func graze_radius(scale_factor: float, tower_id := 1) -> float:
 	var gain:=scale_factor-1.0
 	if gain<=.00001: return 0.0
 	var radius:=.72+.78*gain
-	# Heavy rounds and cocoons inherit some of the parent's splash.
+	# Heavy rounds, cocoons and their serpent upgrade inherit some of the parent's splash.
 	# Keep this local to adjacent bodies even at maximum shot size.
-	if tower_id in [23,26,39]: return minf(1.8,radius*1.5)
+	if tower_id in [23,26,33,39]: return minf(1.8,radius*1.5)
 	return radius
 
 func graze(foe: Dictionary, factor: float, tower_id := 1) -> Array[Dictionary]:

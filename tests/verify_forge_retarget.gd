@@ -101,6 +101,49 @@ func test_bolts() -> void:
 	advance(.8)
 	check(second.hp==10 and free.hp<HP and raid.arcade_volley.assigned.is_empty(),"redirect avoids target already covered by a bolt")
 
+func test_upgraded_cover() -> void:
+	# A catapult or ice field built behind a wall must keep serving that
+	# lane after promotion. Start from an actual lock, not a forced launch.
+	for id in [7,12,13,17,28,42,60,61,62,90]:
+		reset(id)
+		var foe:=enemy(8)
+		var at:=point(6)
+		g.build._finish_ground({"type":"wall","x":at.x,"z":at.y,"yaw":axis.angle()+PI/2},false)
+		var lock:Dictionary = c._target(rig,id)
+		check(lock.get("id","")==foe.id,"upgrade lost target beyond a stone wall")
+		if lock.is_empty(): continue
+		var flank := enemy(8,1.8) if id == 90 else {}
+		if id == 13: rig.forge_cycle=1
+		fire(lock)
+		advance(1.35)
+		if id in [7,17]: check(foe.get("forge_burn",0)>raid.elapsed,"fire stopped at wall")
+		elif id in [60,62]: check(foe.get("forge_ice",0)>raid.elapsed,"ice stopped at wall")
+		else: check(foe.hp<HP,"round failed to clear wall")
+		if id == 13: check(impacts("echo_minor")==1,"echo failed to clear wall")
+		if id == 90: check(flank.hp<HP,"lofted comet lost its flank spike")
+
+		reset(id)
+		foe=enemy(8)
+		var cover:=tower(point(4),4)
+		cover.top=10.0
+		g.build.invalidate_index()
+		check(c._target(rig,id).is_empty(),"upgrade ignored cover above both trajectories")
+		if id == 17:
+			fire(enemy(-5))
+			advance(1.35)
+			check(not foe.has("forge_burn"),"reverse blade crossed high cover")
+
+	# A comet fired low at a nearer target cannot switch to a high arc
+	# midway through the same column.
+	reset(90)
+	var first:=enemy(4)
+	var rear:=enemy(8)
+	var wall:=point(6)
+	g.build._finish_ground({"type":"wall","x":wall.x,"z":wall.y,"yaw":axis.angle()+PI/2},false)
+	fire(first)
+	advance(.7)
+	check(first.hp<HP and rear.hp==HP,"direct comet crossed a second wall")
+
 func run() -> void:
 	fort = load("res://scenes/fort.tscn").instantiate()
 	root.add_child(fort)
@@ -116,6 +159,7 @@ func run() -> void:
 	test_charge()
 	test_bursts()
 	test_bolts()
+	test_upgraded_cover()
 	print("FORGE RETARGET ",g.map_id," checks=",checks," errors=",failures)
 	fort._leave_live()
 	await process_frame

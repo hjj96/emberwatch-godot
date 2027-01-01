@@ -5,6 +5,11 @@ const MOTION = preload("res://scenes/forge_motion.gd")
 const FIELDS = preload("res://scenes/forge_fields.gd")
 # Trajectory belongs to the current model, independent of the original chassis.
 const LOBBED := [8,9,10,11,21,22,25,28,35,36,37,38,45,46,49,50,52,61]
+# Aim heights for upgrades that retain a high shot as a fallback when
+# their usual lower trajectory would hit a wall. The hull lands on the
+# ground, independent of enemy scale and flight.
+const OPTIONAL_ARC := {7:.7,12:.7,13:.7,17:.78,42:.78,60:.7,62:.26,90:.78}
+const HIGH_ARC := 3.0
 var c: Node3D
 var marks := {}
 const RESONANCE = preload("res://scenes/forge_resonance.gd")
@@ -13,6 +18,13 @@ const FOCUSED := [4,5,6,7,16,19,20,23,26,33,39,40,51,54,58] + RESONANCE.AIMED
 func clear_shot(s: Dictionary,from: Vector3,foe: Dictionary) -> bool:
 	var mount: String = c.g.build.records.get(s.source,{}).get("mount","")
 	return c.battle.tower_clear(from,c.battle.arcade_volley.aim_point(foe,.78),s.source,mount)
+
+# Negative means both paths are obstructed. During aiming only, travelling
+# rounds may still select a target behind destructible scenery.
+func cover_arc(start: Vector3, end: Vector3, source: String, mount: String, low := 0.0, aiming := false) -> float:
+	if c.battle.tower_clear(start,end,source,mount,low,aiming): return low
+	if c.battle.tower_clear(start,end,source,mount,HIGH_ARC,aiming): return HIGH_ARC
+	return -1.0
 
 func redirect(s: Dictionary,leg: Dictionary) -> Dictionary:
 	var next := {}
@@ -33,6 +45,9 @@ func _visible(row: Dictionary, foe: Dictionary, id: int) -> bool:
 	if id in RESONANCE.LOBBED: arc = 2.0
 	# Non-projectile effects still require their original line of sight.
 	var round_in_flight := id not in [17,24,27,31,41,42,43,47]
+	if id in OPTIONAL_ARC:
+		var end: Vector3 = c._world(foe.at,OPTIONAL_ARC[id]) if id == 62 else c.battle.arcade_volley.aim_point(foe,OPTIONAL_ARC[id])
+		return cover_arc(source,end,row.id,row.get("mount",""),0.0,round_in_flight) >= 0.0
 	return c.battle.tower_clear(source,c.battle.arcade_volley.aim_point(foe,.8),row.id,row.get("mount",""),arc,round_in_flight)
 
 func in_range(row: Dictionary, foe: Dictionary, id: int) -> bool:

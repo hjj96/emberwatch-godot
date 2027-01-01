@@ -73,17 +73,16 @@ func _draw() -> void:
 	draw_texture_rect(art,Rect2(2,2,size.y-4,size.y-4),false)
 	var left:=size.y+6.
 	var width:=size.x-left-12.
-	var top:=21. if compact else 28.
+	var top:=43. if compact else 41.
 	draw_line(Vector2(left-9,8),Vector2(left-9,size.y-8),Color(tone,.4),1)
-	_line(UI.heading(),Vector2(left,top),title,18 if compact else 22,UI.TEXT,width-70.)
+	_line(UI.body(),Vector2(left,20 if compact else 18),source+" →",15,UI.MUTED,width)
+	_line(UI.heading(),Vector2(left,top),title,18 if compact else 22,tone,width-70.)
 	_badge.border_color=Color(tone,.55)
 	draw_style_box(_badge,Rect2(size.x-73,top-16,62,22))
 	draw_string(UI.heading(),Vector2(size.x-73,top),LANG.t("УР. %d")%tier,HORIZONTAL_ALIGNMENT_CENTER,62,16,tone)
-	_line(UI.body(),Vector2(left,top+(22 if compact else 25)),source,15 if compact else 17,tone,width)
-	if not compact:
-		var details:=_effect
-		if not _stats.is_empty():
-			details+=" · "+_stats
-			if UI.body().get_string_size(details,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x>width:
-				details=_effect if _warning else _stats
-		_line(UI.body(),Vector2(left,76),details,15,UI.DANGER if _warning else UI.MUTED,width)
+	# The draft already shows the effect on the card and stats below the hand.
+	# On the field, never hide the change in attack to make space for numbers.
+	if compact: return
+	_line(UI.body(),Vector2(left,62),_effect,16,UI.DANGER if _warning else UI.TEXT,width)
+	if not _stats.is_empty():
+		_line(UI.body(),Vector2(left,83),_stats,15,UI.MUTED,width)

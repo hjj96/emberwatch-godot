@@ -37,7 +37,7 @@ func _carry(row: Dictionary,a: Vector3,b: Vector3,age: float,delay: float,arc: f
 	var piece := "Round" if split else "Payload"
 	var launch_axis := Vector3.ZERO
 	if id == 50:
-		var rail := clampi(roundi((delay-.01)/.36),0,4)
+		var rail: int = s.rail
 		piece = "Rocket%d"%rail
 		launch_axis = Vector3(.768-.385*rail,1,.66-.432*rail).normalized()
 	if id == 29:
@@ -57,7 +57,7 @@ func _carry(row: Dictionary,a: Vector3,b: Vector3,age: float,delay: float,arc: f
 	model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	model.hide()
 	add_child(model)
-	var extra := .48 if id == 61 else .64 if id == 62 else 0.0
+	var extra: float = s.return_time if id == 61 else .64 if id == 62 else 0.0
 	if id != 22 and not (id == 25 and delay > 0):
 		a = original.to_global(pivot)
 	if id == 62: b = _ground(b,1.08)
@@ -81,10 +81,11 @@ func _model(c: Dictionary,_u: float,sec: float) -> void:
 		var boost := .83 if c.id == 22 else .55 if c.id in [21,36,45] else .37
 		axes = axes.scaled_local(ONE*(1.0+boost*smoothstep(.03,.31,t)))
 	var lift := float(c.arc)*4.0*t*(1.0-t)
+	var returning := 0.0
 	if c.id == 61 and back > 0.0:
-		var v := back/.48
-		travel -= v
-		lift = 3.6*v*(1.0-v)
+		returning = back/c.shot.return_time
+		travel -= returning
+		lift = 3.6*returning*(1.0-returning)
 	var p := a.lerp(b,travel)+UP*lift
 	if c.id not in [56,62]: _flight_trail(c,b,p,side,t,sec)
 	match c.id:
@@ -129,17 +130,17 @@ func _model(c: Dictionary,_u: float,sec: float) -> void:
 				var w := fmod(t*4.6+.22*j,1.0)
 				_orb(p-forward*(.5+w)+side*cos(j*2.7)*.55+UP*(-.22+w*(1.4-w)),.19*(1-w),ICE)
 		61:
-			axes = Basis(side,-TAU*(t+back/.48))*axes
+			axes = Basis(side,-TAU*(t+returning))*axes
 			# A charged rim catches the turning hammerhead on both passes.
 			_wave(p,1.43+.13*sin(sec*39),ICE,.87,side)
 			_halo(p,3.8,ICE,.73)
 			if not crowded:
 				# Spiral arms trace the head's spin. Their shared angle also
 				# keeps the return stroke continuous across the turnaround.
-				var spin := -TAU*(t+back/.48)
+				var spin := -TAU*(t+returning)
 				# An indigo flash distinguishes the returning strike.
 				if back>0.:
-					var charge := sin(PI*back/.48)
+					var charge := sin(PI*returning)
 					_runes(p,1.58*charge,MAGIC,charge,spin,view.z)
 				for signum: int in [-1,1]:
 					var tip := p+UP.rotated(side,spin)*signum*1.12

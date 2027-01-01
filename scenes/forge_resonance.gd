@@ -6,8 +6,8 @@ const LOBBED := [69,70,73,81,83,85,87,89,94,95]
 const AIMED := [66,68,70,71,72,74,75,76,82,88,90]
 const LIMIT := {
 	66:2,67:2,68:3,69:4,70:3,71:3,72:4,73:4,74:3,75:3,76:3,77:4,
-	78:3,79:4,80:4,81:4,82:3,83:4,84:3,85:4,86:4,87:7,88:5,89:7,
-	90:6,91:7,92:5,93:6,94:12,95:10,
+	78:3,79:4,80:4,81:4,82:3,83:4,84:3,85:4,86:4,87:7,88:6,89:7,
+	90:6,91:7,92:7,93:6,94:12,95:10,
 }
 const COLORS := [
 	"baeaff","ffb349","5dffeb","ffac51","ff6648","a4ee39","cc79ff","ff721c",
@@ -18,8 +18,8 @@ const COLORS := [
 # Fraction of the primary hit that reaches each secondary victim.
 const SPLASH := {
 	66:1.,67:1.,68:.45,69:.51,70:.5,71:.27,72:.36,73:.46,74:.44,75:.54,
-	76:.42,77:.47,78:.49,79:.47,80:.4,81:.4,82:.35,83:.42,84:.39,85:.38,
-	86:.47,87:.39,88:.35,89:.44,90:.32,91:.4,92:.31,93:.30,94:.40,95:.60,
+	76:.42,77:.47,78:.49,79:.47,80:.53,81:.4,82:.35,83:.42,84:.39,85:.38,
+	86:.47,87:.39,88:.45,89:.44,90:.40,91:.44,92:.39,93:.30,94:.40,95:.60,
 }
 var c: Node3D
 var structure_hits := 0
@@ -89,14 +89,15 @@ func _unlink(pair:Dictionary) -> void:
 
 func _link(s:Dictionary) -> void:
 	for i in range(1,s.pack.size(),2):
-		var a:Dictionary = s.pack[i-1]
-		var b:Dictionary = s.pack[i]
-		if a.hp<=0 or b.hp<=0: continue
-		for foe:Dictionary in [a,b]:
-			if links.has(foe.id): _unlink(links[foe.id])
-		var pair := {"a":a,"b":b,"shot":s,"until":c.battle.elapsed+1.6}
-		links[a.id] = pair
-		links[b.id] = pair
+		link_pair(s,s.pack[i-1],s.pack[i])
+
+func link_pair(s: Dictionary, a: Dictionary, b: Dictionary) -> void:
+	if a.hp<=0 or b.hp<=0: return
+	for foe:Dictionary in [a,b]:
+		if links.has(foe.id): _unlink(links[foe.id])
+	var pair := {"a":a,"b":b,"shot":s,"until":c.battle.elapsed+1.6}
+	links[a.id] = pair
+	links[b.id] = pair
 
 func _select(s:Dictionary) -> Array[Dictionary]:
 	var selected:Array[Dictionary] = []
@@ -135,10 +136,14 @@ func _select(s:Dictionary) -> Array[Dictionary]:
 func _comet(s:Dictionary,column:Array[Dictionary],hits:Array[Dictionary]) -> Array[Dictionary]:
 	var flank:Vector2 = s.direction.orthogonal()
 	var origin:Vector2 = s.origin
+	# The core follows the actual flight, without jumping a second wall
+	# after a low shot. Side spikes still need a clear path from the core.
+	var flight:Dictionary = s.flight[0]
 	column.sort_custom(func(a,b): return origin.distance_squared_to(a.at)<origin.distance_squared_to(b.at))
 	for core in column:
 		if hits.size()>=LIMIT[90]: break
-		if not c.aim_rules.clear_shot(s,s.muzzle,core): continue
+		var end:Vector3 = c.battle.arcade_volley.aim_point(core,.78)
+		if not c.battle.tower_clear(s.muzzle,end,s.source,flight.mount,flight.arc): continue
 		if not hits.has(core): hits.append(core)
 		if hits.size()>=LIMIT[90]: break
 		var spikes := [{},{}]
@@ -283,7 +288,7 @@ func _hail(s:Dictionary) -> void:
 	var foe:Dictionary = s.pack[i]
 	if foe.hp>0:
 		_hit(s,i,1.0/ceili(float(4-i)/s.pack.size()))
-		c._ice(foe,.7)
+		c.chill(s,foe)
 		if s.step>0: _sound(s,"repeat",foe.at)
 	s.step+=1
 
@@ -310,7 +315,18 @@ func impact(s:Dictionary) -> void:
 	if step==0:
 		s.pack = _select(s)
 		if s.pack.is_empty(): return
+		if s.id in [75,85]:
+			# Keep the frost footprint even when the blades or hailstones
+			# are all assigned. A blade must not prime its own extra hit.
+			c.chill_splash(s,s.pack,s.radius)
 		if s.id==77: s.wall = _wall(s)
+		if s.id==91:
+			# Lock one sector per enemy. Moving across the centre between
+			# beats must neither dodge all three nor score repeated hits.
+			s.sectors = []
+			for foe: Dictionary in s.pack:
+				var side: float = Vector2(foe.at-s.aim).dot(s.direction.orthogonal())
+				s.sectors.append(0 if side<-.42 else 1 if side>.42 else 2)
 		if s.id==95:
 			s.fire = {"source":s.source,"victims":{}}
 			for foe:Dictionary in s.pack: s.fire.victims[foe.id] = true
@@ -362,7 +378,7 @@ func impact(s:Dictionary) -> void:
 			_hit(s,step,1.0)
 			if s.id==75:
 				if s.pack[step].get("forge_ice",0.0)>c.battle.elapsed: _hit(s,step,.5)
-				c._ice(s.pack[step],c.BALANCE.ICE_STAR_SECONDS,c.BALANCE.ICE_STAR_SLOW)
+				c.chill(s,s.pack[step])
 			if step+1<n: _again(s,.105)
 			elif s.id==72 and step>0: _hit(s,step,.24*step)
 		73:
@@ -413,9 +429,7 @@ func impact(s:Dictionary) -> void:
 			for i in range(1,n): _hit(s,i,1.0+.06*i)
 		91:
 			for i in n:
-				var side:float = Vector2(s.pack[i].at-s.aim).dot(s.direction.orthogonal())
-				var sector := 0 if side<-.42 else 1 if side>.42 else 2
-				if sector==step or step==3: _hit(s,i,.66 if step==3 else 1.,"F")
+				if s.sectors[i]==step or step==3: _hit(s,i,.66 if step==3 else 1.,"F")
 			if step<2 or (step==2 and s.enraged): _again(s,.17)
 			if step==3: phase="repeat"
 		92:

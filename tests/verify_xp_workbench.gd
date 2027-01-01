@@ -66,6 +66,28 @@ func _book() -> void:
 	_check(not paused and not is_instance_valid(forge.workbench) and forge.hand==opening and not g.pause_menu.opened,"close book without spending")
 	await process_frame
 
+func _check_preview(rig: Dictionary, card: Dictionary, next: int) -> void:
+	var info: Dictionary = forge.ADVICE.describe(forge, card, rig)
+	if not _check(info.get("result", 0) == next and not info.blocked, "preview target %d" % next): return
+	var preview: Control = g.field_hud.level_preview
+	var catalog: Dictionary = forge.combat.rules.catalog
+	preview.present(catalog, info)
+	_check(preview.source == catalog[rig.forge_id].name and preview.title == catalog[next].name, "preview names %d" % next)
+	_check(preview._effect.contains(catalog[next].role) and not preview._stats.is_empty(), "role and stats %d" % next)
+	var counts := {16:3,23:3,26:5,33:3,35:3,39:5,40:3,50:5,62:3}
+	if next in counts:
+		_check(preview._stats.contains("%d × " % counts[next]), "salvo size %d" % next)
+	var fire: Dictionary = forge.COMBAT.BALANCE.METEOR_FIRE
+	if next in fire:
+		var bonus := "+%d%%" % fire[next]
+		_check(preview._effect.contains(bonus) and info.note.contains(bonus) and preview._stats.contains("Урон"),
+			"meteor shows both damage and vulnerability %d" % next)
+	if next in forge.COMBAT.BALANCE.MIXED_ICE:
+		var chill := "%d%%" % forge.COMBAT.BALANCE.MIXED_ICE[next]
+		_check(preview._effect.contains(chill) and info.note.contains(chill) and preview._stats.contains("Урон"),
+			"ice upgrade shows both damage and slow %d" % next)
+	preview.hide()
+
 func _all_levels() -> void:
 	var covered := {}
 	var sections: float = g.arcade_horde.sections
@@ -96,6 +118,7 @@ func _all_levels() -> void:
 			forge.grant_boost(card)
 			var can_advance := index<4
 			_check(forge.compatible(rig,card)==can_advance, "hotbar status %d" % id)
+			if can_advance: _check_preview(rig, card, line[index+1])
 			var model: Node3D = rig.node
 			_check(not forge.apply_boost(token,card.duplicate()),"foreign card %d" % id)
 			_check(forge.apply_boost(token,card)==can_advance, "apply level card %d" % id)

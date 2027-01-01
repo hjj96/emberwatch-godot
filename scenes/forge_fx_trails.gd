@@ -24,7 +24,7 @@ func _flight_trail(c: Dictionary,b: Vector3,p: Vector3,side: Vector3,t: float,se
 		a = b
 		b = c.a
 		arc = .9
-		t = (sec-float(c.duration))/.48
+		t = (sec-float(c.duration))/float(c.shot.return_time)
 	var kind := _wake_kind(id)
 	var tone: Color = c.shot.get("tone",GOLD)
 	match kind:

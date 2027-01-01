@@ -26,21 +26,24 @@ static func artillery() -> Dictionary:
 			config[chassis][path].merge(STARTERS[chassis][path],true)
 	return config
 
-# Fire and ice marks grow with the tower. Meteors retain the vulnerability
-# of the fire mill while adding a direct impact.
+# Pure fire keeps the strongest debuff. Meteors trade part of that
+# potential for an impact but still improve the previous mark.
 const FIRE := {11:25,7:70,17:130, 15:25,27:70,41:130,47:185,57:250}
-const METEOR_FIRE := {22:130,35:150}
-const ICE_STAR_SECONDS := .7
-const ICE_STAR_SLOW := 40
+const METEOR_FIRE := {22:145,35:165}
 const ICE := {51:30,54:40,52:50,55:65,56:75, 53:30}
 const SHATTER := {51:30,54:50,52:80,55:130,56:180, 53:30}
-const FIRE_MIN := {70:50,130:120,150:140,185:180,250:250}
+# Starting at II the ice cannon also deals damage. Its shatter remains
+# percentage-only, even where its percentage matches a pure support tower.
+const MIXED_ICE := {75:40,85:50,60:56,62:65}
+const MIXED_SHATTER := {75:35,85:40,60:45,62:50}
+const FIRE_MIN := {70:50,130:120,145:140,165:160,185:180,250:250}
 const SHATTER_MIN := {50:40,80:80,130:140,180:200}
 
 # Keep the installed damage and rate cards on the guaranteed part of a hit.
 # Cap the extra benefit when several damage and rate cards are installed.
 static func support_minimum(id: int, boosts: Dictionary) -> int:
-	var base: int = FIRE_MIN.get(FIRE.get(id,0),0) if id in FIRE else SHATTER_MIN.get(SHATTER.get(id,0),0)
+	var fire: int = FIRE.get(id,METEOR_FIRE.get(id,0))
+	var base: int = FIRE_MIN.get(fire,0) if fire else SHATTER_MIN.get(SHATTER.get(id,0),0)
 	if not base or boosts.is_empty(): return base
 	var damage:=1.0+.01*int(boosts.get("damage",0))
 	var rate:=1.0+.01*int(boosts.get("rate",0))

@@ -115,6 +115,10 @@ func _profile(b: Node3D, row: Dictionary, id: int) -> void:
 		target_height=.8*game.siege.ThreatRoster.FIELD_SCALE
 		if id in combat.AIM.LOBBED: arc=2.8
 		if id in combat.RESONANCE.LOBBED: arc=2.0
+		if id in combat.AIM.OPTIONAL_ARC:
+			arc=combat.AIM.HIGH_ARC
+			target_height=combat.AIM.OPTIONAL_ARC[id]
+			if id!=62: target_height*=game.siege.ThreatRoster.FIELD_SCALE
 
 # Compare actual reach and a sample impact footprint without mutating
 # the aiming profile. The small gold ring is the current boundary.
@@ -140,7 +144,7 @@ func _sample_size(b: Node3D, row: Dictionary, id: int, before: float, after: flo
 	# Show contacts at impact. The lightning arc's search distance stays fixed.
 	if id in [2,3]:
 		radius=b.upgrades.profile(row.type,row.get("branch","")).radius
-	elif id>3 and id not in [6,16,23,26,33,39,40,58]:
+	elif id>3 and id not in [6,16,39,40]:
 		radius=combat.ATTACKS[id][4]
 		if id==57:
 			sample_shape=Sample.PULSE

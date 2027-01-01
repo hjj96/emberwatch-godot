@@ -2,11 +2,17 @@ extends "res://tests/verify_xp_towers.gd"
 ## Calibrate opening hits against real Frontier profiles and measure complete
 ## attack cycles (including effects) with one and four stationary targets.
 ## Add -- --size-sweep for all attainable shot scales and eight spread targets.
+## Add -- --progression-sweep for moving targets, both branches and maximum rate.
 const LEVELS = preload("res://scenes/tower_levels.gd")
 const SHOT_BOOSTS := [30,60,90,100] # 90 is the cumulative 30 + 60.
 const STEP := .025
 const DURATION := 40.0
 const HEALTH := 1000000
+# Sustained group damage by tier. Focus weapons give up some total damage,
+# while pure supports are compared by allied hits and time-weighted slow.
+const PACK_MIN := [185,300,900,1550,3750]
+const PACK_MAX := [410,780,1550,2700,5300]
+const SCENARIOS := ["moving","power","control","rapid"]
 
 func _run() -> void:
 	var fort: Node3D = load("res://scenes/fort.tscn").instantiate()
@@ -32,6 +38,10 @@ func _run() -> void:
 	var reports := {}
 	var footprints := {}
 	var sizes:=OS.get_cmdline_user_args().has("--size-sweep")
+	var sweep:=OS.get_cmdline_user_args().has("--progression-sweep")
+	var scenarios := {}
+	if sweep:
+		for scenario in SCENARIOS: scenarios[scenario] = {}
 	for id in range(1,96):
 		_equip(id)
 		_cadence(id)
@@ -41,7 +51,7 @@ func _run() -> void:
 				check(base==0,"support profile has damage")
 			else:
 				check(base>0,"missing attack damage "+branch)
-		if DisplayServer.get_name() == "headless" or sizes or OS.get_environment("EMBERWATCH_DPS") == "1":
+		if DisplayServer.get_name() == "headless" or sizes or sweep or OS.get_environment("EMBERWATCH_DPS") == "1":
 			var solo := _sample(1)
 			var pack := _sample(4)
 			reports[id] = [solo,pack]
@@ -68,13 +78,28 @@ func _run() -> void:
 				footprints[id]=[series,ranks]
 				print("SIZES ",id," ",series)
 				print("RANKS ",id," ",ranks)
+			if sweep:
+				for scenario in SCENARIOS:
+					rig.branch = scenario if scenario in ["power","control"] else ""
+					rig.boosts = {}
+					if scenario=="rapid": rig.boosts={"rate":200}
+					if scenario=="control": rig.boosts={"damage":50,"rate":50,"size":60}
+					var moving: bool = scenario=="moving"
+					var sample := [_sample(1,moving),_sample(4,moving)]
+					scenarios[scenario][id] = sample
+					print(scenario," ",id," ",sample[0]," ",sample[1])
+				rig.erase("boosts")
+				rig.erase("branch")
 		if id % 8 == 0: await process_frame
 	for id in reports:
 		if not _status_key(id).is_empty():
 			check(reports[id].all(func(dps): return dps==0.0),"tower %d status dealt damage" % id)
 			continue
 		check(reports[id][1] > 0,"tower %d failed to damage a group" % id)
-	if not reports.is_empty(): _levels(reports,footprints)
+	if not reports.is_empty():
+		_levels(reports,footprints)
+		for scenario in scenarios: _compare_scenario(scenario,scenarios[scenario])
+		await _supports()
 	_reset()
 	fort._leave_live()
 	await process_frame
@@ -83,8 +108,46 @@ func _run() -> void:
 
 # Check real volleys across each consecutive pair. Raw projectile damage
 # alone does not capture burst length, piercing, poison, or reload speed.
+func _compare_scenario(scenario: String, reports: Dictionary) -> void:
+	for path: Array in LEVELS.LINES:
+		for i in range(1,path.size()):
+			var id: int = path[i]
+			if not _status_key(id).is_empty(): continue
+			var source: int = path[i-1]
+			for j in 2:
+				var before: float = reports[source][j]
+				var after: float = reports[id][j]
+				check(after>before,"%s %d -> %d (%d targets): %.1f -> %.1f" % [
+					scenario,source,id,1 if j==0 else 4,before,after])
+
+func _supports() -> void:
+	# With a fixed ally, support value should survive a change of weapon,
+	# including upgrades which introduce their own damage (meteors, ship).
+	for path: Array in LEVELS.LINES:
+		if _status_key(path[0]).is_empty(): continue
+		var previous := 0.0
+		var chilled := 0.0
+		for id: int in path:
+			_equip(id)
+			var ally := {}
+			var gain := _sample(4,false,ally)
+			check(gain>previous,"allied DPS at %d: %.1f -> %.1f" % [id,previous,gain])
+			previous = gain
+			if path[0] in combat.ICE_TOWERS:
+				check(ally.slow>chilled,"frost coverage at %d: %.1f -> %.1f" % [id,chilled,ally.slow])
+				chilled = ally.slow
+			if OS.get_environment("EMBERWATCH_DPS") == "1": print("ALLY ",id," ",gain," ",ally.slow)
+		await process_frame
+
 func _levels(reports: Dictionary, footprints: Dictionary) -> void:
 	for path: Array in LEVELS.LINES:
+		for tier in path.size():
+			var tower: int = path[tier]
+			if not _status_key(tower).is_empty(): continue
+			var pack: float = reports[tower][1]
+			check(pack>=PACK_MIN[tier] and pack<=PACK_MAX[tier],"group damage outside tier %d: tower %d, %.1f" % [tier+1,tower,pack])
+			if tier>=3:
+				check(pack>=1.5*reports[tower][0],"tower %d lacks group impact" % tower)
 		for i in range(1,path.size()):
 			var source: int = path[i-1]
 			var id: int = path[i]
@@ -103,8 +166,8 @@ func _levels(reports: Dictionary, footprints: Dictionary) -> void:
 				continue
 			var pack: float = reports[id][1]
 			var before: float = reports[source][1]
-			check(pack >= 1.20*before,"group DPS %s: %.1f -> %.1f" % [label,before,pack])
-			check(reports[id][0] > reports[source][0],"solo DPS %s: %.1f -> %.1f" % [label,reports[source][0],reports[id][0]])
+			check(pack >= 1.25*before,"group DPS %s: %.1f -> %.1f" % [label,before,pack])
+			check(reports[id][0] > 0 and reports[id][0] >= 1.20*reports[source][0],"solo DPS %s: %.1f -> %.1f" % [label,reports[source][0],reports[id][0]])
 			if footprints.is_empty(): continue
 			for formation in 2:
 				for step in range(SHOT_BOOSTS.size()+1):
@@ -205,7 +268,7 @@ func _level_damage() -> void:
 	check(_fire()==3*roundi(15*5.0),"unboosted burst after level up")
 	_reset()
 
-func _sample(count: int) -> float:
+func _sample(count: int, moving := false, ally: Variant = null) -> float:
 	_reset()
 	combat.fit_model(rig)
 	# Spawn indices affect approach goals and target priorities. Start each
@@ -223,8 +286,14 @@ func _sample(count: int) -> float:
 	for i in count:
 		_spawn(AT+points[i],HEALTH)
 	check(AIM.face(rig,siege.enemies[0]),"failed to align the test rig")
-	for i in roundi(DURATION/STEP):
+	var duration := 25.0 if ally!=null else DURATION
+	var slow := 0.0
+	var dealt := 0
+	for i in roundi(duration/STEP):
 		siege.elapsed += STEP
+		if moving:
+			var offset := Vector2(0,2.0*sin(i*STEP*TAU/8.0))
+			for j in count: siege.enemies[j].at = AT+points[j]+offset
 		if rig.forge_id == 1:
 			siege._turrets(STEP)
 			siege.arcade_volley.tick(STEP)
@@ -233,12 +302,21 @@ func _sample(count: int) -> float:
 		else:
 			combat.tick()
 		# Return displaced test actors to their approach after each frame.
-		for j in count: siege.enemies[j].at = AT+points[j]
+		if moving: continue
+		for j in count:
+			var foe: Dictionary = siege.enemies[j]
+			foe.at = AT+points[j]
+			if ally==null: continue
+			slow += (1.0-siege._ice_speed(foe))*STEP
+			if (i+1)%roundi(1.0/STEP)==0:
+				var impact: int = combat.COMBOS.shatter(combat,foe,"ally",75)
+				siege.tower_hit(foe,impact,AT,false)
+				dealt -= 75
+	if ally!=null: ally.slow = snappedf(slow*100.0/duration/count,.1)
 	var status := _status_key(rig.forge_id)
 	if not status.is_empty():
 		check(siege.enemies.any(func(foe): return foe.has(status)),"%s missed group of %d" % [status,count])
-	var dealt := 0
 	for foe in siege.enemies:
 		check(foe.hp>0,"DPS measurement capped by target health (%d targets)"%count)
 		dealt += HEALTH-int(foe.hp)
-	return snappedf(dealt/DURATION,.1)
+	return snappedf(dealt/duration,.1)

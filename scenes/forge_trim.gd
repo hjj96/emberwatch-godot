@@ -174,7 +174,7 @@ static func _inlay(plinth: Node3D, key: Vector2i) -> void:
 
 static func charge(rig: Dictionary,age: float,fraction: float) -> void:
 	# Pulse on release. The engraved ring relights as the weapon reloads.
-	var flash := 1.0-smoothstep(0,.28,age)
+	var flash := 1.0-smoothstep(0,1.0,maxf(age/.28,fraction))
 	var power := smoothstep(.16,1.0,fraction) if rig.loaded else 0.0
 	var key := Color(flash,power,0.0)
 	if rig.get("seal_light") == key: return

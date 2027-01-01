@@ -15,7 +15,8 @@ static func _react(c: Node3D, foe: Dictionary, source: String, kind: StringName,
 		"at":foe.at,"hits":hits})
 
 static func _frozen(foe: Dictionary, source: String, now: float) -> bool:
-	return now < float(foe.get("combo_frost_until",0)) and source != foe.combo_frost_source and now >= float(foe.get("combo_ready",0))
+	return now < float(foe.get("forge_ice",0)) and now < float(foe.get("combo_frost_until",0)) \
+		and source != foe.combo_frost_source and now >= float(foe.get("combo_ready",0))
 
 static func _consume(c: Node3D, foe: Dictionary, source: String, kind: StringName) -> void:
 	if kind==&"shatter" and c.g.arcade_horde: c.g.arcade_horde.record.shatter(c.g,foe)
@@ -49,10 +50,13 @@ static func impact(c: Node3D, s: Dictionary, foe: Dictionary, rune: String, dama
 	elif rune == "F" and s.mode != "field" and _frozen(foe,source,now):
 		_soak(foe,source,now,foe.combo_frost_source)
 		_consume(c,foe,source,&"steam")
+	# A stronger pending shatter cannot prevent a wave from soaking a foe.
+	if s.mode == "line" and s.id in [24,62,64]:
+		_soak(foe,source,now)
 	if rune == "I" or s.id == 54:
 		# A weaker mark may not steal another tower’s pending shatter.
-		var bonus: int=BALANCE.SHATTER.get(s.id,50)
-		var minimum: int=s.get("support_minimum",BALANCE.SHATTER_MIN.get(bonus,0))
+		var bonus: int=BALANCE.SHATTER.get(s.id,BALANCE.MIXED_SHATTER.get(s.id,50))
+		var minimum: int=s.get("support_minimum",BALANCE.SHATTER_MIN.get(bonus,0)) if s.id in BALANCE.ICE else 0
 		if now<foe.get("combo_frost_until",0.0):
 			var previous: int=foe.get("combo_shatter",0)
 			if previous>bonus or (previous==bonus and foe.get("shatter_minimum",0)>minimum):
@@ -62,8 +66,6 @@ static func impact(c: Node3D, s: Dictionary, foe: Dictionary, rune: String, dama
 		foe.combo_frost_until = now+FROST_SECONDS
 		foe.combo_frost_source = source
 		foe.frost_revision=s.get("revision",0)
-	if s.mode == "line" and s.id in [24,62,64]:
-		_soak(foe,source,now)
 	return damage
 
 static func _conducts(c: Node3D, foe: Dictionary, source: String) -> bool:

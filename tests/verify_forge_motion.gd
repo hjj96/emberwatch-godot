@@ -148,6 +148,14 @@ func _run() -> void:
 			var before: Transform3D = rig.Rotor.transform
 			MOTION.tick(row,4.75)
 			_check(not before.is_equal_approx(rig.Rotor.transform),id,"stalled wheel")
+		if id in MOTION.BURSTS or id in MOTION.HOLD_BEARING or id==43:
+			# Even if the target disappears immediately, the last recoil
+			# and the payload must return to rest on a short cooldown.
+			var ready := _sample(rig)
+			var cycle := .10 if id==43 else .16 if id==16 else .34
+			_check(MOTION.fire(row,Vector2.DOWN,5.0,cycle).is_finite(),id,"fast release blocked")
+			MOTION.tick(row,5.0+cycle+.001)
+			_check(_sample(rig)==ready and not rig.volley and rig.seal_light.r<.01,id,"stuck after fast reload")
 		model.free()
 	artillery.free()
 	print("Forge motion | towers=",PARTS.LAST_TOWER," directions=4 failures=",failures.size())
